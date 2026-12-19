@@ -1,0 +1,183 @@
+extends Node2D
+## A building on the map grid. A worker constructs it (it only progresses while a worker
+## is working on it), then it trains units from a queue. Training buildings keep a rally point.
+
+const UnitTypes = preload("res://unit_types.gd")
+const Terrain = preload("res://terrain.gd")
+
+const MAX_QUEUE := 5
+const BUILDER_REACH := 14.0  # how close (edge to edge) the builder must be for work to progress
+
+var is_building := true
+var type_id := "hq"
+var game  # main.gd
+var player_id := 0
+var color := Color.WHITE
+var cell := Vector2i.ZERO  # top-left cell of the footprint
+var size_cells := 3
+var half := 60.0
+var radius := 60.0  # rough size, for click tests
+var max_hp := 1500.0
+var hp := 1500.0
+var armor := 1.0
+var sight := 286.0
+var dead := false
+
+var constructing := false
+var build_progress := 0.0  # 0..1
+var builder = null         # the worker constructing it (set each frame by the worker)
+
+var queue: Array = []      # unit type ids, front is in production
+var train_progress := 0.0  # seconds into the front of the queue
+
+var has_rally := false
+var rally_point := Vector2.ZERO
+var rally_mineral = null   # trained workers gather from this field
+
+var selected := false:
+	set(value):
+		selected = value
+		queue_redraw()
+
+
+## Call before adding to the tree.
+func setup(id: String, top_left: Vector2i, complete: bool) -> void:
+	var t := UnitTypes.get_building(id)
+	type_id = id
+	cell = top_left
+	size_cells = t.size
+	half = size_cells * Terrain.CELL * 0.5
+	radius = half
+	position = (Vector2(cell) + Vector2.ONE * size_cells * 0.5) * Terrain.CELL
+	max_hp = t.hp
+	armor = t.armor
+	sight = t.sight
+	constructing = not complete
+	build_progress = 1.0 if complete else 0.0
+	hp = max_hp if complete else max_hp * 0.1
+
+
+func info() -> Dictionary:
+	return UnitTypes.get_building(type_id)
+
+
+func footprint() -> Rect2i:
+	return Rect2i(cell, Vector2i.ONE * size_cells)
+
+
+func rect() -> Rect2:
+	return Rect2(position - Vector2.ONE * half, Vector2.ONE * half * 2.0)
+
+
+## Distance from a point to this building's edge (0 inside).
+func edge_dist(p: Vector2) -> float:
+	var r := rect()
+	return p.distance_to(p.clamp(r.position, r.end))
+
+
+func supply_provided() -> int:
+	return 0 if constructing else int(info().supply)
+
+
+func is_dropoff() -> bool:
+	return type_id == "hq" and not constructing
+
+
+func can_train() -> bool:
+	return not constructing and not info().trains.is_empty()
+
+
+func take_damage(amount: float, attacker_id: int) -> void:
+	if dead:
+		return
+	hp -= UnitTypes.hit_damage(amount, armor)
+	if hp <= 0.0:
+		hp = 0.0
+		dead = true
+		selected = false
+		game.on_building_destroyed(self, attacker_id)
+		queue_free()
+	queue_redraw()
+
+
+func _builder_working() -> bool:
+	return builder != null and is_instance_valid(builder) and not builder.dead \
+		and builder.build_site == self and builder.gap_to(self) <= BUILDER_REACH
+
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	if constructing:
+		if _builder_working():
+			var t: float = info().time
+			build_progress = minf(build_progress + delta / t, 1.0)
+			hp = minf(hp + max_hp * 0.9 * delta / t, max_hp)
+			if build_progress >= 1.0:
+				constructing = false
+				builder = null
+				game.on_building_complete(self)
+		else:
+			builder = null
+	elif not queue.is_empty():
+		train_progress += delta
+		if train_progress >= UnitTypes.get_type(queue[0]).time:
+			var id: String = queue.pop_front()
+			train_progress = 0.0
+			game.on_unit_trained(self, id)
+	queue_redraw()
+
+
+func _draw() -> void:
+	var h := half
+	var full := Rect2(-Vector2.ONE * h, Vector2.ONE * h * 2.0)
+	if selected:
+		draw_rect(full.grow(5), Color(0.4, 1.0, 0.4), false, 2.0)
+		if has_rally and player_id == game.HUMAN:
+			var r := rally_point - position
+			draw_dashed_line(Vector2.ZERO, r, Color(0.4, 1.0, 0.4, 0.8), 2.0, 8.0)
+			draw_circle(r, 6.0, Color(0.4, 1.0, 0.4, 0.8))
+
+	if constructing:
+		# Scaffolding: a faint outline that fills in from the bottom as construction progresses.
+		draw_rect(full, Color(color.darkened(0.7), 0.6))
+		var built := Rect2(Vector2(-h, h - h * 2.0 * build_progress), Vector2(h * 2.0, h * 2.0 * build_progress))
+		draw_rect(built, Color(color.darkened(0.35), 0.85))
+		draw_rect(full, color.darkened(0.2), false, 2.0)
+		for i in range(1, size_cells * 2):
+			var x := -h + i * h / size_cells
+			draw_line(Vector2(x, -h), Vector2(x, h), Color(0, 0, 0, 0.35), 1.0)
+		draw_line(Vector2(-h, -h), Vector2(h, h), Color(0, 0, 0, 0.3), 1.5)
+		draw_line(Vector2(h, -h), Vector2(-h, h), Color(0, 0, 0, 0.3), 1.5)
+		_draw_bar(Vector2(0, h + 8), build_progress, Color(0.95, 0.8, 0.3))
+	else:
+		draw_rect(full.grow(3), color.darkened(0.65))
+		draw_rect(full, color.darkened(0.3))
+		match type_id:
+			"hq":
+				draw_rect(full.grow(-h * 0.45), color.lightened(0.15))
+				draw_circle(Vector2.ZERO, h * 0.18, color.darkened(0.6))
+				for sx in [-1.0, 1.0]:
+					for sy in [-1.0, 1.0]:
+						draw_circle(Vector2(sx, sy) * h * 0.72, h * 0.1, color.lightened(0.35))
+			"barracks":
+				draw_rect(Rect2(-h * 0.7, -h * 0.7, h * 1.4, h * 0.6), color.lightened(0.15))
+				for i in 3:
+					draw_rect(Rect2(-h * 0.6 + i * h * 0.45, h * 0.05, h * 0.3, h * 0.55), color.darkened(0.55))
+			"depot":
+				draw_rect(full.grow(-h * 0.3), color.lightened(0.2))
+				draw_line(Vector2(-h * 0.7, 0), Vector2(h * 0.7, 0), color.darkened(0.6), 3.0)
+				draw_line(Vector2(0, -h * 0.7), Vector2(0, h * 0.7), color.darkened(0.6), 3.0)
+		if not queue.is_empty():
+			_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.get_type(queue[0]).time, Color(0.6, 0.85, 1.0))
+
+	# Health bar above.
+	if hp < max_hp or selected:
+		_draw_bar(Vector2(0, -h - 10), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
+
+
+func _draw_bar(center: Vector2, frac: float, col: Color) -> void:
+	var w := maxf(half * 1.6, 30.0)
+	var top := center - Vector2(w * 0.5, 2.5)
+	draw_rect(Rect2(top, Vector2(w, 5)), Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(top, Vector2(w * clampf(frac, 0.0, 1.0), 5)), col)

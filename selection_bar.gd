@@ -1,0 +1,185 @@
+extends Control
+## Bottom bar showing the current selection.
+##  - Several units: one icon per unit, tinted green-to-red by remaining health.
+##    Click an icon to select just that unit; Shift-click removes it from the selection.
+##  - One unit: a large portrait plus its stats.
+##  - A building: a portrait, its stats, and its construction progress or production queue
+##    (click a queued unit to cancel it and get the minerals back).
+
+const Unit = preload("res://unit.gd")
+const UnitTypes = preload("res://unit_types.gd")
+const CommandCard = preload("res://command_card.gd")
+
+const ICON := 40.0
+const ICON_GAP := 4.0
+const PAD := 12.0
+const PORTRAIT := 104.0
+const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing"]
+
+var game  # main.gd
+var _icon_rects: Array = []   # [Rect2, unit] for click hit-testing
+var _queue_rects: Array = []  # [Rect2, queue index]
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+static func health_color(frac: float) -> Color:
+	return Color.from_hsv(clampf(frac, 0.0, 1.0) * 0.33, 0.85, 0.95)  # red -> yellow -> green
+
+
+func _draw() -> void:
+	_icon_rects.clear()
+	_queue_rects.clear()
+	var r := Rect2(Vector2.ZERO, size)
+	draw_rect(r, Color(0.06, 0.08, 0.07, 0.88))
+	draw_rect(r, Color(0.45, 0.5, 0.42), false, 2.0)
+
+	var units: Array = game.selection.filter(func(u): return is_instance_valid(u) and not u.dead)
+	if units.size() == 1:
+		_draw_single_unit(units[0])
+	elif units.size() > 1:
+		_draw_unit_grid(units)
+	elif game.selected_building != null and is_instance_valid(game.selected_building) and not game.selected_building.dead:
+		_draw_building(game.selected_building)
+	else:
+		_text(Vector2(PAD, size.y * 0.5 + 6), "Nothing selected", 15, Color(1, 1, 1, 0.35))
+
+
+func _draw_unit_grid(units: Array) -> void:
+	_text(Vector2(PAD, PAD + 12), "%d units selected" % units.size(), 14, Color(1, 1, 1, 0.75))
+	var per_row := maxi(1, floori((size.x - PAD * 2 + ICON_GAP) / (ICON + ICON_GAP)))
+	var top := PAD + 22.0
+	for i in units.size():
+		var u = units[i]
+		var pos := Vector2(PAD + (i % per_row) * (ICON + ICON_GAP), top + floori(float(i) / per_row) * (ICON + ICON_GAP))
+		if pos.y + ICON > size.y - 4:
+			break
+		var rect := Rect2(pos, Vector2(ICON, ICON))
+		_icon_rects.append([rect, u])
+		var hc := health_color(u.hp / u.max_hp)
+		draw_rect(rect, hc.darkened(0.7))
+		draw_rect(rect, hc, false, 2.0)
+		UnitTypes.draw_body(self, u.type_id, rect.get_center(), ICON * 0.3, u._facing, hc)
+
+
+func _draw_single_unit(u) -> void:
+	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
+	_draw_portrait_frame(p, u.color)
+	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3, u._facing, u.color)
+	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), u.hp / u.max_hp)
+
+	var x := p.end.x + 18
+	_text(Vector2(x, PAD + 16), UnitTypes.get_type(u.type_id).name, 18, Color.WHITE)
+	_text(Vector2(x, PAD + 36), game.players[u.player_id].name, 13, u.color)
+	var order_text: String = ORDER_NAMES[u.order]
+	if u.carrying > 0:
+		order_text += "  (carrying %d)" % u.carrying
+	var stats := [
+		["Health", "%d / %d" % [ceili(u.hp), u.max_hp]],
+		["Damage", "%d  (armor %d)" % [u.damage, u.armor]],
+		["Cooldown", "%.2f s  (%.1f dps)" % [u.attack_cooldown, u.damage / u.attack_cooldown]],
+		["Range", "melee" if u.attack_range < 60.0 else "%d" % u.attack_range],
+		["Speed", "%d" % u.speed],
+		["Kills", "%d" % u.kills],
+		["Order", order_text],
+	]
+	var col_w := 200.0
+	for i in stats.size():
+		var cx := x + floori(float(i) / 4) * col_w
+		var cy := PAD + 60 + (i % 4) * 18
+		_text(Vector2(cx, cy), stats[i][0], 13, Color(1, 1, 1, 0.5))
+		_text(Vector2(cx + 70, cy), stats[i][1], 13, Color.WHITE)
+
+
+func _draw_building(b) -> void:
+	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
+	_draw_portrait_frame(p, b.color)
+	CommandCard.draw_icon(self, "build_" + b.type_id, p.get_center(), PORTRAIT * 0.28, 1.0)
+	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), b.hp / b.max_hp)
+
+	var x := p.end.x + 18
+	var info: Dictionary = b.info()
+	_text(Vector2(x, PAD + 16), info.name, 18, Color.WHITE)
+	_text(Vector2(x, PAD + 36), game.players[b.player_id].name, 13, b.color)
+	_text(Vector2(x, PAD + 60), "Health", 13, Color(1, 1, 1, 0.5))
+	_text(Vector2(x + 70, PAD + 60), "%d / %d  (armor %d)" % [ceili(b.hp), b.max_hp, b.armor], 13, Color.WHITE)
+
+	if b.constructing:
+		_text(Vector2(x, PAD + 82), "Under construction  %d%%" % floori(b.build_progress * 100.0), 13, Color(0.95, 0.8, 0.3))
+		_draw_progress(Rect2(x, PAD + 90, 220, 8), b.build_progress, Color(0.95, 0.8, 0.3))
+		if not b._builder_working():
+			_text(Vector2(x, PAD + 116), "Paused: no worker (right-click it with a worker)", 12, Color(1, 0.5, 0.4))
+		return
+
+	if b.queue.is_empty():
+		_text(Vector2(x, PAD + 82), info.desc, 13, Color(1, 1, 1, 0.7))
+		if info.trains.size() > 0:
+			_text(Vector2(x, PAD + 100), "Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"), 13, Color(1, 1, 1, 0.5))
+		return
+	# Production queue: the front item with its progress bar, then the waiting ones.
+	var qx := x
+	var qy := PAD + 70.0
+	for i in b.queue.size():
+		var s := 44.0 if i == 0 else 32.0
+		var rect := Rect2(Vector2(qx, qy + (0.0 if i == 0 else 12.0)), Vector2(s, s))
+		_queue_rects.append([rect, i])
+		draw_rect(rect, Color(0.13, 0.2, 0.14))
+		draw_rect(rect, Color(0.45, 0.5, 0.42), false, 1.5)
+		UnitTypes.draw_body(self, b.queue[i], rect.get_center(), s * 0.28, Vector2.RIGHT, b.color)
+		qx += s + 6.0
+	var t: float = UnitTypes.get_type(b.queue[0]).time
+	_draw_progress(Rect2(x, qy + 50, 44, 6), b.train_progress / t, Color(0.6, 0.85, 1.0))
+	_text(Vector2(qx + 8.0, qy + 20.0), "%s  %ds" % [UnitTypes.get_type(b.queue[0]).name, ceili(t - b.train_progress)], 13, Color(1, 1, 1, 0.75))
+	_text(Vector2(qx + 8.0, qy + 38.0), "click to cancel", 11, Color(1, 1, 1, 0.4))
+
+
+func _draw_portrait_frame(r: Rect2, team: Color) -> void:
+	draw_rect(r, Color(0.13, 0.2, 0.14))
+	draw_circle(r.get_center(), r.size.x * 0.45, Color(team, 0.12))
+	draw_rect(r, team.darkened(0.2), false, 2.0)
+
+
+func _draw_health_bar(r: Rect2, frac: float) -> void:
+	draw_rect(r, Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), health_color(frac))
+
+
+func _draw_progress(r: Rect2, frac: float, col: Color) -> void:
+	draw_rect(r, Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), col)
+
+
+func _text(pos: Vector2, s: String, font_size: int, color: Color) -> void:
+	draw_string(ThemeDB.fallback_font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	accept_event()
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if game._dragging and not event.pressed:
+		game.finish_drag(event.shift_pressed)  # box selection released over the bar
+		return
+	if not event.pressed:
+		return
+	for entry in _queue_rects:
+		if entry[0].has_point(event.position):
+			game.cancel_training(game.selected_building, entry[1])
+			return
+	for entry in _icon_rects:
+		if entry[0].has_point(event.position) and is_instance_valid(entry[1]):
+			if event.shift_pressed:
+				var rest: Array = game.selection.filter(func(u): return u != entry[1])
+				entry[1].selected = false
+				game._set_selection(rest)
+			else:
+				game._set_selection([entry[1]])
+			return

@@ -1,0 +1,516 @@
+extends Node2D
+## A unit. Belongs to one player, follows RTS orders and automatically engages
+## enemies when idle or attack-moving. Workers also gather minerals and construct buildings.
+
+const UnitTypes = preload("res://unit_types.gd")
+
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD }
+
+const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
+
+const RADIUS := 10.0  # typical radius (click/spacing reference); each type sets its own
+const ACCEL := 400.0  # reaches full speed in about a fifth of a second
+const RETARGET_INTERVAL := 0.3
+
+const MINE_TIME := 2.0     # seconds to mine one load (StarCraft II: ~2 s on Faster)
+const CARRY := 5           # minerals per trip
+const INTERACT := 10.0     # edge-to-edge distance at which a worker can mine, drop off or build
+
+# Per-unit stats, set from unit_types.gd by set_type().
+var type_id := "marine"
+var is_worker := false
+var max_hp := 45.0
+var armor := 0.0
+var damage := 6.0
+var attack_cooldown := 0.61
+var attack_range := 130.0
+var speed := 82.0
+var sight := 234.0
+var supply := 1
+var aggro_range := 220.0
+var leash_range := 320.0
+
+var is_building := false
+var game  # main.gd
+var player_id := 0
+var color := Color.WHITE
+var radius := RADIUS
+var hp := 45.0
+var dead := false
+var kills := 0
+var escort: Node2D = null  # the friendly unit we're protecting (Order.PROTECT)
+var _escort_offset := Vector2.ZERO  # x: angle from the ward's back (radians), y: distance
+var selected := false:
+	set(value):
+		selected = value
+		queue_redraw()
+
+var order: Order = Order.IDLE
+var goal := Vector2.ZERO
+var target: Node2D = null
+
+# Worker state.
+var mineral = null       # the field we're gathering from (GATHER / RETURN)
+var carrying := 0        # minerals in hand
+var build_site = null    # the building we're constructing (BUILD)
+var _mine_time := 0.0    # > 0 while mining
+var _resume_mineral = null  # field to go back to after finishing a building
+
+var _cooldown := 0.0
+var _retarget := 0.0
+var _shot_time := 0.0
+var _shot_to := Vector2.ZERO
+var _fire_anim := 0.0  # 1 right after firing, eases to 0 (recoil / lunge, muzzle flash)
+var _hit_flash := 0.0  # 1 right after taking damage, fades fast
+var _work_anim := 0.0  # timer for the mining / hammering animation
+var _facing := Vector2.RIGHT
+var _stuck := 0.0
+var _last_dist := INF
+
+# Pathfinding state.
+const NAV_INTERVAL := 0.2
+var _path := PackedVector2Array()
+var _path_idx := 0
+var _path_dest := Vector2.INF
+var _nav_timer := 0.0
+var _direct := true
+var _speed := 0.0
+var _moved := false
+
+
+## Call before adding to the tree.
+func set_type(id: String) -> void:
+	var t := UnitTypes.get_type(id)
+	type_id = id
+	is_worker = id == "worker"
+	max_hp = t.hp
+	hp = max_hp
+	armor = t.armor
+	damage = t.damage
+	attack_cooldown = t.cooldown
+	attack_range = t.range
+	speed = t.speed
+	sight = t.sight
+	supply = t.supply
+	radius = t.radius
+	aggro_range = maxf(220.0, attack_range + 60.0)
+	leash_range = aggro_range + 100.0
+
+
+func _ready() -> void:
+	_cooldown = randf() * attack_cooldown
+	_retarget = randf() * RETARGET_INTERVAL
+	_facing = (game.MAP_SIZE * 0.5 - position).normalized()
+
+
+## Distance from a point to this unit's edge.
+func edge_dist(p: Vector2) -> float:
+	return p.distance_to(position) - radius
+
+
+## Edge-to-edge distance to a unit, building or mineral field.
+func gap_to(t) -> float:
+	return t.edge_dist(position) - radius
+
+
+## True while this unit is actually travelling (used by guards to keep out of its way).
+func is_walking() -> bool:
+	return _speed > 5.0
+
+
+## True for a worker busy with the mineral line (gatherers pass through one another).
+func is_gathering() -> bool:
+	return order == Order.GATHER or order == Order.RETURN
+
+
+## A guard is in the way when it's close in front of its ward's direction of travel.
+func _in_ward_way() -> bool:
+	var rel := position - escort.position
+	var ahead: float = rel.dot(escort._facing)
+	return ahead > 0.0 and ahead < 70.0 and absf(rel.dot(escort._facing.orthogonal())) < radius + escort.radius + 6.0
+
+
+func is_idle() -> bool:
+	return order == Order.IDLE and target == null
+
+
+func command_move(point: Vector2) -> void:
+	_stop_work()
+	order = Order.MOVE
+	goal = game.terrain.nearest_open(point)
+	target = null
+	_reset_progress()
+
+
+func command_attack_move(point: Vector2) -> void:
+	_stop_work()
+	order = Order.ATTACK_MOVE
+	goal = game.terrain.nearest_open(point)
+	target = null
+	_retarget = 0.0
+	_reset_progress()
+
+
+func command_attack(t: Node2D) -> void:
+	_stop_work()
+	order = Order.ATTACK
+	target = t
+	_reset_progress()
+
+
+func command_stop() -> void:
+	_stop_work()
+	order = Order.IDLE
+	target = null
+
+
+## Follow `ward` around, fighting anything that comes into aggro range near it.
+func command_protect(ward: Node2D) -> void:
+	_stop_work()
+	order = Order.PROTECT
+	escort = ward
+	target = null
+	_retarget = 0.0
+	_escort_offset = Vector2(randf_range(-1.9, 1.9), randf_range(30.0, 58.0))
+	_reset_progress()
+
+
+## Workers: mine from `m` and carry the minerals home, over and over.
+func command_gather(m) -> void:
+	if not is_worker:
+		command_move(m.position)
+		return
+	_stop_work()
+	mineral = m
+	target = null
+	order = Order.RETURN if carrying > 0 else Order.GATHER
+	_reset_progress()
+
+
+## Workers: take the minerals in hand to the nearest Command Center.
+func command_return() -> void:
+	if not is_worker or carrying <= 0:
+		return
+	var m = mineral
+	_stop_work()
+	mineral = m
+	target = null
+	order = Order.RETURN
+	_reset_progress()
+
+
+## Workers: go and construct (or resume constructing) a building.
+func command_build(site) -> void:
+	if not is_worker:
+		return
+	var resume = mineral if is_gathering() else null
+	_stop_work()
+	_resume_mineral = resume
+	build_site = site
+	target = null
+	order = Order.BUILD
+	_reset_progress()
+
+
+## Leaves any mineral line / construction job (frees the field we were mining).
+func _stop_work() -> void:
+	if mineral != null and is_instance_valid(mineral) and mineral.miner == self:
+		mineral.miner = null
+	_mine_time = 0.0
+	mineral = null
+	build_site = null
+	_resume_mineral = null
+
+
+func take_damage(amount: float, attacker_id: int) -> void:
+	if dead:
+		return
+	hp -= UnitTypes.hit_damage(amount, armor)
+	_hit_flash = 1.0
+	if hp <= 0.0:
+		die(attacker_id)
+
+
+func die(killer_id: int) -> void:
+	if dead:
+		return
+	_stop_work()
+	dead = true
+	game.on_unit_killed(self, killer_id)
+	queue_free()
+
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	_cooldown = maxf(_cooldown - delta, 0.0)
+	_shot_time = maxf(_shot_time - delta, 0.0)
+	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
+	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
+	_moved = false
+
+	if target != null and not game.is_valid_target(target):
+		target = null
+		if order == Order.ATTACK:
+			order = Order.IDLE
+
+	match order:
+		Order.MOVE:
+			if _arrive(goal, delta):
+				order = Order.IDLE
+		Order.ATTACK:
+			_engage(delta)
+		Order.GATHER:
+			_do_gather(delta)
+		Order.RETURN:
+			_do_return(delta)
+		Order.BUILD:
+			_do_build(delta)
+		_:
+			if order == Order.PROTECT and not game.is_valid_target(escort):
+				order = Order.IDLE  # ward died
+				escort = null
+			# Workers don't pick fights on their own while idle (as in StarCraft).
+			if not (is_worker and order == Order.IDLE):
+				_retarget -= delta
+				if _retarget <= 0.0:
+					_retarget = RETARGET_INTERVAL
+					_acquire_target()
+			if target != null and order == Order.PROTECT \
+					and target.position.distance_to(escort.position) > PROTECT_LEASH:
+				target = null  # don't get pulled away from the unit we're guarding
+			if target != null:
+				_engage(delta)
+			elif order == Order.ATTACK_MOVE and _arrive(goal, delta):
+				order = Order.IDLE
+			elif order == Order.PROTECT:
+				# Trail behind/beside the ward (relative to where it's heading) so we're not in its way.
+				var back: Vector2 = -escort._facing
+				var spot: Vector2 = escort.position + back.rotated(_escort_offset.x) * _escort_offset.y
+				if escort.is_walking() and _in_ward_way():
+					# We're in front of a moving ward: step out sideways instead of walking into it.
+					var side: Vector2 = escort._facing.orthogonal()
+					if side.dot(position - escort.position) < 0.0:
+						side = -side
+					spot = position + side * 40.0 + back * 10.0
+				if position.distance_to(spot) > 20.0:
+					_navigate(spot, delta)
+
+	if not _moved:
+		_speed = 0.0  # stopped: the next move starts from rest
+	game.separate(self)
+	queue_redraw()
+
+
+# --- Worker jobs ----------------------------------------------------------------
+
+func _do_gather(delta: float) -> void:
+	if carrying > 0:
+		order = Order.RETURN
+		return
+	if not game.is_valid_target(mineral):
+		mineral = game.find_mineral_near(position, 600.0, self)  # field ran out: try the next one
+		if mineral == null:
+			order = Order.IDLE
+			return
+	if _mine_time > 0.0:
+		_mine_time -= delta
+		_work(delta, mineral.position)
+		if _mine_time <= 0.0:
+			mineral.miner = null
+			carrying = mineral.take(CARRY)
+			order = Order.RETURN
+			_reset_progress()
+		return
+	if gap_to(mineral) > INTERACT:
+		_navigate(mineral.position, delta)
+		return
+	if mineral.is_free_for(self):
+		mineral.miner = self
+		_mine_time = MINE_TIME
+	else:
+		# Someone else is mining this one: hop to a free field close by, or wait our turn.
+		var alt = game.find_free_mineral_near(mineral.position, 130.0, self)
+		if alt != null:
+			mineral = alt
+			_reset_progress()
+
+
+func _do_return(delta: float) -> void:
+	var hq = game.nearest_dropoff(self)
+	if hq == null or carrying <= 0:
+		order = Order.GATHER if mineral != null and carrying <= 0 else Order.IDLE
+		return
+	if gap_to(hq) > INTERACT:
+		_navigate(hq.position, delta)
+		return
+	game.deposit(player_id, carrying)
+	carrying = 0
+	order = Order.GATHER if mineral != null else Order.IDLE
+	_reset_progress()
+
+
+func _do_build(delta: float) -> void:
+	if not game.is_valid_target(build_site) or not build_site.constructing:
+		_finish_build()
+		return
+	if gap_to(build_site) > INTERACT:
+		_navigate(build_site.position, delta)
+		return
+	build_site.builder = self
+	_work(delta, build_site.position)
+
+
+## Called when our building is finished (or gone): go back to mining if we were.
+func _finish_build() -> void:
+	var resume = _resume_mineral
+	build_site = null
+	_resume_mineral = null
+	order = Order.IDLE
+	if resume != null and game.is_valid_target(resume):
+		command_gather(resume)
+	elif carrying > 0:
+		command_return()
+
+
+## Mining / hammering animation: a lunge at the work every half second.
+func _work(delta: float, at: Vector2) -> void:
+	_facing = (at - position).normalized()
+	_work_anim -= delta
+	if _work_anim <= 0.0:
+		_work_anim = 0.5
+		_fire_anim = 1.0
+
+
+# --- Combat -----------------------------------------------------------------------
+
+func _acquire_target() -> void:
+	# Keep shooting a unit that's already in range; otherwise look for the best enemy nearby.
+	if target != null and not target.is_building and gap_to(target) <= attack_range:
+		return
+	var found = game.find_enemy_target(self, aggro_range)
+	if found != null:
+		target = found
+	elif target != null and position.distance_to(target.position) > leash_range:
+		target = null
+
+
+func _engage(delta: float) -> void:
+	_last_dist = INF
+	if gap_to(target) > attack_range:
+		_navigate(target.position, delta)
+		return
+	if _cooldown <= 0.0 and not game.terrain.has_los(position, target.position, 0.0, true):
+		_navigate(target.position, delta)  # in range but a wall is in the way
+		return
+	var to_t := target.position - position
+	_facing = to_t.normalized()
+	if _cooldown <= 0.0:
+		_cooldown = attack_cooldown
+		_shot_time = 0.08
+		_shot_to = target.position if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
+		_fire_anim = 1.0
+		game.on_unit_fired(self, target)
+		target.take_damage(damage, player_id)
+		if target.dead and not target.is_building:
+			kills += 1
+
+
+# --- Movement ---------------------------------------------------------------------
+
+func _move(point: Vector2, delta: float) -> void:
+	var v := point - position
+	var dist := v.length()
+	if dist < 0.5:
+		return
+	_facing = v / dist
+	_speed = minf(_speed + ACCEL * delta, speed)
+	_moved = true
+	position += _facing * minf(_speed * delta, dist)
+
+
+## Moves toward point; returns true once arrived (or jammed in a crowd near the goal).
+func _arrive(point: Vector2, delta: float) -> bool:
+	var dist := position.distance_to(point)
+	if dist <= 6.0:
+		return true
+	if dist < 48.0:
+		if _last_dist - dist < speed * delta * 0.3:
+			_stuck += delta
+			if _stuck > 0.35:
+				return true
+		else:
+			_stuck = 0.0
+	_last_dist = dist
+	_navigate(point, delta)
+	return false
+
+
+func _reset_progress() -> void:
+	_stuck = 0.0
+	_last_dist = INF
+	_path = PackedVector2Array()
+	_nav_timer = 0.0
+
+
+## Moves toward point, walking around walls and buildings via the terrain's A* paths.
+## Checks are throttled: line-of-sight and path updates run every NAV_INTERVAL.
+func _navigate(point: Vector2, delta: float) -> void:
+	var terrain = game.terrain
+	_nav_timer -= delta
+	if _nav_timer <= 0.0:
+		_nav_timer = NAV_INTERVAL + randf() * 0.05
+		_direct = terrain.has_los(position, point, radius)
+		if _direct:
+			_path = PackedVector2Array()
+		else:
+			if _path.is_empty() or _path_dest.distance_to(point) > 40.0:
+				_path = terrain.find_path(position, point)
+				_path_idx = 0
+				_path_dest = point
+			# Skip waypoints we can already walk straight to.
+			while _path_idx < _path.size() - 1 and terrain.has_los(position, _path[_path_idx + 1], radius):
+				_path_idx += 1
+	if _direct or _path.is_empty():
+		_move(point, delta)
+		return
+	if _path_idx < _path.size() - 1 and position.distance_to(_path[_path_idx]) < 12.0:
+		_path_idx += 1
+	if _path_idx >= _path.size() - 1 and position.distance_to(_path[_path_idx]) < 16.0:
+		_move(point, delta)  # end of the path (next to a building or mineral): step right up to it
+		return
+	_move(_path[_path_idx], delta)
+
+
+func _draw() -> void:
+	if selected:
+		draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 24, Color(0.4, 1.0, 0.4), 1.5)
+	# Attack animation: ranged units kick back from the recoil, melee units lunge at the target.
+	var melee := attack_range < 60.0
+	var kick := _fire_anim * _fire_anim
+	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
+	var tint := color.lerp(Color.WHITE, _hit_flash * 0.7)  # flashes white when hit
+	UnitTypes.draw_body(self, type_id, body, radius * (1.0 + kick * 0.08), _facing, tint)
+	if carrying > 0:
+		# A mineral chunk held in front.
+		var at := body + _facing * (radius + 3.0)
+		var s := 4.0
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
+	var muzzle := body + _facing * radius * float(UnitTypes.get_type(type_id).barrel[0])
+	if _shot_time > 0.0 and not melee:
+		draw_line(muzzle, _shot_to - position, Color(1.0, 0.95, 0.6, 0.9), 2.0)
+		draw_line(muzzle, _shot_to - position, Color(1.0, 1.0, 1.0, 0.6), 0.8)
+	if _fire_anim > 0.4:
+		var f := (_fire_anim - 0.4) / 0.6
+		if melee:  # swipe arc in front
+			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
+			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
+		else:  # muzzle flash
+			draw_circle(muzzle, 2.0 + 4.0 * f, Color(1.0, 0.9, 0.5, f))
+			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
+	if hp < max_hp or selected:
+		var w := 22.0
+		var top := Vector2(-w * 0.5, -radius - 8.0)
+		draw_rect(Rect2(top, Vector2(w, 4.0)), Color(0, 0, 0, 0.7))
+		var frac := clampf(hp / max_hp, 0.0, 1.0)
+		draw_rect(Rect2(top, Vector2(w * frac, 4.0)), Color(1.0 - frac, frac, 0.2))

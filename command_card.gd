@@ -1,0 +1,189 @@
+extends Control
+## Command card (bottom right): a 4x3 grid of icon buttons with hotkeys. Its contents depend
+## on the selection (main.gd's card_buttons()): unit commands, a worker's build menu, or a
+## building's production. Hovering shows the command's name and cost.
+
+const UnitTypes = preload("res://unit_types.gd")
+
+const BTN := 40.0
+const GAP := 5.0
+const PAD := 8.0
+const COLS := 4
+const ROWS := 3
+
+const GREEN := Color(0.45, 1.0, 0.45)
+const RED := Color(1.0, 0.35, 0.3)
+const BLUE := Color(0.45, 0.7, 1.0)
+const WHITE := Color(0.92, 0.95, 0.9)
+const MINERAL := Color(0.45, 0.85, 1.0)
+
+var game  # main.gd
+var _hover := -1
+var _buttons: Array = []
+
+
+static func card_size() -> Vector2:
+	return Vector2(PAD * 2 + COLS * BTN + (COLS - 1) * GAP, PAD * 2 + ROWS * BTN + (ROWS - 1) * GAP)
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _process(_delta: float) -> void:
+	_buttons = game.card_buttons()
+	queue_redraw()
+
+
+func _button_rect(i: int) -> Rect2:
+	return Rect2(Vector2(PAD + (i % COLS) * (BTN + GAP), PAD + floori(float(i) / COLS) * (BTN + GAP)), Vector2(BTN, BTN))
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.08, 0.07, 0.88))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.45, 0.5, 0.42), false, 2.0)
+	var font := ThemeDB.fallback_font
+	for i in _buttons.size():
+		var b = _buttons[i]
+		if b == null:
+			continue
+		var r := _button_rect(i)
+		var on: bool = b.enabled
+		var active: bool = b.mode != "" and game.target_mode == b.mode
+		var bg := Color(0.16, 0.2, 0.17) if on else Color(0.1, 0.12, 0.11)
+		if i == _hover and on:
+			bg = bg.lightened(0.15)
+		draw_rect(r, bg)
+		draw_rect(r, (Color(1, 0.85, 0.3) if active else Color(0.4, 0.45, 0.38)), false, 3.0 if active else 1.5)
+		draw_icon(self, b.id, r.get_center() + Vector2(1, 3), BTN * 0.26, 1.0 if on else 0.3)
+		draw_string(font, r.position + Vector2(3, 11), b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.7 if on else 0.25))
+	if _hover >= 0 and _hover < _buttons.size() and _buttons[_hover] != null:
+		# Hover name (and cost), just above the card.
+		var b = _buttons[_hover]
+		var label: String = b.name
+		if b.cost > 0:
+			label += "   %d minerals" % b.cost
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var pos := Vector2(_button_rect(_hover).get_center().x - w * 0.5, -8)
+		pos.x = clampf(pos.x, minf(0.0, size.x - w), maxf(0.0, size.x - w))
+		draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
+		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, WHITE)
+
+
+## Icons, also used for the targeting cursor on the map.
+static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha := 1.0, width := 3.0) -> void:
+	if id.begins_with("train_"):
+		UnitTypes.draw_body(c, id.trim_prefix("train_"), at, s * 0.8, Vector2.RIGHT, Color(WHITE, alpha))
+		return
+	if id.begins_with("build_") or id.begins_with("place:"):
+		_draw_building_icon(c, id.get_slice("_", 1) if id.begins_with("build_") else id.get_slice(":", 1), at, s, alpha)
+		return
+	match id:
+		"move":  # arrow
+			var col := Color(GREEN, alpha)
+			c.draw_line(at + Vector2(-s, s), at + Vector2(s * 0.7, -s * 0.7), col, width)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(s, -s), at + Vector2(s * 0.05, -s * 0.85), at + Vector2(s * 0.85, -s * 0.05)]), col)
+		"attack":  # crosshair
+			var col := Color(RED, alpha)
+			c.draw_arc(at, s * 0.65, 0.0, TAU, 24, col, width)
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				c.draw_line(at + d * s * 0.3, at + d * s * 1.05, col, width)
+		"stop":  # octagon
+			var pts := PackedVector2Array()
+			for k in 8:
+				pts.append(at + Vector2.RIGHT.rotated(PI / 8.0 + k * TAU / 8.0) * s)
+			c.draw_colored_polygon(pts, Color(RED, alpha * 0.85))
+			c.draw_rect(Rect2(at - Vector2(s * 0.5, s * 0.14), Vector2(s, s * 0.28)), Color(WHITE, alpha))
+		"protect":  # shield
+			var col := Color(BLUE, alpha)
+			var shield := PackedVector2Array([
+				at + Vector2(0, -s), at + Vector2(s * 0.85, -s * 0.65), at + Vector2(s * 0.75, s * 0.2),
+				at + Vector2(0, s), at + Vector2(-s * 0.75, s * 0.2), at + Vector2(-s * 0.85, -s * 0.65),
+			])
+			c.draw_colored_polygon(shield, Color(col, alpha * 0.35))
+			var outline := shield.duplicate()
+			outline.append(shield[0])
+			c.draw_polyline(outline, col, width)
+		"gather":  # mineral crystal
+			var col := Color(MINERAL, alpha)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.6, 0), at + Vector2(0, s * 0.8), at + Vector2(-s * 0.6, 0)]), col)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.6, 0), at + Vector2(0, s * 0.8)]), Color(col.lightened(0.4), alpha))
+		"return":  # crystal with an arrow home
+			var col := Color(MINERAL, alpha)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.3, -s * 0.9), at + Vector2(s * 0.2, -s * 0.2), at + Vector2(-s * 0.3, s * 0.4), at + Vector2(-s * 0.8, -s * 0.2)]), col)
+			c.draw_line(at + Vector2(-s * 0.2, s * 0.8), at + Vector2(s * 0.9, s * 0.8), Color(WHITE, alpha), width)
+			c.draw_line(at + Vector2(s * 0.9, s * 0.8), at + Vector2(s * 0.5, s * 0.45), Color(WHITE, alpha), width)
+		"build":  # hammer
+			var col := Color(WHITE, alpha)
+			c.draw_line(at + Vector2(-s * 0.7, s * 0.9), at + Vector2(s * 0.3, -s * 0.2), Color(0.75, 0.55, 0.3, alpha), width * 1.2)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.1, -s * 0.6), at + Vector2(s * 0.5, -s * 1.0), at + Vector2(s * 1.0, -s * 0.4), at + Vector2(s * 0.5, -s * 0.1)]), col)
+		"back", "cancel":  # X
+			var col := Color(RED, alpha)
+			c.draw_line(at + Vector2(-s, -s) * 0.7, at + Vector2(s, s) * 0.7, col, width)
+			c.draw_line(at + Vector2(s, -s) * 0.7, at + Vector2(-s, s) * 0.7, col, width)
+		"army":  # three units
+			for off in [Vector2(-s * 0.55, s * 0.3), Vector2(s * 0.55, s * 0.3), Vector2(0, -s * 0.45)]:
+				c.draw_circle(at + off, s * 0.38, Color(GREEN, alpha))
+				c.draw_arc(at + off, s * 0.38, 0.0, TAU, 16, Color(0, 0, 0, alpha * 0.6), 1.5)
+		"base":  # house
+			var col := Color(WHITE, alpha)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s, -s * 0.1), at + Vector2(-s, -s * 0.1)]), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.7, -s * 0.1), Vector2(s * 1.4, s * 1.0)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.2, s * 0.35), Vector2(s * 0.4, s * 0.55)), Color(0.1, 0.12, 0.11, alpha))
+		"fullscreen":  # four corners
+			var col := Color(WHITE, alpha)
+			for sx in [-1.0, 1.0]:
+				for sy in [-1.0, 1.0]:
+					var corner := at + Vector2(sx, sy) * s
+					c.draw_line(corner, corner - Vector2(sx * s * 0.6, 0), col, width)
+					c.draw_line(corner, corner - Vector2(0, sy * s * 0.6), col, width)
+		"help":  # question mark in a circle
+			var col := Color(WHITE, alpha)
+			c.draw_arc(at, s, 0.0, TAU, 24, col, width * 0.7)
+			var font := ThemeDB.fallback_font
+			var w := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.5)).x
+			c.draw_string(font, at + Vector2(-w * 0.5, s * 0.5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.5), col)
+
+
+static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: float, alpha: float) -> void:
+	var col := Color(WHITE, alpha)
+	var dark := Color(0.1, 0.12, 0.11, alpha)
+	match kind:
+		"hq":
+			c.draw_rect(Rect2(at - Vector2(s, s), Vector2(s, s) * 2.0), col)
+			c.draw_rect(Rect2(at - Vector2(s, s) * 0.45, Vector2(s, s) * 0.9), dark)
+		"barracks":
+			c.draw_rect(Rect2(at - Vector2(s, s * 0.8), Vector2(s * 2.0, s * 1.6)), col)
+			for i in 3:
+				c.draw_rect(Rect2(at + Vector2(-s * 0.75 + i * s * 0.55, 0.0), Vector2(s * 0.35, s * 0.6)), dark)
+		_:  # depot
+			c.draw_rect(Rect2(at - Vector2(s, s) * 0.7, Vector2(s, s) * 1.4), col)
+			c.draw_line(at + Vector2(-s * 0.5, 0), at + Vector2(s * 0.5, 0), dark, 2.5)
+			c.draw_line(at + Vector2(0, -s * 0.5), at + Vector2(0, s * 0.5), dark, 2.5)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_hover = -1
+		for i in _buttons.size():
+			if _buttons[i] != null and _button_rect(i).has_point(event.position):
+				_hover = i
+	elif event is InputEventMouseButton:
+		accept_event()
+		if event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if game._dragging and not event.pressed:
+			game.finish_drag(event.shift_pressed)
+			return
+		if not event.pressed:
+			return
+		for i in _buttons.size():
+			var b = _buttons[i]
+			if b != null and b.enabled and _button_rect(i).has_point(event.position):
+				game.run_card_command(b.id)
+				return
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_MOUSE_EXIT:
+		_hover = -1

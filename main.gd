@@ -1,0 +1,1701 @@
+extends Node2D
+## 1v1 real-time strategy prototype. Each player starts with a Command Center, 12 Workers and
+## 50 minerals. Workers mine minerals and construct Supply Depots and Barracks; Barracks train
+## Marines. Destroy every enemy building to win. Combat stats follow StarCraft II (unit_types.gd).
+
+const Unit = preload("res://unit.gd")
+const Building = preload("res://building.gd")
+const Mineral = preload("res://mineral.gd")
+const Terrain = preload("res://terrain.gd")
+const Forest = preload("res://forest.gd")
+const SelectionBar = preload("res://selection_bar.gd")
+const CommandCard = preload("res://command_card.gd")
+const UnitTypes = preload("res://unit_types.gd")
+const Sfx = preload("res://sfx.gd")
+
+const MAP_SIZE := Vector2(3200, 3200)
+const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
+const HUMAN := 0
+const START_WORKERS := 12
+const START_MINERALS := 50
+const PLAYER_COLORS := [Color(0.25, 0.55, 1.0), Color(0.95, 0.3, 0.3)]
+const PLAYER_NAMES := ["Blue (You)", "Red"]
+# Command Center centre cells: the two players start in opposite corners; the other two
+# corners are free expansions with their own minerals.
+const START_CELLS := [Vector2i(7, 72), Vector2i(72, 7)]
+const EXPANSION_CELLS := [Vector2i(7, 7), Vector2i(72, 72)]
+
+const CAM_SPEED := 1100.0  # arrow-key panning, in screen pixels per second
+const EDGE_SPEED := 1500.0  # edge panning speed with the mouse right at the window edge
+const EDGE_MARGIN := 70.0  # edge panning starts this close to the window edge (slow) and speeds up toward it
+const EDGE_MARGIN_HUD := 12.0  # ...but only this close while pointing at the bottom bar (none over minimap/command card)
+const ZOOM_DEFAULT := 1.5
+const ZOOM_MIN := 0.75
+const ZOOM_MAX := 2.2
+const FOG_INTERVAL := 0.1
+const DRAG_THRESHOLD := 6.0
+
+
+class Player:
+	var id: int
+	var name: String
+	var color: Color
+	var start_cell: Vector2i
+	var minerals := START_MINERALS
+	var mined := 0          # total minerals gathered (stats)
+	var supply_used := 0    # living units plus units in production
+	var supply_cap := 0
+	var kills := 0
+	var alive := true
+	var ai_timer := 0.0
+	var waves_sent := 0
+
+
+var terrain = Terrain.new()
+var players: Array[Player] = []
+var units: Array = []
+var buildings: Array = []
+var minerals: Array = []
+var selection: Array = []
+var selected_building = null
+var control_groups := {}
+var target_mode := ""  # "", "move", "attack", "protect", "gather" or "place:<building>": what the next left-click does
+var card_page := ""    # "" or "build" (a worker's build menu)
+var game_over := false
+var match_time := 0.0
+var hud_timer: Label
+var hud_announce: Label
+var command_card: Control
+var help_label: Label
+var console_input: LineEdit
+var console_log: Label
+var _console_lines: Array = []
+var _console_log_time := 0.0
+var _announce_time := 0.0
+
+var _grid := {}
+var _effects: Array = []
+var _dragging := false
+var _drag_start_world := Vector2.ZERO
+var _drag_start_screen := Vector2.ZERO
+var _panning := false
+
+var _autotest_time := 0.0  # >0 when run with `-- --autotest=SECONDS`
+var _autotest_shot := ""
+
+var camera: Camera2D
+var unit_layer: Node2D
+var building_layer: Node2D
+var overlay: Node2D
+var hud_status: Label
+var hud_resources: RichTextLabel
+var sfx  # sfx.gd
+var hud_center: Label
+var minimap: Control
+var selection_bar: Control
+const BAR_HEIGHT := 150.0
+var _minimap_dragging := false
+var _borderless_full := false  # windowed-fullscreen state (see toggle_fullscreen)
+var _windowed_rect := Rect2i(Vector2i(100, 100), Vector2i(1280, 720))
+var _minimap_terrain: ImageTexture
+
+# Fog of war (for the human player), one cell per terrain tile.
+var fog_enabled := true
+var fog_tex: ImageTexture
+var _fog_layer: Node2D
+var _fog_img: Image
+var _fog_visible := PackedByteArray()
+var _fog_seen := PackedByteArray()
+var _fog_timer := 0.0
+
+const MINIMAP_SIZE := 220.0
+
+
+func _ready() -> void:
+	randomize()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--autotest="):
+			_autotest_time = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--shot="):
+			_autotest_shot = arg.get_slice("=", 1)
+	if _autotest_time > 0.0:
+		Engine.time_scale = 4.0
+
+	sfx = Sfx.new()
+	add_child(sfx)
+
+	var forest := Forest.new()
+	forest.setup(terrain, MAP_SIZE)
+	add_child(forest)
+	building_layer = Node2D.new()
+	add_child(building_layer)
+	unit_layer = Node2D.new()
+	add_child(unit_layer)
+	overlay = Node2D.new()
+	overlay.z_index = 100
+	add_child(overlay)
+	overlay.draw.connect(_draw_overlay)
+	camera = Camera2D.new()
+	add_child(camera)
+	camera.make_current()
+	camera.zoom = Vector2.ONE * ZOOM_DEFAULT
+	_init_fog()
+
+	_build_hud()
+	_create_players()
+	_center_on_base()
+	_update_fog()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--console="):  # debug: run a console command at startup
+			_on_console_submitted(arg.get_slice("=", 1))
+	if "--overview" in OS.get_cmdline_user_args():  # debug: whole-map view for screenshots
+		camera.position = MAP_SIZE * 0.5
+		camera.zoom = Vector2.ONE * 0.22
+	if "--nofog" in OS.get_cmdline_user_args():
+		fog_enabled = false
+
+
+func _create_players() -> void:
+	for c in START_CELLS + EXPANSION_CELLS:
+		_place_minerals(c)
+	for i in PLAYER_NAMES.size():
+		var p := Player.new()
+		p.id = i
+		p.name = PLAYER_NAMES[i]
+		p.color = PLAYER_COLORS[i]
+		p.start_cell = START_CELLS[i]
+		p.ai_timer = 1.0
+		players.append(p)
+		var hq = place_building(p, "hq", START_CELLS[i] - Vector2i.ONE, true)
+		# Starting workers in a ring on the side facing the map centre, each sent to mine.
+		var out: Vector2 = (MAP_SIZE * 0.5 - hq.position).normalized()
+		for k in START_WORKERS:
+			var ang := (float(k) / (START_WORKERS - 1) - 0.5) * PI * 1.1
+			var pos: Vector2 = hq.position + out.rotated(ang) * (hq.half + 22.0 + (k % 2) * 20.0)
+			var u = spawn_unit(p, "worker", terrain.nearest_open(pos))
+			var m = find_mineral_near(hq.position, 400.0, u)
+			if m != null:
+				u.command_gather(m)
+	_update_supply()
+
+
+## Eight mineral fields in an L around the corner side of a base site (centre cell c),
+## two cells out from the Command Center's edge.
+func _place_minerals(c: Vector2i) -> void:
+	var d := Vector2i(-1 if c.x < Terrain.HALF else 1, -1 if c.y < Terrain.HALF else 1)  # toward the corner
+	var offsets := [Vector2i(4, 0), Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 3),
+		Vector2i(3, 4), Vector2i(2, 4), Vector2i(1, 4), Vector2i(0, 4)]
+	for o in offsets:
+		var m := Mineral.new()
+		m.game = self
+		m.setup(c + Vector2i(o.x * d.x, o.y * d.y))
+		building_layer.add_child(m)
+		terrain.set_blocked(m.footprint(), true)
+		minerals.append(m)
+
+
+# --- Simulation ---------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	_rebuild_grid()
+	_fog_timer -= delta
+	if _fog_timer <= 0.0:
+		_fog_timer = FOG_INTERVAL
+		_update_fog()
+	if not game_over:
+		match_time += delta
+		_run_ai(delta)
+	for e in _effects:
+		e.t += delta
+	_effects = _effects.filter(func(e): return e.t < e.dur)
+
+	if _autotest_time > 0.0:
+		_autotest_time -= delta
+		if _autotest_time <= 0.0:
+			_finish_autotest()
+
+
+## reserved: its supply was already taken when it was queued for training.
+func spawn_unit(p: Player, type_id: String, pos: Vector2, reserved := false):
+	var u := Unit.new()
+	u.set_type(type_id)
+	u.game = self
+	u.player_id = p.id
+	u.color = p.color
+	u.position = pos
+	unit_layer.add_child(u)
+	if p.id != HUMAN:
+		u.visible = is_visible_at(u.position)
+	units.append(u)
+	if not reserved:
+		p.supply_used += u.supply
+	return u
+
+
+
+func place_building(p: Player, type_id: String, top_left: Vector2i, complete := false):
+	var b := Building.new()
+	b.setup(type_id, top_left, complete)
+	b.game = self
+	b.player_id = p.id
+	b.color = p.color
+	building_layer.add_child(b)
+	buildings.append(b)
+	terrain.set_blocked(b.footprint(), true)
+	_push_units_out(b.rect())
+	if p.id != HUMAN:
+		b.visible = _fog_seen.size() > 0 and _fog_seen[_fog_index(b.position)] == 1
+	return b
+
+
+## Units standing where a building goes up step out of the way.
+func _push_units_out(r: Rect2) -> void:
+	for u in units:
+		if r.grow(u.radius).has_point(u.position):
+			u.position = terrain.nearest_open(u.position)
+
+
+func _is_ai(player_id: int) -> bool:
+	return player_id != HUMAN or _autotest_time > 0.0
+
+
+func is_valid_target(t) -> bool:
+	return t != null and is_instance_valid(t) and not t.dead
+
+
+# --- Economy --------------------------------------------------------------------
+
+func _update_supply() -> void:
+	for p in players:
+		var cap := 0
+		for b in buildings:
+			if b.player_id == p.id:
+				cap += b.supply_provided()
+		p.supply_cap = mini(cap, UnitTypes.SUPPLY_MAX)
+
+
+func deposit(player_id: int, amount: int) -> void:
+	players[player_id].minerals += amount
+	players[player_id].mined += amount
+
+
+## Nearest finished Command Center of the unit's owner.
+func nearest_dropoff(u):
+	var best = null
+	var best_d := INF
+	for b in buildings:
+		if b.player_id == u.player_id and b.is_dropoff():
+			var d: float = b.edge_dist(u.position)
+			if d < best_d:
+				best_d = d
+				best = b
+	return best
+
+
+## Nearest mineral field to pos within r (a free one if there is one close by).
+func find_mineral_near(pos: Vector2, r: float, worker):
+	var free = find_free_mineral_near(pos, r, worker)
+	if free != null:
+		return free
+	var best = null
+	var best_d := r
+	for m in minerals:
+		var d: float = m.position.distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = m
+	return best
+
+
+## Nearest field within r of pos that no other worker is mining or heading to.
+func find_free_mineral_near(pos: Vector2, r: float, worker):
+	var taken := {}
+	for u in units:
+		if u != worker and u.is_worker and u.order == Unit.Order.GATHER and u.mineral != null and u.player_id == worker.player_id:
+			taken[u.mineral] = true
+	var best = null
+	var best_d := r
+	for m in minerals:
+		if taken.has(m) or not m.is_free_for(worker):
+			continue
+		var d: float = m.position.distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = m
+	return best
+
+
+func on_mineral_depleted(m) -> void:
+	minerals.erase(m)
+	terrain.set_blocked(m.footprint(), false)
+
+
+## Starts training a unit at a building. Returns false (and tells the human why) if it can't.
+func queue_unit(b, type_id: String) -> bool:
+	if not is_valid_target(b) or not b.can_train() or not b.info().trains.has(type_id):
+		return false
+	var p := players[b.player_id]
+	var t := UnitTypes.get_type(type_id)
+	if b.queue.size() >= Building.MAX_QUEUE:
+		_refuse(p, "The queue is full.")
+		return false
+	if p.minerals < t.cost:
+		_refuse(p, "Not enough minerals.")
+		return false
+	if p.supply_used + t.supply > p.supply_cap:
+		_refuse(p, "Not enough supply. Build more Supply Depots." if p.supply_cap < UnitTypes.SUPPLY_MAX else "Supply limit reached.")
+		return false
+	p.minerals -= t.cost
+	p.supply_used += t.supply
+	b.queue.append(type_id)
+	return true
+
+
+func cancel_training(b, index: int) -> void:
+	if not is_valid_target(b) or index < 0 or index >= b.queue.size():
+		return
+	var t := UnitTypes.get_type(b.queue[index])
+	var p := players[b.player_id]
+	p.minerals += t.cost
+	p.supply_used -= t.supply
+	b.queue.remove_at(index)
+	if index == 0:
+		b.train_progress = 0.0
+
+
+func _refuse(p: Player, text: String) -> void:
+	if p.id == HUMAN and not _is_ai(p.id):
+		announce(text, Color(1.0, 0.75, 0.4))
+
+
+func on_unit_trained(b, type_id: String) -> void:
+	var p := players[b.player_id]
+	var toward: Vector2 = b.rally_point if b.has_rally else MAP_SIZE * 0.5
+	var dir: Vector2 = (toward - b.position).normalized()
+	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
+	var u = spawn_unit(p, type_id, pos, true)
+	if u.is_worker and is_valid_target(b.rally_mineral):
+		u.command_gather(b.rally_mineral)
+	elif b.has_rally:
+		u.command_move(b.rally_point)
+	elif u.is_worker:
+		var m = find_mineral_near(b.position, 500.0, u)  # no rally: new workers go mining
+		if m != null:
+			u.command_gather(m)
+	if p.id == HUMAN:
+		sfx.play("ready", b.position)
+
+
+# --- Construction -------------------------------------------------------------------
+
+## Top-left cell of a building footprint centred under a world point.
+func placement_cell(world: Vector2, type_id: String) -> Vector2i:
+	var s: int = UnitTypes.get_building(type_id).size
+	return Vector2i(roundi(world.x / Terrain.CELL - s * 0.5), roundi(world.y / Terrain.CELL - s * 0.5))
+
+
+func can_place(type_id: String, top_left: Vector2i, margin := 0) -> bool:
+	var s: int = UnitTypes.get_building(type_id).size
+	var r := Rect2i(top_left, Vector2i.ONE * s)
+	if r.position.x < 1 or r.position.y < 1 or r.end.x > Terrain.SIZE - 1 or r.end.y > Terrain.SIZE - 1:
+		return false
+	return terrain.is_area_free(r.grow(margin))
+
+
+## Lays a building's foundation (paying for it) and sends the worker to construct it.
+func order_build(worker, type_id: String, top_left: Vector2i) -> bool:
+	var p := players[worker.player_id]
+	var info := UnitTypes.get_building(type_id)
+	if p.minerals < info.cost:
+		_refuse(p, "Not enough minerals.")
+		return false
+	if not can_place(type_id, top_left):
+		_refuse(p, "Can't build there.")
+		return false
+	p.minerals -= info.cost
+	var b = place_building(p, type_id, top_left)
+	worker.command_build(b)
+	return true
+
+
+func on_building_complete(b) -> void:
+	_update_supply()
+	if b.player_id == HUMAN:
+		sfx.play("ready", b.position)
+		announce("%s complete." % b.info().name, Color(0.7, 1.0, 0.7))
+
+
+func on_building_destroyed(b, killer_id: int) -> void:
+	buildings.erase(b)
+	terrain.set_blocked(b.footprint(), false)
+	if selected_building == b:
+		selected_building = null
+	var p := players[b.player_id]
+	for id in b.queue:  # refund supply held by units that will never come out
+		p.supply_used -= UnitTypes.get_type(id).supply
+	_update_supply()
+	if b.player_id == HUMAN or is_visible_at(b.position):
+		_add_effect("explosion", b.position, b.color, 0.8)
+		_add_debris(b.position, b.color, b.half * 0.6)
+		sfx.play("death", b.position, 0.6)
+	if killer_id >= 0:
+		players[killer_id].kills += 1
+	if not buildings.any(func(o): return o.player_id == p.id):
+		_eliminate(p)
+
+
+func _eliminate(p: Player) -> void:
+	p.alive = false
+	for u in units.duplicate():
+		if u.player_id == p.id:
+			u.die(-1)
+	announce("%s has been eliminated." % p.name, p.color)
+	_check_victory()
+
+
+func _check_victory() -> void:
+	var alive := players.filter(func(p): return p.alive)
+	if not players[HUMAN].alive and _autotest_time <= 0.0:
+		_end_game("DEFEAT")
+	elif alive.size() == 1:
+		_end_game("VICTORY" if alive[0].id == HUMAN else "%s WINS" % alive[0].name.to_upper())
+
+
+# --- AI -----------------------------------------------------------------------------
+
+const AI_WORKER_TARGET := 20
+const AI_MAX_BARRACKS := 4
+const AI_FIRST_WAVE := 8
+const AI_WAVE := 12
+
+
+func _run_ai(delta: float) -> void:
+	for p in players:
+		if not p.alive or not _is_ai(p.id):
+			continue
+		p.ai_timer -= delta
+		if p.ai_timer > 0.0:
+			continue
+		p.ai_timer = 1.0
+		_ai_tick(p)
+
+
+## A simple macro AI: constant workers, depots before getting supply blocked, up to four
+## Barracks, constant Marines, and attack waves once enough Marines are standing around.
+func _ai_tick(p: Player) -> void:
+	var mine := units.filter(func(u): return u.player_id == p.id)
+	var workers := mine.filter(func(u): return u.is_worker)
+	var army := mine.filter(func(u): return not u.is_worker)
+	var mine_b := buildings.filter(func(b): return b.player_id == p.id)
+	var hqs := mine_b.filter(func(b): return b.type_id == "hq" and not b.constructing)
+	var rax := mine_b.filter(func(b): return b.type_id == "barracks")
+	var building_now := mine_b.filter(func(b): return b.constructing)
+
+	# Idle workers go back to mining.
+	for w in workers:
+		if w.is_idle() and not hqs.is_empty():
+			var m = find_mineral_near(hqs[0].position, 600.0, w)
+			if m != null:
+				w.command_gather(m)
+	# Unfinished buildings whose builder died get a new one.
+	for b in building_now:
+		if not b._builder_working() and not workers.any(func(w): return w.build_site == b):
+			var w = _ai_pick_builder(workers, b.position)
+			if w != null:
+				w.command_build(b)
+
+	# Workers.
+	var queued_workers := 0
+	for hq in hqs:
+		queued_workers += hq.queue.count("worker")
+	for hq in hqs:
+		if hq.queue.is_empty() and workers.size() + queued_workers < AI_WORKER_TARGET:
+			if queue_unit(hq, "worker"):
+				queued_workers += 1
+
+	# Supply: build a depot when close to the cap (earlier once several Barracks are producing).
+	var pending := 0
+	for b in building_now:
+		pending += int(b.info().supply)
+	var spare := p.supply_cap + pending - p.supply_used
+	if p.supply_cap + pending < UnitTypes.SUPPLY_MAX and spare <= 3 + 2 * rax.size() \
+			and building_now.filter(func(b): return b.type_id == "depot").size() < 1 + floori(rax.size() / 3.0):
+		_ai_build(p, "depot", workers)
+	elif rax.size() < AI_MAX_BARRACKS and p.supply_cap >= 23 and workers.size() >= 14 \
+			and not building_now.any(func(b): return b.type_id == "barracks"):
+		_ai_build(p, "barracks", workers)
+
+	# Marines.
+	for b in rax:
+		if b.can_train() and b.queue.size() < 2:
+			queue_unit(b, "marine")
+
+	# Army: defend the base if it's attacked, otherwise attack in waves.
+	var threat = null
+	for b in mine_b:
+		var e = find_enemy_target(b, 500.0)
+		if e != null and not e.is_building:
+			threat = e
+			break
+	if threat != null:
+		for u in army:
+			if u.order != Unit.Order.ATTACK_MOVE or u.goal.distance_to(threat.position) > 300.0:
+				u.command_attack_move(threat.position)
+		return
+	var idle := army.filter(func(u): return u.is_idle())
+	var wave := AI_FIRST_WAVE if p.waves_sent == 0 else AI_WAVE
+	if idle.size() >= wave:
+		var goal = _ai_attack_goal(p, idle[0].position)
+		if goal != null:
+			p.waves_sent += 1
+			for u in idle:
+				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
+
+
+## Nearest enemy building to `from` (the AI knows where its opponents are, like an SC map preview).
+func _ai_attack_goal(p: Player, from: Vector2):
+	var best = null
+	var best_d := INF
+	for b in buildings:
+		if b.player_id != p.id:
+			var d := from.distance_to(b.position)
+			if d < best_d:
+				best_d = d
+				best = b.position
+	return best
+
+
+func _ai_build(p: Player, type_id: String, workers: Array) -> void:
+	if p.minerals < UnitTypes.get_building(type_id).cost:
+		return
+	var spot = _ai_find_spot(p, type_id)
+	if spot == null:
+		return
+	var center: Vector2 = (Vector2(spot) + Vector2.ONE * UnitTypes.get_building(type_id).size * 0.5) * Terrain.CELL
+	var w = _ai_pick_builder(workers, center)
+	if w != null:
+		order_build(w, type_id, spot)
+
+
+## Nearest mining worker that isn't carrying minerals (or any worker not already building).
+func _ai_pick_builder(workers: Array, near: Vector2):
+	var best = null
+	var best_d := INF
+	for w in workers:
+		if w.order == Unit.Order.BUILD:
+			continue
+		var d: float = w.position.distance_to(near) + (0.0 if w.carrying == 0 else 400.0)
+		if d < best_d:
+			best_d = d
+			best = w
+	return best
+
+
+## A free spot near the main base, on the side away from the minerals, with a one-cell gap
+## around it so units can always walk between buildings.
+func _ai_find_spot(p: Player, type_id: String):
+	var c := p.start_cell
+	var corner := Vector2(-1 if c.x < Terrain.HALF else 1, -1 if c.y < Terrain.HALF else 1).normalized()
+	var s: int = UnitTypes.get_building(type_id).size
+	for ring in range(3, 14):
+		var options := []
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var center := Vector2(dx, dy)
+				if center.normalized().dot(corner) > -0.2:
+					continue  # keep the mineral line (and the corner behind it) clear
+				var top_left := c + Vector2i(dx, dy) - Vector2i.ONE * floori(s / 2.0)
+				if can_place(type_id, top_left, 1):
+					options.append(top_left)
+		if not options.is_empty():
+			return options.pick_random()
+	return null
+
+
+# --- Units: lookups, targeting, separation ---------------------------------------
+
+func _rebuild_grid() -> void:
+	_grid.clear()
+	for u in units:
+		var key := Vector2i(floori(u.position.x / CELL), floori(u.position.y / CELL))
+		if _grid.has(key):
+			_grid[key].append(u)
+		else:
+			_grid[key] = [u]
+
+
+func units_near(pos: Vector2, r: float) -> Array:
+	var out := []
+	var r2 := r * r
+	for x in range(floori((pos.x - r) / CELL), floori((pos.x + r) / CELL) + 1):
+		for y in range(floori((pos.y - r) / CELL), floori((pos.y + r) / CELL) + 1):
+			var cell = _grid.get(Vector2i(x, y))
+			if cell == null:
+				continue
+			for u in cell:
+				if not u.dead and u.position.distance_squared_to(pos) <= r2:
+					out.append(u)
+	return out
+
+
+## Edge-to-edge distance between two units / buildings (building to building is approximate).
+func gap(a, b) -> float:
+	if not a.is_building:
+		return b.edge_dist(a.position) - a.radius
+	if not b.is_building:
+		return a.edge_dist(b.position) - b.radius
+	return b.edge_dist(a.position) - a.half
+
+
+## Best enemy for `u` (a unit or building) to attack within r of its edge: armed units first,
+## then workers, then buildings.
+func find_enemy_target(u, r: float):
+	var best = null
+	var best_score := INF
+	var reach: float = r + (u.half if u.is_building else 0.0)
+	for o in units_near(u.position, reach * 1.42 + 20.0):
+		if o.player_id == u.player_id:
+			continue
+		var d := gap(u, o)
+		if d > r:
+			continue
+		var score := d + (120.0 if o.is_worker else 0.0)
+		if score < best_score:
+			best_score = score
+			best = o
+	if best != null:
+		return best
+	for b in buildings:
+		if b.player_id != u.player_id:
+			var d := gap(u, b)
+			if d <= r and d < best_score:
+				best_score = d
+				best = b
+	return best
+
+
+## Pushes a unit out of overlapping neighbours, buildings and walls, and keeps it on the map.
+## Workers on the mineral line pass through each other (as in StarCraft), so mining never jams.
+func separate(u) -> void:
+	var ghost: bool = u.is_worker and u.is_gathering()
+	for o in units_near(u.position, Unit.RADIUS * 2.0):
+		if o == u:
+			continue
+		if ghost and o.is_worker and o.is_gathering():
+			continue
+		var d: Vector2 = u.position - o.position
+		var dist := d.length()
+		var min_d: float = u.radius + o.radius
+		if dist < min_d:
+			var dir := Vector2.RIGHT.rotated(randf() * TAU) if dist < 0.01 else d / dist
+			# Right of way: a unit never gets shoved by its own guard; the guard yields the full overlap.
+			var share := 0.5
+			if o.order == Unit.Order.PROTECT and o.escort == u:
+				share = 0.0
+			elif u.order == Unit.Order.PROTECT and u.escort == o:
+				share = 1.0
+				if o.is_walking():
+					dir = (dir + o._facing.orthogonal() * signf(o._facing.orthogonal().dot(d) + 0.001)).normalized()
+			elif ghost:
+				share = 0.15  # busy workers barely budge
+			u.position += dir * (min_d - dist) * share
+	u.position = terrain.push_out(u.position.clamp(Vector2.ONE * u.radius, MAP_SIZE - Vector2.ONE * u.radius), u.radius)
+
+
+func on_unit_killed(u, killer_id: int) -> void:
+	units.erase(u)
+	selection.erase(u)
+	players[u.player_id].supply_used -= u.supply
+	if killer_id >= 0 and killer_id != u.player_id:
+		players[killer_id].kills += 1
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		_add_effect("death", u.position, u.color, 0.4)
+		_add_debris(u.position, u.color, u.radius)
+		sfx.play("death", u.position, 10.0 / u.radius)
+
+
+## Sound for a unit's attack (and the impact), if the local player can see it.
+func on_unit_fired(u, target) -> void:
+	if u.player_id != HUMAN and not is_visible_at(u.position):
+		return
+	sfx.play("heavy" if u.attack_range < 60.0 else "shot", u.position, 10.0 / u.radius)
+	if not target.is_building:
+		sfx.play("hit", target.position)
+
+
+## Burst of fragments flying out from a dead unit.
+func _add_debris(pos: Vector2, color: Color, size: float) -> void:
+	var parts := []
+	for i in 9:
+		var dir := Vector2.RIGHT.rotated(randf() * TAU)
+		parts.append([dir * randf_range(50.0, 140.0), randf_range(1.5, 3.5) * size / 10.0, randf() * TAU])
+	_effects.append({"kind": "debris", "pos": pos, "color": color, "t": 0.0, "dur": 0.6, "parts": parts})
+
+
+# --- Console --------------------------------------------------------------------
+
+const CONSOLE_HELP := "Commands:  money - +1000 minerals   |   supply - +50 supply   |   fast - toggle 4x speed   |   help - this list"
+
+
+func open_console() -> void:
+	console_input.visible = true
+	console_input.clear()
+	console_input.grab_focus()
+	_console_log_time = INF  # keep the log up while typing
+
+
+func close_console() -> void:
+	console_input.visible = false
+	console_input.release_focus()
+	_console_log_time = 4.0
+
+
+func console_print(line: String) -> void:
+	_console_lines.append(line)
+	if _console_lines.size() > 6:
+		_console_lines.pop_front()
+	console_log.text = "\n".join(_console_lines)
+
+
+func _on_console_submitted(text: String) -> void:
+	var cmd := text.strip_edges().to_lower()
+	close_console()
+	if cmd.is_empty():
+		return
+	console_print("> " + cmd)
+	match cmd:
+		"money":
+			players[HUMAN].minerals += 1000
+			console_print("+1000 minerals.")
+		"supply":
+			players[HUMAN].supply_cap = mini(players[HUMAN].supply_cap + 50, UnitTypes.SUPPLY_MAX)
+			console_print("+50 supply (until the next building finishes or dies).")
+		"fast":
+			Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else 4.0
+			console_print("Game speed x%d." % Engine.time_scale)
+		"help", "?":
+			console_print(CONSOLE_HELP)
+		_:
+			console_print("Unknown command '%s'. Type help for a list." % cmd)
+
+
+func _update_console(delta: float) -> void:
+	if _console_log_time != INF:
+		_console_log_time = maxf(_console_log_time - delta / maxf(Engine.time_scale, 0.001), 0.0)
+	console_log.modulate.a = clampf(_console_log_time, 0.0, 1.0)
+
+
+# --- Commands (hotkeys and the command card both come through here) -----------------
+
+func _btn(id: String, key: String, name: String, mode := "", enabled := true, cost := 0) -> Dictionary:
+	return {"id": id, "key": key, "name": name, "mode": mode, "enabled": enabled, "cost": cost}
+
+
+## The command card's 12 slots (null = empty) for the current selection.
+## Row 1: unit commands, row 2: worker / building actions, row 3: always there.
+func card_buttons() -> Array:
+	var b := []
+	b.resize(12)
+	var me := players[HUMAN]
+	var has_worker := selection.any(func(u): return is_instance_valid(u) and u.is_worker)
+	var shadow_b := false  # true when B is taken by a contextual button
+	if not selection.is_empty():
+		if card_page == "build" and has_worker:
+			for i in UnitTypes.BUILD_ORDER.size():
+				var id: String = UnitTypes.BUILD_ORDER[i]
+				var info := UnitTypes.get_building(id)
+				b[i] = _btn("build_" + id, info.key, "Build " + info.name, "place:" + id, me.minerals >= info.cost, info.cost)
+			b[7] = _btn("back", "Esc", "Back")
+			shadow_b = true
+		else:
+			b[0] = _btn("move", "M", "Move", "move")
+			b[1] = _btn("attack", "A", "Attack-move", "attack")
+			b[2] = _btn("stop", "S", "Stop")
+			b[3] = _btn("protect", "Q", "Protect", "protect")
+			if has_worker:
+				b[4] = _btn("gather", "G", "Gather", "gather")
+				b[5] = _btn("return", "C", "Return cargo", "", selection.any(func(u): return is_instance_valid(u) and u.carrying > 0))
+				b[6] = _btn("build", "B", "Build")
+				shadow_b = true
+	elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
+		var sb = selected_building
+		if not sb.constructing:
+			var trains: Array = sb.info().trains
+			for i in trains.size():
+				var t := UnitTypes.get_type(trains[i])
+				b[4 + i] = _btn("train_" + trains[i], t.key, "Train " + t.name, "", me.minerals >= t.cost, t.cost)
+			if not sb.queue.is_empty():
+				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
+	b[8] = _btn("army", "F2", "Select army")
+	b[9] = _btn("base", "Bksp" if shadow_b else "B", "Select Command Center")
+	b[10] = _btn("fullscreen", "F11", "Fullscreen")
+	b[11] = _btn("help", "F1", "Controls")
+	return b
+
+
+func run_card_command(id: String) -> void:
+	if id.begins_with("build_"):
+		var type_id := id.trim_prefix("build_")
+		if players[HUMAN].minerals < UnitTypes.get_building(type_id).cost:
+			announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
+		else:
+			target_mode = "place:" + type_id
+		return
+	if id.begins_with("train_"):
+		queue_unit(selected_building, id.trim_prefix("train_"))
+		return
+	match id:
+		"move", "attack", "protect", "gather":
+			if not selection.is_empty():
+				target_mode = "" if target_mode == id else id  # pressing again cancels
+		"stop":
+			for u in selection:
+				u.command_stop()
+		"return":
+			for u in selection:
+				u.command_return()
+		"build":
+			card_page = "build"
+		"back":
+			card_page = ""
+			target_mode = ""
+		"cancel":
+			if is_valid_target(selected_building):
+				cancel_training(selected_building, selected_building.queue.size() - 1)
+		"army":
+			_set_selection(units.filter(func(u): return u.player_id == HUMAN and not u.is_worker))
+		"base":
+			var hqs := _own_buildings().filter(func(o): return o.type_id == "hq")
+			if not hqs.is_empty():
+				_set_selection([], hqs[0])
+				_center_on(hqs[0].position)
+		"fullscreen":
+			toggle_fullscreen()
+		"help":
+			help_label.visible = not help_label.visible
+
+
+func _own_buildings() -> Array:
+	return buildings.filter(func(b): return b.player_id == HUMAN)
+
+
+## Carries out the pending targeting command at a map position.
+func _apply_target_mode(world: Vector2, shift := false) -> void:
+	var mode := target_mode
+	target_mode = ""
+	if mode.begins_with("place:"):
+		var type_id := mode.trim_prefix("place:")
+		var top_left := placement_cell(world, type_id)
+		var workers := selection.filter(func(u): return is_instance_valid(u) and u.is_worker)
+		if workers.is_empty():
+			return
+		if not can_place(type_id, top_left):
+			announce("Can't build there.", Color(1.0, 0.75, 0.4))
+			target_mode = mode
+			return
+		# The nearest selected worker that isn't already constructing goes.
+		var center: Vector2 = (Vector2(top_left) + Vector2.ONE * UnitTypes.get_building(type_id).size * 0.5) * Terrain.CELL
+		var cost := func(w) -> float: return w.position.distance_to(center) + (10000.0 if w.order == Unit.Order.BUILD else 0.0)
+		workers.sort_custom(func(a, b): return cost.call(a) < cost.call(b))
+		if order_build(workers[0], type_id, top_left):
+			_add_effect("move", center, Color(0.4, 1.0, 0.4), 0.4)
+			if shift and players[HUMAN].minerals >= UnitTypes.get_building(type_id).cost:
+				target_mode = mode  # Shift: keep placing
+			else:
+				card_page = ""
+		return
+	match mode:
+		"move":
+			_command_at(world, false)
+		"attack":
+			_command_at(world, true)
+		"gather":
+			var m = _mineral_at(world)
+			var own = _own_building_at(world)
+			for u in selection:
+				if m != null:
+					u.command_gather(m)
+				elif own != null and own.is_dropoff():
+					u.command_return()
+			if m != null:
+				_add_effect("move", m.position, CommandCard.MINERAL, 0.5)
+		"protect":
+			var ward = _own_unit_at(world)
+			if ward == null:
+				return
+			for u in selection:
+				if u != ward:
+					u.command_protect(ward)
+			_add_effect("move", ward.position, CommandCard.BLUE, 0.5)
+
+
+func _own_unit_at(world: Vector2):
+	var best = null
+	var best_d := INF
+	for u in units_near(world, Unit.RADIUS + 6.0):
+		if u.player_id == HUMAN:
+			var d: float = u.position.distance_to(world)
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
+
+
+func _own_building_at(world: Vector2):
+	for b in buildings:
+		if b.player_id == HUMAN and b.rect().has_point(world):
+			return b
+	return null
+
+
+func _mineral_at(world: Vector2):
+	for m in minerals:
+		if m.edge_dist(world) <= 4.0:
+			return m
+	return null
+
+
+## Windowed fullscreen: a borderless window covering the current screen (no exclusive
+## video-mode switch, so alt-tabbing and other windows behave normally).
+func toggle_fullscreen() -> void:
+	var win := get_window()
+	if _borderless_full:
+		win.borderless = false
+		win.mode = Window.MODE_WINDOWED
+		win.size = _windowed_rect.size
+		win.position = _windowed_rect.position
+	else:
+		if win.mode != Window.MODE_WINDOWED:
+			win.mode = Window.MODE_WINDOWED  # e.g. un-maximise first
+		_windowed_rect = Rect2i(win.position, win.size)
+		var screen := win.current_screen
+		win.borderless = true
+		win.position = DisplayServer.screen_get_position(screen)
+		win.size = DisplayServer.screen_get_size(screen)
+	_borderless_full = not _borderless_full
+
+
+func announce(text: String, color: Color) -> void:
+	print("[%d:%02d] %s" % [int(match_time) / 60, int(match_time) % 60, text])
+	hud_announce.text = text
+	hud_announce.add_theme_color_override("font_color", color)
+	_announce_time = 3.0
+
+
+func _update_timer_hud(delta: float) -> void:
+	var t := int(match_time)
+	hud_timer.text = "%d:%02d" % [t / 60, t % 60]
+	_announce_time = maxf(_announce_time - delta / maxf(Engine.time_scale, 0.001), 0.0)
+	hud_announce.modulate.a = clampf(_announce_time, 0.0, 1.0)  # fade over the last second
+
+
+func _end_game(title: String) -> void:
+	game_over = true
+	fog_enabled = false  # reveal the map
+	target_mode = ""
+	hud_center.text = "%s\nMinerals gathered: %d    Kills: %d\n\nPress R to play again" % [title, players[HUMAN].mined, players[HUMAN].kills]
+	hud_center.visible = true
+
+
+# --- Fog of war ----------------------------------------------------------------
+
+func _init_fog() -> void:
+	var n := Terrain.SIZE * Terrain.SIZE
+	_fog_visible.resize(n)
+	_fog_seen.resize(n)
+	_fog_img = Image.create(Terrain.SIZE, Terrain.SIZE, false, Image.FORMAT_RGBA8)
+	fog_tex = ImageTexture.create_from_image(_fog_img)
+	_fog_layer = Node2D.new()
+	_fog_layer.z_index = 50  # above units and walls, below selection/markers
+	_fog_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # soft edges
+	add_child(_fog_layer)
+	_fog_layer.draw.connect(func(): _fog_layer.draw_texture_rect(fog_tex, Rect2(Vector2.ZERO, MAP_SIZE), false))
+
+
+func _reveal(pos: Vector2, sight: float) -> void:
+	var c := terrain.cell_of(pos)
+	var reach := ceili(sight / Terrain.CELL)
+	var r2 := (sight / Terrain.CELL) ** 2
+	for dy in range(-reach, reach + 1):
+		var y := c.y + dy
+		if y < 0 or y >= Terrain.SIZE:
+			continue
+		for dx in range(-reach, reach + 1):
+			var x := c.x + dx
+			if x < 0 or x >= Terrain.SIZE or dx * dx + dy * dy > r2:
+				continue
+			_fog_visible[y * Terrain.SIZE + x] = 1
+			_fog_seen[y * Terrain.SIZE + x] = 1
+
+
+func _update_fog() -> void:
+	if not fog_enabled:
+		_fog_visible.fill(1)
+		_fog_seen.fill(1)
+	else:
+		_fog_visible.fill(0)
+		for b in buildings:
+			if b.player_id == HUMAN:
+				_reveal(b.position, b.sight if not b.constructing else b.sight * 0.5)
+		for u in units:
+			if u.player_id == HUMAN:
+				_reveal(u.position, u.sight)
+	var hidden := Color(0, 0, 0, 0.92)    # never seen
+	var explored := Color(0, 0, 0, 0.5)   # seen before, not currently in sight
+	var clear := Color(0, 0, 0, 0)
+	for i in _fog_visible.size():
+		var col := clear if _fog_visible[i] else (explored if _fog_seen[i] else hidden)
+		_fog_img.set_pixel(i % Terrain.SIZE, i / Terrain.SIZE, col)
+	fog_tex.update(_fog_img)
+	for u in units:
+		if u.player_id != HUMAN:
+			u.visible = is_visible_at(u.position)
+	for b in buildings:
+		if b.player_id != HUMAN and not b.visible:
+			b.visible = _fog_seen[_fog_index(b.position)] == 1  # once spotted, stays on the map
+
+
+func _fog_index(pos: Vector2) -> int:
+	var c := terrain.cell_of(pos)
+	return clampi(c.y, 0, Terrain.SIZE - 1) * Terrain.SIZE + clampi(c.x, 0, Terrain.SIZE - 1)
+
+
+func is_visible_at(pos: Vector2) -> bool:
+	return _fog_visible[_fog_index(pos)] == 1
+
+
+# --- Input --------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		_handle_mouse_button(event)
+	elif event is InputEventMouseMotion and _panning:
+		camera.position -= event.relative / camera.zoom
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_handle_key(event)
+
+
+## Completes a left-button drag or click selection at the current mouse position.
+## Also called by HUD panels when the button is released over them.
+func finish_drag(additive: bool) -> void:
+	_dragging = false
+	var world := get_global_mouse_position()
+	if get_viewport().get_mouse_position().distance_to(_drag_start_screen) > DRAG_THRESHOLD:
+		_box_select(Rect2(_drag_start_world, world - _drag_start_world).abs(), additive)
+	else:
+		_click_select(world, additive)
+
+
+func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	var world := get_global_mouse_position()
+	match event.button_index:
+		MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				if target_mode != "":
+					_apply_target_mode(world, event.shift_pressed)
+					return
+				_dragging = true
+				_drag_start_world = world
+				_drag_start_screen = event.position
+			elif _dragging:
+				finish_drag(event.shift_pressed)
+		MOUSE_BUTTON_RIGHT:
+			if event.pressed:
+				if target_mode != "":
+					target_mode = ""  # right-click cancels targeting
+				elif not selection.is_empty():
+					_command_at(world, false)
+				elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
+					_set_rally(selected_building, world)
+		MOUSE_BUTTON_MIDDLE:
+			_panning = event.pressed
+		MOUSE_BUTTON_WHEEL_UP:
+			if event.pressed:
+				camera.zoom = Vector2.ONE * clampf(camera.zoom.x * 1.1, ZOOM_MIN, ZOOM_MAX)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if event.pressed:
+				camera.zoom = Vector2.ONE * clampf(camera.zoom.x / 1.1, ZOOM_MIN, ZOOM_MAX)
+
+
+func _set_rally(b, world: Vector2) -> void:
+	if b.info().trains.is_empty():
+		return
+	b.has_rally = true
+	b.rally_point = world
+	b.rally_mineral = _mineral_at(world) if b.type_id == "hq" else null
+	if b.rally_mineral != null:
+		b.rally_point = b.rally_mineral.position
+	_add_effect("move", b.rally_point, Color(0.4, 1.0, 0.4), 0.4)
+
+
+func _handle_key(event: InputEventKey) -> void:
+	var key := event.keycode
+	if key >= KEY_1 and key <= KEY_9:
+		var slot := key - KEY_0
+		if event.ctrl_pressed:
+			control_groups[slot] = {"units": selection.duplicate(), "building": selected_building}
+		elif control_groups.has(slot):
+			var g: Dictionary = control_groups[slot]
+			var alive: Array = g.units.filter(func(u): return is_valid_target(u))
+			if not alive.is_empty():
+				_set_selection(alive)
+			elif is_valid_target(g.building):
+				_set_selection([], g.building)
+		return
+	# Contextual buttons on the command card take their hotkeys first.
+	if not event.ctrl_pressed and not event.alt_pressed:
+		for b in card_buttons():
+			if b != null and b.key.length() == 1 and OS.find_keycode_from_string(b.key) == key:
+				if b.enabled:
+					run_card_command(b.id)
+				elif b.cost > 0:
+					announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
+				return
+	match key:
+		KEY_F2:
+			run_card_command("army")
+		KEY_F1:
+			run_card_command("help")
+		KEY_BACKSPACE, KEY_B:
+			run_card_command("base")
+		KEY_SPACE:
+			_center_on_base()
+		KEY_ESCAPE:
+			if target_mode != "":
+				target_mode = ""
+			elif card_page != "":
+				card_page = ""
+			elif selection.is_empty() and is_valid_target(selected_building) and not selected_building.queue.is_empty():
+				run_card_command("cancel")
+			else:
+				_set_selection([])
+		KEY_R:
+			if game_over:
+				get_tree().reload_current_scene()
+		KEY_F11:
+			toggle_fullscreen()
+		KEY_ENTER, KEY_KP_ENTER:
+			if event.alt_pressed:
+				toggle_fullscreen()
+			else:
+				open_console()
+
+
+func _set_selection(new_units: Array, building = null) -> void:
+	for u in selection:
+		if is_instance_valid(u):
+			u.selected = false
+	if selected_building != null and is_instance_valid(selected_building):
+		selected_building.selected = false
+	selection = new_units
+	for u in selection:
+		u.selected = true
+	selected_building = building
+	if building != null:
+		building.selected = true
+	card_page = ""
+	if target_mode.begins_with("place:") or (selection.is_empty() and target_mode != ""):
+		target_mode = ""
+
+
+func _box_select(rect: Rect2, additive: bool) -> void:
+	var picked := units.filter(func(u): return u.player_id == HUMAN and rect.grow(u.radius).has_point(u.position))
+	# Like StarCraft: a box with soldiers in it ignores workers.
+	if picked.any(func(u): return not u.is_worker):
+		picked = picked.filter(func(u): return not u.is_worker)
+	if additive:
+		for u in selection:
+			if not picked.has(u):
+				picked.append(u)
+	if picked.is_empty() and not additive:
+		_click_select(rect.get_center(), false)  # a box over just a building selects it
+		return
+	_set_selection(picked)
+
+
+func _click_select(world: Vector2, additive: bool) -> void:
+	var best = _own_unit_at(world)
+	if best != null:
+		if additive:
+			var s := selection.duplicate()
+			if s.has(best):
+				s.erase(best)
+				best.selected = false
+			else:
+				s.append(best)
+			_set_selection(s)
+		else:
+			_set_selection([best])
+		return
+	var b = _own_building_at(world)
+	if b != null and not additive:
+		_set_selection([], b)
+	elif not additive:
+		_set_selection([])
+
+
+## Right-click (attack=false) or A+left-click (attack=true) on the map.
+func _command_at(world: Vector2, attack: bool) -> void:
+	if selection.is_empty():
+		return
+	var enemy = _enemy_at(world)
+	if enemy != null:
+		for u in selection:
+			u.command_attack(enemy)
+		_add_effect("attack", enemy.position, Color(1, 0.3, 0.3), 0.4)
+		return
+	if not attack:
+		# Smart right-click: workers mine minerals, return cargo to a Command Center, or help construct.
+		var m = _mineral_at(world)
+		var own = _own_building_at(world)
+		var handled := false
+		for u in selection:
+			if not u.is_worker:
+				continue
+			if m != null:
+				u.command_gather(m)
+				handled = true
+			elif own != null and own.constructing:
+				u.command_build(own)
+				handled = true
+			elif own != null and own.is_dropoff() and u.carrying > 0:
+				u.command_return()
+				handled = true
+		if handled:
+			_add_effect("move", world, CommandCard.MINERAL if m != null else Color(0.4, 1.0, 0.4), 0.4)
+			var rest := selection.filter(func(u): return not u.is_worker)
+			if rest.is_empty():
+				return
+			_formation_order(rest, world, false)
+			return
+	_formation_order(selection, world, attack)
+	_add_effect("attack" if attack else "move", world, Color(1, 0.3, 0.3) if attack else Color(0.4, 1.0, 0.4), 0.4)
+
+
+func _formation_order(group: Array, world: Vector2, attack: bool) -> void:
+	var n := group.size()
+	var cols := ceili(sqrt(n))
+	var rows := ceili(float(n) / cols)
+	var spacing := Unit.RADIUS * 2.4
+	for i in n:
+		var col := i % cols
+		var row := floori(float(i) / cols)
+		var offset := Vector2((col - (cols - 1) * 0.5) * spacing, (row - (rows - 1) * 0.5) * spacing)
+		var point := (world + offset).clamp(Vector2.ZERO, MAP_SIZE)
+		if attack:
+			group[i].command_attack_move(point)
+		else:
+			group[i].command_move(point)
+
+
+func _enemy_at(world: Vector2):
+	var best = null
+	var best_d := INF
+	for u in units_near(world, Unit.RADIUS + 8.0):
+		if u.player_id != HUMAN and u.visible:
+			var d: float = u.position.distance_to(world)
+			if d < best_d:
+				best_d = d
+				best = u
+	if best != null:
+		return best
+	for b in buildings:
+		if b.player_id != HUMAN and b.visible and b.rect().has_point(world):
+			return b
+	return null
+
+
+# --- Camera, HUD & drawing ------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_update_camera(delta)
+	_update_hud()
+	_update_timer_hud(delta)
+	_update_console(delta)
+	overlay.queue_redraw()
+	minimap.queue_redraw()
+
+
+func _update_camera(delta: float) -> void:
+	var move := Vector2.ZERO
+	if console_input.visible:
+		pass  # typing in the console: arrow keys move the text cursor, not the camera
+	elif Input.is_key_pressed(KEY_LEFT): move.x -= 1
+	if Input.is_key_pressed(KEY_RIGHT): move.x += 1
+	if Input.is_key_pressed(KEY_UP): move.y -= 1
+	if Input.is_key_pressed(KEY_DOWN): move.y += 1
+	var real_delta := delta / maxf(Engine.time_scale, 0.001)
+	camera.position += move.normalized() * CAM_SPEED * real_delta / camera.zoom.x
+	# Edge panning: starts gently EDGE_MARGIN px from the edge and ramps up to EDGE_SPEED at it.
+	var vs := get_viewport_rect().size
+	var mp := get_viewport().get_mouse_position()
+	if move == Vector2.ZERO and get_window().has_focus() and Rect2(Vector2.ZERO, vs).has_point(mp) \
+			and not _dragging and not _minimap_dragging and _autotest_time <= 0.0:
+		# Deadzones: no edge panning over the minimap or command card; over the bottom bar, only the
+		# outermost few pixels pan (so pointing at icons doesn't drift the camera).
+		var margin := EDGE_MARGIN
+		if minimap.get_global_rect().grow(8.0).has_point(mp) or command_card.get_global_rect().grow(8.0).has_point(mp):
+			margin = 0.0
+		elif selection_bar.get_global_rect().has_point(mp):
+			margin = EDGE_MARGIN_HUD
+		var edge := Vector2(
+			_edge_push(vs.x - mp.x, margin) - _edge_push(mp.x, margin),
+			_edge_push(vs.y - mp.y, margin) - _edge_push(mp.y, margin))
+		if edge.length() > 1.0:
+			edge = edge.normalized()
+		camera.position += edge * EDGE_SPEED * real_delta / camera.zoom.x
+	camera.position = camera.position.clamp(Vector2.ZERO, MAP_SIZE)
+
+
+## 0 when `dist_to_edge` >= margin, rising to 1 at the edge (eased, so it starts slow).
+func _edge_push(dist_to_edge: float, margin: float) -> float:
+	if margin <= 0.0:
+		return 0.0
+	var t := clampf(1.0 - dist_to_edge / margin, 0.0, 1.0)
+	return t * t * 0.85 + t * 0.15
+
+
+func _center_on_base() -> void:
+	var hqs := _own_buildings().filter(func(o): return o.type_id == "hq")
+	if not hqs.is_empty():
+		_center_on(hqs[0].position)
+
+
+## Looks a little toward the map corner (where a base's minerals are), nudged down so the
+## bottom bar doesn't cover the spot.
+func _center_on(pos: Vector2) -> void:
+	camera.position = pos + (pos - MAP_SIZE * 0.5).normalized() * 60.0 \
+		+ Vector2(0, BAR_HEIGHT * 0.5 / camera.zoom.y)
+
+
+func _add_effect(kind: String, pos: Vector2, color: Color, dur: float) -> void:
+	_effects.append({"kind": kind, "pos": pos, "color": color, "t": 0.0, "dur": dur})
+
+
+func _draw_overlay() -> void:
+	for e in _effects:
+		var k: float = e.t / e.dur
+		match e.kind:
+			"move", "attack":
+				overlay.draw_arc(e.pos, lerpf(14.0, 3.0, k), 0.0, TAU, 16, Color(e.color, 1.0 - k), 2.0)
+			"death":
+				overlay.draw_circle(e.pos, lerpf(8.0, 26.0, k), Color(1.0, 0.85, 0.5, 0.5 * (1.0 - k) * (1.0 - k)))
+				overlay.draw_arc(e.pos, lerpf(6.0, 28.0, k), 0.0, TAU, 20, Color(e.color.lightened(0.3), 1.0 - k), 2.5)
+			"debris":
+				var ease_k := 1.0 - (1.0 - k) * (1.0 - k)  # fly out fast, then slow down
+				for part in e.parts:
+					var p: Vector2 = e.pos + part[0] * ease_k * 0.5
+					var s: float = part[1] * (1.0 - k * 0.5)
+					var a: float = part[2] + k * 8.0
+					var pts := PackedVector2Array([p + Vector2(s, 0).rotated(a), p + Vector2(-s, s).rotated(a), p + Vector2(-s, -s).rotated(a)])
+					overlay.draw_colored_polygon(pts, Color(e.color.darkened(0.2), 1.0 - k))
+			"explosion":
+				overlay.draw_circle(e.pos, lerpf(20.0, 120.0, k), Color(1.0, 0.6, 0.2, 0.6 * (1.0 - k)))
+	var mouse := get_global_mouse_position()
+	if _dragging and get_viewport().get_mouse_position().distance_to(_drag_start_screen) > DRAG_THRESHOLD:
+		var r := Rect2(_drag_start_world, mouse - _drag_start_world).abs()
+		overlay.draw_rect(r, Color(0.4, 1.0, 0.4, 0.12))
+		overlay.draw_rect(r, Color(0.4, 1.0, 0.4, 0.8), false, 1.5 / camera.zoom.x)
+	# Protect links: a dotted line from each of your guards to the unit it protects
+	# (brighter, with a ring on the ward, for guards you have selected).
+	var z := 1.0 / camera.zoom.x
+	for u in units:
+		if u.player_id == HUMAN and u.order == Unit.Order.PROTECT and is_valid_target(u.escort):
+			var sel: bool = u.selected
+			var line := PackedVector2Array([u.position, u.escort.position])
+			_draw_dotted(overlay, line, Color(CommandCard.BLUE, 0.85 if sel else 0.55), 9.0, 2.0)
+			if sel:
+				overlay.draw_arc(u.escort.position, u.escort.radius + 8.0, 0.0, TAU, 24, Color(CommandCard.BLUE, 0.8), 2.0 * z)
+	if target_mode != "":
+		if target_mode.begins_with("place:"):
+			# Building ghost on the grid: green where it fits, red where it doesn't.
+			var type_id := target_mode.trim_prefix("place:")
+			var s: int = UnitTypes.get_building(type_id).size
+			var top_left := placement_cell(mouse, type_id)
+			var ok := can_place(type_id, top_left)
+			for dy in s:
+				for dx in s:
+					var c := top_left + Vector2i(dx, dy)
+					var free: bool = not terrain.is_solid_cell(c)
+					overlay.draw_rect(Rect2(Vector2(c) * Terrain.CELL, Vector2.ONE * Terrain.CELL).grow(-1),
+						Color(0.3, 1.0, 0.4, 0.3) if free else Color(1.0, 0.25, 0.2, 0.45))
+			overlay.draw_rect(Rect2(Vector2(top_left) * Terrain.CELL, Vector2.ONE * s * Terrain.CELL),
+				Color(0.4, 1.0, 0.4, 0.9) if ok else Color(1.0, 0.35, 0.3, 0.9), false, 2.0 * z)
+			return
+		if target_mode == "protect":
+			var ward = _own_unit_at(mouse)
+			if ward != null:
+				overlay.draw_arc(ward.position, ward.radius + 8.0, 0.0, TAU, 24, CommandCard.BLUE, 3.0 * z)
+		# Command icon riding next to the mouse pointer.
+		CommandCard.draw_icon(overlay, target_mode, mouse + Vector2(18, 18) * z, 10.0 * z, 1.0, 2.5 * z)
+
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+
+	hud_status = Label.new()
+	hud_status.position = Vector2(12, 8)
+	hud_status.add_theme_constant_override("outline_size", 4)
+	hud_status.add_theme_color_override("font_outline_color", Color.BLACK)
+	layer.add_child(hud_status)
+
+	var panel := PanelContainer.new()
+	layer.add_child(panel)
+	hud_resources = RichTextLabel.new()
+	hud_resources.bbcode_enabled = true
+	hud_resources.fit_content = true
+	hud_resources.scroll_active = false
+	hud_resources.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hud_resources.custom_minimum_size = Vector2(250, 0)
+	hud_resources.add_theme_font_size_override("normal_font_size", 18)
+	panel.add_child(hud_resources)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
+
+	help_label = Label.new()
+	help_label.text = "Left-drag: select   Right-click: move / attack / mine / help build   M: move   A: attack-move   S: stop   Q: protect a unit\n" \
+		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center (Shift-click to place several)\n" \
+		+ "Buildings: S train worker (Command Center)   A train marine (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
+		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
+	help_label.add_theme_font_size_override("font_size", 13)
+	help_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
+	help_label.add_theme_constant_override("outline_size", 4)
+	help_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	help_label.visible = false  # F1 or the ? button on the command card
+	layer.add_child(help_label)
+	help_label.position = Vector2(12, 34)  # under the status line
+
+	command_card = CommandCard.new()
+	command_card.game = self
+	layer.add_child(command_card)
+	var card := CommandCard.card_size()
+	command_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	command_card.offset_left = -12 - card.x
+	command_card.offset_right = -12
+	command_card.offset_bottom = -12
+	command_card.offset_top = -12 - BAR_HEIGHT
+
+	selection_bar = SelectionBar.new()
+	selection_bar.game = self
+	layer.add_child(selection_bar)
+	selection_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	selection_bar.offset_left = MINIMAP_SIZE + 24
+	selection_bar.offset_right = -24 - CommandCard.card_size().x  # leave room for the command card
+	selection_bar.offset_top = -12 - BAR_HEIGHT
+	selection_bar.offset_bottom = -12
+
+	minimap = Control.new()
+	minimap.custom_minimum_size = Vector2(MINIMAP_SIZE, MINIMAP_SIZE)
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
+	var img := Image.create(Terrain.SIZE, Terrain.SIZE, false, Image.FORMAT_RGBA8)
+	for y in Terrain.SIZE:
+		for x in Terrain.SIZE:
+			var c := Vector2i(x, y)
+			if terrain.is_wall_cell(c):
+				img.set_pixel(x, y, Color(0.09, 0.27, 0.14))   # forest
+			elif terrain.is_path_cell(c):
+				img.set_pixel(x, y, Color(0.62, 0.55, 0.40))   # dirt path
+			else:
+				img.set_pixel(x, y, Color(0.20, 0.42, 0.25))   # grass
+	_minimap_terrain = ImageTexture.create_from_image(img)
+	minimap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	minimap.draw.connect(_draw_minimap)
+	minimap.gui_input.connect(_on_minimap_input)
+	layer.add_child(minimap)
+	minimap.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	minimap.offset_left = 12
+	minimap.offset_top = -MINIMAP_SIZE - 12
+	minimap.offset_right = MINIMAP_SIZE + 12
+	minimap.offset_bottom = -12
+
+	hud_timer = Label.new()
+	hud_timer.add_theme_font_size_override("font_size", 18)
+	hud_timer.add_theme_constant_override("outline_size", 5)
+	hud_timer.add_theme_color_override("font_outline_color", Color.BLACK)
+	layer.add_child(hud_timer)
+	hud_timer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	hud_timer.offset_left = 14
+	hud_timer.offset_top = -MINIMAP_SIZE - 44  # just above the minimap
+	hud_timer.offset_bottom = -MINIMAP_SIZE - 16
+
+	console_log = Label.new()
+	console_log.add_theme_font_size_override("font_size", 14)
+	console_log.add_theme_constant_override("outline_size", 4)
+	console_log.add_theme_color_override("font_outline_color", Color.BLACK)
+	console_log.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	layer.add_child(console_log)
+	console_log.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	console_log.offset_left = MINIMAP_SIZE + 26
+	console_log.offset_right = -12
+	console_log.offset_bottom = -12 - BAR_HEIGHT - 40
+	console_log.offset_top = console_log.offset_bottom - 110
+
+	console_input = LineEdit.new()
+	console_input.placeholder_text = "Type a command (help for a list), Enter to run, Esc to close"
+	console_input.visible = false
+	console_input.text_submitted.connect(_on_console_submitted)
+	console_input.gui_input.connect(func(e):
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			close_console()
+			console_input.accept_event())
+	layer.add_child(console_input)
+	console_input.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	console_input.offset_left = MINIMAP_SIZE + 24
+	console_input.offset_right = -12
+	console_input.offset_bottom = -12 - BAR_HEIGHT - 6
+	console_input.offset_top = console_input.offset_bottom - 30
+
+	hud_announce = Label.new()
+	hud_announce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_announce.add_theme_font_size_override("font_size", 24)
+	hud_announce.add_theme_constant_override("outline_size", 7)
+	hud_announce.add_theme_color_override("font_outline_color", Color.BLACK)
+	hud_announce.modulate.a = 0.0
+	hud_announce.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(hud_announce)
+	hud_announce.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	hud_announce.offset_top = -BAR_HEIGHT - 60
+	hud_announce.offset_bottom = -BAR_HEIGHT - 26
+
+	hud_center = Label.new()
+	hud_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hud_center.add_theme_font_size_override("font_size", 42)
+	hud_center.add_theme_constant_override("outline_size", 8)
+	hud_center.add_theme_color_override("font_outline_color", Color.BLACK)
+	hud_center.visible = false
+	hud_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(hud_center)
+	hud_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _minimap_to_world(local: Vector2) -> Vector2:
+	return (local / MINIMAP_SIZE * MAP_SIZE).clamp(Vector2.ZERO, MAP_SIZE)
+
+
+func _on_minimap_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var world := _minimap_to_world(event.position)
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if _dragging and not event.pressed:
+				finish_drag(event.shift_pressed)  # box selection released over the minimap
+				return
+			if not event.pressed:
+				_minimap_dragging = false
+			elif target_mode == "move" or target_mode == "attack":
+				_command_at(world, target_mode == "attack")  # M / A, then click the minimap
+				target_mode = ""
+			else:
+				target_mode = ""  # (protect needs a unit, placing needs the main view)
+				_minimap_dragging = true  # left-click / drag: move the camera, immediately
+				camera.position = world
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			# Right-click: send selected units there (or set the selected building's rally point).
+			if target_mode != "":
+				target_mode = ""
+			elif not selection.is_empty():
+				_command_at(world, false)
+			elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
+				_set_rally(selected_building, world)
+		minimap.accept_event()
+	elif event is InputEventMouseMotion and _minimap_dragging:
+		camera.position = _minimap_to_world(event.position)
+		minimap.accept_event()
+
+
+func _draw_minimap() -> void:
+	var k := MINIMAP_SIZE / MAP_SIZE.x
+	var full := Rect2(Vector2.ZERO, Vector2(MINIMAP_SIZE, MINIMAP_SIZE))
+	minimap.draw_rect(full.grow(3), Color(0, 0, 0, 0.85))
+	minimap.draw_rect(full, Color(0.12, 0.15, 0.13))
+	minimap.draw_texture_rect(_minimap_terrain, full, false)
+	for m in minerals:
+		minimap.draw_rect(Rect2(m.position * k - Vector2(1.5, 1.5), Vector2(3, 3)), CommandCard.MINERAL)
+	minimap.draw_texture_rect(fog_tex, full, false)
+	for b in buildings:
+		if not b.visible:
+			continue
+		var r: Rect2 = b.rect()
+		var c: Color = Color(0.6, 1.0, 0.6) if b.selected else b.color
+		minimap.draw_rect(Rect2(r.position * k, (r.size * k).max(Vector2(4, 4))), c if not b.constructing else Color(c, 0.55))
+		if b.player_id == HUMAN and b.selected and b.has_rally:
+			minimap.draw_circle(b.rally_point * k, 2.0, Color(0.4, 1.0, 0.4))
+	for u in units:
+		if not u.visible:
+			continue
+		var c: Color = Color(0.6, 1.0, 0.6) if u.selected else u.color
+		minimap.draw_rect(Rect2(u.position * k - Vector2(1.5, 1.5), Vector2(3, 3)), c)
+
+	# Camera view.
+	var view := get_viewport_rect().size / camera.zoom
+	var cam_rect := Rect2((camera.position - view * 0.5) * k, view * k).intersection(full)
+	minimap.draw_rect(cam_rect, Color.WHITE, false, 1.0)
+	minimap.draw_rect(full, Color(0.6, 0.6, 0.6), false, 1.0)
+
+
+## Evenly spaced dots along a polyline (spacing carries over between segments).
+func _draw_dotted(canvas: CanvasItem, pts: PackedVector2Array, color: Color, spacing: float, dot_radius: float) -> void:
+	var carry := spacing * 0.5
+	for i in range(pts.size() - 1):
+		var a := pts[i]
+		var b := pts[i + 1]
+		var seg := a.distance_to(b)
+		var t := carry
+		while t <= seg:
+			canvas.draw_circle(a.lerp(b, t / seg), dot_radius, color)
+			t += spacing
+		carry = t - seg
+
+
+func _update_hud() -> void:
+	var me := players[HUMAN]
+	var idle_workers := units.filter(func(u): return u.player_id == HUMAN and u.is_worker and u.is_idle()).size()
+	var status := "Selected: %d" % selection.size()
+	if idle_workers > 0:
+		status += "    Idle workers: %d" % idle_workers
+	hud_status.text = status
+
+	var supply_col := "ff6655" if me.supply_used >= me.supply_cap and me.supply_cap < UnitTypes.SUPPLY_MAX else "ffffff"
+	hud_resources.text = "[color=#%s]◆[/color] %d      [color=#%s]Supply  %d / %d[/color]" % [
+		CommandCard.MINERAL.to_html(false), me.minerals, supply_col, me.supply_used, me.supply_cap]
+
+
+func _finish_autotest() -> void:
+	var line := "AUTOTEST t=%d:%02d" % [int(match_time) / 60, int(match_time) % 60]
+	for p in players:
+		var mine := units.filter(func(u): return u.player_id == p.id)
+		var bs := buildings.filter(func(b): return b.player_id == p.id)
+		var counts := {}
+		for b in bs:
+			counts[b.type_id] = counts.get(b.type_id, 0) + 1
+		line += " | %s minerals=%d mined=%d supply=%d/%d workers=%d army=%d kills=%d buildings=%s alive=%s" % [
+			p.name, p.minerals, p.mined, p.supply_used, p.supply_cap,
+			mine.filter(func(u): return u.is_worker).size(), mine.filter(func(u): return not u.is_worker).size(),
+			p.kills, counts, p.alive]
+	print(line)
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--follow-fight":  # debug: centre the screenshot on a fight
+			var fighters := units.filter(func(u): return u.target != null and not u.target.is_building and u._fire_anim > 0.0)
+			if fighters.is_empty():
+				fighters = units.filter(func(u): return u.target != null)
+			if not fighters.is_empty():
+				camera.position = fighters[0].position
+				camera.zoom = Vector2.ONE * 2.2
+				fog_enabled = false
+		if arg == "--select-base":  # debug: show a building in the selection bar
+			_set_selection([], _own_buildings()[0])
+		if arg == "--select-workers":
+			_set_selection(units.filter(func(u): return u.player_id == HUMAN and u.is_worker).slice(0, 5))
+			if "--build-menu" in OS.get_cmdline_user_args():
+				card_page = "build"
+		if arg.begins_with("--mode="):  # debug: show a targeting mode in screenshots
+			target_mode = arg.get_slice("=", 1)
+	if _autotest_shot != "":
+		for i in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(_autotest_shot)
+	get_tree().quit()
