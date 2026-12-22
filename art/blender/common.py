@@ -16,7 +16,7 @@ import bpy
 import math
 import os
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 DIRECTIONS = 16
 COLS = 4
@@ -71,6 +71,32 @@ class Builder:
         self.root = bpy.data.objects.new(name, None)
         bpy.context.scene.collection.objects.link(self.root)
         self.parts = []
+        self._parent = self.root
+        self._parent_at = Vector()
+
+    def pivot(self, name, at, parent=None):
+        """A joint at world point `at` (built unrotated), optionally inside another pivot. Parts made
+        inside `with b.under(pivot):` turn with it; turn it with pivot.rotation_euler."""
+        e = bpy.data.objects.new(name, None)
+        bpy.context.scene.collection.objects.link(e)
+        e.parent = parent or self.root
+        base = Vector(parent["at"]) if parent is not None else Vector()
+        e.location = Vector(at) - base
+        e["at"] = tuple(at)
+        return e
+
+    def under(self, pivot):
+        builder = self
+
+        class _Under:
+            def __enter__(self):
+                self.saved = (builder._parent, builder._parent_at)
+                builder._parent = pivot
+                builder._parent_at = Vector(pivot["at"])
+
+            def __exit__(self, *exc):
+                builder._parent, builder._parent_at = self.saved
+        return _Under()
 
     def _finish(self, o, mat, bevel=0.0, smooth=True):
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
@@ -86,7 +112,8 @@ class Builder:
             mod.segments = 3
             mod.limit_method = "ANGLE"
             mod.harden_normals = True
-        o.parent = self.root
+        o.parent = self._parent
+        o.matrix_parent_inverse = Matrix.Translation(self._parent_at).inverted()
         self.parts.append(o)
         return o
 
@@ -279,3 +306,45 @@ def render_unit(builder, name, out_dir, preview_dir, tmp_dir, preview_frames=(14
     sheet = sheet * a + bg * (1 - a)
     sheet[..., 3] = 1.0
     _save(sheet, os.path.join(preview_dir, f"{name}_directions.png"))
+
+
+def render_animation(builder, name, frames, pose, out_dir, preview_dir, tmp_dir, preview_dir_index=2):
+    """Renders an animation as <name>.png / _team.png / _flash.png: one row per facing (DIRECTIONS
+    rows), one column per frame. pose(t) sets the model for t in [0, 1). Also writes a preview strip
+    of one facing's frames at 2x size."""
+    for d in (out_dir, preview_dir, tmp_dir):
+        os.makedirs(d, exist_ok=True)
+    sheets = {}
+    saved = {}
+    for mode in ("color", "mask"):
+        _mask_mode(builder, mode == "mask", saved)
+        sheet = np.zeros((DIRECTIONS * FRAME, frames * FRAME, 4), dtype=np.float32)
+        for i in range(DIRECTIONS):
+            builder.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
+            for f in range(frames):
+                pose(f / frames)
+                path = os.path.join(tmp_dir, f"{name}_{mode}.png")
+                _render(path, FRAME)
+                sheet[i * FRAME:(i + 1) * FRAME, f * FRAME:(f + 1) * FRAME] = _load(path)
+        if mode == "mask":
+            _mask_mode(builder, False, saved)
+        sheets[mode] = sheet
+    pose(0.0)
+    color, mask = sheets["color"], sheets["mask"]
+    team = color.copy()
+    team[..., 3] *= mask[..., 0]
+    flash = color.copy()
+    flash[..., :3] = 1.0
+    _save(color, os.path.join(out_dir, f"{name}.png"))
+    _save(team, os.path.join(out_dir, f"{name}_team.png"))
+    _save(flash, os.path.join(out_dir, f"{name}_flash.png"))
+
+    # Preview: one facing's frames side by side, tinted blue, on grass, at 2x.
+    bg = np.array([0.16, 0.2, 0.14, 1.0], dtype=np.float32)
+    row = slice(preview_dir_index * FRAME, (preview_dir_index + 1) * FRAME)
+    strip = tint(color[row], mask[row], (0.2, 0.45, 1.0))
+    a = strip[..., 3:4]
+    strip = strip * a + bg * (1 - a)
+    strip[..., 3] = 1.0
+    strip = strip.repeat(2, axis=0).repeat(2, axis=1)
+    _save(strip, os.path.join(preview_dir, f"{name}_preview.png"))

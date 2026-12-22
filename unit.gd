@@ -80,6 +80,8 @@ var _nav_timer := 0.0
 var _direct := true
 var _speed := 0.0
 var _moved := false
+var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
+var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
 
 
 ## Call before adding to the tree.
@@ -308,6 +310,7 @@ func _physics_process(delta: float) -> void:
 
 	if not _moved:
 		_speed = 0.0  # stopped: the next move starts from rest
+	_advance_walk(delta)
 	game.separate(self)
 	queue_redraw()
 
@@ -451,6 +454,20 @@ func _heal(delta: float) -> void:
 	_healing = true
 
 
+## Plays the walk cycle by distance covered, so the feet keep pace with the ground.
+func _advance_walk(delta: float) -> void:
+	var stride := UnitTypes.walk_stride_px(type_id, radius)
+	if stride <= 0.0:
+		return
+	if _moved:
+		_walk_hold = 0.12
+		_walk = fposmod(maxf(_walk, 0.0) + _speed * delta / stride, 1.0)
+	else:
+		_walk_hold -= delta
+		if _walk_hold <= 0.0:
+			_walk = -1.0
+
+
 # --- Movement ---------------------------------------------------------------------
 
 func _move(point: Vector2, delta: float) -> void:
@@ -525,7 +542,7 @@ func _draw() -> void:
 	var kick := _fire_anim * _fire_anim
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
 	var r := radius * (1.0 + kick * 0.08)
-	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7)  # flashes white when hit
+	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, _walk)  # flashes white when hit
 	if carrying > 0:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)

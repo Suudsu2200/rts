@@ -18,6 +18,7 @@ const TYPES := {
 		"hp": 45, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
+		"walk": "archer_walk", "walk_frames": 8, "walk_stride": 1.386,
 		"shot_style": "arrow", "shot_time": 0.16,
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
@@ -59,6 +60,9 @@ const SPRITE_ELEVATION := 55.0
 const _SQUASH := 0.8191520  # sin(SPRITE_ELEVATION): ground distances toward the camera look shorter
 const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 
+## A walk cycle sheet (art/blender render_animation) has one row per facing and walk_frames
+## columns; walk_stride is the ground one cycle covers, in Blender units, so the cycle can be
+## played by distance walked and the feet don't slide.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
 const BUILD_ORDER := ["depot", "barracks", "hq"]  # order of the worker's build menu
@@ -87,12 +91,23 @@ static func hit_damage(damage: float, armor: float) -> float:
 
 
 ## Draws a unit's body facing `facing`: its rendered sprite if it has one, otherwise a dark rim,
-## team-coloured shape and barrel(s). flash (0..1) whitens it, for the hit flash.
+## team-coloured shape and barrel(s). flash (0..1) whitens it, for the hit flash. walk is the
+## position in the walk cycle (0..1), or negative when standing.
 ## Shared by units on the map, the selection bar and the command card.
-static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0) -> void:
+static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, walk := -1.0) -> void:
 	var t: Dictionary = TYPES[id]
 	if t.has("sprite"):
-		_draw_sprite(c, t.sprite, at, r * t.get("sprite_scale", 1.0), facing, color, flash)
+		var size: float = r * t.get("sprite_scale", 1.0)
+		if walk >= 0.0 and t.has("walk"):
+			var frames: int = t.walk_frames
+			var f := int(walk * frames) % frames
+			var dir := sprite_frame(facing)
+			var src := Rect2(f * SPRITE_FRAME, dir * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+			_draw_sprite(c, t.walk, at, size, src, color, flash)
+		else:
+			var i := sprite_frame(facing)
+			var src := Rect2((i % SPRITE_COLS) * SPRITE_FRAME, (i / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+			_draw_sprite(c, t.sprite, at, size, src, color, flash)
 		return
 	color = color.lerp(Color(Color.WHITE, color.a), flash)
 	var ang := facing.angle()
@@ -112,13 +127,11 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 		c.draw_line(at + off + facing * r * 0.2, at + off + facing * r * b[0], color.lightened(0.6), w)
 
 
-static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, facing: Vector2, color: Color, flash: float) -> void:
+static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, src: Rect2, color: Color, flash: float) -> void:
 	if not _sheets.has(sprite):
 		var base := "res://assets/units/" + sprite
 		_sheets[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]
 	var tex: Array = _sheets[sprite]
-	var i := sprite_frame(facing)
-	var src := Rect2((i % SPRITE_COLS) * SPRITE_FRAME, (i / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
 	var size := r * 2.0 * SPRITE_WORLD
 	var dst := Rect2(at - Vector2.ONE * size * 0.5, Vector2.ONE * size)
 	c.draw_texture_rect_region(tex[0], dst, src, Color(1, 1, 1, color.a))
@@ -126,6 +139,14 @@ static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, f
 	c.draw_texture_rect_region(tex[1], dst, src, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3, color.a))
 	if flash > 0.0:
 		c.draw_texture_rect_region(tex[2], dst, src, Color(1, 1, 1, flash * color.a))
+
+
+## Pixels of ground a unit of this type covers in one walk cycle at radius r (0 if it has none).
+static func walk_stride_px(id: String, r: float) -> float:
+	var t: Dictionary = TYPES[id]
+	if not t.has("walk"):
+		return 0.0
+	return float(t.walk_stride) * r * 2.0 * t.get("sprite_scale", 1.0)
 
 
 ## The sheet frame for a facing on screen. Frames are evenly spaced around the ground, which the
