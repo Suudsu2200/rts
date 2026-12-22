@@ -1,0 +1,263 @@
+"""Shared helpers for building units in Blender and rendering them to sprite sheets.
+
+A unit script builds its model with the part helpers below (facing +X, Z up, standing on
+Z = 0), then calls render_unit(). Each sheet holds DIRECTIONS frames in a COLS-wide grid,
+read left to right, top to bottom. Frame i faces Godot angle i * TAU / DIRECTIONS
+(0 = right, increasing clockwise on screen), so the frame for a facing vector is
+    i = wrapi(roundi(facing.angle() / TAU * DIRECTIONS), 0, DIRECTIONS)
+
+Every unit gets two sheets:
+  <name>.png       the colour render; team-coloured parts are rendered light grey
+  <name>_mask.png  white where the team colour goes, black elsewhere
+so one render serves every player: tint = colour * team colour where the mask is white.
+"""
+import bpy
+import math
+import os
+import numpy as np
+from mathutils import Vector
+
+DIRECTIONS = 16
+COLS = 4
+FRAME = 128          # pixels per frame in the sheets
+ELEVATION = 55.0     # camera angle above the ground, in degrees
+TEAM_GREY = (0.62, 0.62, 0.62)
+
+_team_materials = set()
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _team_materials.clear()
+
+
+# ---------------------------------------------------------------- materials
+
+def material(name, rgb, metal=0.0, rough=0.5, emit=0.0, team=False):
+    """A Principled material. team=True marks it as team-coloured (rendered grey + masked)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*(TEAM_GREY if team else rgb), 1)
+    b.inputs["Metallic"].default_value = metal
+    b.inputs["Roughness"].default_value = rough
+    if emit > 0.0:
+        b.inputs["Emission"].default_value = (*rgb, 1)
+        b.inputs["Emission Strength"].default_value = emit
+    if team:
+        _team_materials.add(m.name)
+    return m
+
+
+def _flat(name, value):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nodes = m.node_tree.nodes
+    nodes.clear()
+    e = nodes.new("ShaderNodeEmission")
+    e.inputs["Color"].default_value = (value, value, value, 1)
+    out = nodes.new("ShaderNodeOutputMaterial")
+    m.node_tree.links.new(e.outputs[0], out.inputs[0])
+    return m
+
+
+# ---------------------------------------------------------------- parts
+
+class Builder:
+    """Creates parts parented to one root empty, so the whole unit turns together."""
+
+    def __init__(self, name):
+        self.root = bpy.data.objects.new(name, None)
+        bpy.context.scene.collection.objects.link(self.root)
+        self.parts = []
+
+    def _finish(self, o, mat, bevel=0.0, smooth=True):
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        o.data.materials.append(mat)
+        if smooth:
+            for p in o.data.polygons:
+                p.use_smooth = True
+            o.data.use_auto_smooth = True
+            o.data.auto_smooth_angle = math.radians(35)
+        if bevel > 0.0:
+            mod = o.modifiers.new("bevel", "BEVEL")
+            mod.width = bevel
+            mod.segments = 3
+            mod.limit_method = "ANGLE"
+            mod.harden_normals = True
+        o.parent = self.root
+        self.parts.append(o)
+        return o
+
+    def box(self, mat, center, dims, bevel=0.03, rot=(0, 0, 0)):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=center, rotation=rot)
+        o = bpy.context.active_object
+        o.scale = dims
+        return self._finish(o, mat, bevel)
+
+    def blob(self, mat, center, radii, rot=(0, 0, 0)):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=32, ring_count=16, location=center, rotation=rot)
+        o = bpy.context.active_object
+        o.scale = radii
+        return self._finish(o, mat)
+
+    def rod(self, mat, a, b, radius, verts=16, bevel=0.0):
+        """A cylinder from point a to point b."""
+        a, b = Vector(a), Vector(b)
+        bpy.ops.mesh.primitive_cylinder_add(radius=radius, depth=(b - a).length, vertices=verts,
+                                            location=(a + b) / 2)
+        o = bpy.context.active_object
+        o.rotation_mode = "QUATERNION"
+        o.rotation_quaternion = (b - a).to_track_quat("Z", "Y")
+        return self._finish(o, mat, bevel)
+
+    def ring(self, mat, center, major, minor, axis="X"):
+        rot = {"X": (0, math.pi / 2, 0), "Y": (math.pi / 2, 0, 0), "Z": (0, 0, 0)}[axis]
+        bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=24,
+                                         minor_segments=8, location=center, rotation=rot)
+        return self._finish(bpy.context.active_object, mat)
+
+
+# ---------------------------------------------------------------- scene and rendering
+
+def setup_stage(look_at=(0, 0, 0.9), ortho_scale=3.2):
+    scene = bpy.context.scene
+    lights = (
+        ("key", 3.5, (math.radians(45), 0, math.radians(-40))),   # upper left, in front
+        ("fill", 1.2, (math.radians(65), 0, math.radians(150))),
+        ("rim", 2.5, (math.radians(-60), 0, math.radians(20))),   # from behind, outlines the top
+    )
+    for name, energy, rot in lights:
+        data = bpy.data.lights.new(name, "SUN")
+        data.energy = energy
+        data.angle = math.radians(8)
+        o = bpy.data.objects.new(name, data)
+        o.rotation_euler = rot
+        scene.collection.objects.link(o)
+    scene.world = bpy.data.worlds.new("world")
+    scene.world.color = (0.22, 0.23, 0.26)
+
+    cam = bpy.data.cameras.new("cam")
+    cam.type = "ORTHO"
+    cam.ortho_scale = ortho_scale
+    c = bpy.data.objects.new("cam", cam)
+    scene.collection.objects.link(c)
+    e = math.radians(ELEVATION)
+    c.location = Vector(look_at) + Vector((0, -math.cos(e), math.sin(e))) * 20.0
+    c.rotation_euler = (math.pi / 2 - e, 0, 0)
+    scene.camera = c
+
+    r = scene.render
+    r.engine = "BLENDER_EEVEE"
+    r.film_transparent = True
+    r.image_settings.file_format = "PNG"
+    r.image_settings.color_mode = "RGBA"
+    scene.view_settings.view_transform = "Standard"
+    ev = scene.eevee
+    ev.use_gtao = True
+    ev.gtao_distance = 0.4
+    ev.use_soft_shadows = True
+    ev.shadow_cascade_size = "2048"
+    ev.taa_render_samples = 32
+
+
+def _render(path, size):
+    scene = bpy.context.scene
+    scene.render.resolution_x = scene.render.resolution_y = size
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def _load(path):
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    return px.reshape(h, w, 4)[::-1]  # top row first
+
+
+def _save(px, path):
+    h, w = px.shape[:2]
+    img = bpy.data.images.new(os.path.basename(path), w, h, alpha=True)
+    img.pixels.foreach_set(np.ascontiguousarray(px[::-1]).ravel())
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def _mask_mode(builder, on, saved):
+    if on:
+        white, black = _flat("mask_white", 1.0), _flat("mask_black", 0.0)
+        for o in builder.parts:
+            saved[o.name] = list(o.data.materials)
+            for i, m in enumerate(o.data.materials):
+                o.data.materials[i] = white if m.name in _team_materials else black
+    elif saved:
+        for o in builder.parts:
+            for i, m in enumerate(saved[o.name]):
+                o.data.materials[i] = m
+        saved.clear()
+
+
+def tint(color, mask, team):
+    """The same blend the game shader uses: multiply the grey armour by the team colour."""
+    out = color.copy()
+    m = mask[..., :1]
+    out[..., :3] = color[..., :3] * (1 - m) + np.clip(color[..., :3] * np.array(team) * 1.3, 0, 1) * m
+    return out
+
+
+def render_unit(builder, name, out_dir, preview_dir, tmp_dir, preview_frames=(14, 2, 6)):
+    """Renders the colour and mask sheets, plus a large tinted preview for checking the model."""
+    for d in (out_dir, preview_dir, tmp_dir):
+        os.makedirs(d, exist_ok=True)
+    rows = math.ceil(DIRECTIONS / COLS)
+    sheets = {}
+    saved = {}
+    for mode in ("color", "mask"):
+        _mask_mode(builder, mode == "mask", saved)
+        sheet = np.zeros((rows * FRAME, COLS * FRAME, 4), dtype=np.float32)
+        for i in range(DIRECTIONS):
+            # Blender turns counter-clockwise seen from above; Godot angles turn clockwise on screen.
+            builder.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
+            path = os.path.join(tmp_dir, f"{name}_{mode}_{i:02d}.png")
+            _render(path, FRAME)
+            y, x = (i // COLS) * FRAME, (i % COLS) * FRAME
+            sheet[y:y + FRAME, x:x + FRAME] = _load(path)
+        if mode == "mask":
+            _mask_mode(builder, False, saved)
+        sheets[mode] = sheet
+        _save(sheet, os.path.join(out_dir, f"{name}.png" if mode == "color" else f"{name}_mask.png"))
+
+    # Preview: a few facings at 4x size, tinted blue and red.
+    big = 512
+    tiles = []
+    for team in ((0.2, 0.45, 1.0), (1.0, 0.25, 0.2)):
+        row = []
+        for i in preview_frames:
+            builder.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
+            layers = {}
+            for mode in ("color", "mask"):
+                _mask_mode(builder, mode == "mask", saved)
+                path = os.path.join(tmp_dir, f"{name}_preview_{mode}.png")
+                _render(path, big)
+                layers[mode] = _load(path)
+                if mode == "mask":
+                    _mask_mode(builder, False, saved)
+            row.append(tint(layers["color"], layers["mask"], team))
+        tiles.append(np.concatenate(row, axis=1))
+    preview = np.concatenate(tiles, axis=0)
+    bg = np.array([0.16, 0.2, 0.14, 1.0], dtype=np.float32)  # grass-ish backdrop
+    a = preview[..., 3:4]
+    preview = preview * a + bg * (1 - a)
+    preview[..., 3] = 1.0
+    _save(preview, os.path.join(preview_dir, f"{name}_preview.png"))
+
+    # Contact sheet of all facings, tinted blue, at sheet size.
+    sheet = tint(sheets["color"], sheets["mask"], (0.2, 0.45, 1.0))
+    a = sheet[..., 3:4]
+    sheet = sheet * a + bg * (1 - a)
+    sheet[..., 3] = 1.0
+    _save(sheet, os.path.join(preview_dir, f"{name}_directions.png"))
