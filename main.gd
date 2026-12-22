@@ -76,6 +76,7 @@ var _announce_time := 0.0
 var _grid := {}
 var _effects: Array = []
 var _dragging := false
+var _select_kind := false  # this click is a double-click / Ctrl+click: select all of a type
 var _drag_start_world := Vector2.ZERO
 var _drag_start_screen := Vector2.ZERO
 var _panning := false
@@ -1012,7 +1013,9 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				elif own != null and own.is_dropoff():
 					u.command_return()
 			if m != null:
-				_add_effect("move", m.position, CommandCard.MINERAL, 0.5)
+				_mark(m, CommandCard.MINERAL)
+			elif own != null and own.is_dropoff():
+				_mark(own, Color(0.4, 1.0, 0.4))
 		"protect":
 			var ward = _own_unit_at(world)
 			if ward == null:
@@ -1020,7 +1023,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			for u in selection:
 				if u != ward:
 					u.command_protect(ward)
-			_add_effect("move", ward.position, CommandCard.BLUE, 0.5)
+			_mark(ward, CommandCard.BLUE)
 
 
 func _own_unit_at(world: Vector2):
@@ -1176,6 +1179,8 @@ func finish_drag(additive: bool) -> void:
 	var world := get_global_mouse_position()
 	if get_viewport().get_mouse_position().distance_to(_drag_start_screen) > DRAG_THRESHOLD:
 		_box_select(Rect2(_drag_start_world, world - _drag_start_world).abs(), additive)
+	elif _select_kind:
+		_select_kind_on_screen(world, additive)
 	else:
 		_click_select(world, additive)
 
@@ -1191,6 +1196,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 				_dragging = true
 				_drag_start_world = world
 				_drag_start_screen = event.position
+				_select_kind = event.double_click or event.ctrl_pressed  # all of that type on screen
 			elif _dragging:
 				finish_drag(event.shift_pressed)
 		MOUSE_BUTTON_RIGHT:
@@ -1307,6 +1313,22 @@ func _box_select(rect: Rect2, additive: bool) -> void:
 	_set_selection(picked)
 
 
+## Double-click (or Ctrl+click) one of your units: selects every unit of its type on screen.
+func _select_kind_on_screen(world: Vector2, additive: bool) -> void:
+	var picked = _own_unit_at(world)
+	if picked == null:
+		_click_select(world, additive)
+		return
+	var view := Rect2(camera.get_screen_center_position() - get_viewport_rect().size * 0.5 / camera.zoom,
+			get_viewport_rect().size / camera.zoom)
+	var same := units.filter(func(u): return u.player_id == HUMAN and u.type_id == picked.type_id and view.has_point(u.position))
+	if additive:
+		for u in selection:
+			if not same.has(u):
+				same.append(u)
+	_set_selection(same)
+
+
 func _click_select(world: Vector2, additive: bool) -> void:
 	var best = _own_unit_at(world)
 	if best != null:
@@ -1332,11 +1354,18 @@ func _click_select(world: Vector2, additive: bool) -> void:
 func _command_at(world: Vector2, attack: bool) -> void:
 	if selection.is_empty():
 		return
-	var enemy = _enemy_at(world)
-	if enemy != null:
-		for u in selection:
-			u.command_attack(enemy)
-		_add_effect("attack", enemy.position, Color(1, 0.3, 0.3), 0.4)
+	# Right-click attacks enemies; A-click attacks whatever is under the cursor, even your own.
+	var victim = _enemy_at(world)
+	if victim == null and attack:
+		victim = _thing_at(world)
+	if victim != null:
+		var attackers := selection.filter(func(u): return u != victim)
+		if attackers.is_empty():
+			return
+		for u in attackers:
+			u.command_attack(victim)
+		var heal: bool = victim.player_id == HUMAN and attackers.all(func(u): return u.heal_rate > 0.0)
+		_mark(victim, CommandCard.BLUE if heal else Color(1, 0.3, 0.3))
 		return
 	if not attack:
 		# Smart right-click: workers mine minerals, return cargo to a Command Center, or help construct.
@@ -1356,7 +1385,10 @@ func _command_at(world: Vector2, attack: bool) -> void:
 				u.command_return()
 				handled = true
 		if handled:
-			_add_effect("move", world, CommandCard.MINERAL if m != null else Color(0.4, 1.0, 0.4), 0.4)
+			if m != null:
+				_mark(m, CommandCard.MINERAL)
+			else:
+				_mark(own, Color(0.4, 1.0, 0.4))
 			var rest := selection.filter(func(u): return not u.is_worker)
 			if rest.is_empty():
 				return
@@ -1380,6 +1412,24 @@ func _formation_order(group: Array, world: Vector2, attack: bool) -> void:
 			group[i].command_attack_move(point)
 		else:
 			group[i].command_move(point)
+
+
+## Any visible unit (closest first) or building under the cursor, whoever owns it.
+func _thing_at(world: Vector2):
+	var best = null
+	var best_d := INF
+	for u in units_near(world, Unit.RADIUS + 8.0):
+		if u.visible:
+			var d: float = u.position.distance_to(world)
+			if d < best_d:
+				best_d = d
+				best = u
+	if best != null:
+		return best
+	for b in buildings:
+		if b.visible and b.rect().has_point(world):
+			return b
+	return null
 
 
 func _enemy_at(world: Vector2):
@@ -1466,12 +1516,43 @@ func _add_effect(kind: String, pos: Vector2, color: Color, dur: float) -> void:
 	_effects.append({"kind": kind, "pos": pos, "color": color, "t": 0.0, "dur": dur})
 
 
+## Flashes an outline around the unit, building or mineral field a command was aimed at,
+## following it as it moves, so you can see exactly what you clicked.
+func _mark(thing, color: Color) -> void:
+	_effects = _effects.filter(func(e): return e.kind != "mark")  # only the latest order's mark
+	_effects.append({"kind": "mark", "pos": thing.position, "target": thing, "color": color, "t": 0.0, "dur": MARK_TIME})
+
+
+const MARK_TIME := 0.9
+const MARK_FLASHES := 3
+
+
+func _draw_mark(e: Dictionary, k: float) -> void:
+	var t = e.target
+	if not is_instance_valid(t) or t.dead:
+		return
+	if int(k * MARK_FLASHES * 2) % 2 == 1:
+		return  # off half of a blink
+	var w := 2.5 / camera.zoom.x
+	var c := Color(e.color, 1.0 - 0.5 * k)
+	if t.is_building:
+		var r: Rect2 = t.rect().grow(5.0)
+		overlay.draw_rect(r, c, false, w)
+		overlay.draw_rect(r.grow(-4.0 - 3.0 * k), Color(c, c.a * 0.5), false, w * 0.6)
+	else:
+		var rad: float = t.radius + 5.0
+		overlay.draw_arc(t.position, rad, 0.0, TAU, 28, c, w)
+		overlay.draw_arc(t.position, rad + 6.0 * (1.0 - k), 0.0, TAU, 28, Color(c, c.a * 0.5), w * 0.6)
+
+
 func _draw_overlay() -> void:
 	for e in _effects:
 		var k: float = e.t / e.dur
 		match e.kind:
 			"move", "attack":
 				overlay.draw_arc(e.pos, lerpf(14.0, 3.0, k), 0.0, TAU, 16, Color(e.color, 1.0 - k), 2.0)
+			"mark":
+				_draw_mark(e, k)
 			"death":
 				overlay.draw_circle(e.pos, lerpf(8.0, 26.0, k), Color(1.0, 0.85, 0.5, 0.5 * (1.0 - k) * (1.0 - k)))
 				overlay.draw_arc(e.pos, lerpf(6.0, 28.0, k), 0.0, TAU, 20, Color(e.color.lightened(0.3), 1.0 - k), 2.5)
@@ -1547,7 +1628,7 @@ func _build_hud() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 
 	help_label = Label.new()
-	help_label.text = "Left-drag: select   Right-click: move / attack / mine / help build   M: move   A: attack-move   S: stop   Q: protect a unit\n" \
+	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center (Shift-click to place several)\n" \
 		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
