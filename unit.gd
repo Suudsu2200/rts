@@ -489,16 +489,17 @@ func _draw() -> void:
 	var melee := attack_range < 60.0
 	var kick := _fire_anim * _fire_anim
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
-	var tint := color.lerp(Color.WHITE, _hit_flash * 0.7)  # flashes white when hit
-	UnitTypes.draw_body(self, type_id, body, radius * (1.0 + kick * 0.08), _facing, tint)
+	var r := radius * (1.0 + kick * 0.08)
+	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7)  # flashes white when hit
 	if carrying > 0:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)
 		var s := 4.0
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
-	var muzzle := body + _facing * radius * float(UnitTypes.get_type(type_id).barrel[0])
+	var muzzle := body + UnitTypes.muzzle_offset(type_id, r, _facing)
 	if _shot_time > 0.0 and not melee:
-		draw_line(muzzle, _shot_to - position, Color(1.0, 0.95, 0.6, 0.9), 2.0)
+		var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
+		draw_line(muzzle, _shot_to - position, Color(shot, 0.9), 2.0)
 		draw_line(muzzle, _shot_to - position, Color(1.0, 1.0, 1.0, 0.6), 0.8)
 	if _fire_anim > 0.4:
 		var f := (_fire_anim - 0.4) / 0.6
@@ -506,7 +507,7 @@ func _draw() -> void:
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
 		else:  # muzzle flash
-			draw_circle(muzzle, 2.0 + 4.0 * f, Color(1.0, 0.9, 0.5, f))
+			draw_circle(muzzle, 2.0 + 4.0 * f, Color(UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.9, 0.5)), f))
 			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
 	if hp < max_hp or selected:
 		var w := 22.0

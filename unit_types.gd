@@ -16,6 +16,7 @@ const TYPES := {
 	"marine": {"name": "Marine", "desc": "Basic ranged infantry.",
 		"hp": 45, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
+		"sprite": "marine", "muzzle": Vector3(1.47, 0.16, 0.25), "shot_color": Color(0.45, 0.9, 1.0),
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
 }
 
@@ -31,6 +32,21 @@ const BUILDINGS := {
 		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": ["marine"], "key": "B"},
 }
+
+## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
+## SPRITE_COLS-wide grid of SPRITE_FRAME px frames, seen from SPRITE_ELEVATION degrees up.
+## One frame spans SPRITE_WORLD Blender units; a unit's radius r draws as 0.5 Blender units, so a
+## frame is drawn r * 2 * SPRITE_WORLD px wide. muzzle is the gun tip in Blender units:
+## Vector3(forward, to the right, height above the frame centre).
+const SPRITE_DIRS := 16
+const SPRITE_COLS := 4
+const SPRITE_FRAME := 128
+const SPRITE_WORLD := 3.2
+const SPRITE_ELEVATION := 55.0
+const _SQUASH := 0.8191520  # sin(SPRITE_ELEVATION): ground distances toward the camera look shorter
+const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
+
+static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
 const BUILD_ORDER := ["depot", "barracks", "hq"]  # order of the worker's build menu
 const SUPPLY_MAX := 200
@@ -53,10 +69,15 @@ static func hit_damage(damage: float, armor: float) -> float:
 	return maxf(damage - armor, 0.5)
 
 
-## Draws a unit's body: dark rim, team-coloured shape, barrel(s) along `facing`.
-## Shared by units on the map, the selection bar and the evolve panel.
-static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color) -> void:
+## Draws a unit's body facing `facing`: its rendered sprite if it has one, otherwise a dark rim,
+## team-coloured shape and barrel(s). flash (0..1) whitens it, for the hit flash.
+## Shared by units on the map, the selection bar and the command card.
+static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0) -> void:
 	var t: Dictionary = TYPES[id]
+	if t.has("sprite"):
+		_draw_sprite(c, t.sprite, at, r, facing, color, flash)
+		return
+	color = color.lerp(Color(Color.WHITE, color.a), flash)
 	var ang := facing.angle()
 	var outer := _shape_points(t.shape, r, ang, at)
 	var inner := _shape_points(t.shape, r - maxf(1.5, r * 0.25), ang, at)
@@ -72,6 +93,42 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 	for i in b[2]:
 		var off: Vector2 = side * (0.0 if b[2] == 1 else (i - 0.5) * r * 0.7)
 		c.draw_line(at + off + facing * r * 0.2, at + off + facing * r * b[0], color.lightened(0.6), w)
+
+
+static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, facing: Vector2, color: Color, flash: float) -> void:
+	if not _sheets.has(sprite):
+		var base := "res://assets/units/" + sprite
+		_sheets[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]
+	var tex: Array = _sheets[sprite]
+	var i := sprite_frame(facing)
+	var src := Rect2((i % SPRITE_COLS) * SPRITE_FRAME, (i / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+	var size := r * 2.0 * SPRITE_WORLD
+	var dst := Rect2(at - Vector2.ONE * size * 0.5, Vector2.ONE * size)
+	c.draw_texture_rect_region(tex[0], dst, src, Color(1, 1, 1, color.a))
+	# The armour is rendered grey; the team layer laid over it carries the team colour.
+	c.draw_texture_rect_region(tex[1], dst, src, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3, color.a))
+	if flash > 0.0:
+		c.draw_texture_rect_region(tex[2], dst, src, Color(1, 1, 1, flash * color.a))
+
+
+## The sheet frame for a facing on screen. Frames are evenly spaced around the ground, which the
+## tilted camera squashes vertically, so undo the squash before picking.
+static func sprite_frame(facing: Vector2) -> int:
+	var ground := atan2(facing.y / _SQUASH, facing.x)
+	return wrapi(roundi(ground / TAU * SPRITE_DIRS), 0, SPRITE_DIRS)
+
+
+## Where shots leave a unit drawn at radius r facing `facing`, relative to its centre.
+static func muzzle_offset(id: String, r: float, facing: Vector2) -> Vector2:
+	var t: Dictionary = TYPES[id]
+	if not t.has("muzzle"):
+		return facing * r * float(t.barrel[0])
+	var ang := sprite_frame(facing) * TAU / SPRITE_DIRS  # match the gun in the frame drawn
+	var fwd := Vector2.from_angle(ang)
+	var right := fwd.orthogonal() * -1.0
+	var m: Vector3 = t.muzzle
+	var g := fwd * m.x + right * m.y
+	return Vector2(g.x, g.y * _SQUASH - m.z * _LIFT) * r * 2.0
 
 
 static func _shape_points(shape: String, r: float, ang: float, at: Vector2) -> PackedVector2Array:

@@ -6,10 +6,11 @@ read left to right, top to bottom. Frame i faces Godot angle i * TAU / DIRECTION
 (0 = right, increasing clockwise on screen), so the frame for a facing vector is
     i = wrapi(roundi(facing.angle() / TAU * DIRECTIONS), 0, DIRECTIONS)
 
-Every unit gets two sheets:
-  <name>.png       the colour render; team-coloured parts are rendered light grey
-  <name>_mask.png  white where the team colour goes, black elsewhere
-so one render serves every player: tint = colour * team colour where the mask is white.
+Every unit gets three sheets, so one render serves every player:
+  <name>.png        the colour render; team-coloured parts are rendered light grey
+  <name>_team.png   only the team-coloured parts (the colour render, faded out elsewhere)
+  <name>_flash.png  a white silhouette, for the hit flash
+The game draws <name>.png, then <name>_team.png modulated by the team colour on top.
 """
 import bpy
 import math
@@ -229,7 +230,14 @@ def render_unit(builder, name, out_dir, preview_dir, tmp_dir, preview_frames=(14
         if mode == "mask":
             _mask_mode(builder, False, saved)
         sheets[mode] = sheet
-        _save(sheet, os.path.join(out_dir, f"{name}.png" if mode == "color" else f"{name}_mask.png"))
+    color, mask = sheets["color"], sheets["mask"]
+    team = color.copy()
+    team[..., 3] *= mask[..., 0]
+    flash = color.copy()
+    flash[..., :3] = 1.0
+    _save(color, os.path.join(out_dir, f"{name}.png"))
+    _save(team, os.path.join(out_dir, f"{name}_team.png"))
+    _save(flash, os.path.join(out_dir, f"{name}_flash.png"))
 
     # Preview: a few facings at 4x size, tinted blue and red.
     big = 512

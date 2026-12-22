@@ -2,7 +2,7 @@
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/marine.py
-Writes assets/units/marine.png, assets/units/marine_mask.png and previews in art/previews/.
+Writes assets/units/marine.png, marine_team.png, marine_flash.png and previews in art/previews/.
 """
 import os
 import sys
