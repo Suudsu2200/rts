@@ -484,8 +484,13 @@ func _anim_state() -> Array:
 		if heal_rate > 0.0:
 			if _healing:
 				return ["attack", fposmod(_cast_clock / time, 1.0)]
-		elif _attack_age < time:
-			return ["attack", _attack_age / time]
+		else:
+			var hit: float = t.get("attack_hit", 0.0)
+			if _attack_age < time * (1.0 - hit):
+				return ["attack", hit + _attack_age / time]
+			# Wind up for the next blow while it's due and the target is still in reach.
+			if hit > 0.0 and _cooldown < hit * time and is_instance_valid(target) and gap_to(target) <= attack_range:
+				return ["attack", hit - _cooldown / time]
 	return ["", 0.0]
 
 

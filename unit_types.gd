@@ -26,7 +26,7 @@ const TYPES := {
 		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
 		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
 		"walk": "swordsman_walk", "walk_frames": 8, "walk_stride": 1.468,
-		"attack": "swordsman_attack", "attack_frames": 6, "attack_time": 0.75,
+		"attack": "swordsman_attack", "attack_frames": 12, "attack_time": 0.8, "attack_hit": 0.4167,
 		"cost": 100, "time": 24.0, "supply": 2, "key": "S"},
 	## heal is hp per second; heal_range is edge to edge, like range.
 	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
@@ -68,7 +68,9 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 ## Animations (art/blender render_animation) are sheets with one row per facing and one column
 ## per frame: "walk" (walk_frames; walk_stride is the ground one cycle covers, in Blender units,
 ## so it plays by distance walked and the feet don't slide) and "attack" (attack_frames played
-## over attack_time seconds from the moment of the hit; for healers it loops while healing).
+## over attack_time seconds; for healers it loops while healing). attack_hit is how far into the
+## attack the blow lands (default 0): the part before it, the wind-up, plays as the cooldown
+## runs out, so the blade connects on the hit frame.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
 const BUILD_ORDER := ["depot", "barracks", "hq"]  # order of the worker's build menu

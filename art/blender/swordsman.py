@@ -3,8 +3,10 @@ a team heater shield with a gold boss, and a longsword raised ready.
 
 Renders the standing sprite plus two animations:
   swordsman_walk    8 frames: the walk cycle (legs hinged at hip and knee)
-  swordsman_attack  6 frames: the slash lands at t = 0 (sword swept down and across to the left,
-                    body turned into it), follows through, then comes back up to guard by t = 1.
+  swordsman_attack  12 frames: from guard he winds up, sword cocked back over his right shoulder
+                    and body turned away, whips it out to his right and cuts across his front
+                    (landing at t = HIT), follows through past his left side, and comes back
+                    up to guard. A wide flat arc reads best from the high camera.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/swordsman.py
@@ -94,20 +96,25 @@ def sword_arm(hand, blade):
         b.box(m.steel, hand, (0.12, 0.11, 0.10), bevel=0.03)                   # gauntlet
 
 
-# Attack keyframes: (t, sword hand, blade direction, body turn). t = 0 is the hit.
+# Attack keyframes: (t, sword hand, blade direction, body turn, forward lean).
+# A positive turn brings the right (sword) shoulder forward.
+HIT = 5 / 12  # the frame the blade connects (unit_types.gd attack_hit)
 ATTACK = [
-    (0.00, Vector((0.50, -0.02, 1.00)), Vector((0.70, 0.50, -0.50)), 0.25),   # slash lands
-    (0.18, Vector((0.36, 0.14, 0.92)), Vector((0.30, 0.85, -0.45)), 0.35),    # follow-through
-    (0.45, Vector((0.32, -0.22, 0.98)), Vector((0.85, -0.25, 0.20)), 0.12),   # recover
-    (0.75, Vector((0.30, -0.32, 1.14)), Vector((0.45, -0.15, 0.88)), 0.02),   # raise
-    (1.00, READY_HAND, READY_DIR, 0.0),                                       # back on guard
+    (0.00, READY_HAND, READY_DIR, 0.0, 0.0),                                         # on guard
+    (0.25, Vector((-0.08, -0.40, 1.55)), Vector((-0.70, -0.45, 0.55)), -0.50, -0.06),  # cocked back
+    (1 / 3, Vector((0.28, -0.44, 1.36)), Vector((0.25, -0.95, 0.12)), -0.15, 0.04),    # out to the right
+    (HIT, Vector((0.55, -0.06, 1.12)), Vector((0.95, 0.15, -0.20)), 0.35, 0.14),      # cuts across the front
+    (0.50, Vector((0.42, 0.16, 0.98)), Vector((0.45, 0.85, -0.30)), 0.50, 0.12),
+    (0.60, Vector((0.28, 0.26, 0.90)), Vector((-0.05, 0.95, -0.30)), 0.55, 0.10),     # past the left side
+    (0.80, Vector((0.30, -0.20, 0.98)), Vector((0.85, -0.20, 0.30)), 0.15, 0.03),     # recover
+    (1.00, READY_HAND, READY_DIR, 0.0, 0.0),                                         # back on guard
 ]
 
 
 def attack_pose(t):
     P.stand(body, hips, knees)
-    hand, blade, turn = P.keyframes(ATTACK, t)
-    body.rotation_euler = (0, 0, turn)
+    hand, blade, turn, lean = P.keyframes(ATTACK, t)
+    body.rotation_euler = (0, lean, turn)
     sword_arm(hand, blade)
 
 
@@ -117,8 +124,8 @@ def walk_pose(t):
 
 
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
-attack_pose(1.0)
+attack_pose(0.0)
 P.render(b, "swordsman")
 P.render_anim(b, "swordsman_walk", 8, walk_pose)
-P.render_anim(b, "swordsman_attack", 6, attack_pose)
+P.render_anim(b, "swordsman_attack", 12, attack_pose)
 print("DONE")
