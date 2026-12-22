@@ -82,6 +82,8 @@ var _speed := 0.0
 var _moved := false
 var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
+var _attack_age := 99.0 # seconds since the last attack (plays the attack animation)
+var _cast_clock := 0.0  # runs the healing cast loop
 
 
 ## Call before adding to the tree.
@@ -258,6 +260,8 @@ func _physics_process(delta: float) -> void:
 	_shot_time = maxf(_shot_time - delta, 0.0)
 	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
+	_attack_age += delta
+	_cast_clock += delta
 	_moved = false
 	_healing = false
 
@@ -429,6 +433,7 @@ func _engage(delta: float) -> void:
 	_facing = to_t.normalized()
 	if _cooldown <= 0.0:
 		_cooldown = attack_cooldown
+		_attack_age = 0.0
 		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
 		_shot_time = _shot_total
 		_shot_to = target.position if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
@@ -466,6 +471,22 @@ func _advance_walk(delta: float) -> void:
 		_walk_hold -= delta
 		if _walk_hold <= 0.0:
 			_walk = -1.0
+
+
+## The animation to draw and how far into it: [name, phase]. Walking wins, then attacking (or a
+## healer's casting loop), otherwise the standing pose ["", 0].
+func _anim_state() -> Array:
+	if _walk >= 0.0:
+		return ["walk", _walk]
+	var t := UnitTypes.get_type(type_id)
+	if t.has("attack"):
+		var time: float = t.attack_time
+		if heal_rate > 0.0:
+			if _healing:
+				return ["attack", fposmod(_cast_clock / time, 1.0)]
+		elif _attack_age < time:
+			return ["attack", _attack_age / time]
+	return ["", 0.0]
 
 
 # --- Movement ---------------------------------------------------------------------
@@ -537,12 +558,16 @@ func _navigate(point: Vector2, delta: float) -> void:
 func _draw() -> void:
 	if selected:
 		draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 24, Color(0.4, 1.0, 0.4), 1.5)
-	# Attack animation: ranged units kick back from the recoil, melee units lunge at the target.
+	# Attack feedback: ranged units kick back from the recoil, melee units lunge at the target.
+	# Units with a drawn attack animation (the archer's draw) skip the recoil kick.
 	var melee := attack_range < 60.0
 	var kick := _fire_anim * _fire_anim
+	if not melee and UnitTypes.get_type(type_id).has("attack"):
+		kick = 0.0
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
 	var r := radius * (1.0 + kick * 0.08)
-	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, _walk)  # flashes white when hit
+	var anim := _anim_state()
+	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1])  # flashes white when hit
 	if carrying > 0:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)

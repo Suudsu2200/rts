@@ -73,6 +73,29 @@ class Builder:
         self.parts = []
         self._parent = self.root
         self._parent_at = Vector()
+        self._group = None      # list collecting parts made inside `with b.rebuild(...)`
+        self._groups = {}
+        self.mask = None        # (white, black) while rendering the team mask, else None
+
+    def rebuild(self, key):
+        """Deletes the parts last made under this key, then collects the parts made inside the
+        `with` block under it. Lets a pose function rebuild arms and weapons for every frame."""
+        builder = self
+
+        class _Rebuild:
+            def __enter__(self):
+                for o in builder._groups.get(key, []):
+                    builder.parts.remove(o)
+                    mesh = o.data
+                    bpy.data.objects.remove(o, do_unlink=True)
+                    bpy.data.meshes.remove(mesh)
+                builder._groups[key] = []
+                self.saved = builder._group
+                builder._group = builder._groups[key]
+
+            def __exit__(self, *exc):
+                builder._group = self.saved
+        return _Rebuild()
 
     def pivot(self, name, at, parent=None):
         """A joint at world point `at` (built unrotated), optionally inside another pivot. Parts made
@@ -100,6 +123,8 @@ class Builder:
 
     def _finish(self, o, mat, bevel=0.0, smooth=True):
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        if self.mask is not None:  # made during the mask pass: use the mask's flat materials
+            mat = self.mask[0] if mat.name in _team_materials else self.mask[1]
         o.data.materials.append(mat)
         if smooth:
             for p in o.data.polygons:
@@ -115,6 +140,8 @@ class Builder:
         o.parent = self._parent
         o.matrix_parent_inverse = Matrix.Translation(self._parent_at).inverted()
         self.parts.append(o)
+        if self._group is not None:
+            self._group.append(o)
         return o
 
     def box(self, mat, center, dims, bevel=0.03, rot=(0, 0, 0)):
@@ -228,14 +255,17 @@ def _save(px, path):
 def _mask_mode(builder, on, saved):
     if on:
         white, black = _flat("mask_white", 1.0), _flat("mask_black", 0.0)
+        builder.mask = (white, black)
         for o in builder.parts:
             saved[o.name] = list(o.data.materials)
             for i, m in enumerate(o.data.materials):
                 o.data.materials[i] = white if m.name in _team_materials else black
-    elif saved:
+    else:
+        builder.mask = None
         for o in builder.parts:
-            for i, m in enumerate(saved[o.name]):
-                o.data.materials[i] = m
+            if o.name in saved:  # parts rebuilt during the mask pass get rebuilt again by the next pose
+                for i, m in enumerate(saved[o.name]):
+                    o.data.materials[i] = m
         saved.clear()
 
 
@@ -319,10 +349,10 @@ def render_animation(builder, name, frames, pose, out_dir, preview_dir, tmp_dir,
     for mode in ("color", "mask"):
         _mask_mode(builder, mode == "mask", saved)
         sheet = np.zeros((DIRECTIONS * FRAME, frames * FRAME, 4), dtype=np.float32)
-        for i in range(DIRECTIONS):
-            builder.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
-            for f in range(frames):
-                pose(f / frames)
+        for f in range(frames):
+            pose(f / frames)  # once per frame: posing may rebuild parts
+            for i in range(DIRECTIONS):
+                builder.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
                 path = os.path.join(tmp_dir, f"{name}_{mode}.png")
                 _render(path, FRAME)
                 sheet[i * FRAME:(i + 1) * FRAME, f * FRAME:(f + 1) * FRAME] = _load(path)

@@ -19,18 +19,23 @@ const TYPES := {
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
 		"walk": "archer_walk", "walk_frames": 8, "walk_stride": 1.386,
+		"attack": "archer_attack", "attack_frames": 6, "attack_time": 0.61,
 		"shot_style": "arrow", "shot_time": 0.16,
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
 		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
 		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
+		"walk": "swordsman_walk", "walk_frames": 8, "walk_stride": 1.468,
+		"attack": "swordsman_attack", "attack_frames": 6, "attack_time": 0.75,
 		"cost": 100, "time": 24.0, "supply": 2, "key": "S"},
 	## heal is hp per second; heal_range is edge to edge, like range.
 	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
 		"hp": 60, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
 		"heal": 9.0, "heal_range": 60, "heal_color": Color(1.0, 0.85, 0.4),
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
-		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.49, -0.16, 0.32),
+		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.52, -0.15, 0.45),
+		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
+		"attack": "cleric_cast", "attack_frames": 6, "attack_time": 1.2,
 		"cost": 75, "time": 20.0, "supply": 1, "key": "C"},
 }
 
@@ -60,9 +65,10 @@ const SPRITE_ELEVATION := 55.0
 const _SQUASH := 0.8191520  # sin(SPRITE_ELEVATION): ground distances toward the camera look shorter
 const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 
-## A walk cycle sheet (art/blender render_animation) has one row per facing and walk_frames
-## columns; walk_stride is the ground one cycle covers, in Blender units, so the cycle can be
-## played by distance walked and the feet don't slide.
+## Animations (art/blender render_animation) are sheets with one row per facing and one column
+## per frame: "walk" (walk_frames; walk_stride is the ground one cycle covers, in Blender units,
+## so it plays by distance walked and the feet don't slide) and "attack" (attack_frames played
+## over attack_time seconds from the moment of the hit; for healers it loops while healing).
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
 const BUILD_ORDER := ["depot", "barracks", "hq"]  # order of the worker's build menu
@@ -91,19 +97,19 @@ static func hit_damage(damage: float, armor: float) -> float:
 
 
 ## Draws a unit's body facing `facing`: its rendered sprite if it has one, otherwise a dark rim,
-## team-coloured shape and barrel(s). flash (0..1) whitens it, for the hit flash. walk is the
-## position in the walk cycle (0..1), or negative when standing.
+## team-coloured shape and barrel(s). flash (0..1) whitens it, for the hit flash. anim names an
+## animation ("walk", "attack") to draw at `phase` (0..1); empty draws the standing pose.
 ## Shared by units on the map, the selection bar and the command card.
-static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, walk := -1.0) -> void:
+static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, anim := "", phase := 0.0) -> void:
 	var t: Dictionary = TYPES[id]
 	if t.has("sprite"):
 		var size: float = r * t.get("sprite_scale", 1.0)
-		if walk >= 0.0 and t.has("walk"):
-			var frames: int = t.walk_frames
-			var f := int(walk * frames) % frames
+		if anim != "" and t.has(anim):
+			var frames: int = t[anim + "_frames"]
+			var f := clampi(int(phase * frames), 0, frames - 1)
 			var dir := sprite_frame(facing)
 			var src := Rect2(f * SPRITE_FRAME, dir * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
-			_draw_sprite(c, t.walk, at, size, src, color, flash)
+			_draw_sprite(c, t[anim], at, size, src, color, flash)
 		else:
 			var i := sprite_frame(facing)
 			var src := Rect2((i % SPRITE_COLS) * SPRITE_FRAME, (i / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
