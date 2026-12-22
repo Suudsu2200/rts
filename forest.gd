@@ -1,11 +1,12 @@
 extends Node2D
-## Draws the map as a forest: grass ground with winding dirt paths (a shader
-## blending Kenney grass and sand tiles), trees filling every wall cell, and
-## scattered twigs and leaves on open ground. Art: Kenney "Top-down Tanks" (CC0).
+## Draws the map as a forest: grass ground with winding dirt paths (a shader height-blending the
+## ground tileset from art/terrain/make_ground.py), trees filling every wall cell, and scattered
+## twigs and leaves on open ground. Trees and clutter: Kenney "Top-down Tanks" (CC0).
 
-const GRASS_1 := preload("res://assets/kenney/tileGrass1.png")
-const GRASS_2 := preload("res://assets/kenney/tileGrass2.png")
-const SAND := preload("res://assets/kenney/tileSand1.png")
+const GRASS := preload("res://assets/terrain/grass.png")
+const GRASS_DRY := preload("res://assets/terrain/grass_dry.png")
+const DIRT := preload("res://assets/terrain/dirt.png")
+const FOREST_FLOOR := preload("res://assets/terrain/forest.png")
 const TREES_GREEN := [preload("res://assets/kenney/treeGreen_large.png"), preload("res://assets/kenney/treeGreen_small.png")]
 const TREES_BROWN := [preload("res://assets/kenney/treeBrown_large.png"), preload("res://assets/kenney/treeBrown_small.png")]
 const CLUTTER := [
@@ -17,22 +18,45 @@ const CLUTTER := [
 
 const GROUND_SHADER := """
 shader_type canvas_item;
+// The ground tileset (art/terrain/make_ground.py): RGB colour, alpha = surface height.
+uniform sampler2D grass_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D dry_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D dirt_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D forest_tex : repeat_enable, filter_linear_mipmap;
 // mask is per-cell: R = dirt path, G = forest floor (under trees).
-uniform sampler2D grass_a : repeat_enable, filter_linear_mipmap;
-uniform sampler2D grass_b : repeat_enable, filter_linear_mipmap;
-uniform sampler2D sand : repeat_enable, filter_linear_mipmap;
+uniform sampler2D mask : filter_linear, repeat_disable;
+uniform sampler2D noise_tex : repeat_enable, filter_linear;  // seamless value noise, 0..1
 uniform vec2 map_size;
 uniform vec2 mask_texel;
-uniform sampler2D mask : filter_linear, repeat_disable;
-uniform float tile_px = 64.0;
+uniform float tile_px = 320.0;  // world px one texture repeat covers
 
-uniform sampler2D noise_tex : repeat_enable, filter_linear;  // seamless value noise, 0..1
 float noise(vec2 world, float scale) { return texture(noise_tex, world / scale).r; }
+
+// Two lookups at different angles and scales, crossfaded by noise, so the repeat never lines up.
+vec4 tex2(sampler2D t, vec2 world, float n) {
+	vec2 a = world / tile_px;
+	vec2 b = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * world / (tile_px * 1.37) + vec2(0.31, 0.57);
+	return mix(texture(t, a), texture(t, b), smoothstep(0.3, 0.7, n));
+}
+
+// Height blend: as t rises, b shows first where its surface is higher than a's (dirt between
+// grass clumps, moss over soil) instead of a flat crossfade.
+vec4 hblend(vec4 a, vec4 b, float t) {
+	float ha = a.a + (1.0 - t) * 1.2;
+	float hb = b.a + t * 1.2;
+	float top = max(ha, hb) - 0.18;
+	float wa = max(ha - top, 0.0);
+	float wb = max(hb - top, 0.0);
+	return (a * wa + b * wb) / (wa + wb);
+}
 
 void fragment() {
 	vec2 world = UV * map_size;
-	vec2 tuv = world / tile_px;
-	vec3 grass = mix(texture(grass_a, tuv).rgb, texture(grass_b, tuv).rgb, smoothstep(0.3, 0.7, noise(world, 4000.0)));
+	float swap = noise(world, 700.0);
+	vec4 grass = tex2(grass_tex, world, swap);
+	vec4 dry = tex2(dry_tex, world, 1.0 - swap);
+	vec4 dirt = tex2(dirt_tex, world, swap);
+	vec4 floor_ = tex2(forest_tex, world, 1.0 - swap);
 	// Blur the per-cell mask so paths and forest floor have rounded, organic edges.
 	vec4 m = vec4(0.0);
 	for (int y = -2; y <= 2; y++) {
@@ -42,11 +66,14 @@ void fragment() {
 	}
 	m /= 25.0;
 	float n = noise(world, 1200.0) * 0.6 + noise(world, 300.0) * 0.4;
-	float dirt = smoothstep(0.40, 0.50, m.r + (n - 0.5) * 0.3);
-	// Deeper, patchy forest green rather than the tile's bright green.
-	grass *= mix(0.72, 0.45, m.g) * (0.85 + 0.3 * noise(world, 2500.0));
-	vec3 col = mix(grass, texture(sand, tuv).rgb * 0.82, dirt);
-	COLOR = vec4(col, 1.0);
+	// Lush grass with drier patches; forest floor under the trees; dirt along the paths.
+	float dry_amt = smoothstep(0.5, 0.85, noise(world, 2600.0) * 0.75 + noise(world, 500.0) * 0.35);
+	vec4 g = hblend(grass, dry, dry_amt);
+	g = hblend(g, floor_, smoothstep(0.15, 0.75, m.g + (n - 0.5) * 0.4));
+	vec4 col = hblend(g, dirt, smoothstep(0.28, 0.62, m.r + (n - 0.5) * 0.3));
+	// Broad light and shade so the field isn't one flat colour; darker in the trees' shadow.
+	float shade = (0.9 + 0.2 * noise(world, 1800.0)) * mix(1.0, 0.62, smoothstep(0.1, 0.9, m.g));
+	COLOR = vec4(col.rgb * shade, 1.0);
 }
 """
 
@@ -71,9 +98,10 @@ func _ready() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = Shader.new()
 	mat.shader.code = GROUND_SHADER
-	mat.set_shader_parameter("grass_a", GRASS_1)
-	mat.set_shader_parameter("grass_b", GRASS_2)
-	mat.set_shader_parameter("sand", SAND)
+	mat.set_shader_parameter("grass_tex", GRASS)
+	mat.set_shader_parameter("dry_tex", GRASS_DRY)
+	mat.set_shader_parameter("dirt_tex", DIRT)
+	mat.set_shader_parameter("forest_tex", FOREST_FLOOR)
 	mat.set_shader_parameter("map_size", map_size)
 	var noise := NoiseTexture2D.new()
 	noise.width = 256
