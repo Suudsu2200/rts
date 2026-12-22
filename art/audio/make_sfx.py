@@ -1,7 +1,8 @@
 """Synthesizes the game's sound effects into assets/sfx/<name>_<variant>.wav (44.1 kHz mono).
 
-Everything is built from oscillators, filtered noise, saturation and a convolution reverb, so the
-sounds are original and can be re-tuned by editing the numbers here. Each sound has a few variants
+Most sounds are built from oscillators, filtered noise, saturation and a convolution reverb, so
+they are original and can be re-tuned by editing the numbers here. The sword clash starts from real
+blade-on-blade recordings (CC0, see samples/CREDITS.md) and is layered and dirtied up here. Each sound has a few variants
 that the game picks between at random so repeats don't sound mechanical.
 
 Run with any Python 3 that has numpy (Blender's bundled one works):
@@ -16,6 +17,7 @@ import numpy as np
 SR = 44100
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "assets", "sfx")
+SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples")
 
 
 # --- Building blocks -----------------------------------------------------------------------
@@ -217,60 +219,51 @@ def crush(x, levels, hold):
     return np.repeat(y[::hold], hold)[:len(x)]
 
 
+def sample(name):
+    with wave.open(os.path.join(SAMPLES, name + ".wav")) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
+
+
+def stretch(x, speed):
+    """Plays x back at another speed (pitch and length change together, like a tape)."""
+    n = int(len(x) / speed)
+    return np.fft.irfft(np.fft.rfft(x), n) * n / len(x)
+
+
 def sword(rng, v):
-    """Swordsman's blow: a whoosh, then two steel blades slamming together. Each blade is a bank
-    of resonant modes struck by the impact, a few bounces of chatter and a stick-slip scrape as
-    the edges grind along each other; a driven, bit-crushed copy adds the raw grit."""
-    m = Mix(1.3)
+    """Swordsman's blow: a whoosh, then a real blade-on-blade hit, made bigger and dirtier.
+    Layers: the recording itself; a copy slowed down for weight; an overdriven, bit-crushed copy
+    for grit; the recording's first instant ringing a synthetic blade so the steel sings longer;
+    a short punchy thud; then a slap off a nearby wall and a small room."""
+    m = Mix(1.4)
     nw = n_of(0.1)
     tw = taxis(nw)
     whoosh = biquad(noise(rng, nw), "bp", 500 + 1900 * (tw / 0.1) ** 1.5, q=1.8)
-    m.add(whoosh * np.sin(np.pi * tw / 0.1) ** 2, 0.0, 0.55)
+    m.add(whoosh * np.sin(np.pi * tw / 0.1) ** 2, 0.0, 0.45)
     hit = 0.055
 
-    # What strikes the blades: the impact, chatter as they bounce, then the edges scraping.
-    ne = n_of(0.3)
-    e = np.zeros(ne)
-    nb = n_of(0.0015)
-    e[:nb] += noise(rng, nb) * env(nb, 0.0004, 0.0)
-    e[0] += 1.0
-    at = 0.0
-    for amp in (0.55, 0.35, 0.2)[:2 + v % 2]:
-        at += rng.uniform(0.004, 0.011)
-        e[n_of(at)] += amp * rng.choice((-1, 1))
-    scrape = (0.12, 0.05, 0.2)[v]
-    t0 = at + 0.003
-    while t0 < at + scrape:
-        u = (t0 - at) / scrape
-        rate = 2600 - 1900 * u                        # the slip rate slows as the blades bind
-        e[n_of(t0)] += rng.uniform(0.05, 0.22) * math.sin(math.pi * min(u * 4, 1) / 2) * (1 - u)
-        t0 += rng.exponential(1 / rate)
-    ns = n_of(scrape)
-    e[n_of(at):n_of(at) + ns] += noise(rng, ns) * 0.03 * np.linspace(1, 0, ns)
+    rec = biquad(sample(f"sword_clash_{v + 1}"), "hp", 120.0)
+    rec /= np.max(np.abs(rec))
+    m.add(rec, hit, 1.0)
+    heavy = biquad(stretch(rec, (0.6, 0.66, 0.56, 0.63)[v]), "lp", 5000)
+    m.add(heavy, hit, 0.5)
+    grit = biquad(crush(np.tanh(rec * 10.0), 8, 3), "hp", 1200)
+    m.add(grit * env(len(grit), 0.05, 0.0), hit, 0.3)
 
-    n = n_of(1.1)
-    ring = (_fftconv(e, blade(rng, n, (205.0, 240.0, 190.0)[v], (0.75, 0.6, 0.85)[v]))[:n]
-            + 0.8 * _fftconv(e, blade(rng, n, (265.0, 220.0, 290.0)[v], 0.6))[:n])
-    ring /= np.max(np.abs(ring))
-    m.add(ring, hit, 0.75)
+    n = n_of(1.0)
+    strike = rec[:n_of(0.004)] * np.hanning(n_of(0.004))
+    ring = _fftconv(strike, blade(rng, n, (205.0, 240.0, 190.0, 225.0)[v], 0.7))[:n]
+    m.add(ring / np.max(np.abs(ring)), hit, 0.16)
 
-    # Grit: an overdriven, crushed copy that is loudest at the moment of impact.
-    grit = biquad(crush(np.tanh(ring * 9.0), 10, 3), "hp", 1400)
-    m.add(grit * env(n, 0.07, 0.0), hit, 0.32)
-    nc = n_of(0.012)
-    m.add(drive(biquad(noise(rng, nc), "hp", 2500) * env(nc, 0.0015, 0.0), 4.0), hit, 0.9)  # tick
-
-    # Weight behind the blow: a short, punchy thud, not a boom.
     nt = n_of(0.15)
-    m.add(drive(osc(glide(190, 75, 0.012, nt), nt) * env(nt, 0.045, 0.0005), 3.0), hit, 0.55)
-    m.add(biquad(noise(rng, nt), "lp", 700) * env(nt, 0.018), hit, 0.45)
+    m.add(drive(osc(glide(180, 70, 0.012, nt), nt) * env(nt, 0.045, 0.0005), 3.0), hit, 0.2)
+    m.add(biquad(noise(rng, nt), "lp", 700) * env(nt, 0.018), hit, 0.18)
 
-    x = drive(m.buf / np.max(np.abs(m.buf)) * 2.0, 1.0)  # glue: lifts the ring under the hit
-    slap = biquad(x, "lp", 3500)                          # a hard wall nearby
+    x = drive(m.buf / np.max(np.abs(m.buf)) * 2.2, 1.0)   # glue: pulls the tail up under the hit
     out = Mix(len(x) / SR + 0.12)
     out.add(x)
-    out.add(slap, 0.085 + 0.01 * v, 0.14)
-    return reverb(out.buf, rng, 0.7, 0.14, bright=5000)
+    out.add(biquad(x, "lp", 3500), 0.085 + 0.01 * v, 0.14)  # slap off a nearby wall
+    return reverb(out.buf, rng, 0.8, 0.16, bright=5000)
 
 
 def clank(rng, v):
@@ -385,7 +378,7 @@ SOUNDS = {
     # name: (generator, variants)
     "bow": (bow, 3),
     "arrow_hit": (arrow_hit, 3),
-    "sword": (sword, 3),
+    "sword": (sword, 4),
     "clank": (clank, 3),
     "heal": (heal, 2),
     "death": (death, 3),

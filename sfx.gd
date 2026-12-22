@@ -10,7 +10,7 @@ const DIR := "res://assets/sfx/"
 const SOUNDS := {
 	"bow": [6, -10.0, 1500.0],        # archer looses
 	"arrow_hit": [6, -13.0, 1300.0],  # arrow lands
-	"sword": [5, -8.0, 1500.0],       # swordsman's blow, whoosh to clang
+	"sword": [5, -6.0, 1500.0],       # swordsman's blow: recorded steel, layered
 	"clank": [4, -14.0, 1200.0],      # worker strikes
 	"heal": [3, -13.0, 1400.0],       # cleric's blessing
 	"death": [6, -9.0, 1600.0],       # a soldier falls
