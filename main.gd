@@ -120,7 +120,7 @@ func _ready() -> void:
 		elif arg.begins_with("--shot="):
 			_autotest_shot = arg.get_slice("=", 1)
 	if _autotest_time > 0.0:
-		Engine.time_scale = 4.0
+		set_game_speed(4.0)
 
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -778,7 +778,7 @@ func _add_debris(pos: Vector2, color: Color, size: float) -> void:
 
 # --- Console --------------------------------------------------------------------
 
-const CONSOLE_HELP := "Commands:  money - +1000 minerals   |   supply - +50 supply   |   fast - toggle 4x speed   |   help - this list\nCheats:  power overwhelming - your units can't be hurt (again to turn off)   |   sw - a Swordsman at the cursor"
+const CONSOLE_HELP := "Commands:  money - +1000 minerals   |   supply - +50 supply   |   fast - toggle 4x speed   |   speed X - game speed X (1 = normal, 0.5 = half)   |   help - this list\nCheats:  power overwhelming - your units can't be hurt (again to turn off)   |   sw 1 / sw 2 - a Swordsman at the cursor for you / the enemy"
 
 
 func open_console() -> void:
@@ -807,6 +807,12 @@ func _on_console_submitted(text: String) -> void:
 	if cmd.is_empty():
 		return
 	console_print("> " + cmd)
+	if cmd == "speed" or cmd.begins_with("speed "):
+		_console_speed(cmd.substr(5).strip_edges())
+		return
+	if cmd == "sw" or cmd.begins_with("sw "):
+		_console_swordsman(cmd.substr(2).strip_edges())
+		return
 	match cmd:
 		"money":
 			players[HUMAN].minerals += 1000
@@ -815,19 +821,56 @@ func _on_console_submitted(text: String) -> void:
 			players[HUMAN].supply_cap = mini(players[HUMAN].supply_cap + 50, UnitTypes.SUPPLY_MAX)
 			console_print("+50 supply (until the next building finishes or dies).")
 		"fast":
-			Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else 4.0
-			console_print("Game speed x%d." % Engine.time_scale)
+			set_game_speed(1.0 if Engine.time_scale > 1.0 else 4.0)
+			console_print("Game speed x%s." % _speed_text(Engine.time_scale))
 		"power overwhelming":
 			invincible = not invincible
 			console_print("Your units are indestructible." if invincible else "Your units can be hurt again.")
-		"sw":
-			var pos: Vector2 = terrain.nearest_open(get_global_mouse_position())
-			spawn_unit(players[HUMAN], "swordsman", pos)
-			console_print("A Swordsman joins you.")
 		"help", "?":
 			console_print(CONSOLE_HELP)
 		_:
 			console_print("Unknown command '%s'. Type help for a list." % cmd)
+
+
+func _console_swordsman(arg: String) -> void:
+	var who := 1 if arg.is_empty() else (arg.to_int() if arg.is_valid_int() else 0)
+	if who < 1 or who > players.size():
+		console_print("Usage: sw 1 (for you) or sw 2 (for the enemy).")
+		return
+	var p: Player = players[who - 1]
+	spawn_unit(p, "swordsman", terrain.nearest_open(get_global_mouse_position()))
+	console_print("A Swordsman joins you." if who - 1 == HUMAN else "A Swordsman joins %s." % p.name)
+
+
+const SPEED_MIN := 0.1
+const PHYSICS_HZ := 60
+const SPEED_MAX := 16.0  # 16x already means ~960 simulation steps a second
+
+
+func _console_speed(arg: String) -> void:
+	if arg.is_empty():
+		console_print("Game speed x%s. Usage: speed X (1 = normal)." % _speed_text(Engine.time_scale))
+		return
+	if not arg.is_valid_float() or arg.to_float() <= 0.0:
+		console_print("Speed must be a number above 0, like speed 2 or speed 0.5.")
+		return
+	var x := clampf(arg.to_float(), SPEED_MIN, SPEED_MAX)
+	set_game_speed(x)
+	var note := "" if is_equal_approx(x, arg.to_float()) else " (limit is %s to %s)" % [_speed_text(SPEED_MIN), _speed_text(SPEED_MAX)]
+	console_print("Game speed x%s%s." % [_speed_text(x), note])
+
+
+## Sets how fast game time runs. The physics tick rate scales with it, so every simulation step
+## still covers 1/60 s of game time: units behave exactly as at normal speed, only more steps run
+## per frame (if the computer can't keep up, the game runs a little slower than asked).
+func set_game_speed(x: float) -> void:
+	Engine.time_scale = x
+	Engine.physics_ticks_per_second = int(ceil(PHYSICS_HZ * maxf(x, 1.0)))
+	Engine.max_physics_steps_per_frame = int(ceil(8 * maxf(x, 1.0)))
+
+
+func _speed_text(x: float) -> String:
+	return str(snappedf(x, 0.01)).trim_suffix(".0")
 
 
 func _update_console(delta: float) -> void:
