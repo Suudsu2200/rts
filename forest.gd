@@ -1,20 +1,29 @@
 extends Node2D
 ## Draws the map as a forest: grass ground with winding dirt paths (a shader height-blending the
 ## ground tileset from art/terrain/make_ground.py), trees filling every wall cell, and scattered
-## twigs and leaves on open ground. Trees and clutter: Kenney "Top-down Tanks" (CC0).
+## rocks and bushes on open ground. Trees, rocks and bushes: art/blender/trees.py.
 
 const GRASS := preload("res://assets/terrain/grass.png")
 const GRASS_DRY := preload("res://assets/terrain/grass_dry.png")
 const DIRT := preload("res://assets/terrain/dirt.png")
 const FOREST_FLOOR := preload("res://assets/terrain/forest.png")
-const TREES_GREEN := [preload("res://assets/kenney/treeGreen_large.png"), preload("res://assets/kenney/treeGreen_small.png")]
-const TREES_BROWN := [preload("res://assets/kenney/treeBrown_large.png"), preload("res://assets/kenney/treeBrown_small.png")]
-const CLUTTER := [
-	preload("res://assets/kenney/treeGreen_twigs.png"),
-	preload("res://assets/kenney/treeBrown_twigs.png"),
-	preload("res://assets/kenney/treeGreen_leaf.png"),
-	preload("res://assets/kenney/treeBrown_leaf.png"),
+## Forest props rendered by art/blender/trees.py from the units' camera: one 256 px sprite each,
+## spanning PROP_WORLD world px, with the prop's base at PROP_ANCHOR in the frame.
+const TREES := [
+	preload("res://assets/terrain/tree_1.png"), preload("res://assets/terrain/tree_2.png"),
+	preload("res://assets/terrain/tree_3.png"), preload("res://assets/terrain/tree_4.png"),
+	preload("res://assets/terrain/tree_5.png"), preload("res://assets/terrain/tree_6.png"),
 ]
+const PINES := [preload("res://assets/terrain/pine_1.png"), preload("res://assets/terrain/pine_2.png")]
+const AUTUMN := [preload("res://assets/terrain/autumn_1.png"), preload("res://assets/terrain/autumn_2.png")]
+const CLUTTER := [
+	preload("res://assets/terrain/rock_1.png"), preload("res://assets/terrain/rock_2.png"),
+	preload("res://assets/terrain/rock_3.png"), preload("res://assets/terrain/bush_1.png"),
+	preload("res://assets/terrain/bush_2.png"),
+]
+const PROP_WORLD := 5.2 * 18.0  # trees.py ORTHO Blender units at 18 px per unit (radius 9 = 0.5 units)
+const PROP_ANCHOR := Vector2(0.5, 0.6765)
+const SHADOW_OFFSET := Vector2(13, 16)  # the key light is up and to the left
 
 const GROUND_SHADER := """
 shader_type canvas_item;
@@ -126,34 +135,34 @@ func _ready() -> void:
 func _draw_trees(canvas: Node2D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261208  # same forest every game
-	var cell: float = terrain.CELL
-	var placed := []  # [texture, position, rotation, scale]
+	var placed := []  # [texture, base position, scale]
 
 	for y in terrain.SIZE:
 		for x in terrain.SIZE:
 			var c := Vector2i(x, y)
 			var center: Vector2 = terrain.cell_center(c)
 			if terrain.is_wall_cell(c):
-				var kind: Array = TREES_BROWN if rng.randf() < 0.08 else TREES_GREEN
-				var jitter := Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
-				placed.append([kind[0], center + jitter, rng.randf() * TAU, rng.randf_range(0.85, 1.05)])
-				if rng.randf() < 0.6:  # extra small canopy for a fuller, uneven edge
-					var off := Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
-					placed.append([kind[1], center + off, rng.randf() * TAU, rng.randf_range(0.9, 1.2)])
-			elif not terrain.is_path_cell(c) and rng.randf() < 0.07:
+				var roll := rng.randf()
+				var kinds: Array = AUTUMN if roll < 0.06 else (PINES if roll < 0.26 else TREES)
+				# The canopy sits above the base, so the base goes a little below the cell centre.
+				var size := rng.randf_range(1.2, 1.5)  # canopies overlap their neighbours: dense forest
+				var base := center + Vector2(rng.randf_range(-6, 6), 24.0 * size + rng.randf_range(-5, 5))
+				placed.append([kinds[rng.randi() % kinds.size()], base, size])
+			elif not terrain.is_path_cell(c) and rng.randf() < 0.045:
 				var tex: Texture2D = CLUTTER[rng.randi() % CLUTTER.size()]
-				var pos := center + Vector2(rng.randf_range(-15, 15), rng.randf_range(-15, 15))
-				canvas.draw_set_transform(pos, rng.randf() * TAU, Vector2.ONE)
-				canvas.draw_texture(tex, -tex.get_size() * 0.5, Color(1, 1, 1, 0.8))
+				var base := center + Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
+				placed.append([tex, base, rng.randf_range(0.45, 0.7)])
 
-	# Soft shadows first, then canopies on top (sorted top-to-bottom).
+	# Shadows on the ground first, then the props from the top of the map down, so nearer ones
+	# overlap those behind.
 	for t in placed:
-		canvas.draw_set_transform(t[1] + Vector2(5, 7), t[2], Vector2.ONE * t[3])
-		canvas.draw_texture(t[0], -t[0].get_size() * 0.5, Color(0, 0, 0, 0.35))
+		_draw_prop(canvas, t[0], t[1] + SHADOW_OFFSET * t[2], t[2], Color(0, 0.02, 0, 0.32))
 	placed.sort_custom(func(a, b): return a[1].y < b[1].y)
 	for t in placed:
-		canvas.draw_set_transform(t[1], t[2], Vector2.ONE * t[3])
-		canvas.draw_texture(t[0], -t[0].get_size() * 0.5, Color(0.8, 0.85, 0.8))  # a touch darker to sit in the scene
-	canvas.draw_set_transform(Vector2.ZERO)
-
+		_draw_prop(canvas, t[0], t[1], t[2], Color.WHITE)
 	canvas.draw_rect(Rect2(Vector2.ZERO, map_size), Color(0.05, 0.1, 0.05), false, 6.0)
+
+
+func _draw_prop(canvas: Node2D, tex: Texture2D, base: Vector2, scale: float, modulate: Color) -> void:
+	var size := Vector2.ONE * PROP_WORLD * scale
+	canvas.draw_texture_rect(tex, Rect2(base - size * PROP_ANCHOR, size), false, modulate)
