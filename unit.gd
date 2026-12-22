@@ -265,7 +265,8 @@ func _physics_process(delta: float) -> void:
 	_moved = false
 	_healing = false
 
-	if target != null and not game.is_valid_target(target):
+	# No `target != null` guard: a freed target compares equal to null, so it would slip past.
+	if not game.is_valid_target(target):
 		target = null
 		if order == Order.ATTACK:
 			order = Order.IDLE
