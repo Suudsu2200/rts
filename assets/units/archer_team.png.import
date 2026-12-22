@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkiv27om4ebb8"
-path="res://.godot/imported/medic.png-fa3192f081c1c5dc0844ab69a0b9c5b4.ctex"
+uid="uid://y1kdyicdsam2"
+path="res://.godot/imported/archer_team.png-455f4292699831a3c5798ff429acf0dc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/units/medic.png"
-dest_files=["res://.godot/imported/medic.png-fa3192f081c1c5dc0844ab69a0b9c5b4.ctex"]
+source_file="res://assets/units/archer_team.png"
+dest_files=["res://.godot/imported/archer_team.png-455f4292699831a3c5798ff429acf0dc.ctex"]
 
 [params]
 

@@ -1,8 +1,8 @@
 extends RefCounted
 ## Unit and building stats. Combat numbers follow StarCraft II (Faster speed), so fights
-## take about as long: a Marine kills another Marine in 8 shots (about 4.3 s one-on-one).
+## take about as long: an Archer kills another Archer in 8 shots (about 4.3 s one-on-one).
 ##
-## Distances: 1 StarCraft distance unit = 26 px (Marine range 5 = 130 px). speed is in px/s,
+## Distances: 1 StarCraft distance unit = 26 px (Archer range 5 = 130 px). speed is in px/s,
 ## range in px (edge to edge), cooldown in seconds between attacks, time in seconds to train or build.
 ## armor is subtracted from every hit (a hit always does at least 0.5).
 
@@ -13,22 +13,24 @@ const TYPES := {
 		"hp": 45, "armor": 0, "damage": 5, "cooldown": 1.07, "range": 4, "speed": 102, "sight": 208,
 		"radius": 9, "shape": "round", "barrel": [1.15, 0.45, 1],
 		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
-	"marine": {"name": "Marine", "desc": "Basic ranged infantry.",
+	## shot_style "arrow" draws a flying arrow for shot_time seconds instead of an instant tracer.
+	"archer": {"name": "Archer", "desc": "Ranged infantry. Looses arrows from afar.",
 		"hp": 45, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
-		"sprite": "marine", "muzzle": Vector3(1.47, 0.16, 0.25), "shot_color": Color(0.45, 0.9, 1.0),
+		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
+		"shot_style": "arrow", "shot_time": 0.16,
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
-	"mace": {"name": "Mace Trooper", "desc": "A hulking brute with a two-handed great mace. Tough and hits hard up close.",
+	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
 		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
-		"radius": 11, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "mace",
-		"cost": 100, "time": 24.0, "supply": 2, "key": "D"},
+		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
+		"cost": 100, "time": 24.0, "supply": 2, "key": "S"},
 	## heal is hp per second; heal_range is edge to edge, like range.
-	"medic": {"name": "Medic", "desc": "Heals wounded allies nearby. Cannot attack.",
+	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
 		"hp": 60, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
-		"heal": 9.0, "heal_range": 60,
+		"heal": 9.0, "heal_range": 60, "heal_color": Color(1.0, 0.85, 0.4),
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
-		"sprite": "medic", "sprite_scale": 1.15, "muzzle": Vector3(0.69, 0.18, 0.17),
-		"cost": 75, "time": 20.0, "supply": 1, "key": "E"},
+		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.49, -0.16, 0.32),
+		"cost": 75, "time": 20.0, "supply": 1, "key": "C"},
 }
 
 ## size is the footprint in map cells (40 px). supply is what the finished building provides.
@@ -39,9 +41,9 @@ const BUILDINGS := {
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
 		"hp": 400, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
-	"barracks": {"name": "Barracks", "desc": "Trains Marines, Mace Troopers and Medics.",
+	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen and Clerics.",
 		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
-		"trains": ["marine", "mace", "medic"], "key": "B"},
+		"trains": ["archer", "swordsman", "cleric"], "key": "B"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a

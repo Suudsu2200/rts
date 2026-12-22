@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkd105o55uycr"
-path="res://.godot/imported/mace_flash.png-50698d067efa3694687e1b6b4e9c0880.ctex"
+uid="uid://dm77xya1gajgt"
+path="res://.godot/imported/archer_flash.png-7adbccb63fdd2f8d6fcd62ed68b89c37.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/units/mace_flash.png"
-dest_files=["res://.godot/imported/mace_flash.png-50698d067efa3694687e1b6b4e9c0880.ctex"]
+source_file="res://assets/units/archer_flash.png"
+dest_files=["res://.godot/imported/archer_flash.png-7adbccb63fdd2f8d6fcd62ed68b89c37.ctex"]
 
 [params]
 

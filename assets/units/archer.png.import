@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bmmofjmu56t7k"
-path="res://.godot/imported/marine.png-8fed8c9513bf0a18442442852f3f7ece.ctex"
+uid="uid://iy0yp424m2km"
+path="res://.godot/imported/archer.png-a96a8e8d77addabb1568e0c1450cf518.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/units/marine.png"
-dest_files=["res://.godot/imported/marine.png-8fed8c9513bf0a18442442852f3f7ece.ctex"]
+source_file="res://assets/units/archer.png"
+dest_files=["res://.godot/imported/archer.png-a96a8e8d77addabb1568e0c1450cf518.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://288514uoevwr"
-path="res://.godot/imported/medic_flash.png-3607fbed8ff87bd91836553979312fb1.ctex"
+uid="uid://dyi07buaraktk"
+path="res://.godot/imported/swordsman_team.png-4536ae086089d5448d20ee5046462b38.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/units/medic_flash.png"
-dest_files=["res://.godot/imported/medic_flash.png-3607fbed8ff87bd91836553979312fb1.ctex"]
+source_file="res://assets/units/swordsman_team.png"
+dest_files=["res://.godot/imported/swordsman_team.png-4536ae086089d5448d20ee5046462b38.ctex"]
 
 [params]
 

@@ -17,7 +17,7 @@ const CARRY := 5           # minerals per trip
 const INTERACT := 10.0     # edge-to-edge distance at which a worker can mine, drop off or build
 
 # Per-unit stats, set from unit_types.gd by set_type().
-var type_id := "marine"
+var type_id := "archer"
 var is_worker := false
 var max_hp := 45.0
 var armor := 0.0
@@ -27,7 +27,7 @@ var attack_range := 130.0
 var speed := 82.0
 var sight := 234.0
 var supply := 1
-var heal_rate := 0.0    # hp per second healed; > 0 for medics, which heal instead of attacking
+var heal_rate := 0.0    # hp per second healed; > 0 for clerics, which heal instead of attacking
 var heal_range := 0.0
 var aggro_range := 220.0
 var leash_range := 320.0
@@ -61,6 +61,7 @@ var _resume_mineral = null  # field to go back to after finishing a building
 var _cooldown := 0.0
 var _retarget := 0.0
 var _shot_time := 0.0
+var _shot_total := 0.08  # how long the current shot is drawn (arrows fly for longer)
 var _shot_to := Vector2.ZERO
 var _fire_anim := 0.0  # 1 right after firing, eases to 0 (recoil / lunge, muzzle flash)
 var _hit_flash := 0.0  # 1 right after taking damage, fades fast
@@ -158,7 +159,7 @@ func command_attack_move(point: Vector2) -> void:
 
 func command_attack(t: Node2D) -> void:
 	if heal_rate > 0.0 and t.player_id != player_id:
-		command_move(t.position)  # medics can't attack: walk there instead
+		command_move(t.position)  # clerics can't attack: walk there instead
 		return
 	_stop_work()
 	order = Order.ATTACK
@@ -395,7 +396,7 @@ func _work(delta: float, at: Vector2) -> void:
 
 func _acquire_target() -> void:
 	if heal_rate > 0.0:
-		# Medics: stay on a wounded ally in reach; otherwise find the most hurt one nearby.
+		# Clerics: stay on a wounded ally in reach; otherwise find the most hurt one nearby.
 		if target != null and target.hp < target.max_hp and gap_to(target) <= heal_range:
 			return
 		target = game.find_heal_target(self, aggro_range)
@@ -425,7 +426,8 @@ func _engage(delta: float) -> void:
 	_facing = to_t.normalized()
 	if _cooldown <= 0.0:
 		_cooldown = attack_cooldown
-		_shot_time = 0.08
+		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
+		_shot_time = _shot_total
 		_shot_to = target.position if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
 		game.on_unit_fired(self, target)
@@ -434,7 +436,7 @@ func _engage(delta: float) -> void:
 			kills += 1
 
 
-## Medics: walk into reach of `target` and heal it until it's full.
+## Clerics: walk into reach of `target` and heal it until it's full.
 func _heal(delta: float) -> void:
 	if target.is_building or target.player_id != player_id or target.hp >= target.max_hp:
 		target = null
@@ -531,22 +533,34 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
 	var muzzle := body + UnitTypes.muzzle_offset(type_id, r, _facing)
 	if _healing and target != null:
-		# Healing beam: a pulsing green line with a glow where it lands.
+		# Healing beam: a pulsing line of light with a glow where it lands.
+		var hc: Color = UnitTypes.get_type(type_id).get("heal_color", Color(0.4, 1.0, 0.5))
 		var to: Vector2 = target.position - position
 		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02)
-		draw_line(muzzle, to, Color(0.3, 1.0, 0.45, 0.35 * pulse), 5.0)
-		draw_line(muzzle, to, Color(0.7, 1.0, 0.75, 0.9 * pulse), 1.5)
-		draw_circle(to, 4.0 + 2.0 * pulse, Color(0.4, 1.0, 0.5, 0.35 * pulse))
+		draw_line(muzzle, to, Color(hc, 0.35 * pulse), 5.0)
+		draw_line(muzzle, to, Color(hc.lerp(Color.WHITE, 0.6), 0.9 * pulse), 1.5)
+		draw_circle(to, 4.0 + 2.0 * pulse, Color(hc, 0.35 * pulse))
+		draw_circle(muzzle, 2.5 + pulse, Color(hc.lerp(Color.WHITE, 0.5), 0.8))
+	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") == "arrow"
 	if _shot_time > 0.0 and not melee:
-		var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
-		draw_line(muzzle, _shot_to - position, Color(shot, 0.9), 2.0)
-		draw_line(muzzle, _shot_to - position, Color(1.0, 1.0, 1.0, 0.6), 0.8)
+		var to: Vector2 = _shot_to - position
+		if arrow:
+			# An arrow in flight: dark shaft, steel head, white fletching.
+			var at := muzzle.lerp(to, 1.0 - _shot_time / _shot_total)
+			var dir := (to - muzzle).normalized()
+			draw_line(at - dir * 10.0, at, Color(0.35, 0.22, 0.1), 1.6)
+			draw_line(at - dir * 1.0, at + dir * 2.5, Color(0.85, 0.87, 0.9), 2.2)
+			draw_line(at - dir * 10.0, at - dir * 7.0, Color(1, 1, 1, 0.9), 2.4)
+		else:
+			var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
+			draw_line(muzzle, to, Color(shot, 0.9), 2.0)
+			draw_line(muzzle, to, Color(1.0, 1.0, 1.0, 0.6), 0.8)
 	if _fire_anim > 0.4:
 		var f := (_fire_anim - 0.4) / 0.6
 		if melee:  # swipe arc in front
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
-		else:  # muzzle flash
+		elif not arrow:  # muzzle flash
 			draw_circle(muzzle, 2.0 + 4.0 * f, Color(UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.9, 0.5)), f))
 			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
 	if hp < max_hp or selected:

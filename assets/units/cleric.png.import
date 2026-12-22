@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgb611qt5khuo"
-path="res://.godot/imported/marine_flash.png-6be335cbced42eeb7a00a58dd0cda62b.ctex"
+uid="uid://36deq8ev601c"
+path="res://.godot/imported/cleric.png-f5330bac97c7d39503f296cea368e7a3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/units/marine_flash.png"
-dest_files=["res://.godot/imported/marine_flash.png-6be335cbced42eeb7a00a58dd0cda62b.ctex"]
+source_file="res://assets/units/cleric.png"
+dest_files=["res://.godot/imported/cleric.png-f5330bac97c7d39503f296cea368e7a3.ctex"]
 
 [params]
 

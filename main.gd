@@ -1,7 +1,7 @@
 extends Node2D
 ## 1v1 real-time strategy prototype. Each player starts with a Command Center, 12 Workers and
 ## 50 minerals. Workers mine minerals and construct Supply Depots and Barracks; Barracks train
-## Marines. Destroy every enemy building to win. Combat stats follow StarCraft II (unit_types.gd).
+## Archers, Swordsmen and Clerics. Destroy every enemy building to win. Combat stats follow StarCraft II (unit_types.gd).
 
 const Unit = preload("res://unit.gd")
 const Building = preload("res://building.gd")
@@ -481,7 +481,7 @@ func _run_ai(delta: float) -> void:
 
 
 ## A simple macro AI: constant workers, depots before getting supply blocked, up to four
-## Barracks, constant Marines, and attack waves once enough Marines are standing around.
+## Barracks, constant infantry, and attack waves once enough of it is standing around.
 func _ai_tick(p: Player) -> void:
 	var mine := units.filter(func(u): return u.player_id == p.id)
 	var workers := mine.filter(func(u): return u.is_worker)
@@ -525,9 +525,9 @@ func _ai_tick(p: Player) -> void:
 			and not building_now.any(func(b): return b.type_id == "barracks"):
 		_ai_build(p, "barracks", workers)
 
-	# Infantry: mostly Marines, with Mace Troopers up front (about one per three Marines)
-	# and a Medic for every five fighters. Queued units count toward the mix.
-	var mix := {"marine": 0, "mace": 0, "medic": 0}
+	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers)
+	# and a Cleric for every five fighters. Queued units count toward the mix.
+	var mix := {"archer": 0, "swordsman": 0, "cleric": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in rax:
@@ -535,11 +535,11 @@ func _ai_tick(p: Player) -> void:
 			mix[q] = mix.get(q, 0) + 1
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
-			var pick := "marine"
-			if mix.medic * 5 < mix.marine + mix.mace - 2:
-				pick = "medic"
-			elif mix.mace * 3 < mix.marine - 1:
-				pick = "mace"
+			var pick := "archer"
+			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
+				pick = "cleric"
+			elif mix.swordsman * 3 < mix.archer - 1:
+				pick = "swordsman"
 			if queue_unit(b, pick):
 				mix[pick] += 1
 
@@ -689,7 +689,7 @@ func find_enemy_target(u, r: float):
 	return best
 
 
-## The wounded ally (not a building) a medic should heal within r of its edge: the most hurt
+## The wounded ally (not a building) a cleric should heal within r of its edge: the most hurt
 ## first, nearer ones breaking ties. null if everyone nearby is at full health.
 func find_heal_target(u, r: float):
 	var best = null
@@ -1488,7 +1488,7 @@ func _build_hud() -> void:
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Right-click: move / attack / mine / help build   M: move   A: attack-move   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center (Shift-click to place several)\n" \
-		+ "Buildings: S train worker (Command Center)   A marine  D mace trooper  E medic (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)
@@ -1720,7 +1720,7 @@ func _finish_autotest() -> void:
 				camera.position = fighters[0].position
 				camera.zoom = Vector2.ONE * 2.2
 				fog_enabled = false
-		if arg == "--follow-heal":  # debug: centre the screenshot on a medic healing
+		if arg == "--follow-heal":  # debug: centre the screenshot on a cleric healing
 			var healers := units.filter(func(u): return u._healing)
 			if not healers.is_empty():
 				camera.position = healers[0].position
