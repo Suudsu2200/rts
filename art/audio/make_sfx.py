@@ -177,26 +177,100 @@ def arrow_hit(rng, v):
     return reverb(m.buf, rng, 0.35, 0.10)
 
 
+BEAM = (1.0, 2.756, 5.404, 8.933, 13.34, 18.64, 24.81)  # bending modes of a free bar
+
+
+def modal_ir(rng, n, freqs, amps, decays):
+    """Impulse response of a bank of resonant modes: what a struck object rings with."""
+    t = taxis(n)
+    out = np.zeros(n)
+    for f, a, d in zip(freqs, amps, decays):
+        if f < SR * 0.45:
+            out += a * np.sin(2 * np.pi * f * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / d)
+    return out
+
+
+def blade(rng, n, f1, ring):
+    """A steel blade's modes: low bending modes, a few strong high 'singing' modes doubled
+    slightly out of tune so they beat, and a dense cluster of short bright plate modes."""
+    f, a, d = [], [], []
+    for k, r in enumerate(BEAM):
+        f.append(f1 * r * rng.uniform(0.985, 1.015))
+        a.append((0.25, 0.35, 0.5, 0.6, 0.6, 0.55, 0.5)[k])
+        d.append(ring * 0.9 / (1 + 0.35 * k))
+    for _ in range(4):
+        fs = rng.uniform(2100, 5200)
+        for detune in (1.0, 1.0 + rng.uniform(0.0015, 0.004)):
+            f.append(fs * detune)
+            a.append(rng.uniform(0.6, 1.0))
+            d.append(ring * rng.uniform(0.5, 0.9))
+    for fc in np.exp(rng.uniform(np.log(1200), np.log(15000), 46)):
+        f.append(fc)
+        a.append(rng.uniform(0.25, 0.9) * (fc / 2000) ** -0.25)
+        d.append(ring * 0.18 * (1000 / fc) ** 0.7 * rng.uniform(0.6, 1.4))
+    return modal_ir(rng, n, f, a, d)
+
+
+def crush(x, levels, hold):
+    """Lo-fi grit: coarse quantizing plus sample-and-hold (deliberate aliasing)."""
+    y = np.round(x * levels) / levels
+    return np.repeat(y[::hold], hold)[:len(x)]
+
+
 def sword(rng, v):
-    """Swordsman's blow: the blade's whoosh, then steel ringing on steel over a heavy thump."""
+    """Swordsman's blow: a whoosh, then two steel blades slamming together. Each blade is a bank
+    of resonant modes struck by the impact, a few bounces of chatter and a stick-slip scrape as
+    the edges grind along each other; a driven, bit-crushed copy adds the raw grit."""
     m = Mix(1.3)
     nw = n_of(0.1)
     tw = taxis(nw)
     whoosh = biquad(noise(rng, nw), "bp", 500 + 1900 * (tw / 0.1) ** 1.5, q=1.8)
-    m.add(whoosh * np.sin(np.pi * tw / 0.1) ** 2, 0.0, 0.7)
+    m.add(whoosh * np.sin(np.pi * tw / 0.1) ** 2, 0.0, 0.55)
     hit = 0.055
-    n = n_of(1.0)
-    f0 = (540.0, 615.0, 690.0)[v]
-    clang = metal(rng, n, f0, (1, 2.32, 3.87, 5.13, 6.9, 9.1, 11.4),
-                  (1, 0.75, 0.55, 0.4, 0.3, 0.2, 0.12), (0.45, 0.32, 0.24, 0.17, 0.12, 0.08, 0.05))
-    m.add(clang, hit, 0.5)
-    nc = n_of(0.08)
-    m.add(biquad(noise(rng, nc), "hp", 1800) * env(nc, 0.012), hit, 1.0)         # contact crack
-    m.add(biquad(noise(rng, nc), "bp", 3600, q=2) * env(nc, 0.04), hit, 0.6)      # grind
-    nt = n_of(0.3)
-    thump = osc(glide(125, 52, 0.03, nt), nt) * env(nt, 0.08, 0.0008)
-    m.add(drive(thump, 2.5), hit, 0.9)
-    return reverb(m.buf, rng, 1.1, 0.2)
+
+    # What strikes the blades: the impact, chatter as they bounce, then the edges scraping.
+    ne = n_of(0.3)
+    e = np.zeros(ne)
+    nb = n_of(0.0015)
+    e[:nb] += noise(rng, nb) * env(nb, 0.0004, 0.0)
+    e[0] += 1.0
+    at = 0.0
+    for amp in (0.55, 0.35, 0.2)[:2 + v % 2]:
+        at += rng.uniform(0.004, 0.011)
+        e[n_of(at)] += amp * rng.choice((-1, 1))
+    scrape = (0.12, 0.05, 0.2)[v]
+    t0 = at + 0.003
+    while t0 < at + scrape:
+        u = (t0 - at) / scrape
+        rate = 2600 - 1900 * u                        # the slip rate slows as the blades bind
+        e[n_of(t0)] += rng.uniform(0.05, 0.22) * math.sin(math.pi * min(u * 4, 1) / 2) * (1 - u)
+        t0 += rng.exponential(1 / rate)
+    ns = n_of(scrape)
+    e[n_of(at):n_of(at) + ns] += noise(rng, ns) * 0.03 * np.linspace(1, 0, ns)
+
+    n = n_of(1.1)
+    ring = (_fftconv(e, blade(rng, n, (205.0, 240.0, 190.0)[v], (0.75, 0.6, 0.85)[v]))[:n]
+            + 0.8 * _fftconv(e, blade(rng, n, (265.0, 220.0, 290.0)[v], 0.6))[:n])
+    ring /= np.max(np.abs(ring))
+    m.add(ring, hit, 0.75)
+
+    # Grit: an overdriven, crushed copy that is loudest at the moment of impact.
+    grit = biquad(crush(np.tanh(ring * 9.0), 10, 3), "hp", 1400)
+    m.add(grit * env(n, 0.07, 0.0), hit, 0.32)
+    nc = n_of(0.012)
+    m.add(drive(biquad(noise(rng, nc), "hp", 2500) * env(nc, 0.0015, 0.0), 4.0), hit, 0.9)  # tick
+
+    # Weight behind the blow: a short, punchy thud, not a boom.
+    nt = n_of(0.15)
+    m.add(drive(osc(glide(190, 75, 0.012, nt), nt) * env(nt, 0.045, 0.0005), 3.0), hit, 0.55)
+    m.add(biquad(noise(rng, nt), "lp", 700) * env(nt, 0.018), hit, 0.45)
+
+    x = drive(m.buf / np.max(np.abs(m.buf)) * 2.0, 1.0)  # glue: lifts the ring under the hit
+    slap = biquad(x, "lp", 3500)                          # a hard wall nearby
+    out = Mix(len(x) / SR + 0.12)
+    out.add(x)
+    out.add(slap, 0.085 + 0.01 * v, 0.14)
+    return reverb(out.buf, rng, 0.7, 0.14, bright=5000)
 
 
 def clank(rng, v):
