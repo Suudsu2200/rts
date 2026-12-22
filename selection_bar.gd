@@ -85,6 +85,15 @@ func _draw_single_unit(u) -> void:
 		["Damage", "%d  (armor %d)" % [u.damage, u.armor]],
 		["Cooldown", "%.2f s  (%.1f dps)" % [u.attack_cooldown, u.damage / u.attack_cooldown]],
 		["Range", "melee" if u.attack_range < 60.0 else "%d" % u.attack_range],
+	]
+	if u.heal_rate > 0.0:  # medics heal instead of attacking
+		stats = [
+			["Health", "%d / %d" % [ceili(u.hp), u.max_hp]],
+			["Healing", "%.1f hp/s  (armor %d)" % [u.heal_rate, u.armor]],
+			["Range", "%d" % u.heal_range],
+			["", ""],
+		]
+	stats += [
 		["Speed", "%d" % u.speed],
 		["Kills", "%d" % u.kills],
 		["Order", order_text],

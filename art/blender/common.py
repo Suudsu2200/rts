@@ -112,6 +112,16 @@ class Builder:
         o.rotation_quaternion = (b - a).to_track_quat("Z", "Y")
         return self._finish(o, mat, bevel)
 
+    def cone(self, mat, base, tip, radius, verts=12):
+        """A cone from a circular base at `base` to a point at `tip`."""
+        a, b = Vector(base), Vector(tip)
+        bpy.ops.mesh.primitive_cone_add(radius1=radius, radius2=0.0, depth=(b - a).length, vertices=verts,
+                                        location=(a + b) / 2)
+        o = bpy.context.active_object
+        o.rotation_mode = "QUATERNION"
+        o.rotation_quaternion = (b - a).to_track_quat("Z", "Y")
+        return self._finish(o, mat, smooth=False)
+
     def ring(self, mat, center, major, minor, axis="X"):
         rot = {"X": (0, math.pi / 2, 0), "Y": (math.pi / 2, 0, 0), "Z": (0, 0, 0)}[axis]
         bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=24,

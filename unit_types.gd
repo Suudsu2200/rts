@@ -18,6 +18,17 @@ const TYPES := {
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "marine", "muzzle": Vector3(1.47, 0.16, 0.25), "shot_color": Color(0.45, 0.9, 1.0),
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
+	"mace": {"name": "Mace Trooper", "desc": "Armoured melee infantry with a shield. Tough and hits hard up close.",
+		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
+		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "mace",
+		"cost": 100, "time": 24.0, "supply": 2, "key": "D"},
+	## heal is hp per second; heal_range is edge to edge, like range.
+	"medic": {"name": "Medic", "desc": "Heals wounded allies nearby. Cannot attack.",
+		"hp": 60, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
+		"heal": 9.0, "heal_range": 60,
+		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
+		"sprite": "medic", "muzzle": Vector3(0.78, 0.22, 0.22),
+		"cost": 75, "time": 20.0, "supply": 1, "key": "E"},
 }
 
 ## size is the footprint in map cells (40 px). supply is what the finished building provides.
@@ -28,9 +39,9 @@ const BUILDINGS := {
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
 		"hp": 400, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
-	"barracks": {"name": "Barracks", "desc": "Trains Marines.",
+	"barracks": {"name": "Barracks", "desc": "Trains Marines, Mace Troopers and Medics.",
 		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
-		"trains": ["marine"], "key": "B"},
+		"trains": ["marine", "mace", "medic"], "key": "B"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -62,6 +73,10 @@ static func get_building(id: String) -> Dictionary:
 
 static func dps(id: String) -> float:
 	return TYPES[id].damage / TYPES[id].cooldown
+
+
+static func is_healer(id: String) -> bool:
+	return TYPES[id].get("heal", 0.0) > 0.0
 
 
 ## Damage one hit actually does after armor.

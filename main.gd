@@ -525,10 +525,23 @@ func _ai_tick(p: Player) -> void:
 			and not building_now.any(func(b): return b.type_id == "barracks"):
 		_ai_build(p, "barracks", workers)
 
-	# Marines.
+	# Infantry: mostly Marines, with Mace Troopers up front (about one per three Marines)
+	# and a Medic for every five fighters. Queued units count toward the mix.
+	var mix := {"marine": 0, "mace": 0, "medic": 0}
+	for u in army:
+		mix[u.type_id] = mix.get(u.type_id, 0) + 1
+	for b in rax:
+		for q in b.queue:
+			mix[q] = mix.get(q, 0) + 1
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
-			queue_unit(b, "marine")
+			var pick := "marine"
+			if mix.medic * 5 < mix.marine + mix.mace - 2:
+				pick = "medic"
+			elif mix.mace * 3 < mix.marine - 1:
+				pick = "mace"
+			if queue_unit(b, pick):
+				mix[pick] += 1
 
 	# Army: defend the base if it's attacked, otherwise attack in waves.
 	var threat = null
@@ -673,6 +686,24 @@ func find_enemy_target(u, r: float):
 			if d <= r and d < best_score:
 				best_score = d
 				best = b
+	return best
+
+
+## The wounded ally (not a building) a medic should heal within r of its edge: the most hurt
+## first, nearer ones breaking ties. null if everyone nearby is at full health.
+func find_heal_target(u, r: float):
+	var best = null
+	var best_score := INF
+	for o in units_near(u.position, r * 1.42 + 20.0):
+		if o == u or o.player_id != u.player_id or o.hp >= o.max_hp:
+			continue
+		var d := gap(u, o)
+		if d > r:
+			continue
+		var score: float = o.hp / o.max_hp * 300.0 + d
+		if score < best_score:
+			best_score = score
+			best = o
 	return best
 
 
@@ -1457,7 +1488,7 @@ func _build_hud() -> void:
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Right-click: move / attack / mine / help build   M: move   A: attack-move   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center (Shift-click to place several)\n" \
-		+ "Buildings: S train worker (Command Center)   A train marine (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A marine  D mace trooper  E medic (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)
@@ -1671,9 +1702,13 @@ func _finish_autotest() -> void:
 		var counts := {}
 		for b in bs:
 			counts[b.type_id] = counts.get(b.type_id, 0) + 1
-		line += " | %s minerals=%d mined=%d supply=%d/%d workers=%d army=%d kills=%d buildings=%s alive=%s" % [
+		var army := {}
+		for u in mine:
+			if not u.is_worker:
+				army[u.type_id] = army.get(u.type_id, 0) + 1
+		line += " | %s minerals=%d mined=%d supply=%d/%d workers=%d army=%s kills=%d buildings=%s alive=%s" % [
 			p.name, p.minerals, p.mined, p.supply_used, p.supply_cap,
-			mine.filter(func(u): return u.is_worker).size(), mine.filter(func(u): return not u.is_worker).size(),
+			mine.filter(func(u): return u.is_worker).size(), army,
 			p.kills, counts, p.alive]
 	print(line)
 	for arg in OS.get_cmdline_user_args():
@@ -1683,6 +1718,12 @@ func _finish_autotest() -> void:
 				fighters = units.filter(func(u): return u.target != null)
 			if not fighters.is_empty():
 				camera.position = fighters[0].position
+				camera.zoom = Vector2.ONE * 2.2
+				fog_enabled = false
+		if arg == "--follow-heal":  # debug: centre the screenshot on a medic healing
+			var healers := units.filter(func(u): return u._healing)
+			if not healers.is_empty():
+				camera.position = healers[0].position
 				camera.zoom = Vector2.ONE * 2.2
 				fog_enabled = false
 		if arg == "--select-base":  # debug: show a building in the selection bar

@@ -27,6 +27,8 @@ var attack_range := 130.0
 var speed := 82.0
 var sight := 234.0
 var supply := 1
+var heal_rate := 0.0    # hp per second healed; > 0 for medics, which heal instead of attacking
+var heal_range := 0.0
 var aggro_range := 220.0
 var leash_range := 320.0
 
@@ -62,6 +64,7 @@ var _shot_time := 0.0
 var _shot_to := Vector2.ZERO
 var _fire_anim := 0.0  # 1 right after firing, eases to 0 (recoil / lunge, muzzle flash)
 var _hit_flash := 0.0  # 1 right after taking damage, fades fast
+var _healing := false  # healing `target` this frame (draws the beam)
 var _work_anim := 0.0  # timer for the mining / hammering animation
 var _facing := Vector2.RIGHT
 var _stuck := 0.0
@@ -93,6 +96,8 @@ func set_type(id: String) -> void:
 	sight = t.sight
 	supply = t.supply
 	radius = t.radius
+	heal_rate = t.get("heal", 0.0)
+	heal_range = t.get("heal_range", 0.0)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
 
@@ -152,6 +157,9 @@ func command_attack_move(point: Vector2) -> void:
 
 
 func command_attack(t: Node2D) -> void:
+	if heal_rate > 0.0 and t.player_id != player_id:
+		command_move(t.position)  # medics can't attack: walk there instead
+		return
 	_stop_work()
 	order = Order.ATTACK
 	target = t
@@ -248,6 +256,7 @@ func _physics_process(delta: float) -> void:
 	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	_moved = false
+	_healing = false
 
 	if target != null and not game.is_valid_target(target):
 		target = null
@@ -385,6 +394,12 @@ func _work(delta: float, at: Vector2) -> void:
 # --- Combat -----------------------------------------------------------------------
 
 func _acquire_target() -> void:
+	if heal_rate > 0.0:
+		# Medics: stay on a wounded ally in reach; otherwise find the most hurt one nearby.
+		if target != null and target.hp < target.max_hp and gap_to(target) <= heal_range:
+			return
+		target = game.find_heal_target(self, aggro_range)
+		return
 	# Keep shooting a unit that's already in range; otherwise look for the best enemy nearby.
 	if target != null and not target.is_building and gap_to(target) <= attack_range:
 		return
@@ -397,6 +412,9 @@ func _acquire_target() -> void:
 
 func _engage(delta: float) -> void:
 	_last_dist = INF
+	if heal_rate > 0.0:
+		_heal(delta)
+		return
 	if gap_to(target) > attack_range:
 		_navigate(target.position, delta)
 		return
@@ -414,6 +432,21 @@ func _engage(delta: float) -> void:
 		target.take_damage(damage, player_id)
 		if target.dead and not target.is_building:
 			kills += 1
+
+
+## Medics: walk into reach of `target` and heal it until it's full.
+func _heal(delta: float) -> void:
+	if target.is_building or target.player_id != player_id or target.hp >= target.max_hp:
+		target = null
+		if order == Order.ATTACK:
+			order = Order.IDLE
+		return
+	if gap_to(target) > heal_range:
+		_navigate(target.position, delta)
+		return
+	_facing = (target.position - position).normalized()
+	target.hp = minf(target.hp + heal_rate * delta, target.max_hp)
+	_healing = true
 
 
 # --- Movement ---------------------------------------------------------------------
@@ -497,6 +530,13 @@ func _draw() -> void:
 		var s := 4.0
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
 	var muzzle := body + UnitTypes.muzzle_offset(type_id, r, _facing)
+	if _healing and target != null:
+		# Healing beam: a pulsing green line with a glow where it lands.
+		var to: Vector2 = target.position - position
+		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02)
+		draw_line(muzzle, to, Color(0.3, 1.0, 0.45, 0.35 * pulse), 5.0)
+		draw_line(muzzle, to, Color(0.7, 1.0, 0.75, 0.9 * pulse), 1.5)
+		draw_circle(to, 4.0 + 2.0 * pulse, Color(0.4, 1.0, 0.5, 0.35 * pulse))
 	if _shot_time > 0.0 and not melee:
 		var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
 		draw_line(muzzle, _shot_to - position, Color(shot, 0.9), 2.0)
