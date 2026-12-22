@@ -67,6 +67,9 @@ var _fire_anim := 0.0  # 1 right after firing, eases to 0 (recoil / lunge, muzzl
 var _hit_flash := 0.0  # 1 right after taking damage, fades fast
 var _healing := false  # healing `target` this frame (draws the beam)
 var _work_anim := 0.0  # timer for the mining / hammering animation
+var _working := false  # mining or constructing this frame (plays the work loop)
+var _was_working := false
+var _work_clock := 0.0  # seconds into the work loop
 var _facing := Vector2.RIGHT
 var _stuck := 0.0
 var _last_dist := INF
@@ -270,6 +273,8 @@ func _physics_process(delta: float) -> void:
 	_cast_clock += delta
 	_moved = false
 	_healing = false
+	_was_working = _working
+	_working = false
 
 	# No `target != null` guard: a freed target compares equal to null, so it would slip past.
 	if not game.is_valid_target(target):
@@ -402,6 +407,19 @@ func _finish_build() -> void:
 ## Mining / hammering animation: a lunge at the work every half second.
 func _work(delta: float, at: Vector2) -> void:
 	_facing = (at - position).normalized()
+	var t := UnitTypes.get_type(type_id)
+	if t.has("attack"):
+		# Drawn swing: loop it, and make a sound each time the pick lands.
+		if not _was_working:
+			_work_clock = 0.0
+		var time: float = t.attack_time
+		var hit: float = t.get("attack_hit", 0.0) * time
+		var before := fposmod(_work_clock, time)
+		_work_clock += delta
+		_working = true
+		if before < hit and before + delta >= hit:
+			game.on_unit_working(self, at)
+		return
 	_work_anim -= delta
 	if _work_anim <= 0.0:
 		_work_anim = 0.5
@@ -494,6 +512,8 @@ func _anim_state() -> Array:
 	var t := UnitTypes.get_type(type_id)
 	if t.has("attack"):
 		var time: float = t.attack_time
+		if _working:
+			return ["attack", fposmod(_work_clock / time, 1.0)]
 		if heal_rate > 0.0:
 			if _healing:
 				return ["attack", fposmod(_cast_clock / time, 1.0)]

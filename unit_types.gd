@@ -12,6 +12,10 @@ const TYPES := {
 	"worker": {"name": "Worker", "desc": "Gathers minerals and constructs buildings.",
 		"hp": 45, "armor": 0, "damage": 5, "cooldown": 1.07, "range": 4, "speed": 102, "sight": 208,
 		"radius": 9, "shape": "round", "barrel": [1.15, 0.45, 1],
+		"sprite": "worker", "sprite_scale": 1.1,
+		"walk": "worker_walk", "walk_frames": 8, "walk_stride": 1.305,
+		## The pick swing doubles as the mining / building loop (one swing per attack_time).
+		"attack": "worker_work", "attack_frames": 8, "attack_time": 1.07, "attack_hit": 0.45,
 		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
 	## shot_style "arrow" draws a flying arrow for shot_time seconds instead of an instant tracer.
 	"archer": {"name": "Archer", "desc": "Ranged infantry. Looses arrows from afar.",

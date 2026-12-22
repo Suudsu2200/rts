@@ -757,6 +757,13 @@ func on_unit_fired(u, _target) -> void:
 	sfx.play(UnitTypes.get_type(u.type_id).get("attack_sound", "clank"), u.position)
 
 
+## A worker's pick lands while mining or building.
+func on_unit_working(u, at: Vector2) -> void:
+	if u.player_id != HUMAN and not is_visible_at(u.position):
+		return
+	sfx.play("clank", u.position.lerp(at, 0.5), 0.9)
+
+
 func on_shot_landed(u, at: Vector2) -> void:
 	var sound: String = UnitTypes.get_type(u.type_id).get("impact_sound", "")
 	if sound != "" and (u.player_id == HUMAN or is_visible_at(at)):
