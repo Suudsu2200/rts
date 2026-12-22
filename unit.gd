@@ -238,6 +238,9 @@ func _stop_work() -> void:
 func take_damage(amount: float, attacker_id: int) -> void:
 	if dead:
 		return
+	if game.invincible and player_id == game.HUMAN:
+		_hit_flash = 1.0  # still flashes, so you can see it shrug the hit off
+		return
 	hp -= UnitTypes.hit_damage(amount, armor)
 	_hit_flash = 1.0
 	if hp <= 0.0:

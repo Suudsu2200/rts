@@ -101,6 +101,7 @@ var _minimap_terrain: ImageTexture
 
 # Fog of war (for the human player), one cell per terrain tile.
 var fog_enabled := true
+var invincible := false  # cheat "power overwhelming": the human's units take no damage
 var fog_tex: ImageTexture
 var _fog_layer: Node2D
 var _fog_img: Image
@@ -767,7 +768,7 @@ func _add_debris(pos: Vector2, color: Color, size: float) -> void:
 
 # --- Console --------------------------------------------------------------------
 
-const CONSOLE_HELP := "Commands:  money - +1000 minerals   |   supply - +50 supply   |   fast - toggle 4x speed   |   help - this list"
+const CONSOLE_HELP := "Commands:  money - +1000 minerals   |   supply - +50 supply   |   fast - toggle 4x speed   |   help - this list\nCheats:  power overwhelming - your units can't be hurt (again to turn off)   |   sw - a Swordsman at the cursor"
 
 
 func open_console() -> void:
@@ -806,6 +807,13 @@ func _on_console_submitted(text: String) -> void:
 		"fast":
 			Engine.time_scale = 1.0 if Engine.time_scale > 1.0 else 4.0
 			console_print("Game speed x%d." % Engine.time_scale)
+		"power overwhelming":
+			invincible = not invincible
+			console_print("Your units are indestructible." if invincible else "Your units can be hurt again.")
+		"sw":
+			var pos: Vector2 = terrain.nearest_open(get_global_mouse_position())
+			spawn_unit(players[HUMAN], "swordsman", pos)
+			console_print("A Swordsman joins you.")
 		"help", "?":
 			console_print(CONSOLE_HELP)
 		_:
