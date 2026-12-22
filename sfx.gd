@@ -1,21 +1,28 @@
 extends Node2D
-## Sound effects: WAVs in assets/sfx, synthesized by art/audio/make_sfx.py.
+## Sound effects: WAVs in assets/sfx, made by art/audio/make_sfx.py.
 ## play(name, pos) plays a sound at a world position; the camera is the listener, so off-screen
-## fights are quieter. Each sound has a few recorded variants picked at random (with a little
-## pitch and volume wobble) and a voice cap so big battles don't turn to mush.
+## fights are quieter.
+##
+## What makes them satisfying: each hit is short and starts on its first sample (no dead air, so
+## it lands with the animation's hit frame), layered as a sharp transient for snap, a body and a
+## low thump for weight, with little noise bed or long tail to pile up into hiss in a big fight.
+## Every sound is a pool of variants (up to 8) played without immediate repeats, each with its
+## own pitch and volume wobble, so no two hits in a row sound the same; a voice cap per sound
+## keeps battles from turning to mush.
 
 const DIR := "res://assets/sfx/"
 
-## name: [voices, volume dB, hearing distance px]
+## name: [voices, volume dB, hearing distance px, pitch wobble (1 = none, 1.08 = about +-8%)]
 const SOUNDS := {
-	"bow": [6, -10.0, 1500.0],        # archer looses
-	"arrow_hit": [6, -13.0, 1300.0],  # arrow lands
-	"sword": [5, -6.0, 1500.0],       # swordsman's blow: recorded steel, layered
-	"clank": [4, -14.0, 1200.0],      # worker strikes
-	"heal": [3, -13.0, 1400.0],       # cleric's blessing
-	"death": [6, -9.0, 1600.0],       # a soldier falls
-	"collapse": [3, -2.0, 2600.0],    # a building comes down: heard from far off
-	"horn": [2, -9.0, 99999.0],       # a unit or building is ready (always heard)
+	"bow": [6, -10.0, 1500.0, 1.06],        # archer looses
+	"arrow_hit": [6, -13.0, 1300.0, 1.08],  # arrow lands
+	"sword": [6, -6.0, 1500.0, 1.07],       # swordsman's blow: recorded steel, layered
+	"pick": [6, -14.0, 1100.0, 1.08],       # a worker's pick bites into a mineral crystal
+	"clank": [4, -14.0, 1200.0, 1.08],      # worker strikes a foe
+	"heal": [3, -13.0, 1400.0, 1.02],       # cleric's blessing
+	"death": [6, -9.0, 1600.0, 1.08],       # a soldier falls
+	"collapse": [3, -2.0, 2600.0, 1.04],    # a building comes down: heard from far off
+	"horn": [2, -9.0, 99999.0, 1.0],        # a unit or building is ready (always heard)
 }
 
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]
@@ -24,14 +31,15 @@ var _last_play := {}  # name -> msec, to thin out bursts of the same sound in on
 
 func _ready() -> void:
 	for name in SOUNDS:
+		var spec: Array = SOUNDS[name]
 		var random := AudioStreamRandomizer.new()
-		random.random_pitch = 1.05
-		random.random_volume_offset_db = 1.5
+		random.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+		random.random_pitch = spec[3]
+		random.random_volume_offset_db = 2.0 if spec[3] > 1.0 else 0.0
 		var v := 1
 		while ResourceLoader.exists("%s%s_%d.wav" % [DIR, name, v]):
 			random.add_stream(-1, load("%s%s_%d.wav" % [DIR, name, v]))
 			v += 1
-		var spec: Array = SOUNDS[name]
 		var pool: Array = []
 		for i in spec[0]:
 			var p := AudioStreamPlayer2D.new()

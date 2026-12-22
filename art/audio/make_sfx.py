@@ -131,52 +131,62 @@ def reverb(x, rng, length, wet, bright=3000.0, predelay=0.015):
     return out
 
 
-def finish(x, tail_fade=0.05):
-    """Removes DC rumble, trims trailing silence, fades the end and normalizes."""
+def finish(x, max_len=None, tail_fade=0.05):
+    """Removes DC rumble, trims silence at both ends (a sound must start on its first sample:
+    even a few ms of dead air makes an action feel laggy), caps the length with a fade, and
+    normalizes."""
     x = biquad(x, "hp", 28.0)
     peak = np.max(np.abs(x))
     loud = np.nonzero(np.abs(x) > peak * 0.001)[0]
-    x = x[:loud[-1] + 1] if len(loud) else x
+    if len(loud):
+        x = x[max(loud[0] - n_of(0.0005), 0):loud[-1] + 1]
+    if max_len is not None and len(x) > n_of(max_len):
+        x = x[:n_of(max_len)]
+        tail_fade = max(tail_fade, max_len * 0.3)
     k = min(n_of(tail_fade), len(x))
-    x[-k:] *= np.linspace(1, 0, k)
+    x[-k:] *= np.linspace(1, 0, k) ** 2
     return x / np.max(np.abs(x)) * 0.89
 
 
 # --- The sounds ----------------------------------------------------------------------------
 
+# Satisfying hits (see the sound notes in sfx.gd): a sharp transient for snap, a body, a low thump
+# for weight, short tails and as little noise bed as possible; many variants so repeats differ.
+
 def bow(rng, v):
-    """Archer looses: the bowstring's twang and slap, the limbs' thock, the arrow's whoosh."""
-    m = Mix(0.5)
-    n = n_of(0.35)
+    """Archer looses: the bowstring's twang and slap, the limbs' thock, a quick arrow whoosh."""
+    m = Mix(0.32)
+    n = n_of(0.28)
     t = taxis(n)
-    f0 = (116.0, 104.0, 128.0)[v]
+    f0 = 104.0 + 5.0 * v + rng.uniform(-2, 2)
     phase = 2 * np.pi * np.cumsum(f0 * (1 + 0.2 * np.exp(-t / 0.012))) / SR  # pitch drops as it settles
-    twang = sum(np.sin(k * phase) * np.exp(-t / (0.17 / k ** 0.6)) / k for k in range(1, 10))
-    m.add(twang * np.clip(t / 0.002, 0, 1), 0.0, 0.75)
-    nc = n_of(0.01)
-    m.add(biquad(noise(rng, nc) * env(nc, 0.0015), "hp", 2500), 0.0, 0.8)    # string slap
-    nt = n_of(0.08)
-    m.add(osc(glide(280, 170, 0.01, nt), nt) * env(nt, 0.022), 0.0, 0.45)    # limb thock
-    nw = n_of(0.25)
+    twang = sum(np.sin(k * phase) * np.exp(-t / (0.12 / k ** 0.6)) / k for k in range(1, 10))
+    m.add(twang * np.clip(t / 0.0015, 0, 1), 0.0, 0.8)
+    nc = n_of(0.008)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.0012, 0.0), "hp", 2500), 0.0, 0.9)  # string slap
+    nt = n_of(0.07)
+    m.add(drive(osc(glide(300, 160, 0.008, nt), nt) * env(nt, 0.018, 0.0), 2.0), 0.0, 0.55)  # limb thock
+    nw = n_of(0.14)
     tw = taxis(nw)
-    whoosh = biquad(noise(rng, nw), "bp", 2800 * np.exp(-tw / 0.11) + 650, q=2.2)
-    m.add(whoosh * np.clip(tw / 0.015, 0, 1) * np.exp(-tw / 0.07), 0.004, 0.9)
-    return reverb(m.buf, rng, 0.45, 0.12)
+    whoosh = biquad(noise(rng, nw), "bp", 2600 * np.exp(-tw / 0.06) + 700, q=2.5)
+    m.add(whoosh * np.clip(tw / 0.01, 0, 1) * np.exp(-tw / 0.035), 0.003, 0.6)
+    return reverb(m.buf, rng, 0.25, 0.05)
 
 
 def arrow_hit(rng, v):
-    """The arrow lands: a meaty thunk, a woody knock, and sometimes the shaft quivering."""
-    m = Mix(0.4)
-    n = n_of(0.2)
-    m.add(osc(glide(150, 68, 0.018, n), n) * env(n, 0.05, 0.0008), 0.0, 1.0)
-    m.add(biquad(noise(rng, n), "lp", 1300) * env(n, 0.022), 0.0, 0.8)
-    m.add(biquad(noise(rng, n), "bp", 650 + 140 * v, q=6) * env(n, 0.03), 0.0, 1.2)
-    if v != 1:
-        nq = n_of(0.3)
+    """The arrow lands: a meaty thunk with a woody knock; now and then the shaft quivers."""
+    m = Mix(0.28)
+    n = n_of(0.16)
+    m.add(drive(osc(glide(165, 70, 0.014, n), n) * env(n, 0.04, 0.0), 2.2), 0.0, 1.0)
+    nc = n_of(0.006)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.001, 0.0), "hp", 1800), 0.0, 0.7)       # tip bites
+    m.add(biquad(noise(rng, n), "bp", 600 + 70 * v, q=8) * env(n, 0.022, 0.0), 0.0, 1.3)  # wood knock
+    if v % 2 == 0:
+        nq = n_of(0.2)
         tq = taxis(nq)
-        quiver = osc(255 + 30 * v, nq) * (0.5 + 0.5 * np.sin(2 * np.pi * 36 * tq)) * env(nq, 0.09, 0.01)
-        m.add(quiver, 0.006, 0.18)
-    return reverb(m.buf, rng, 0.35, 0.10)
+        quiver = osc(250 + 15 * v, nq) * (0.5 + 0.5 * np.sin(2 * np.pi * 38 * tq)) * env(nq, 0.06, 0.008)
+        m.add(quiver, 0.005, 0.14)
+    return reverb(m.buf, rng, 0.2, 0.04)
 
 
 BEAM = (1.0, 2.756, 5.404, 8.933, 13.34, 18.64, 24.81)  # bending modes of a free bar
@@ -231,129 +241,139 @@ def stretch(x, speed):
 
 
 def sword(rng, v):
-    """Swordsman's blow: a whoosh, then a real blade-on-blade hit, made bigger and dirtier.
-    Layers: the recording itself; a copy slowed down for weight; an overdriven, bit-crushed copy
-    for grit; the recording's first instant ringing a synthetic blade so the steel sings longer;
-    a short punchy thud; then a slap off a nearby wall and a small room."""
-    m = Mix(1.4)
-    nw = n_of(0.1)
-    tw = taxis(nw)
-    whoosh = biquad(noise(rng, nw), "bp", 500 + 1900 * (tw / 0.1) ** 1.5, q=1.8)
-    m.add(whoosh * np.sin(np.pi * tw / 0.1) ** 2, 0.0, 0.45)
-    hit = 0.055
-
+    """Swordsman's blow: a real blade-on-blade hit (one of eight recordings), made bigger and
+    dirtier, starting on the first sample so it lands with the swing's hit frame. Layers: the
+    recording; a slowed copy for weight; an overdriven, bit-crushed copy for grit (only for the
+    first few ms, so it crunches without hissing); the hit ringing a synthetic blade for a short
+    shimmer; a tight thud; a slap off a nearby wall and a small room."""
+    m = Mix(0.6)
     rec = biquad(sample(f"sword_clash_{v + 1}"), "hp", 120.0)
     rec /= np.max(np.abs(rec))
-    m.add(rec, hit, 1.0)
-    heavy = biquad(stretch(rec, (0.6, 0.66, 0.56, 0.63)[v]), "lp", 5000)
-    m.add(heavy, hit, 0.5)
+    m.add(rec, 0.0, 1.0)
+    heavy = biquad(stretch(rec, 0.56 + 0.015 * v), "lp", 4500)
+    m.add(heavy * env(len(heavy), 0.12, 0.0), 0.0, 0.5)
     grit = biquad(crush(np.tanh(rec * 10.0), 8, 3), "hp", 1200)
-    m.add(grit * env(len(grit), 0.05, 0.0), hit, 0.3)
+    m.add(grit * env(len(grit), 0.025, 0.0), 0.0, 0.28)
 
-    n = n_of(1.0)
+    n = n_of(0.5)
     strike = rec[:n_of(0.004)] * np.hanning(n_of(0.004))
-    ring = _fftconv(strike, blade(rng, n, (205.0, 240.0, 190.0, 225.0)[v], 0.7))[:n]
-    m.add(ring / np.max(np.abs(ring)), hit, 0.16)
+    ring = _fftconv(strike, blade(rng, n, 190.0 + 12.0 * v, 0.35))[:n]
+    m.add(ring / np.max(np.abs(ring)), 0.0, 0.12)
 
-    nt = n_of(0.15)
-    m.add(drive(osc(glide(180, 70, 0.012, nt), nt) * env(nt, 0.045, 0.0005), 3.0), hit, 0.2)
-    m.add(biquad(noise(rng, nt), "lp", 700) * env(nt, 0.018), hit, 0.18)
+    nt = n_of(0.12)
+    m.add(drive(osc(glide(175, 65, 0.01, nt), nt) * env(nt, 0.035, 0.0), 3.0), 0.0, 0.3)
+    m.add(biquad(noise(rng, nt), "lp", 600) * env(nt, 0.012, 0.0), 0.0, 0.12)
 
-    x = drive(m.buf / np.max(np.abs(m.buf)) * 2.2, 1.0)   # glue: pulls the tail up under the hit
-    out = Mix(len(x) / SR + 0.12)
+    x = drive(m.buf / np.max(np.abs(m.buf)) * 2.0, 1.0)   # glue: pulls the shimmer up under the hit
+    out = Mix(len(x) / SR + 0.08)
     out.add(x)
-    out.add(biquad(x, "lp", 3500), 0.085 + 0.01 * v, 0.14)  # slap off a nearby wall
-    return reverb(out.buf, rng, 0.8, 0.16, bright=5000)
+    out.add(biquad(x, "lp", 3000), 0.055 + 0.006 * v, 0.1)  # slap off a nearby wall
+    return reverb(out.buf, rng, 0.35, 0.07, bright=5000)
+
+
+def pick(rng, v):
+    """A worker's pick bites into a mineral crystal: a bright crystalline tink that rings for a
+    moment, a small crunch of chips and a tap of weight. Short, so a mineral line of workers
+    ticks along like a busy mine instead of droning."""
+    m = Mix(0.3)
+    n = n_of(0.25)
+    f0 = rng.uniform(1900, 2600)
+    tink = metal(rng, n, f0, (1, 1.52, 2.31, 3.17, 4.4), (1, 0.7, 0.5, 0.35, 0.2),
+                 (0.09, 0.06, 0.045, 0.03, 0.02), detune=0.004)
+    m.add(tink, 0.0, 0.55)
+    nc = n_of(0.004)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.0007, 0.0), "hp", 3000), 0.0, 0.9)        # strike
+    for _ in range(3 + v % 3):                                                         # chips
+        nk = n_of(0.02)
+        chip = metal(rng, nk, rng.uniform(4000, 7500), (1, 1.7), (1, 0.4), (0.008, 0.005))
+        m.add(chip, rng.uniform(0.006, 0.05), 0.18 * rng.uniform(0.5, 1.0))
+    nt = n_of(0.06)
+    m.add(drive(osc(glide(240, 120, 0.006, nt), nt) * env(nt, 0.014, 0.0), 2.5), 0.0, 0.5)
+    return reverb(m.buf, rng, 0.22, 0.06, bright=7000)
 
 
 def clank(rng, v):
-    """A worker's tool striking: short, bright and boxy."""
-    m = Mix(0.45)
-    n = n_of(0.3)
-    m.add(metal(rng, n, (880.0, 980.0, 1090.0)[v], (1, 2.6, 4.1, 6.3), (1, 0.6, 0.4, 0.25),
-                (0.12, 0.08, 0.05, 0.03)), 0.0, 0.5)
-    m.add(drive(osc(glide(160, 80, 0.02, n), n) * env(n, 0.04), 2.0), 0.0, 0.8)
-    m.add(biquad(noise(rng, n), "hp", 2000) * env(n, 0.01), 0.0, 0.7)
-    return reverb(m.buf, rng, 0.4, 0.1)
+    """A worker's tool striking a foe: short, bright and boxy."""
+    m = Mix(0.25)
+    n = n_of(0.2)
+    m.add(metal(rng, n, rng.uniform(850, 1100), (1, 2.6, 4.1, 6.3), (1, 0.6, 0.4, 0.25),
+                (0.08, 0.05, 0.035, 0.02)), 0.0, 0.5)
+    m.add(drive(osc(glide(170, 80, 0.012, n), n) * env(n, 0.03, 0.0), 2.5), 0.0, 0.8)
+    nc = n_of(0.006)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.0012, 0.0), "hp", 2000), 0.0, 0.6)
+    return reverb(m.buf, rng, 0.2, 0.05)
 
 
 def heal(rng, v):
-    """Cleric's blessing: a rising arpeggio of soft bells with sparkles and a breath of air."""
-    m = Mix(2.6)
-    chord = ((880.0, 1108.7, 1318.5, 1760.0), (659.3, 880.0, 1108.7, 1318.5))[v]
-    n = n_of(1.6)
+    """Cleric's blessing: a soft rising arpeggio of bells with a few sparkles."""
+    m = Mix(1.2)
+    chord = ((880.0, 1108.7, 1318.5, 1760.0), (659.3, 880.0, 1108.7, 1318.5), (783.99, 987.77, 1174.66, 1567.98))[v]
+    n = n_of(0.9)
     t = taxis(n)
     for i, f in enumerate(chord):
-        bell = (np.sin(2 * np.pi * f * t) * np.exp(-t / 0.9)
-                + 0.35 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t / 0.4)
-                + 0.12 * np.sin(2 * np.pi * 3.01 * f * t) * np.exp(-t / 0.2))
-        bell += 0.3 * np.sin(2 * np.pi * f * 1.003 * t) * np.exp(-t / 0.9)   # chorus
-        m.add(bell * np.clip(t / 0.004, 0, 1), 0.05 * i, 0.45 * 0.85 ** i)
-    for _ in range(14):
-        ns = n_of(0.15)
-        ping = osc(rng.uniform(3000, 6500), ns) * env(ns, 0.05, 0.002)
-        m.add(ping, rng.uniform(0.05, 0.75), 0.07 * rng.uniform(0.4, 1.0))
-    na = n_of(1.0)
-    ta = taxis(na)
-    air = biquad(noise(rng, na), "lp", 1800) * np.clip(ta / 0.25, 0, 1) * np.exp(-np.maximum(ta - 0.25, 0) / 0.3)
-    m.add(air, 0.0, 0.12)
-    return reverb(m.buf, rng, 2.0, 0.4, bright=6000)
+        bell = (np.sin(2 * np.pi * f * t) * np.exp(-t / 0.45)
+                + 0.3 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t / 0.2)
+                + 0.1 * np.sin(2 * np.pi * 3.01 * f * t) * np.exp(-t / 0.1))
+        bell += 0.3 * np.sin(2 * np.pi * f * 1.003 * t) * np.exp(-t / 0.45)   # chorus
+        m.add(bell * np.clip(t / 0.003, 0, 1), 0.045 * i, 0.45 * 0.85 ** i)
+    for _ in range(6):
+        ns = n_of(0.1)
+        ping = osc(rng.uniform(3000, 6000), ns) * env(ns, 0.035, 0.0015)
+        m.add(ping, rng.uniform(0.04, 0.4), 0.06 * rng.uniform(0.4, 1.0))
+    return reverb(m.buf, rng, 0.9, 0.25, bright=6000)
 
 
 def death(rng, v):
-    """An armored soldier falls: knees, then body hitting the ground, armor clattering."""
-    m = Mix(1.2)
-    n = n_of(0.4)
-    m.add(drive(osc(glide(95, 45, 0.04, n), n) * env(n, 0.14, 0.001), 2.0), 0.0, 1.0)
-    m.add(biquad(noise(rng, n), "lp", 350) * env(n, 0.09), 0.0, 0.9)
-    second = 0.17 + 0.04 * v
-    m.add(drive(osc(glide(85, 42, 0.04, n), n) * env(n, 0.12), 2.0), second, 0.6)
-    m.add(biquad(noise(rng, n), "lp", 300) * env(n, 0.08), second, 0.6)
-    at = 0.02
-    for k in range(7):  # armor plates clinking as they settle
-        at += rng.exponential(0.045)
-        nk = n_of(0.12)
-        clink = metal(rng, nk, rng.uniform(1800, 4200), (1, 2.7, 5.2), (1, 0.5, 0.25), (0.06, 0.04, 0.02))
-        m.add(clink, at, 0.28 * 0.8 ** k)
-    for _ in range(30):  # mail rattle
-        ng = n_of(0.01)
-        m.add(biquad(noise(rng, ng), "hp", 4000) * env(ng, 0.003), rng.uniform(0.0, 0.32), 0.12)
-    return reverb(m.buf, rng, 0.9, 0.15)
+    """An armored soldier falls: knees, then body thudding down, a few plates clinking."""
+    m = Mix(0.75)
+    n = n_of(0.3)
+    m.add(drive(osc(glide(100, 45, 0.03, n), n) * env(n, 0.09, 0.0), 2.5), 0.0, 1.0)
+    m.add(biquad(noise(rng, n), "lp", 300) * env(n, 0.04, 0.0), 0.0, 0.6)
+    second = 0.13 + 0.03 * v
+    m.add(drive(osc(glide(88, 42, 0.03, n), n) * env(n, 0.08, 0.0), 2.5), second, 0.65)
+    m.add(biquad(noise(rng, n), "lp", 280) * env(n, 0.035, 0.0), second, 0.4)
+    at = 0.01
+    for k in range(4 + v % 2):  # armor plates clinking as they settle
+        at += rng.exponential(0.04)
+        nk = n_of(0.08)
+        clink = metal(rng, nk, rng.uniform(1800, 4200), (1, 2.7, 5.2), (1, 0.5, 0.25), (0.045, 0.03, 0.015))
+        m.add(clink, at, 0.26 * 0.8 ** k)
+    for _ in range(10):  # a little mail rattle
+        ng = n_of(0.006)
+        m.add(biquad(noise(rng, ng), "hp", 4000) * env(ng, 0.002, 0.0), rng.uniform(0.0, 0.2), 0.08)
+    return reverb(m.buf, rng, 0.35, 0.07)
 
 
 def collapse(rng, v):
     """A building comes down: a crack, a deep boom, rumbling timbers and stone, debris raining
-    down, and the whole thing echoing back off the hills."""
-    m = Mix(3.4)
+    down, and an echo back off the hills."""
+    m = Mix(2.4)
     nc = n_of(0.03)
-    m.add(drive(biquad(noise(rng, nc), "hp", 900) * env(nc, 0.005), 3.0), 0.0, 0.9)    # crack
-    nb = n_of(1.5)
-    boom = osc(glide(72, 29, 0.15, nb), nb) * env(nb, 0.7, 0.003)
+    m.add(drive(biquad(noise(rng, nc), "hp", 900) * env(nc, 0.005, 0.0), 3.0), 0.0, 0.9)    # crack
+    nb = n_of(1.2)
+    boom = osc(glide(72, 29, 0.15, nb), nb) * env(nb, 0.5, 0.002)
     m.add(drive(boom, 2.5), 0.0, 1.0)
-    m.add(biquad(noise(rng, nb), "lp", 180) * env(nb, 0.55, 0.003), 0.0, 1.2)
-    nr = n_of(2.6)
+    m.add(biquad(noise(rng, nb), "lp", 160) * env(nb, 0.35, 0.002), 0.0, 0.9)
+    nr = n_of(1.6)
     tr = taxis(nr)
     wobble = np.abs(biquad(rng.standard_normal(nr), "lp", 7)) * 25 + 0.4
-    rumble = biquad(noise(rng, nr), "lp", 320) * wobble * np.clip(tr / 0.05, 0, 1) * np.exp(-tr / 0.9)
-    m.add(rumble, 0.03, 0.9)
-    for _ in range(9):  # timbers snapping
-        nk = n_of(0.08)
-        crk = biquad(noise(rng, nk), "bp", rng.uniform(700, 2600), q=3) * env(nk, rng.uniform(0.012, 0.03))
-        m.add(crk, rng.uniform(0.05, 1.1), 0.5 * rng.uniform(0.5, 1.0))
+    rumble = biquad(noise(rng, nr), "lp", 280) * wobble * np.clip(tr / 0.05, 0, 1) * np.exp(-tr / 0.5)
+    m.add(rumble, 0.03, 0.7)
+    for _ in range(8):  # timbers snapping
+        nk = n_of(0.06)
+        crk = biquad(noise(rng, nk), "bp", rng.uniform(700, 2600), q=3) * env(nk, rng.uniform(0.01, 0.025), 0.0)
+        m.add(crk, rng.uniform(0.05, 0.9), 0.5 * rng.uniform(0.5, 1.0))
     for _ in range(6):  # stone chunks landing
-        nk = n_of(0.2)
-        m.add(osc(glide(170, 80, 0.02, nk), nk) * env(nk, 0.05), rng.uniform(0.2, 1.3), 0.35)
-    for _ in range(45):  # debris patter, thinning out
+        nk = n_of(0.15)
+        m.add(drive(osc(glide(170, 80, 0.015, nk), nk) * env(nk, 0.04, 0.0), 2.0), rng.uniform(0.15, 1.1), 0.35)
+    for _ in range(30):  # debris patter, thinning out
         u = rng.uniform() ** 1.6
-        at = 0.35 + 1.7 * u
-        nk = n_of(0.03)
-        tick = biquad(noise(rng, nk), "bp", rng.uniform(1200, 5000), q=4) * env(nk, 0.008)
-        m.add(tick, at, 0.25 * (1 - u * 0.85))
-    dry = m.buf.copy()
-    echo = biquad(dry, "lp", 1100)                                              # off the hills
-    m.add(echo, 0.28 + 0.05 * v, 0.28)
-    m.add(echo, 0.62 + 0.08 * v, 0.1)
-    return reverb(m.buf, rng, 2.6, 0.3, bright=1800)
+        nk = n_of(0.02)
+        tick = biquad(noise(rng, nk), "bp", rng.uniform(1200, 5000), q=4) * env(nk, 0.006, 0.0)
+        m.add(tick, 0.3 + 1.2 * u, 0.25 * (1 - u * 0.85))
+    echo = biquad(m.buf.copy(), "lp", 1100)                                     # off the hills
+    m.add(echo, 0.26 + 0.05 * v, 0.22)
+    return reverb(m.buf, rng, 1.6, 0.22, bright=1800)
 
 
 def horn(rng, v):
@@ -375,15 +395,16 @@ def horn(rng, v):
 
 
 SOUNDS = {
-    # name: (generator, variants)
-    "bow": (bow, 3),
-    "arrow_hit": (arrow_hit, 3),
-    "sword": (sword, 4),
-    "clank": (clank, 3),
-    "heal": (heal, 2),
-    "death": (death, 3),
-    "collapse": (collapse, 2),
-    "horn": (horn, 2),
+    # name: (generator, variants, max length in seconds)
+    "bow": (bow, 6, 0.3),
+    "arrow_hit": (arrow_hit, 6, 0.25),
+    "sword": (sword, 8, 0.5),
+    "pick": (pick, 6, 0.28),
+    "clank": (clank, 4, 0.25),
+    "heal": (heal, 3, 1.1),
+    "death": (death, 4, 0.7),
+    "collapse": (collapse, 2, 2.2),
+    "horn": (horn, 2, None),
 }
 
 
@@ -398,10 +419,10 @@ def save(path, x):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name, (gen, count) in SOUNDS.items():
+    for name, (gen, count, max_len) in SOUNDS.items():
         for v in range(count):
             rng = np.random.default_rng(1000 * v + sum(map(ord, name)))  # fixed seeds: same sounds every run
-            x = finish(gen(rng, v))
+            x = finish(gen(rng, v), max_len)
             rms = math.sqrt(float(np.mean(x ** 2)))
             path = os.path.join(OUT, f"{name}_{v + 1}.wav")
             save(path, x)

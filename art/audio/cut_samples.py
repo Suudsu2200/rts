@@ -20,6 +20,10 @@ CUTS = [
     ("sword_clash_2", "Norse Sword Katana Blade on Blade", 13.86, 0.5),
     ("sword_clash_3", "Sabre Norse Sword Blade on Blade", 12.46, 0.5),
     ("sword_clash_4", "Spear Norse Sword Blade on Blade", 5.40, 0.5),
+    ("sword_clash_5", "Seax Norse Sword Blade on Blade", 1.88, 0.5),
+    ("sword_clash_6", "Axe Norse Sword Blade on Blade", 4.06, 0.5),
+    ("sword_clash_7", "Axe Norse Sword Blade on Blade", 2.10, 0.5),
+    ("sword_clash_8", "Sabre Katana Blade on Blade", 0.46, 0.5),
 ]
 
 

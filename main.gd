@@ -761,7 +761,7 @@ func on_unit_fired(u, _target) -> void:
 func on_unit_working(u, at: Vector2) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
 		return
-	sfx.play("clank", u.position.lerp(at, 0.5), 0.9)
+	sfx.play("pick", u.position.lerp(at, 0.5))
 
 
 func on_shot_landed(u, at: Vector2) -> void:
