@@ -18,16 +18,16 @@ const TYPES := {
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "marine", "muzzle": Vector3(1.47, 0.16, 0.25), "shot_color": Color(0.45, 0.9, 1.0),
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
-	"mace": {"name": "Mace Trooper", "desc": "Armoured melee infantry with a shield. Tough and hits hard up close.",
+	"mace": {"name": "Mace Trooper", "desc": "A hulking brute with a two-handed great mace. Tough and hits hard up close.",
 		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
-		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "mace",
+		"radius": 11, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "mace",
 		"cost": 100, "time": 24.0, "supply": 2, "key": "D"},
 	## heal is hp per second; heal_range is edge to edge, like range.
 	"medic": {"name": "Medic", "desc": "Heals wounded allies nearby. Cannot attack.",
 		"hp": 60, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
 		"heal": 9.0, "heal_range": 60,
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
-		"sprite": "medic", "muzzle": Vector3(0.78, 0.22, 0.22),
+		"sprite": "medic", "sprite_scale": 1.15, "muzzle": Vector3(0.69, 0.18, 0.17),
 		"cost": 75, "time": 20.0, "supply": 1, "key": "E"},
 }
 
@@ -47,7 +47,7 @@ const BUILDINGS := {
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
 ## SPRITE_COLS-wide grid of SPRITE_FRAME px frames, seen from SPRITE_ELEVATION degrees up.
 ## One frame spans SPRITE_WORLD Blender units; a unit's radius r draws as 0.5 Blender units, so a
-## frame is drawn r * 2 * SPRITE_WORLD px wide. muzzle is the gun tip in Blender units:
+## frame is drawn r * 2 * SPRITE_WORLD px wide (times the type's sprite_scale, if any). muzzle is the gun tip in Blender units:
 ## Vector3(forward, to the right, height above the frame centre).
 const SPRITE_DIRS := 16
 const SPRITE_COLS := 4
@@ -90,7 +90,7 @@ static func hit_damage(damage: float, armor: float) -> float:
 static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0) -> void:
 	var t: Dictionary = TYPES[id]
 	if t.has("sprite"):
-		_draw_sprite(c, t.sprite, at, r, facing, color, flash)
+		_draw_sprite(c, t.sprite, at, r * t.get("sprite_scale", 1.0), facing, color, flash)
 		return
 	color = color.lerp(Color(Color.WHITE, color.a), flash)
 	var ang := facing.angle()
@@ -143,7 +143,7 @@ static func muzzle_offset(id: String, r: float, facing: Vector2) -> Vector2:
 	var right := fwd.orthogonal() * -1.0
 	var m: Vector3 = t.muzzle
 	var g := fwd * m.x + right * m.y
-	return Vector2(g.x, g.y * _SQUASH - m.z * _LIFT) * r * 2.0
+	return Vector2(g.x, g.y * _SQUASH - m.z * _LIFT) * r * 2.0 * t.get("sprite_scale", 1.0)
 
 
 static func _shape_points(shape: String, r: float, ang: float, at: Vector2) -> PackedVector2Array:

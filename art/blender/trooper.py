@@ -60,12 +60,14 @@ def power_pack(b, m):
         b.rod(m.under, (-0.50, 0.18 * s, 1.77), (-0.50, 0.18 * s, 1.80), 0.055)
 
 
-def arm(b, m, side, elbow, hand, gauntlet=(0.15, 0.13, 0.12)):
-    """Upper arm from the shoulder to the elbow, armoured forearm to the hand."""
-    b.rod(m.under, SHOULDER[side], elbow, 0.11)
-    b.rod(m.armor, elbow, hand, 0.12, bevel=0.02)
-    b.blob(m.plate, elbow, (0.11, 0.11, 0.11))
-    b.box(m.plate, hand, gauntlet, bevel=0.04)
+def arm(b, m, side, elbow, hand, gauntlet=(0.15, 0.13, 0.12), shoulder=None, size=1.0,
+        fore=None, joint=None, glove=None):
+    """Upper arm from the shoulder to the elbow, armoured forearm to the hand.
+    size scales the arm's thickness; fore / joint / glove override the forearm, elbow and hand materials."""
+    b.rod(m.under, shoulder or SHOULDER[side], elbow, 0.11 * size)
+    b.rod(fore or m.armor, elbow, hand, 0.12 * size, bevel=0.02)
+    b.blob(joint or m.plate, elbow, (0.11 * size,) * 3)
+    b.box(glove or m.plate, hand, gauntlet, bevel=0.04)
 
 
 def render(b, name):
