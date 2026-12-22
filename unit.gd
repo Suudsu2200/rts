@@ -84,6 +84,7 @@ var _walk := -1.0       # position in the walk cycle (0..1); negative while stan
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
 var _attack_age := 99.0 # seconds since the last attack (plays the attack animation)
 var _cast_clock := 0.0  # runs the healing cast loop
+var _heal_sound := 0.0  # seconds until the healing chime plays again
 
 
 ## Call before adding to the tree.
@@ -260,6 +261,8 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if _shot_time > 0.0 and _shot_time <= delta:
+		game.on_shot_landed(self, _shot_to)  # the arrow arrives
 	_shot_time = maxf(_shot_time - delta, 0.0)
 	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
@@ -318,6 +321,8 @@ func _physics_process(delta: float) -> void:
 
 	if not _moved:
 		_speed = 0.0  # stopped: the next move starts from rest
+	if not _healing:
+		_heal_sound = 0.0  # chime straight away when healing starts again
 	_advance_walk(delta)
 	game.separate(self)
 	queue_redraw()
@@ -461,6 +466,10 @@ func _heal(delta: float) -> void:
 	_facing = (target.position - position).normalized()
 	target.hp = minf(target.hp + heal_rate * delta, target.max_hp)
 	_healing = true
+	_heal_sound -= delta
+	if _heal_sound <= 0.0:
+		game.on_unit_healing(self)
+		_heal_sound = 2.4
 
 
 ## Plays the walk cycle by distance covered, so the feet keep pace with the ground.

@@ -384,7 +384,7 @@ func on_unit_trained(b, type_id: String) -> void:
 		if m != null:
 			u.command_gather(m)
 	if p.id == HUMAN:
-		sfx.play("ready", b.position)
+		sfx.play("horn", b.position)
 
 
 # --- Construction -------------------------------------------------------------------
@@ -422,7 +422,7 @@ func order_build(worker, type_id: String, top_left: Vector2i) -> bool:
 func on_building_complete(b) -> void:
 	_update_supply()
 	if b.player_id == HUMAN:
-		sfx.play("ready", b.position)
+		sfx.play("horn", b.position, 0.75)  # deeper call for a building
 		announce("%s complete." % b.info().name, Color(0.7, 1.0, 0.7))
 
 
@@ -438,7 +438,7 @@ func on_building_destroyed(b, killer_id: int) -> void:
 	if b.player_id == HUMAN or is_visible_at(b.position):
 		_add_effect("explosion", b.position, b.color, 0.8)
 		_add_debris(b.position, b.color, b.half * 0.6)
-		sfx.play("death", b.position, 0.6)
+		sfx.play("collapse", b.position)
 	if killer_id >= 0:
 		players[killer_id].kills += 1
 	if not buildings.any(func(o): return o.player_id == p.id):
@@ -748,13 +748,23 @@ func on_unit_killed(u, killer_id: int) -> void:
 		sfx.play("death", u.position, 10.0 / u.radius)
 
 
-## Sound for a unit's attack (and the impact), if the local player can see it.
-func on_unit_fired(u, target) -> void:
+## Sound for a unit's attack, if the local player can see it. Melee sounds include the impact;
+## a missile's impact plays when it lands (on_shot_landed).
+func on_unit_fired(u, _target) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
 		return
-	sfx.play("heavy" if u.attack_range < 60.0 else "shot", u.position, 10.0 / u.radius)
-	if not target.is_building:
-		sfx.play("hit", target.position)
+	sfx.play(UnitTypes.get_type(u.type_id).get("attack_sound", "clank"), u.position)
+
+
+func on_shot_landed(u, at: Vector2) -> void:
+	var sound: String = UnitTypes.get_type(u.type_id).get("impact_sound", "")
+	if sound != "" and (u.player_id == HUMAN or is_visible_at(at)):
+		sfx.play(sound, at)
+
+
+func on_unit_healing(u) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		sfx.play("heal", u.position)
 
 
 ## Burst of fragments flying out from a dead unit.
