@@ -794,7 +794,17 @@ func _add_debris(pos: Vector2, color: Color, size: float) -> void:
 
 # --- Console --------------------------------------------------------------------
 
-const CONSOLE_HELP := "Commands:  money - +1000 minerals   |   supply - +50 supply   |   fast - toggle 4x speed   |   speed X - game speed X (1 = normal, 0.5 = half)   |   help - this list\nCheats:  power overwhelming - your units can't be hurt (again to turn off)   |   sw 1 / sw 2 - a Swordsman at the cursor for you / the enemy"
+## Every console command, one line each, shown by "cheats" (and "help").
+const CONSOLE_COMMANDS := [
+	"money  -  +1000 minerals",
+	"supply  -  +50 supply",
+	"fast  -  toggle 4x game speed",
+	"speed X  -  game speed X (1 = normal, 0.5 = half, up to 16); speed alone shows it",
+	"power overwhelming  -  your units can't be hurt (again to turn off)",
+	"sw 1 / sw 2  -  a Swordsman at the cursor for you / the enemy",
+	"cheats  -  this list (also help or ?)",
+]
+const CONSOLE_LOG_LINES := 10
 
 
 func open_console() -> void:
@@ -812,7 +822,7 @@ func close_console() -> void:
 
 func console_print(line: String) -> void:
 	_console_lines.append(line)
-	if _console_lines.size() > 6:
+	if _console_lines.size() > CONSOLE_LOG_LINES:
 		_console_lines.pop_front()
 	console_log.text = "\n".join(_console_lines)
 
@@ -842,10 +852,13 @@ func _on_console_submitted(text: String) -> void:
 		"power overwhelming":
 			invincible = not invincible
 			console_print("Your units are indestructible." if invincible else "Your units can be hurt again.")
-		"help", "?":
-			console_print(CONSOLE_HELP)
+		"cheats", "help", "?":
+			console_print("All commands:")
+			for line in CONSOLE_COMMANDS:
+				console_print("   " + line)
+			_console_log_time = 12.0  # a longer list: give it time to be read
 		_:
-			console_print("Unknown command '%s'. Type help for a list." % cmd)
+			console_print("Unknown command '%s'. Type cheats for a list." % cmd)
 
 
 func _console_swordsman(arg: String) -> void:
@@ -1754,7 +1767,7 @@ func _build_hud() -> void:
 	console_log.offset_left = MINIMAP_SIZE + 26
 	console_log.offset_right = -12
 	console_log.offset_bottom = -12 - BAR_HEIGHT - 40
-	console_log.offset_top = console_log.offset_bottom - 110
+	console_log.offset_top = console_log.offset_bottom - 200  # room for CONSOLE_LOG_LINES
 
 	console_input = LineEdit.new()
 	console_input.placeholder_text = "Type a command (help for a list), Enter to run, Esc to close"
