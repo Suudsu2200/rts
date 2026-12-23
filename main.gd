@@ -1536,10 +1536,43 @@ func _btn(id: String, key: String, name: String, mode := "", enabled := true, co
 func _tech_btn(id: String, info: Dictionary, name: String, mode: String) -> Dictionary:
 	var need := missing_tech(HUMAN, info)
 	var b := _btn(id, info.key, name, mode, need == "" and players[HUMAN].minerals >= info.cost, info.cost)
+	# Tooltip details (command_card.gd draws them in the hover box).
+	b.title = name
+	b.desc = info.get("desc", "")
+	b.time = info.get("time", 0.0)
+	b.supply = info.get("supply", 0)
+	if id.begins_with("train_"):
+		b.stats = _unit_stats_text(info)
+	elif info.has("size"):
+		b.stats = "Health %d   Armor %d   Size %d x %d" % [info.hp, info.get("armor", 0), info.size, info.size]
 	if need != "":
 		b.name += "   (requires %s)" % need
 		b.need = need
 	return b
+
+
+## One line of a unit type's numbers, for its tooltip.
+func _unit_stats_text(t: Dictionary) -> String:
+	var parts := ["Health %d" % t.hp, "Armor %d" % t.get("armor", 0)]
+	if t.get("heal", 0.0) > 0.0:
+		parts.append("Heals %d/s" % t.heal)
+	elif t.get("damage", 0) > 0:
+		parts.append("Damage %d" % t.damage)
+		parts.append("Range %s" % ("melee" if t.range < 60 else str(int(t.range))))
+	parts.append("Speed %d" % t.speed)
+	var s := "   ".join(parts)
+	var extra := []
+	if t.get("unarmored_bonus", 0.0) > 0.0:
+		extra.append("+%d%% vs unarmored" % roundi(t.unarmored_bonus * 100.0))
+	if t.get("building_bonus", 0.0) > 0.0:
+		extra.append("+%d%% vs structures" % roundi(t.building_bonus * 100.0))
+	if t.has("smash"):
+		extra.append("smashes all foes within %d" % int(t.smash))
+	if t.has("burn_dps"):
+		extra.append("burns %d/s for %d s" % [t.burn_dps, t.burn_time])
+	if not extra.is_empty():
+		s += "\n" + ",  ".join(extra)
+	return s
 
 
 ## An Armory research button: its effect in the hover text; greyed out once researched, while
@@ -1547,12 +1580,18 @@ func _tech_btn(id: String, info: Dictionary, name: String, mode: String) -> Dict
 func _research_btn(id: String) -> Dictionary:
 	var up: Dictionary = UnitTypes.UPGRADES[id]
 	var me := players[HUMAN]
-	var name := "Research %s: %s" % [up.name, up.effect]
+	var b: Dictionary
 	if me.upgrades.has(id):
-		return _btn("research_" + id, up.key, "%s (researched)" % up.name, "", false)
-	if is_researching(HUMAN, id):
-		return _btn("research_" + id, up.key, "%s (researching)" % up.name, "", false)
-	return _btn("research_" + id, up.key, name, "", me.minerals >= up.cost, up.cost)
+		b = _btn("research_" + id, up.key, "%s (researched)" % up.name, "", false)
+	elif is_researching(HUMAN, id):
+		b = _btn("research_" + id, up.key, "%s (researching)" % up.name, "", false)
+	else:
+		b = _btn("research_" + id, up.key, "Research %s" % up.name, "", me.minerals >= up.cost, up.cost)
+	b.title = b.name
+	b.desc = up.effect
+	b.tooltip_cost = up.cost  # shown even once researched
+	b.time = up.time
+	return b
 
 
 ## The command card's 12 slots (null = empty) for the current selection.

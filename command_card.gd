@@ -62,16 +62,65 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position + Vector2(0, r.size.y - h), Vector2(r.size.x, h)), Color(0, 0, 0, 0.55))
 		draw_string(font, r.position + Vector2(3, 11), b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.7 if on else 0.25))
 	if _hover >= 0 and _hover < _buttons.size() and _buttons[_hover] != null:
-		# Hover name (and cost), just above the card.
-		var b = _buttons[_hover]
-		var label: String = b.name
-		if b.cost > 0:
-			label += "   %d minerals" % b.cost
-		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		var pos := Vector2(_button_rect(_hover).get_center().x - w * 0.5, -8)
-		pos.x = clampf(pos.x, minf(0.0, size.x - w), maxf(0.0, size.x - w))
-		draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
-		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, WHITE)
+		_draw_tooltip(_buttons[_hover])
+
+
+const TIP_W := 300.0
+const TIP_PAD := 9.0
+
+## The hover box for a button, above the card and kept on screen: title and hotkey; cost, build
+## time and supply; what's missing to build it; the unit's numbers; and the full description,
+## word-wrapped in a smaller font.
+func _draw_tooltip(b: Dictionary) -> void:
+	var font := ThemeDB.fallback_font
+	var w := TIP_W - TIP_PAD * 2
+	var title: String = b.get("title", b.name)
+	var desc: String = b.get("desc", "")
+	if not b.has("title") and title.contains(": "):  # "Starfall: what it does"
+		desc = title.substr(title.find(": ") + 2)
+		title = title.substr(0, title.find(": "))
+	var cost: int = b.get("tooltip_cost", b.cost)
+	var facts := []
+	if cost > 0:
+		facts.append("%d minerals" % cost)
+	if b.get("time", 0.0) > 0.0:
+		facts.append("%d s" % roundi(b.time))
+	if b.get("supply", 0) > 0:
+		facts.append("%d supply" % b.supply)
+	# Lines to draw: [text, size, colour, gap before]
+	var lines := [[title, 15, WHITE, 0.0]]
+	if not facts.is_empty():
+		lines.append(["   ".join(facts), 12, MINERAL, 3.0])
+	if b.has("need"):
+		lines.append(["Requires a %s" % b.need, 12, RED, 3.0])
+	if b.get("stats", "") != "":
+		lines.append([b.stats, 11, Color(0.8, 0.85, 0.75), 5.0])
+	if desc != "":
+		lines.append([desc, 12, Color(0.88, 0.9, 0.85), 5.0])
+	var h := TIP_PAD * 2
+	var heights := []
+	for l in lines:
+		var lh: float = font.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w, l[1]).y
+		heights.append(lh)
+		h += lh + l[3]
+	var view := get_viewport_rect().size
+	var screen_pos := get_global_rect().position
+	# Right-aligned with the card, just above it, clamped inside the window.
+	var box := Rect2(Vector2(size.x - TIP_W, -h - 6.0), Vector2(TIP_W, h))
+	box.position.x = maxf(box.position.x, -screen_pos.x + 4.0)
+	box.position.y = maxf(box.position.y, -screen_pos.y + 4.0)
+	box.size.x = minf(box.size.x, view.x - 8.0)
+	draw_rect(box, Color(0.05, 0.07, 0.06, 0.95))
+	draw_rect(box, Color(0.55, 0.6, 0.5), false, 1.5)
+	if b.key != "":
+		var kw := font.get_string_size("[%s]" % b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(font, box.position + Vector2(box.size.x - TIP_PAD - kw, TIP_PAD + 12), "[%s]" % b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.85, 0.4))
+	var y := box.position.y + TIP_PAD
+	for i in lines.size():
+		var l = lines[i]
+		y += l[3]
+		draw_multiline_string(font, Vector2(box.position.x + TIP_PAD, y + l[1]), l[0], HORIZONTAL_ALIGNMENT_LEFT, w, l[1], -1, l[2])
+		y += heights[i]
 
 
 ## Icons, also used for the targeting cursor on the map.

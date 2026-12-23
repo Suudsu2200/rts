@@ -182,12 +182,18 @@ func _draw_building(b) -> void:
 		return
 
 	if b.queue.is_empty():
-		_text(Vector2(x, PAD + 82), info.desc, 13, Color(1, 1, 1, 0.7))
+		# The description wraps to the panel's width; the notes go under it.
+		var font := ThemeDB.fallback_font
+		var wrap := maxf(size.x - x - PAD, 120.0)
+		draw_multiline_string(font, Vector2(x, PAD + 82), info.desc, HORIZONTAL_ALIGNMENT_LEFT, wrap, 12, -1, Color(1, 1, 1, 0.7))
+		var y: float = PAD + 82 + font.get_multiline_string_size(info.desc, HORIZONTAL_ALIGNMENT_LEFT, wrap, 12).y + 2
+		var notes := []
 		if info.has("researches"):
 			var done: Array = info.researches.filter(func(id): return game.players[b.player_id].upgrades.has(id)).map(func(id): return UnitTypes.UPGRADES[id].name)
-			_text(Vector2(x, PAD + 100), "Researched: " + (", ".join(done) if not done.is_empty() else "nothing yet"), 13, Color(1, 1, 1, 0.5))
+			notes.append("Researched: " + (", ".join(done) if not done.is_empty() else "nothing yet"))
 		if info.trains.size() > 0:
-			_text(Vector2(x, PAD + 100), "Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"), 13, Color(1, 1, 1, 0.5))
+			notes.append("Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"))
+		_text(Vector2(x, y), "     ".join(notes), 12, Color(1, 1, 1, 0.5))
 		return
 	# Production queue: the front item with its progress bar, then the waiting ones.
 	var qx := x
