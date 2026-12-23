@@ -376,6 +376,103 @@ def collapse(rng, v):
     return reverb(m.buf, rng, 1.6, 0.22, bright=1800)
 
 
+# --- The Mage: glassy, humming, otherworldly (no wood, steel or bells like the others) -------
+
+def fm(carrier, ratio, index, n, index_decay=None):
+    """Two-operator FM: a carrier frequency (array or number) bent by a modulator at carrier *
+    ratio. index_decay makes the modulation fade, so the tone starts buzzy and settles glassy."""
+    c = np.broadcast_to(np.asarray(carrier, dtype=float), (n,))
+    idx = index * (np.exp(-taxis(n) / index_decay) if index_decay else 1.0)
+    mod = np.sin(2 * np.pi * np.cumsum(c * ratio) / SR) * idx
+    return np.sin(2 * np.pi * np.cumsum(c) / SR + mod)
+
+
+def sparkle(rng, m, count, start, spread, gain, lo=2500.0, hi=7000.0):
+    """Scattered glassy pings, like dust of light."""
+    for _ in range(count):
+        ns = n_of(0.07)
+        ping = fm(rng.uniform(lo, hi), 1.41, 0.8, ns, 0.01) * env(ns, 0.02, 0.0008)
+        m.add(ping, start + rng.uniform(0, spread), gain * rng.uniform(0.4, 1.0))
+
+
+def arcane_bolt(rng, v):
+    """The Mage looses an orb: a rising glassy 'fwum' with a purr of FM under it, a soft
+    swirl of air and a few sparkles shed as it goes."""
+    m = Mix(0.4)
+    n = n_of(0.32)
+    t = taxis(n)
+    base = 200.0 * 2 ** (v / 12.0) * rng.uniform(0.98, 1.02)
+    rise = base * (1.0 + 2.2 * (1 - np.exp(-t / 0.08)))
+    shape = np.clip(t / 0.006, 0, 1) * np.exp(-t / 0.09)
+    m.add(fm(rise, 0.5, 2.2, n, 0.06) * shape, 0.0, 0.6)          # the purr, turning glassy
+    m.add(osc(rise * 2.01, n) * shape * np.exp(-t / 0.05), 0.0, 0.3)
+    m.add(drive(osc(glide(150, 75, 0.02, n), n) * env(n, 0.04, 0.0), 2.0), 0.0, 0.45)  # push
+    nw = n_of(0.2)
+    tw = taxis(nw)
+    swirl = biquad(noise(rng, nw), "bp", 900 + 2500 * (tw / 0.2), q=4.0)
+    m.add(swirl * np.sin(np.pi * tw / 0.2) ** 2, 0.0, 0.25)
+    sparkle(rng, m, 4, 0.03, 0.15, 0.12)
+    return reverb(m.buf, rng, 0.3, 0.1, bright=6000)
+
+
+def arcane_hit(rng, v):
+    """The orb bursts: a round bubbly pop with a falling zap and a spray of glassy sparkles."""
+    m = Mix(0.35)
+    n = n_of(0.2)
+    m.add(drive(osc(glide(220 + 15 * v, 70, 0.025, n), n) * env(n, 0.045, 0.0), 2.5), 0.0, 1.0)  # pop
+    nz = n_of(0.12)
+    zap = fm(glide(1800 + 120 * v, 300, 0.03, nz), 1.5, 3.0, nz, 0.03) * env(nz, 0.03, 0.0)
+    m.add(zap, 0.0, 0.35)
+    nc = n_of(0.005)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.001, 0.0), "hp", 2500), 0.0, 0.5)
+    sparkle(rng, m, 6, 0.005, 0.09, 0.22)
+    return reverb(m.buf, rng, 0.3, 0.08, bright=7000)
+
+
+def starfall_charge(rng, v):
+    """The Mage gathers Starfall: a shimmering chord swelling and rising, beating faster as the
+    power builds, glittering more and more toward the release."""
+    m = Mix(0.85)
+    n = n_of(0.8)
+    t = taxis(n)
+    root = (110.0, 98.0)[v % 2]
+    rise = 1.0 + 0.5 * (t / 0.8) ** 2
+    swell = np.clip(t / 0.5, 0, 1) ** 1.5 * np.clip((0.8 - t) / 0.06, 0, 1)
+    wobble = 1.0 + 0.4 * np.sin(2 * np.pi * np.cumsum(4.0 + 14.0 * t / 0.8) / SR)  # beats speed up
+    for ratio, g in ((1.0, 0.5), (1.5, 0.3), (2.0, 0.35), (3.0, 0.15)):
+        for det in (0.997, 1.004):
+            m.add(fm(root * ratio * det * rise, 2.0, 0.6, n) * swell * wobble, 0.0, g * 0.5)
+    for k in range(14):  # glitter, thicker toward the end
+        at = 0.8 * (1 - (1 - k / 14) ** 0.5) * rng.uniform(0.85, 1.0)
+        ns = n_of(0.06)
+        m.add(fm(rng.uniform(3000, 7000), 1.41, 0.8, ns, 0.01) * env(ns, 0.018, 0.0008), at, 0.08 + 0.1 * k / 14)
+    return reverb(m.buf, rng, 0.5, 0.15, bright=6000)
+
+
+def starfall(rng, v):
+    """The stars strike: a quick volley of glassy impacts landing on top of one another, a deep
+    whump under them, a crack, and a shower of shattering light that rings out briefly."""
+    m = Mix(1.5)
+    nb = n_of(0.6)
+    m.add(drive(osc(glide(90, 32, 0.07, nb), nb) * env(nb, 0.22, 0.001), 2.5), 0.03, 1.0)  # whump
+    m.add(biquad(noise(rng, nb), "lp", 220) * env(nb, 0.12, 0.001), 0.03, 0.6)
+    nc = n_of(0.02)
+    m.add(drive(biquad(noise(rng, nc), "hp", 1500) * env(nc, 0.004, 0.0), 3.0), 0.03, 0.6)  # crack
+    at = 0.0
+    for k in range(7):  # the stars landing, a rapid stutter
+        nk = n_of(0.15)
+        thud = drive(osc(glide(260, 90, 0.012, nk), nk) * env(nk, 0.03, 0.0), 2.0)
+        tink = fm(rng.uniform(1500, 3200), 1.41, 1.5, nk, 0.02) * env(nk, 0.05, 0.0005)
+        m.add(thud * 0.5 + tink * 0.35, at, 0.8 * (0.75 + 0.25 * rng.uniform()))
+        at += rng.uniform(0.012, 0.035)
+    ns = n_of(0.9)  # the shimmer of shattering light
+    shards = metal(rng, ns, rng.uniform(1400, 1800), (1, 1.37, 1.93, 2.61, 3.4, 4.47),
+                   (1, 0.8, 0.6, 0.45, 0.35, 0.25), (0.35, 0.28, 0.22, 0.17, 0.12, 0.09), detune=0.006)
+    m.add(shards, 0.05, 0.22)
+    sparkle(rng, m, 16, 0.05, 0.45, 0.14, lo=3000, hi=9000)
+    return reverb(m.buf, rng, 0.9, 0.18, bright=5000)
+
+
 def horn(rng, v):
     """A unit reports for duty: a short two-note war horn call."""
     m = Mix(1.4)
@@ -405,6 +502,10 @@ SOUNDS = {
     "death": (death, 4, 0.7),
     "collapse": (collapse, 2, 2.2),
     "horn": (horn, 2, None),
+    "arcane_bolt": (arcane_bolt, 6, 0.38),
+    "arcane_hit": (arcane_hit, 6, 0.3),
+    "starfall_charge": (starfall_charge, 2, 0.85),
+    "starfall": (starfall, 3, 1.3),
 }
 
 

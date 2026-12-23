@@ -56,6 +56,10 @@ func _draw() -> void:
 		draw_rect(r, bg)
 		draw_rect(r, (Color(1, 0.85, 0.3) if active else Color(0.4, 0.45, 0.38)), false, 3.0 if active else 1.5)
 		draw_icon(self, b.id, r.get_center() + Vector2(1, 3), BTN * 0.26, 1.0 if on else 0.3)
+		if b.get("cool", 0.0) > 0.0:
+			# Recharging: a shade over the button that drains away as the cooldown runs out.
+			var h: float = r.size.y * clampf(b.cool, 0.0, 1.0)
+			draw_rect(Rect2(r.position + Vector2(0, r.size.y - h), Vector2(r.size.x, h)), Color(0, 0, 0, 0.55))
 		draw_string(font, r.position + Vector2(3, 11), b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.7 if on else 0.25))
 	if _hover >= 0 and _hover < _buttons.size() and _buttons[_hover] != null:
 		# Hover name (and cost), just above the card.
@@ -137,6 +141,16 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 					var corner := at + Vector2(sx, sy) * s
 					c.draw_line(corner, corner - Vector2(sx * s * 0.6, 0), col, width)
 					c.draw_line(corner, corner - Vector2(0, sy * s * 0.6), col, width)
+		"starfall":  # a violet star with stars streaking down behind it
+			var col := Color(0.72, 0.55, 1.0, alpha)
+			for k in 3:
+				var o := Vector2(-s * 0.15 + k * s * 0.45, -s * 0.15 - k * s * 0.1)
+				c.draw_line(at + o + Vector2(-s * 0.7, -s * 0.9), at + o, Color(col, alpha * 0.45), width * 0.6)
+			var star := PackedVector2Array()
+			for k in 10:
+				star.append(at + Vector2(s * 0.15, s * 0.2) + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * s * (0.75 if k % 2 == 0 else 0.32))
+			c.draw_colored_polygon(star, col)
+			c.draw_circle(at + Vector2(s * 0.15, s * 0.2), s * 0.15, Color(1, 1, 1, alpha))
 		"help":  # question mark in a circle
 			var col := Color(WHITE, alpha)
 			c.draw_arc(at, s, 0.0, TAU, 24, col, width * 0.7)

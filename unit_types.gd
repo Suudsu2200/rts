@@ -42,6 +42,29 @@ const TYPES := {
 		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
 		"attack": "cleric_cast", "attack_frames": 6, "attack_time": 1.2,
 		"cost": 75, "time": 20.0, "supply": 1, "key": "C"},
+	## The glass cannon: slow and frail, but his orbs hit hard and Starfall wrecks clumps.
+	## hover: floats above the ground (drawn lifted and bobbing over a shadow).
+	## shot_style "orb": a slow homing orb; its damage lands when the orb does.
+	## cast: the animation for his ability, cast_frames over cast_time seconds; the spell is
+	## released cast_hit of the way in.
+	"mage": {"name": "Mage", "desc": "A floating wizard. Slow and frail, but his arcane orbs hit hard. Starfall (F): stars rain on every foe in an area.",
+		"hp": 40, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
+		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
+		"sprite": "mage", "sprite_scale": 1.1, "muzzle": Vector3(1.1, 0.19, 0.85), "hover": true,
+		"walk": "mage_walk", "walk_frames": 8, "walk_stride": 4.2,
+		"attack": "mage_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.4,
+		"cast": "mage_cast", "cast_frames": 8, "cast_time": 0.9, "cast_hit": 0.75,
+		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
+		"ability": "starfall",
+		"cost": 125, "time": 28.0, "supply": 2, "key": "M"},
+}
+
+## Activated abilities. range is how far from the caster's centre the spell can be aimed;
+## radius is the area hit; damage lands on enemy units (not buildings) delay seconds after the
+## rune circle appears, so a quick player can pull units out. cooldown is per caster.
+const ABILITIES := {
+	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 45.0,
+		"delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 }
 
 ## size is the footprint in map cells (40 px). supply is what the finished building provides.
@@ -52,9 +75,9 @@ const BUILDINGS := {
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
 		"hp": 400, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
-	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen and Clerics.",
+	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen, Clerics and Mages.",
 		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
-		"trains": ["archer", "swordsman", "cleric"], "key": "B"},
+		"trains": ["archer", "swordsman", "cleric", "mage"], "key": "B"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a

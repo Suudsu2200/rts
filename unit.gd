@@ -4,7 +4,7 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 
-enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
@@ -89,6 +89,13 @@ var _attack_age := 99.0 # seconds since the last attack (plays the attack animat
 var _cast_clock := 0.0  # runs the healing cast loop
 var _heal_sound := 0.0  # seconds until the healing chime plays again
 
+# Abilities (the Mage's Starfall).
+var ability := ""         # id in UnitTypes.ABILITIES, or "" for none
+var ability_cd := 0.0     # seconds until the ability can be used again
+var _cast_t := -1.0       # seconds into the cast animation; negative while not casting
+var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
+var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
+
 
 ## Call before adding to the tree.
 func set_type(id: String) -> void:
@@ -107,12 +114,14 @@ func set_type(id: String) -> void:
 	radius = t.radius
 	heal_rate = t.get("heal", 0.0)
 	heal_range = t.get("heal_range", 0.0)
+	ability = t.get("ability", "")
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
 
 
 func _ready() -> void:
 	_cooldown = randf() * attack_cooldown
+	_hover_phase = randf() * TAU
 	_retarget = randf() * RETARGET_INTERVAL
 	_facing = (game.MAP_SIZE * 0.5 - position).normalized()
 
@@ -229,8 +238,26 @@ func command_build(site) -> void:
 	_reset_progress()
 
 
-## Leaves any mineral line / construction job (frees the field we were mining).
+## True if this unit has an ability that's off cooldown and isn't already casting it.
+func ability_ready() -> bool:
+	return ability != "" and ability_cd <= 0.0 and order != Order.CAST
+
+
+## Walk into range of `point` and cast our ability there.
+func command_cast(point: Vector2) -> void:
+	if ability == "":
+		return
+	_stop_work()
+	order = Order.CAST
+	goal = point
+	target = null
+	_reset_progress()
+
+
+## Leaves any mineral line / construction job (frees the field we were mining) and drops a
+## cast that hasn't released its spell yet.
 func _stop_work() -> void:
+	_cast_t = -1.0
 	if mineral != null and is_instance_valid(mineral) and mineral.miner == self:
 		mineral.miner = null
 	_mine_time = 0.0
@@ -264,8 +291,10 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	ability_cd = maxf(ability_cd - delta, 0.0)
 	if _shot_time > 0.0 and _shot_time <= delta:
-		game.on_shot_landed(self, _shot_to)  # the arrow arrives
+		_land_orb()
+		game.on_shot_landed(self, _shot_to)  # the arrow (or orb) arrives
 	_shot_time = maxf(_shot_time - delta, 0.0)
 	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
@@ -294,6 +323,8 @@ func _physics_process(delta: float) -> void:
 			_do_return(delta)
 		Order.BUILD:
 			_do_build(delta)
+		Order.CAST:
+			_do_cast(delta)
 		_:
 			if order == Order.PROTECT and not game.is_valid_target(escort):
 				order = Order.IDLE  # ward died
@@ -428,6 +459,30 @@ func _work(delta: float, at: Vector2) -> void:
 
 # --- Combat -----------------------------------------------------------------------
 
+## Casting: get within range of the spot, then play the cast; the spell is released cast_hit of
+## the way through (that's when the cooldown starts), and the caster stands still until it ends.
+func _do_cast(delta: float) -> void:
+	var ab: Dictionary = UnitTypes.ABILITIES[ability]
+	var t := UnitTypes.get_type(type_id)
+	if _cast_t < 0.0:
+		if position.distance_to(goal) > ab.range:
+			_navigate(goal, delta)
+			return
+		_cast_t = 0.0
+		game.on_cast_started(self, goal)
+	_facing = (goal - position).normalized() if position.distance_to(goal) > 1.0 else _facing
+	var time: float = t.get("cast_time", 0.5)
+	var hit: float = t.get("cast_hit", 0.5) * time
+	var before := _cast_t
+	_cast_t += delta
+	if before < hit and _cast_t >= hit:
+		ability_cd = ab.cooldown
+		game.cast_ability(self, ability, goal)
+	if _cast_t >= time:
+		_cast_t = -1.0
+		order = Order.IDLE
+
+
 func _acquire_target() -> void:
 	if heal_rate > 0.0:
 		# Clerics: stay on a wounded ally in reach; otherwise find the most hurt one nearby.
@@ -465,10 +520,26 @@ func _engage(delta: float) -> void:
 		_shot_time = _shot_total
 		_shot_to = target.position if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
+		if UnitTypes.get_type(type_id).get("shot_style", "") == "orb":
+			_orb_target = target  # the damage lands with the orb (_land_orb)
+			game.on_unit_fired(self, target)
+			return
 		game.on_unit_fired(self, target)
 		target.take_damage(damage, player_id)
 		if target.dead and not target.is_building:
 			kills += 1
+
+
+## An orb arrives: it hits whatever it was chasing, wherever that has got to.
+func _land_orb() -> void:
+	var t = _orb_target
+	_orb_target = null
+	if not game.is_valid_target(t):
+		return
+	_shot_to = t.position if not t.is_building else _shot_to
+	t.take_damage(damage, player_id)
+	if t.dead and not t.is_building:
+		kills += 1
 
 
 ## Clerics: walk into reach of `target` and heal it until it's full.
@@ -507,9 +578,11 @@ func _advance_walk(delta: float) -> void:
 ## The animation to draw and how far into it: [name, phase]. Walking wins, then attacking (or a
 ## healer's casting loop), otherwise the standing pose ["", 0].
 func _anim_state() -> Array:
+	var t := UnitTypes.get_type(type_id)
+	if _cast_t >= 0.0 and t.has("cast"):
+		return ["cast", clampf(_cast_t / float(t.cast_time), 0.0, 0.999)]
 	if _walk >= 0.0:
 		return ["walk", _walk]
-	var t := UnitTypes.get_type(type_id)
 	if t.has("attack"):
 		var time: float = t.attack_time
 		if _working:
@@ -593,6 +666,24 @@ func _navigate(point: Vector2, delta: float) -> void:
 	_move(_path[_path_idx], delta)
 
 
+## Floaters: a soft shadow and a faint arcane glow on the ground, a few motes drifting up
+## around them, and the figure lifted off the ground with a slow bob. Returns the lift.
+func _draw_hover() -> Vector2:
+	var now := Time.get_ticks_msec() * 0.001
+	var lift := 4.0 + 1.6 * sin(now * 2.4 + _hover_phase)
+	var ground := Vector2(0.0, radius * 0.55)
+	draw_set_transform(ground, 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, radius * (1.05 - lift * 0.02), Color(0, 0, 0, 0.32))
+	draw_circle(Vector2.ZERO, radius * 1.25, Color(0.55, 0.35, 1.0, 0.1 + 0.04 * sin(now * 3.1 + _hover_phase)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 3:
+		var age := fposmod(now * 0.55 + k / 3.0 + _hover_phase, 1.0)
+		var ang := _hover_phase * 3.0 + k * 2.1 + floorf(now * 0.55 + k / 3.0) * 1.7
+		var p := ground + Vector2(cos(ang) * radius * 0.9, sin(ang) * radius * 0.35) - Vector2(0.0, age * radius * 2.6)
+		draw_circle(p, 1.1 * (1.0 - age) + 0.4, Color(0.75, 0.6, 1.0, 0.7 * sin(age * PI)))
+	return Vector2(0.0, -lift)
+
+
 func _draw() -> void:
 	if selected:
 		draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 24, Color(0.4, 1.0, 0.4), 1.5)
@@ -604,6 +695,8 @@ func _draw() -> void:
 		kick = 0.0
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
 	var r := radius * (1.0 + kick * 0.08)
+	if UnitTypes.get_type(type_id).get("hover", false):
+		body += _draw_hover()
 	var anim := _anim_state()
 	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1])  # flashes white when hit
 	if carrying > 0:
@@ -624,8 +717,8 @@ func _draw() -> void:
 	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") == "arrow"
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
-		if arrow:
-			pass  # arrows fly in world space with a trail: main.gd's "arrow" effect
+		if arrow or UnitTypes.get_type(type_id).get("shot_style", "") == "orb":
+			pass  # arrows and orbs fly in world space: main.gd's "arrow" and "orb" effects
 		else:
 			var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
 			draw_line(muzzle, to, Color(shot, 0.9), 2.0)
@@ -635,7 +728,7 @@ func _draw() -> void:
 		if melee:  # swipe arc in front
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
-		elif not arrow:  # muzzle flash
+		elif not arrow and not UnitTypes.get_type(type_id).has("ability"):  # muzzle flash
 			draw_circle(muzzle, 2.0 + 4.0 * f, Color(UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.9, 0.5)), f))
 			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
 	if hp < max_hp or selected:

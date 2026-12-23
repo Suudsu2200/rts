@@ -23,6 +23,10 @@ const SOUNDS := {
 	"death": [6, -9.0, 1600.0, 1.08],       # a soldier falls
 	"collapse": [3, -2.0, 2600.0, 1.04],    # a building comes down: heard from far off
 	"horn": [2, -9.0, 99999.0, 1.0],        # a unit or building is ready (always heard)
+	"arcane_bolt": [5, -11.0, 1500.0, 1.06],     # a Mage looses an orb
+	"arcane_hit": [5, -12.0, 1300.0, 1.08],      # the orb bursts
+	"starfall_charge": [3, -12.0, 1500.0, 1.03], # a Mage gathers Starfall
+	"starfall": [3, -5.0, 2000.0, 1.05],         # the stars strike
 }
 
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]

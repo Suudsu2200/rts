@@ -211,6 +211,9 @@ func _physics_process(delta: float) -> void:
 		_run_ai(delta)
 	for e in _effects:
 		e.t += delta
+		if e.kind == "starfall" and not e.hit and e.t >= e.delay:
+			e.hit = true
+			_starfall_lands(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
 
 	if _autotest_time > 0.0:
@@ -529,9 +532,9 @@ func _ai_tick(p: Player) -> void:
 			and not building_now.any(func(b): return b.type_id == "barracks"):
 		_ai_build(p, "barracks", workers)
 
-	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers)
-	# and a Cleric for every five fighters. Queued units count toward the mix.
-	var mix := {"archer": 0, "swordsman": 0, "cleric": 0}
+	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
+	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
+	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in rax:
@@ -542,6 +545,8 @@ func _ai_tick(p: Player) -> void:
 			var pick := "archer"
 			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
 				pick = "cleric"
+			elif mix.mage * 6 < mix.archer + mix.swordsman - 3:
+				pick = "mage"
 			elif mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
 			if queue_unit(b, pick):
@@ -554,8 +559,11 @@ func _ai_tick(p: Player) -> void:
 		if e != null and not e.is_building:
 			threat = e
 			break
+	_ai_cast(army)
 	if threat != null:
 		for u in army:
+			if u.order == Unit.Order.CAST:
+				continue  # let the spell go off
 			if u.order != Unit.Order.ATTACK_MOVE or u.goal.distance_to(threat.position) > 300.0:
 				u.command_attack_move(threat.position)
 		return
@@ -567,6 +575,28 @@ func _ai_tick(p: Player) -> void:
 			p.waves_sent += 1
 			for u in idle:
 				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
+
+
+## AI Mages cast Starfall on the thickest clump of enemies in reach (at least three in the circle).
+func _ai_cast(army: Array) -> void:
+	for u in army:
+		if not u.ability_ready() or u.ability != "starfall":
+			continue
+		var ab: Dictionary = UnitTypes.ABILITIES.starfall
+		var foes := units_near(u.position, ab.range + ab.radius).filter(
+				func(o): return o.player_id != u.player_id and not o.dead and u.position.distance_to(o.position) <= ab.range + ab.radius * 0.5)
+		var best_n := 2
+		var best_at = null
+		for f in foes:
+			var near := foes.filter(func(o): return o.position.distance_to(f.position) <= ab.radius * 0.8)
+			if near.size() > best_n:
+				var mid := Vector2.ZERO
+				for o in near:
+					mid += o.position
+				best_n = near.size()
+				best_at = mid / near.size()
+		if best_at != null:
+			u.command_cast(best_at)
 
 
 ## Nearest enemy building to `from` (the AI knows where its opponents are, like an SC map preview).
@@ -763,6 +793,12 @@ func on_unit_fired(u, _target) -> void:
 		var flight: float = t.get("shot_time", 0.08)
 		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight,
 				"color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
+	elif t.get("shot_style", "") == "orb":
+		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
+		var flight: float = t.get("shot_time", 0.3)
+		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
+				"flight": flight, "bend": randf_range(-1.0, 1.0), "trail": [],
+				"color": Color.WHITE, "t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
 
 ## A worker's pick lands while mining or building.
@@ -773,9 +809,53 @@ func on_unit_working(u, at: Vector2) -> void:
 
 
 func on_shot_landed(u, at: Vector2) -> void:
-	var sound: String = UnitTypes.get_type(u.type_id).get("impact_sound", "")
+	var t: Dictionary = UnitTypes.get_type(u.type_id)
+	var sound: String = t.get("impact_sound", "")
 	if sound != "" and (u.player_id == HUMAN or is_visible_at(at)):
 		sfx.play(sound, at)
+		if t.get("shot_style", "") == "orb":
+			_add_sparks(at, UnitTypes.ABILITIES.starfall.color, 7, 0.45, 40.0)
+
+
+## A caster begins its cast at `at` (the windup: a hum as power gathers).
+func on_cast_started(u, at: Vector2) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
+		sfx.play("starfall_charge", u.position)
+
+
+## The spell leaves the caster: for Starfall, a rune circle at `at` that the stars strike
+## once its delay runs out (_starfall_lands).
+func cast_ability(u, id: String, at: Vector2) -> void:
+	var ab: Dictionary = UnitTypes.ABILITIES[id]
+	var stars := []
+	for i in 9:
+		var d: float = sqrt(randf()) * ab.radius * 0.85
+		stars.append([Vector2.from_angle(randf() * TAU) * Vector2(d, d * 0.8), randf_range(0.0, 0.28)])
+	_effects.append({"kind": "starfall", "pos": at, "owner": u.player_id, "caster": u,
+			"radius": ab.radius, "damage": ab.damage, "delay": ab.delay, "hit": false,
+			"stars": stars, "color": ab.color, "t": 0.0, "dur": ab.delay + STARFALL_AFTER})
+
+
+## The stars strike: every enemy unit in the circle takes the damage (buildings are spared).
+func _starfall_lands(e: Dictionary) -> void:
+	var caster = e.caster if is_valid_target(e.caster) else null
+	for o in units_near(e.pos, e.radius + 20.0):
+		if o.player_id == e.owner or o.dead or o.position.distance_to(e.pos) > e.radius + o.radius * 0.5:
+			continue
+		o.take_damage(e.damage, e.owner)
+		if o.dead and caster != null:
+			caster.kills += 1
+	if e.owner == HUMAN or is_visible_at(e.pos):
+		sfx.play("starfall", e.pos)
+		_add_sparks(e.pos, e.color, 22, 0.8, e.radius * 1.6)
+
+
+## Bright motes bursting out from `pos` and fading (orb impacts, Starfall).
+func _add_sparks(pos: Vector2, color: Color, count: int, dur: float, reach: float) -> void:
+	var parts := []
+	for i in count:
+		parts.append([Vector2.from_angle(randf() * TAU) * randf_range(0.3, 1.0) * reach, randf_range(0.8, 2.0)])
+	_effects.append({"kind": "sparks", "pos": pos, "color": color, "t": 0.0, "dur": dur, "parts": parts})
 
 
 func on_unit_healing(u) -> void:
@@ -802,6 +882,7 @@ const CONSOLE_COMMANDS := [
 	"speed X  -  game speed X (1 = normal, 0.5 = half, up to 16); speed alone shows it",
 	"power overwhelming  -  your units can't be hurt (again to turn off)",
 	"sw 1 / sw 2  -  a Swordsman at the cursor for you / the enemy",
+	"mage 1 / mage 2  -  a Mage at the cursor for you / the enemy",
 	"cheats  -  this list (also help or ?)",
 ]
 const CONSOLE_LOG_LINES := 10
@@ -839,6 +920,9 @@ func _on_console_submitted(text: String) -> void:
 	if cmd == "sw" or cmd.begins_with("sw "):
 		_console_swordsman(cmd.substr(2).strip_edges())
 		return
+	if cmd == "mage" or cmd.begins_with("mage "):
+		_console_swordsman(cmd.substr(4).strip_edges(), "mage", "mage")
+		return
 	match cmd:
 		"money":
 			players[HUMAN].minerals += 1000
@@ -861,14 +945,15 @@ func _on_console_submitted(text: String) -> void:
 			console_print("Unknown command '%s'. Type cheats for a list." % cmd)
 
 
-func _console_swordsman(arg: String) -> void:
+func _console_swordsman(arg: String, type_id := "swordsman", cmd := "sw") -> void:
 	var who := 1 if arg.is_empty() else (arg.to_int() if arg.is_valid_int() else 0)
 	if who < 1 or who > players.size():
-		console_print("Usage: sw 1 (for you) or sw 2 (for the enemy).")
+		console_print("Usage: %s 1 (for you) or %s 2 (for the enemy)." % [cmd, cmd])
 		return
 	var p: Player = players[who - 1]
-	spawn_unit(p, "swordsman", terrain.nearest_open(get_global_mouse_position()))
-	console_print("A Swordsman joins you." if who - 1 == HUMAN else "A Swordsman joins %s." % p.name)
+	spawn_unit(p, type_id, terrain.nearest_open(get_global_mouse_position()))
+	var unit_name: String = UnitTypes.get_type(type_id).name
+	console_print(("A %s joins you." % unit_name) if who - 1 == HUMAN else "A %s joins %s." % [unit_name, p.name])
 
 
 const SPEED_MIN := 0.1
@@ -935,6 +1020,14 @@ func card_buttons() -> Array:
 			b[1] = _btn("attack", "A", "Attack-move", "attack")
 			b[2] = _btn("stop", "S", "Stop")
 			b[3] = _btn("protect", "Q", "Protect", "protect")
+			var casters := selection.filter(func(u): return is_instance_valid(u) and u.ability == "starfall")
+			if not casters.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.starfall
+				var ready := casters.filter(func(u): return u.ability_ready())
+				var sf := _btn("starfall", ab.key, "Starfall: stars rain on every foe in the circle (%d damage, %d s cooldown)" % [ab.damage, ab.cooldown], "starfall", not ready.is_empty())
+				if ready.is_empty():
+					sf.cool = casters.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[7] = sf
 			if has_worker:
 				b[4] = _btn("gather", "G", "Gather", "gather")
 				b[5] = _btn("return", "C", "Return cargo", "", selection.any(func(u): return is_instance_valid(u) and u.carrying > 0))
@@ -944,9 +1037,10 @@ func card_buttons() -> Array:
 		var sb = selected_building
 		if not sb.constructing:
 			var trains: Array = sb.info().trains
+			var first := 4 if trains.size() <= 3 else 0  # four or more fill the top row
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
-				b[4 + i] = _btn("train_" + trains[i], t.key, "Train " + t.name, "", me.minerals >= t.cost, t.cost)
+				b[first + i] = _btn("train_" + trains[i], t.key, "Train " + t.name, "", me.minerals >= t.cost, t.cost)
 			if not sb.queue.is_empty():
 				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
 	b[8] = _btn("army", "F2", "Select army")
@@ -971,6 +1065,11 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
+		"starfall":
+			if selection.any(func(u): return is_instance_valid(u) and u.ability_ready()):
+				target_mode = "" if target_mode == id else id
+			else:
+				announce("Starfall is recharging.", Color(0.75, 0.6, 1.0))
 		"stop":
 			for u in selection:
 				u.command_stop()
@@ -1044,6 +1143,13 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_mark(m, CommandCard.MINERAL)
 			elif own != null and own.is_dropoff():
 				_mark(own, Color(0.4, 1.0, 0.4))
+		"starfall":
+			var caster = _pick_caster(world)
+			if caster != null:
+				caster.command_cast(world)
+				_add_effect("move", world, UnitTypes.ABILITIES.starfall.color, 0.4)
+			if shift and _pick_caster(world) != null:
+				target_mode = mode  # Shift: line up more casts from the other Mages
 		"protect":
 			var ward = _own_unit_at(world)
 			if ward == null:
@@ -1052,6 +1158,19 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				if u != ward:
 					u.command_protect(ward)
 			_mark(ward, CommandCard.BLUE)
+
+
+## The selected unit that should cast Starfall at `world`: of those with it ready, the nearest.
+func _pick_caster(world: Vector2):
+	var best = null
+	var best_d := INF
+	for u in selection:
+		if is_instance_valid(u) and u.ability_ready():
+			var d: float = u.position.distance_to(world)
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
 
 
 func _own_unit_at(world: Vector2):
@@ -1274,8 +1393,8 @@ func _handle_key(event: InputEventKey) -> void:
 	if not event.ctrl_pressed and not event.alt_pressed:
 		for b in card_buttons():
 			if b != null and b.key.length() == 1 and OS.find_keycode_from_string(b.key) == key:
-				if b.enabled:
-					run_card_command(b.id)
+				if b.enabled or b.id == "starfall":
+					run_card_command(b.id)  # (a recharging Starfall says so)
 				elif b.cost > 0:
 					announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
 				return
@@ -1584,6 +1703,85 @@ func _draw_arrow(e: Dictionary) -> void:
 		overlay.draw_line(at - dir * 10.0, at - dir * 7.0, Color(1, 1, 1, 0.9), 2.4)
 
 
+const ORB_TRAIL_FADE := 0.35  # how long the sparkle trail behind an orb lingers
+const STARFALL_AFTER := 0.9   # how long Starfall's blast and scorch last after the stars hit
+
+
+## The Mage's orb: a violet ball with a white-hot core, wobbling a little off the straight line
+## as it homes in on its target, shedding a trail of fading sparkles.
+func _draw_orb(e: Dictionary) -> void:
+	if is_valid_target(e.target):
+		e.to = e.target.position
+	var f: float = clampf(e.t / e.flight, 0.0, 1.0)
+	var from: Vector2 = e.pos
+	var to: Vector2 = e.to
+	var side: Vector2 = (to - from).orthogonal().normalized()
+	var at: Vector2 = from.lerp(to, f * f * (3.0 - 2.0 * f) * 0.4 + f * 0.6) + side * sin(f * PI) * 14.0 * e.bend \
+			- Vector2(0, sin(f * PI) * 10.0)
+	var now: float = e.t
+	if e.t < e.flight:
+		e.trail.append([at, now])
+	var c: Color = UnitTypes.ABILITIES.starfall.color
+	for pt in e.trail:
+		var a: float = 1.0 - (now - pt[1]) / ORB_TRAIL_FADE
+		if a > 0.0:
+			overlay.draw_circle(pt[0], 1.0 + 2.6 * a, Color(c, 0.35 * a))
+	if e.t < e.flight:
+		var pulse := 1.0 + 0.15 * sin(e.t * 50.0)
+		overlay.draw_circle(at, 6.5 * pulse, Color(c, 0.3))
+		overlay.draw_circle(at, 4.0 * pulse, Color(c.lightened(0.25), 0.85))
+		overlay.draw_circle(at, 2.0, Color(1, 1, 1, 0.95))
+
+
+## Starfall: a rune circle turns and brightens on the ground (the warning), stars streak down
+## out of the sky in its last moments, then a violet blast and a fading scorch ring.
+func _draw_starfall(e: Dictionary) -> void:
+	var c: Color = e.color
+	var r: float = e.radius
+	var z := 1.0 / camera.zoom.x
+	var squash := Vector2(1.0, 0.8)
+	if e.t < e.delay:
+		var w: float = e.t / e.delay  # 0..1 through the warning
+		var spin: float = e.t * 1.6
+		overlay.draw_set_transform(e.pos, 0.0, squash)
+		overlay.draw_circle(Vector2.ZERO, r, Color(c, 0.08 + 0.12 * w))
+		overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(c, 0.5 + 0.4 * w), 2.0 + z)
+		overlay.draw_arc(Vector2.ZERO, r * 0.72, spin, spin + TAU, 40, Color(c.lightened(0.3), 0.3 + 0.5 * w), 1.2 + z)
+		for k in 8:  # runes riding the ring between the two circles
+			var a := -spin * 0.7 + k * TAU / 8.0
+			var p := Vector2.from_angle(a) * r * 0.86
+			overlay.draw_line(p - Vector2.from_angle(a + 0.6) * 4.0, p + Vector2.from_angle(a + 0.6) * 4.0, Color(c.lightened(0.5), 0.5 + 0.5 * w), 1.6)
+			overlay.draw_line(p - Vector2.from_angle(a - 0.9) * 3.0, p + Vector2.from_angle(a - 0.9) * 3.0, Color(c.lightened(0.5), 0.5 + 0.5 * w), 1.6)
+		for k in 5:  # a star drawn across the middle
+			var a0 := spin * -0.4 + k * TAU / 5.0 - PI / 2.0
+			overlay.draw_line(Vector2.from_angle(a0) * r * 0.55, Vector2.from_angle(a0 + TAU * 2.0 / 5.0) * r * 0.55, Color(c, 0.25 + 0.4 * w), 1.4)
+		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# The stars: each falls along a slant from high above, landing just as the delay ends.
+		for st in e.stars:
+			var fall_t: float = e.delay - 0.35 - st[1] * 0.5
+			var f: float = (e.t - fall_t) / 0.35
+			if f <= 0.0 or f >= 1.0:
+				continue
+			var land: Vector2 = e.pos + st[0]
+			var sky := land + Vector2(-90.0, -320.0)
+			var head := sky.lerp(land, f * f)
+			var tail := sky.lerp(land, maxf(f * f - 0.25, 0.0))
+			overlay.draw_line(tail, head, Color(c, 0.4), 4.0 + z)
+			overlay.draw_line(tail.lerp(head, 0.5), head, Color(1.0, 0.95, 1.0, 0.9), 1.8)
+			overlay.draw_circle(head, 2.6, Color(1, 1, 1, 0.95))
+		return
+	var k: float = (e.t - e.delay) / STARFALL_AFTER
+	var flash := maxf(1.0 - k * 4.0, 0.0)
+	overlay.draw_set_transform(e.pos, 0.0, squash)
+	overlay.draw_circle(Vector2.ZERO, r * (0.6 + 0.5 * k), Color(c.lightened(0.4), 0.55 * flash))
+	overlay.draw_circle(Vector2.ZERO, r * 0.5 * (1.0 - k), Color(1, 1, 1, 0.8 * flash))
+	overlay.draw_arc(Vector2.ZERO, r * (0.9 + 0.5 * k), 0.0, TAU, 48, Color(c, 0.8 * (1.0 - k)), 3.0 * (1.0 - k) + z)
+	overlay.draw_circle(Vector2.ZERO, r * 0.95, Color(0.12, 0.05, 0.2, 0.25 * (1.0 - k)))  # scorch
+	for st in e.stars:
+		overlay.draw_circle(st[0] / squash, 3.0 + 6.0 * (1.0 - k), Color(c.lightened(0.3), 0.6 * (1.0 - k)))
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 const MARK_TIME := 0.9
 const MARK_FLASHES := 3
 
@@ -1616,6 +1814,16 @@ func _draw_overlay() -> void:
 				_draw_mark(e, k)
 			"arrow":
 				_draw_arrow(e)
+			"orb":
+				_draw_orb(e)
+			"starfall":
+				if e.owner == HUMAN or is_visible_at(e.pos):
+					_draw_starfall(e)
+			"sparks":
+				var ease_k := 1.0 - (1.0 - k) * (1.0 - k)
+				for part in e.parts:
+					var p: Vector2 = e.pos + part[0] * ease_k * Vector2(1.0, 0.8) - Vector2(0, 10.0 * k)
+					overlay.draw_circle(p, part[1] * (1.0 - k * 0.6), Color(e.color.lightened(0.35), 1.0 - k))
 			"death":
 				overlay.draw_circle(e.pos, lerpf(8.0, 26.0, k), Color(1.0, 0.85, 0.5, 0.5 * (1.0 - k) * (1.0 - k)))
 				overlay.draw_arc(e.pos, lerpf(6.0, 28.0, k), 0.0, TAU, 20, Color(e.color.lightened(0.3), 1.0 - k), 2.5)
@@ -1660,12 +1868,29 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(Rect2(Vector2(top_left) * Terrain.CELL, Vector2.ONE * s * Terrain.CELL),
 				Color(0.4, 1.0, 0.4, 0.9) if ok else Color(1.0, 0.35, 0.3, 0.9), false, 2.0 * z)
 			return
+		if target_mode == "starfall":
+			# The area it will hit, and the range ring of the Mage that would cast it.
+			var ab: Dictionary = UnitTypes.ABILITIES.starfall
+			overlay.draw_set_transform(mouse, 0.0, Vector2(1.0, 0.8))
+			overlay.draw_circle(Vector2.ZERO, ab.radius, Color(ab.color, 0.12))
+			overlay.draw_arc(Vector2.ZERO, ab.radius, 0.0, TAU, 48, Color(ab.color, 0.85), 2.0 * z)
+			overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var caster = _pick_caster(mouse)
+			if caster != null:
+				_draw_dotted(overlay, _circle_points(caster.position, ab.range, 64), Color(ab.color, 0.5), 8.0, 1.5)
 		if target_mode == "protect":
 			var ward = _own_unit_at(mouse)
 			if ward != null:
 				overlay.draw_arc(ward.position, ward.radius + 8.0, 0.0, TAU, 24, CommandCard.BLUE, 3.0 * z)
 		# Command icon riding next to the mouse pointer.
 		CommandCard.draw_icon(overlay, target_mode, mouse + Vector2(18, 18) * z, 10.0 * z, 1.0, 2.5 * z)
+
+
+func _circle_points(center: Vector2, r: float, n: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n + 1:
+		pts.append(center + Vector2.from_angle(i * TAU / n) * r)
+	return pts
 
 
 func _build_hud() -> void:
@@ -1693,7 +1918,8 @@ func _build_hud() -> void:
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center (Shift-click to place several)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)

@@ -14,7 +14,7 @@ const ICON := 40.0
 const ICON_GAP := 4.0
 const PAD := 12.0
 const PORTRAIT := 104.0
-const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing"]
+const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting"]
 
 var game  # main.gd
 var _icon_rects: Array = []   # [Rect2, unit] for click hit-testing
@@ -98,6 +98,9 @@ func _draw_single_unit(u) -> void:
 		["Kills", "%d" % u.kills],
 		["Order", order_text],
 	]
+	if u.ability != "":
+		var ab: Dictionary = UnitTypes.ABILITIES[u.ability]
+		stats.append([ab.name, "ready  (%s)" % ab.key if u.ability_cd <= 0.0 else "%d s" % ceili(u.ability_cd)])
 	var col_w := 200.0
 	for i in stats.size():
 		var cx := x + floori(float(i) / 4) * col_w
