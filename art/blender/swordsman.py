@@ -9,12 +9,13 @@ Renders the standing sprite plus two animations:
                     up to guard. A wide flat arc reads best from the high camera.
 
 With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall rectangular tower
-shield with a gold rim and a gold cross, and his pauldrons are gilded, so the upgrade shows as
+shield with a gold rim and a gold star, and his pauldrons are gilded, so the upgrade shows as
 a flash of gold; the sheets are named swordsman_up*.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/swordsman.py [-- --upgraded]
 """
+import math
 import os
 import sys
 
@@ -75,16 +76,25 @@ with b.under(body):
     n = Vector((0.94, 0.34, 0.0))
     if UPGRADED:
         # Tower shield: a tall slightly curved rectangle from shin to shoulder, steel rim,
-        # team face, a gold cross.
+        # team face, a gold ringed star.
         c = Vector((0.40, 0.37, 1.02))
         side = Vector((-0.34, 0.94, 0.0))
         for k in (-1, 0, 1):  # three slats, the outer ones bent back a little: a curved face
             o = c + side * (0.19 * k) - n * (0.035 * abs(k))
             b.box(trim, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
             b.box(m.paint, o + n * 0.006, (0.04, 0.17, 0.85), bevel=0.015, rot=(0, 0, turn - 0.3 * k))
-        b.box(trim, c + n * 0.035 + Vector((0, 0, 0.08)), (0.02, 0.06, 0.62), bevel=0.0, rot=(0, 0, turn))
-        b.box(trim, c + n * 0.035 + Vector((0, 0, 0.22)), (0.02, 0.36, 0.06), bevel=0.0, rot=(0, 0, turn))
-        b.blob(trim, c + n * 0.05 + Vector((0, 0, 0.22)), (0.035, 0.05, 0.05))
+        # The Warden's star: a gold ring with eight even points radiating through it round a
+        # raised boss, set a little above the middle of the shield.
+        up = Vector((0, 0, 1))
+        across = side.normalized()
+        star = c + n * 0.04 + up * 0.16
+        for k in range(8):
+            d = across * math.cos(k * math.pi / 4 + math.pi / 8) + up * math.sin(k * math.pi / 4 + math.pi / 8)
+            b.rod(trim, star + d * 0.05, star + d * 0.2, 0.024, verts=6)
+        ring = [star + (across * math.cos(j * math.tau / 16) + up * math.sin(j * math.tau / 16)) * 0.12 for j in range(17)]
+        for p0, p1 in zip(ring, ring[1:]):
+            b.rod(trim, p0, p1, 0.02, verts=6)
+        b.blob(trim, star + n * 0.01, (0.05, 0.065, 0.065))
     else:
         # Heater shield on the left arm, angled forward and out.
         c = Vector((0.38, 0.36, 1.12))
