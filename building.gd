@@ -4,6 +4,14 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 const Terrain = preload("res://terrain.gd")
+## Sprites rendered by art/blender/buildings.py: <type>.png (with its ground pad and shadow),
+## <type>_team.png (roofs, banners: modulated by the team colour) and <type>_flash.png (white,
+## for the hit flash), plus construction stages <type>_build0..2 with the same three layers.
+const SpriteInfo = preload("res://assets/buildings/sprite_info.gd")
+const SPRITE_SCALE := 18.0 / SpriteInfo.PX_PER_UNIT  # world px per texture px (18 px per Blender unit)
+const BUILD_STAGES := 3
+
+static var _textures := {}  # sprite name -> [colour, team, flash]
 
 const MAX_QUEUE := 5
 const BUILDER_REACH := 14.0  # how close (edge to edge) the builder must be for work to progress
@@ -33,6 +41,7 @@ var train_progress := 0.0  # seconds into the front of the queue
 var has_rally := false
 var rally_point := Vector2.ZERO
 var rally_mineral = null   # trained workers gather from this field
+var _hit_flash := 0.0      # 1 right after taking damage, fades fast
 
 var selected := false:
 	set(value):
@@ -91,6 +100,7 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	if dead:
 		return
 	hp -= UnitTypes.hit_damage(amount, armor)
+	_hit_flash = 1.0
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
@@ -108,6 +118,7 @@ func _builder_working() -> bool:
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
+	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	if constructing:
 		if _builder_working():
 			var t: float = info().time
@@ -131,49 +142,42 @@ func _physics_process(delta: float) -> void:
 func _draw() -> void:
 	var h := half
 	var full := Rect2(-Vector2.ONE * h, Vector2.ONE * h * 2.0)
-	if selected:
+	if selected:  # on the ground around the footprint, under the building
 		draw_rect(full.grow(5), Color(0.4, 1.0, 0.4), false, 2.0)
 		if has_rally and player_id == game.HUMAN:
 			var r := rally_point - position
 			draw_dashed_line(Vector2.ZERO, r, Color(0.4, 1.0, 0.4, 0.8), 2.0, 8.0)
 			draw_circle(r, 6.0, Color(0.4, 1.0, 0.4, 0.8))
 
+	# Walls rising inside scaffolding while under construction, then the finished building.
+	var sprite := type_id
 	if constructing:
-		# Scaffolding: a faint outline that fills in from the bottom as construction progresses.
-		draw_rect(full, Color(color.darkened(0.7), 0.6))
-		var built := Rect2(Vector2(-h, h - h * 2.0 * build_progress), Vector2(h * 2.0, h * 2.0 * build_progress))
-		draw_rect(built, Color(color.darkened(0.35), 0.85))
-		draw_rect(full, color.darkened(0.2), false, 2.0)
-		for i in range(1, size_cells * 2):
-			var x := -h + i * h / size_cells
-			draw_line(Vector2(x, -h), Vector2(x, h), Color(0, 0, 0, 0.35), 1.0)
-		draw_line(Vector2(-h, -h), Vector2(h, h), Color(0, 0, 0, 0.3), 1.5)
-		draw_line(Vector2(h, -h), Vector2(-h, h), Color(0, 0, 0, 0.3), 1.5)
+		sprite += "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
+	var top := _draw_sprite(sprite)
+	if constructing:
 		_draw_bar(Vector2(0, h + 8), build_progress, Color(0.95, 0.8, 0.3))
-	else:
-		draw_rect(full.grow(3), color.darkened(0.65))
-		draw_rect(full, color.darkened(0.3))
-		match type_id:
-			"hq":
-				draw_rect(full.grow(-h * 0.45), color.lightened(0.15))
-				draw_circle(Vector2.ZERO, h * 0.18, color.darkened(0.6))
-				for sx in [-1.0, 1.0]:
-					for sy in [-1.0, 1.0]:
-						draw_circle(Vector2(sx, sy) * h * 0.72, h * 0.1, color.lightened(0.35))
-			"barracks":
-				draw_rect(Rect2(-h * 0.7, -h * 0.7, h * 1.4, h * 0.6), color.lightened(0.15))
-				for i in 3:
-					draw_rect(Rect2(-h * 0.6 + i * h * 0.45, h * 0.05, h * 0.3, h * 0.55), color.darkened(0.55))
-			"depot":
-				draw_rect(full.grow(-h * 0.3), color.lightened(0.2))
-				draw_line(Vector2(-h * 0.7, 0), Vector2(h * 0.7, 0), color.darkened(0.6), 3.0)
-				draw_line(Vector2(0, -h * 0.7), Vector2(0, h * 0.7), color.darkened(0.6), 3.0)
-		if not queue.is_empty():
-			_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.get_type(queue[0]).time, Color(0.6, 0.85, 1.0))
+	elif not queue.is_empty():
+		_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.get_type(queue[0]).time, Color(0.6, 0.85, 1.0))
 
-	# Health bar above.
+	# Health bar above the roof.
 	if hp < max_hp or selected:
-		_draw_bar(Vector2(0, -h - 10), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
+		_draw_bar(Vector2(0, minf(top, -h) - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
+
+
+## Draws a sprite anchored on the footprint centre, team-coloured and flashing white when hit.
+## Returns the y of its top edge.
+func _draw_sprite(sprite: String) -> float:
+	if not _textures.has(sprite):
+		var base := "res://assets/buildings/" + sprite
+		_textures[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]
+	var tex: Array = _textures[sprite]
+	var size: Vector2 = tex[0].get_size() * SPRITE_SCALE
+	var dst := Rect2(-SpriteInfo.ANCHORS[sprite] * SPRITE_SCALE, size)
+	draw_texture_rect(tex[0], dst, false)
+	draw_texture_rect(tex[1], dst, false, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3))
+	if _hit_flash > 0.0:
+		draw_texture_rect(tex[2], dst, false, Color(1, 1, 1, _hit_flash * 0.6))
+	return dst.position.y
 
 
 func _draw_bar(center: Vector2, frac: float, col: Color) -> void:
