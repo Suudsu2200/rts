@@ -4,7 +4,7 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 
-enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
@@ -66,6 +66,11 @@ var carrying := 0        # minerals in hand
 var build_site = null    # the building we're constructing (BUILD)
 var _mine_time := 0.0    # > 0 while mining
 var _resume_mineral = null  # field to go back to after finishing a building
+## A building this worker is on its way to put down (Order.PLACE): {"kind": "place", type,
+## cell (top-left), point (footprint centre), paid, resume (field to go back to)}. The building
+## only appears once the worker gets there; its cost is set aside when ordered and handed
+## back if the plan is dropped (another order, death, or the spot is blocked on arrival).
+var plan := {}
 
 var _cooldown := 0.0
 var _retarget := 0.0
@@ -229,11 +234,22 @@ func is_idle() -> bool:
 ## orders); with it (Shift held) it goes to the back of the queue, or starts now if the unit
 ## has nothing to do.
 func order_cmd(cmd: Dictionary, queued := false) -> void:
-	if queued and not (is_idle() and cmd_queue.is_empty()):
+	# Mining never finishes, so a worker on the mineral line counts as free: the first Shift
+	# order starts at once (and queued buildings send it back to its field afterwards).
+	var busy := not is_idle() and not (is_worker and order in [Order.GATHER, Order.RETURN])
+	if queued and (busy or not cmd_queue.is_empty()):
 		cmd_queue.append(cmd)
 		return
-	cmd_queue.clear()
+	clear_queue()
 	_run_cmd(cmd)
+
+
+## Drops the queued orders, handing back what queued buildings had set aside.
+func clear_queue() -> void:
+	for cmd in cmd_queue:
+		if cmd.kind == "place":
+			game.refund_plan(player_id, cmd)
+	cmd_queue.clear()
 
 
 func _run_cmd(cmd: Dictionary) -> void:
@@ -257,6 +273,8 @@ func _run_cmd(cmd: Dictionary) -> void:
 		"protect":
 			if game.is_valid_target(t):
 				command_protect(t)
+		"place":
+			command_place(cmd)
 
 
 ## Where a queued order leads, for drawing the waypoint line (INF if it has no place).
@@ -297,6 +315,7 @@ func command_attack(t: Node2D) -> void:
 
 
 func command_stop() -> void:
+	clear_queue()
 	_stop_work()
 	order = Order.IDLE
 	target = null
@@ -338,6 +357,20 @@ func command_return() -> void:
 
 
 ## Workers: go and construct (or resume constructing) a building.
+## Walk to a planned building's spot and put it down there (see `plan`).
+func command_place(cmd: Dictionary) -> void:
+	if not is_worker:
+		game.refund_plan(player_id, cmd)
+		return
+	var resume = mineral if is_gathering() else cmd.get("resume")
+	_stop_work()
+	cmd.resume = resume
+	plan = cmd
+	target = null
+	order = Order.PLACE
+	_reset_progress()
+
+
 func command_build(site) -> void:
 	if not is_worker:
 		return
@@ -376,6 +409,9 @@ func _stop_work() -> void:
 	mineral = null
 	build_site = null
 	_resume_mineral = null
+	if not plan.is_empty():
+		game.refund_plan(player_id, plan)
+		plan = {}
 
 
 func take_damage(amount: float, attacker_id: int) -> void:
@@ -393,6 +429,7 @@ func take_damage(amount: float, attacker_id: int) -> void:
 func die(killer_id: int) -> void:
 	if dead:
 		return
+	clear_queue()
 	_stop_work()
 	dead = true
 	game.on_unit_killed(self, killer_id)
@@ -445,6 +482,8 @@ func _physics_process(delta: float) -> void:
 			_do_build(delta)
 		Order.CAST:
 			_do_cast(delta)
+		Order.PLACE:
+			_do_place(delta)
 		_:
 			if order == Order.PROTECT and not game.is_valid_target(escort):
 				order = Order.IDLE  # ward died
@@ -546,6 +585,30 @@ func _do_return(delta: float) -> void:
 	_reset_progress()
 
 
+## On the way to put a building down: once at the edge of its footprint, lay it out and start
+## building (or, if the spot got blocked meanwhile, give the cost back and move on).
+func _do_place(delta: float) -> void:
+	var s: float = UnitTypes.get_building(plan.type).size * game.Terrain.CELL * 0.5
+	var c: Vector2 = plan.point
+	var edge := position.distance_to(position.clamp(c - Vector2(s, s), c + Vector2(s, s))) - radius
+	if edge > INTERACT:
+		_navigate(c, delta)
+		return
+	var p := plan
+	plan = {}
+	var b = game.found_building(self, p)
+	if b == null:
+		order = Order.IDLE
+		for cmd in cmd_queue:
+			if cmd.kind == "place" and cmd.get("resume") == null:
+				cmd.resume = p.resume
+		if cmd_queue.is_empty() and p.resume != null and game.is_valid_target(p.resume):
+			command_gather(p.resume)
+		return
+	command_build(b)
+	_resume_mineral = p.resume
+
+
 func _do_build(delta: float) -> void:
 	if not game.is_valid_target(build_site) or not build_site.constructing:
 		_finish_build()
@@ -564,7 +627,11 @@ func _finish_build() -> void:
 	_resume_mineral = null
 	order = Order.IDLE
 	if not cmd_queue.is_empty():
-		return  # Shift-queued orders come next instead
+		# Shift-queued orders come next instead; queued buildings carry the field to go back to.
+		for cmd in cmd_queue:
+			if cmd.kind == "place" and cmd.get("resume") == null:
+				cmd.resume = resume
+		return
 	if resume != null and game.is_valid_target(resume):
 		command_gather(resume)
 	elif carrying > 0:

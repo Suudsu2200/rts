@@ -529,7 +529,9 @@ func too_close_to_minerals(r: Rect2i) -> bool:
 
 
 ## Lays a building's foundation (paying for it) and sends the worker to construct it.
-func order_build(worker, type_id: String, top_left: Vector2i) -> bool:
+## Sends a worker to put a building down at top_left (queued: after its other orders). The
+## cost is set aside now; the building itself appears only when the worker gets there.
+func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -> bool:
 	var p := players[worker.player_id]
 	var info := UnitTypes.get_building(type_id)
 	var need := missing_tech(p.id, info)
@@ -539,13 +541,58 @@ func order_build(worker, type_id: String, top_left: Vector2i) -> bool:
 	if p.minerals < info.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
-	if not can_place(type_id, top_left):
+	if not can_place(type_id, top_left) or _overlaps_plan(p.id, Rect2i(top_left, Vector2i.ONE * int(info.size))):
 		_refuse(p, "Can't build there.")
 		return false
+	if _is_ai(p.id) and not planned_builds(p.id).filter(func(c): return c.type == type_id).is_empty():
+		return false  # the AI already has a worker on its way to put one of these down
 	p.minerals -= info.cost
-	var b = place_building(p, type_id, top_left)
-	worker.command_build(b)
+	var center: Vector2 = (Vector2(top_left) + Vector2.ONE * info.size * 0.5) * Terrain.CELL
+	worker.order_cmd({"kind": "place", "type": type_id, "cell": top_left, "point": center,
+			"paid": info.cost, "resume": null}, queued)
 	return true
+
+
+## Every building a player's workers are on their way to put down (or have queued).
+func planned_builds(pid: int) -> Array:
+	var out := []
+	for u in units:
+		if u.player_id != pid or not u.is_worker:
+			continue
+		if not u.plan.is_empty():
+			out.append(u.plan)
+		for cmd in u.cmd_queue:
+			if cmd.kind == "place":
+				out.append(cmd)
+	return out
+
+
+func _overlaps_plan(pid: int, r: Rect2i) -> bool:
+	for c in planned_builds(pid):
+		var s := int(UnitTypes.get_building(c.type).size)
+		if Rect2i(c.cell, Vector2i.ONE * s).intersects(r):
+			return true
+	return false
+
+
+## Gives back the minerals set aside for a building that won't be put down after all.
+func refund_plan(pid: int, cmd: Dictionary) -> void:
+	if cmd.get("paid", 0) > 0:
+		players[pid].minerals += cmd.paid
+		cmd.paid = 0
+
+
+## A worker has reached its planned building's spot: lay the building out, already paid for.
+## Returns null (and refunds) if the spot is blocked now.
+func found_building(worker, cmd: Dictionary):
+	var p := players[worker.player_id]
+	if not can_place(cmd.type, cmd.cell):
+		refund_plan(p.id, cmd)
+		if p.id == HUMAN:
+			announce("Can't build there.", Color(1.0, 0.75, 0.4))
+		return null
+	cmd.paid = 0
+	return place_building(p, cmd.type, cmd.cell)
 
 
 func on_building_complete(b) -> void:
@@ -816,7 +863,7 @@ func _ai_pick_builder(workers: Array, near: Vector2):
 	var best = null
 	var best_d := INF
 	for w in workers:
-		if w.order == Unit.Order.BUILD:
+		if w.order in [Unit.Order.BUILD, Unit.Order.PLACE] or not w.cmd_queue.is_empty():
 			continue
 		var d: float = w.position.distance_to(near) + (0.0 if w.carrying == 0 else 400.0)
 		if d < best_d:
@@ -1484,17 +1531,27 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 		var workers := selection.filter(func(u): return is_instance_valid(u) and u.is_worker)
 		if workers.is_empty():
 			return
-		if not can_place(type_id, top_left):
-			var s: int = UnitTypes.get_building(type_id).size
+		var s: int = UnitTypes.get_building(type_id).size
+		if not can_place(type_id, top_left) or _overlaps_plan(HUMAN, Rect2i(top_left, Vector2i.ONE * s)):
 			var near := type_id == "hq" and too_close_to_minerals(Rect2i(top_left, Vector2i.ONE * s))
 			announce("Too close to the minerals." if near else "Can't build there.", Color(1.0, 0.75, 0.4))
 			target_mode = mode
 			return
-		# The nearest selected worker that isn't already constructing goes.
-		var center: Vector2 = (Vector2(top_left) + Vector2.ONE * UnitTypes.get_building(type_id).size * 0.5) * Terrain.CELL
-		var cost := func(w) -> float: return w.position.distance_to(center) + (10000.0 if w.order == Unit.Order.BUILD else 0.0)
-		workers.sort_custom(func(a, b): return cost.call(a) < cost.call(b))
-		if order_build(workers[0], type_id, top_left):
+		var center: Vector2 = (Vector2(top_left) + Vector2.ONE * s * 0.5) * Terrain.CELL
+		var builder = null
+		if shift:
+			# Shift: the worker already lining up buildings takes this one too, after the others.
+			for w in workers:
+				if w.order in [Unit.Order.PLACE, Unit.Order.BUILD] or w.cmd_queue.any(func(c): return c.kind == "place"):
+					builder = w
+					break
+		if builder == null:
+			# The nearest selected worker that isn't already busy building goes.
+			var cost := func(w) -> float: return w.position.distance_to(center) \
+					+ (10000.0 if w.order in [Unit.Order.BUILD, Unit.Order.PLACE] else 0.0)
+			workers.sort_custom(func(a, b): return cost.call(a) < cost.call(b))
+			builder = workers[0]
+		if order_build(builder, type_id, top_left, shift):
 			_add_effect("move", center, Color(0.4, 1.0, 0.4), 0.4)
 			if shift and players[HUMAN].minerals >= UnitTypes.get_building(type_id).cost:
 				target_mode = mode  # Shift: keep placing
@@ -2048,6 +2105,12 @@ func _formation_order(group: Array, world: Vector2, attack: bool, queued := fals
 ## Selected units with Shift-queued orders: a faint line through each waypoint, green for moves,
 ## red for attacks, with a dot at each.
 func _draw_waypoints() -> void:
+	# Buildings your workers are on their way to put down: a faint outline of each footprint.
+	for c in planned_builds(HUMAN):
+		var s := int(UnitTypes.get_building(c.type).size)
+		var r := Rect2(Vector2(c.cell) * Terrain.CELL, Vector2.ONE * s * Terrain.CELL)
+		overlay.draw_rect(r, Color(0.4, 1.0, 0.4, 0.08))
+		overlay.draw_rect(r, Color(0.4, 1.0, 0.4, 0.5), false, 1.5)
 	for u in selection:
 		if not is_instance_valid(u) or u.cmd_queue.is_empty():
 			continue
@@ -2057,6 +2120,10 @@ func _draw_waypoints() -> void:
 			from = u.goal
 		elif u.order == Unit.Order.ATTACK and is_valid_target(u.target):
 			from = u.target.position
+		elif u.order == Unit.Order.PLACE:
+			from = u.plan.point
+		elif u.order == Unit.Order.BUILD and is_valid_target(u.build_site):
+			from = u.build_site.position
 		for cmd in u.cmd_queue:
 			var p := Unit.cmd_point(cmd)
 			if p == Vector2.INF:
