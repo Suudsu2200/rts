@@ -32,6 +32,8 @@ var heal_range := 0.0
 var aggro_range := 220.0
 # Armory upgrades (apply_upgrade).
 var variant := ""          # "" or UnitTypes.UPGRADE_VARIANT: draws the upgraded sprites
+var _tdef: Dictionary = {}  # this unit's type (UnitTypes), kept to hand for drawing
+var _sheets := {}           # animation name -> its sprite sheet's textures (UnitTypes.sheet_textures)
 var heal_targets := 1      # allies a cleric heals at once
 var heal_factor := 1.0     # fraction of heal_rate each gets when healing several
 var unarmored_bonus := 0.0 # extra damage (fraction) against units with no armor
@@ -143,6 +145,7 @@ var _held := 0.0            # seconds left held fast by Entangle's roots (can't 
 var rooted := false         # a Treefolk with its roots sunk in (Root): can't move, tougher
 var life := 0.0            # Abyssal timed units: seconds left before it drops dead (0: no limit)
 var life_max := 0.0
+var _hits_air := false     # the type's hits_air (melee that can strike flyers), cached
 var decay := 0.0           # Gnawers: health lost a second once wounded (0: never rots)
 var _rotting := false      # wounded, so the decay has set in
 var rush_left := 0.0       # Wildfire: seconds left in its last flaming charge (> 0 while charging)
@@ -183,6 +186,7 @@ func apply_upgrade(id: String) -> void:
 		z_index = 2  # drawn over everything on the ground
 	if up.get("visual", true):
 		variant = UnitTypes.UPGRADE_VARIANT
+		_sheets.clear()
 	queue_redraw()
 
 
@@ -284,6 +288,8 @@ func bloodlust(time: float, haste: float, move: float) -> void:
 func set_type(id: String) -> void:
 	var t := UnitTypes.get_type(id)
 	type_id = id
+	_tdef = t
+	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
 	slow = t.get("slow", 0.0)
@@ -311,6 +317,7 @@ func set_type(id: String) -> void:
 	life = t.get("life", 0.0)
 	life_max = life
 	decay = t.get("decay", 0.0)
+	_hits_air = t.get("hits_air", false)
 	phasing = t.get("phasing", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
@@ -325,7 +332,7 @@ func _ready() -> void:
 
 ## Whether this unit's attacks can hit flyers: anything that shoots (not melee units or workers).
 func can_hit_air() -> bool:
-	return attack_range >= 60.0 or UnitTypes.get_type(type_id).get("hits_air", false)
+	return attack_range >= 60.0 or _hits_air
 
 
 ## Where the unit is drawn (a flyer floats above its position), for clicking on it.
@@ -447,7 +454,7 @@ func command_attack_move(point: Vector2) -> void:
 	order = Order.ATTACK_MOVE
 	goal = game.terrain.nearest_open(point)
 	target = null
-	_retarget = 0.0
+	_retarget = randf() * 0.1  # soon, but not the whole army on the same tick
 	_reset_progress()
 
 
@@ -475,7 +482,7 @@ func command_protect(ward: Node2D) -> void:
 	order = Order.PROTECT
 	escort = ward
 	target = null
-	_retarget = 0.0
+	_retarget = randf() * 0.1
 	_escort_offset = Vector2(randf_range(-1.9, 1.9), randf_range(30.0, 58.0))
 	_reset_progress()
 
@@ -770,7 +777,7 @@ func _physics_process(delta: float) -> void:
 			if not (is_worker and order == Order.IDLE):
 				_retarget -= delta
 				if _retarget <= 0.0:
-					_retarget = RETARGET_INTERVAL
+					_retarget = RETARGET_INTERVAL * randf_range(0.8, 1.2)  # jittered, so an army drifts out of step
 					_acquire_target()
 			if target != null and order == Order.PROTECT \
 					and target.position.distance_to(escort.position) > PROTECT_LEASH:
@@ -801,8 +808,8 @@ func _physics_process(delta: float) -> void:
 	if not _healing:
 		_heal_sound = 0.0  # chime straight away when healing starts again
 	_advance_walk(delta)
-	game.separate(self)
-	queue_redraw()
+	if game.in_view(position):
+		queue_redraw()  # (off screen, the drawing can wait till it's back in view)  # (crowds are pushed apart for every unit at once: main.gd's _separate_all)
 
 
 # --- Worker jobs ----------------------------------------------------------------
@@ -1015,7 +1022,7 @@ func _engage(delta: float) -> void:
 	if heal_rate > 0.0:
 		_heal(delta)
 		return
-	if target.get("flying") and not can_hit_air():
+	if not target.is_building and target.flying and not can_hit_air():
 		target = null  # can't reach a flyer: give up on it
 		if order == Order.ATTACK:
 			order = Order.IDLE
@@ -1026,7 +1033,7 @@ func _engage(delta: float) -> void:
 	if gap_to(target) > attack_range:
 		_navigate(target.position, delta)
 		return
-	if _cooldown <= 0.0 and not flying and not target.get("flying") and not game.terrain.has_los(position, target.position, 0.0, true):
+	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and not game.terrain.has_los(position, target.position, 0.0, true):
 		_navigate(target.position, delta)  # in range but a wall is in the way
 		return
 	var to_t := target.position - position
@@ -1449,17 +1456,23 @@ func _draw() -> void:
 	# Units with a drawn attack animation (the archer's draw) skip the recoil kick.
 	var melee := attack_range < 60.0
 	var kick := _fire_anim * _fire_anim
-	if not melee and UnitTypes.get_type(type_id).has("attack"):
+	if not melee and _tdef.has("attack"):
 		kick = 0.0
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
 	var r := radius * (1.0 + kick * 0.08)
-	if UnitTypes.get_type(type_id).get("hover", false):
+	if _tdef.get("hover", false):
 		body += _draw_hover()
 	if flying:
 		body += _draw_flight()
 	var anim := _anim_state()
-	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant)  # flashes white when hit
-	if UnitTypes.get_type(type_id).get("aura", false):
+	var tex: Array = []
+	if _tdef.has("sprite"):  # the sheet's textures, looked up once per animation, not every draw
+		tex = _sheets.get(anim[0], [])
+		if tex.is_empty():
+			tex = UnitTypes.sheet_textures(type_id, anim[0], variant)
+			_sheets[anim[0]] = tex
+	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
+	if _tdef.get("aura", false):
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
 		_draw_blessings(body)
@@ -1485,13 +1498,13 @@ func _draw() -> void:
 		_draw_heal_beam(muzzle, target.position - position, 0.0)
 	if _healing2 and game.is_valid_target(_heal2):
 		_draw_heal_beam(muzzle, _heal2.position - position, 1.7)  # out of step with the first
-	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") in ["arrow", "thorn"]
+	var arrow: bool = _tdef.get("shot_style", "") in ["arrow", "thorn"]
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
-		if arrow or UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
+		if arrow or _tdef.get("shot_style", "") in ["orb", "fire"]:
 			pass  # arrows and orbs fly in world space: main.gd's "arrow" and "orb" effects
 		else:
-			var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
+			var shot: Color = _tdef.get("shot_color", Color(1.0, 0.95, 0.6))
 			draw_line(muzzle, to, Color(shot, 0.9), 2.0)
 			draw_line(muzzle, to, Color(1.0, 1.0, 1.0, 0.6), 0.8)
 	if _fire_anim > 0.4:
@@ -1499,8 +1512,8 @@ func _draw() -> void:
 		if melee:  # swipe arc in front
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
-		elif not arrow and not UnitTypes.get_type(type_id).has("ability"):  # muzzle flash
-			draw_circle(muzzle, 2.0 + 4.0 * f, Color(UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.9, 0.5)), f))
+		elif not arrow and not _tdef.has("ability"):  # muzzle flash
+			draw_circle(muzzle, 2.0 + 4.0 * f, Color(_tdef.get("shot_color", Color(1.0, 0.9, 0.5)), f))
 			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
 	if hp < max_hp or selected:
 		var w := 22.0

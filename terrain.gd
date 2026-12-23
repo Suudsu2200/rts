@@ -75,6 +75,9 @@ func _init() -> void:
 						cliff[i] = 1
 	for i in n:
 		solid[i] = 1 if forest[i] or cliff[i] else 0
+	_solid_or_block = solid.duplicate()
+	near_solid = PackedByteArray()
+	_update_near_solid(Rect2i(0, 0, SIZE, SIZE))
 
 	astar.region = Rect2i(0, 0, SIZE, SIZE)
 	astar.cell_size = Vector2(CELL, CELL)
@@ -233,6 +236,28 @@ func set_blocked(rect: Rect2i, on: bool) -> void:
 				continue
 			block[y * SIZE + x] = 1 if on else 0
 			astar.set_point_solid(Vector2i(x, y), on or solid[y * SIZE + x] == 1)
+			_solid_or_block[y * SIZE + x] = 1 if on or solid[y * SIZE + x] == 1 else 0
+	_update_near_solid(rect.grow(1))
+
+
+## near_solid[i] is 1 where the cell or any of its eight neighbours is solid (forest, cliff,
+## building, mineral): only units in those cells can need pushing out of a wall.
+var near_solid := PackedByteArray()
+var _solid_or_block := PackedByteArray()  # solid or block: what has_los can't see through
+
+
+func _update_near_solid(rect: Rect2i) -> void:
+	if near_solid.size() != SIZE * SIZE:
+		near_solid.resize(SIZE * SIZE)
+		rect = Rect2i(0, 0, SIZE, SIZE)
+	for y in range(maxi(rect.position.y, 0), mini(rect.end.y, SIZE)):
+		for x in range(maxi(rect.position.x, 0), mini(rect.end.x, SIZE)):
+			var near := 0
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if is_solid_cell(Vector2i(x + dx, y + dy)):
+						near = 1
+			near_solid[y * SIZE + x] = near
 
 
 ## True if every cell of the rectangle is open ground (no forest, building or mineral).
@@ -251,14 +276,21 @@ func has_los(a: Vector2, b: Vector2, margin := 0.0, walls_only := false) -> bool
 	var length := d.length()
 	if length < 1.0:
 		return not _blocked_at(b, walls_only)
+	# Samples every quarter cell along the line (and along both edges of a `margin`-wide band),
+	# reading the map arrays directly: this runs a lot (every unit finding its way or taking a shot).
+	var grid: PackedByteArray = forest if walls_only else _solid_or_block
 	var side := d.orthogonal() / length * margin
 	var steps := ceili(length / (CELL * 0.25))
-	for i in steps + 1:
-		var p := a + d * (float(i) / steps)
-		if _blocked_at(p, walls_only):
-			return false
-		if margin > 0.0 and (_blocked_at(p + side, walls_only) or _blocked_at(p - side, walls_only)):
-			return false
+	var step := d / steps
+	var lanes: Array = [Vector2.ZERO] if margin <= 0.0 else [Vector2.ZERO, side, -side]
+	for off in lanes:
+		var p: Vector2 = a + off
+		for i in steps + 1:
+			var cx := floori(p.x / CELL)
+			var cy := floori(p.y / CELL)
+			if cx < 0 or cy < 0 or cx >= SIZE or cy >= SIZE or grid[cy * SIZE + cx] == 1:
+				return false
+			p += step
 	return true
 
 
@@ -300,6 +332,8 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 ## Pushes a circle out of any wall cells it overlaps.
 func push_out(pos: Vector2, radius: float) -> Vector2:
 	var c := cell_of(pos)
+	if c.x > 0 and c.y > 0 and c.x < SIZE - 1 and c.y < SIZE - 1 and near_solid[c.y * SIZE + c.x] == 0:
+		return pos  # no wall in this cell or round it: nothing to push out of
 	if is_solid_cell(c):
 		return nearest_open(pos)
 	for dy in range(-1, 2):

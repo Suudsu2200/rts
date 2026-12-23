@@ -561,11 +561,22 @@ static func hit_damage(damage: float, armor: float) -> float:
 ## animation ("walk", "attack") to draw at `phase` (0..1); empty draws the standing pose.
 ## variant ("" or UPGRADE_VARIANT) picks the upgraded sheets: "archer_walk" -> "archer_up_walk".
 ## Shared by units on the map, the selection bar and the command card.
-static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, anim := "", phase := 0.0, variant := "") -> void:
+## tex: the sheet's textures (sheet_textures) if the caller has them already.
+static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, anim := "", phase := 0.0, variant := "", tex: Array = []) -> void:
 	var t: Dictionary = TYPES[id]
 	if t.has("sprite"):
 		var size: float = r * t.get("sprite_scale", 1.0)
 		var sprite: String = t.sprite
+		if not tex.is_empty():
+			var dir := sprite_frame(facing)
+			var src: Rect2
+			if anim != "" and t.has(anim):
+				var frames: int = t[anim + "_frames"]
+				src = Rect2(clampi(int(phase * frames), 0, frames - 1) * SPRITE_FRAME, dir * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+			else:
+				src = Rect2((dir % SPRITE_COLS) * SPRITE_FRAME, (dir / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+			_draw_textures(c, tex, at, size, src, color, flash)
+			return
 		if anim != "" and t.has(anim):
 			var frames: int = t[anim + "_frames"]
 			var f := clampi(int(phase * frames), 0, frames - 1)
@@ -596,11 +607,30 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 		c.draw_line(at + off + facing * r * 0.2, at + off + facing * r * b[0], color.lightened(0.6), w)
 
 
-static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, src: Rect2, color: Color, flash: float) -> void:
+## The textures [body, team colour layer, hit flash] of a type's sheet: its standing sheet (anim
+## "") or an animation's, plain or upgraded (variant).
+static func sheet_textures(id: String, anim: String, variant: String) -> Array:
+	var t: Dictionary = TYPES[id]
+	var sprite: String = t.sprite
+	var name := sprite + variant
+	if anim != "" and t.has(anim):
+		var sheet: String = t[anim]
+		name = sheet if variant == "" else sprite + variant + sheet.substr(sprite.length())
+	return _sheet(name)
+
+
+static func _sheet(sprite: String) -> Array:
 	if not _sheets.has(sprite):
 		var base := "res://assets/units/" + sprite
 		_sheets[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]
-	var tex: Array = _sheets[sprite]
+	return _sheets[sprite]
+
+
+static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, src: Rect2, color: Color, flash: float) -> void:
+	_draw_textures(c, _sheet(sprite), at, r, src, color, flash)
+
+
+static func _draw_textures(c: CanvasItem, tex: Array, at: Vector2, r: float, src: Rect2, color: Color, flash: float) -> void:
 	var size := r * 2.0 * SPRITE_WORLD
 	var dst := Rect2(at - Vector2.ONE * size * 0.5, Vector2.ONE * size)
 	c.draw_texture_rect_region(tex[0], dst, src, Color(1, 1, 1, color.a))

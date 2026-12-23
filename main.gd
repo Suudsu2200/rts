@@ -77,7 +77,11 @@ var _console_lines: Array = []
 var _console_log_time := 0.0
 var _announce_time := 0.0
 
-var _grid := {}
+## Spatial hash for unit lookups: a flat array of cells (GRID_W per side, CELL px each), each
+## an Array of the units in it, rebuilt every tick. _grid_used lists the cells holding any.
+const GRID_W := int(MAP_SIZE.x / CELL) + 1
+var _grid: Array = []
+var _grid_used := PackedInt32Array()
 var _effects: Array = []
 var _dragging := false
 var _select_kind := false  # this click is a double-click / Ctrl+click: select all of a type
@@ -116,6 +120,8 @@ var _fog_img: Image
 var _fog_visible := PackedByteArray()
 var _fog_seen := PackedByteArray()
 var _fog_timer := 0.0
+var _view_rect := Rect2(Vector2.ZERO, MAP_SIZE)  # the world on screen, plus a margin (_process)
+var _fog_turn := 0  # the player whose vision is refreshed next
 
 const MINIMAP_SIZE := 220.0
 
@@ -152,8 +158,12 @@ func _ready() -> void:
 	bloom_layer.draw.connect(_draw_bloom)
 	# Buildings, mineral fields and units share one layer drawn sorted top to bottom, so a
 	# building hides what stands behind it and units in front of it overlap its base.
+	# Only the units and buildings are interpolated between logic steps: the camera, overlay and
+	# HUD move every frame on their own.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	building_layer = Node2D.new()
 	building_layer.y_sort_enabled = true
+	building_layer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	add_child(building_layer)
 	unit_layer = building_layer
 	overlay = Node2D.new()
@@ -360,10 +370,14 @@ func _place_minerals(c: Vector2i, d: Vector2i) -> void:
 
 func _physics_process(delta: float) -> void:
 	_rebuild_grid()
+	_separate_all()
+	# Vision is refreshed one player at a time, each FOG_INTERVAL, spread evenly over the
+	# interval: a big army's sight is a lot of cells, and doing every side at once made a hitch.
 	_fog_timer -= delta
 	if _fog_timer <= 0.0:
-		_fog_timer = FOG_INTERVAL
-		_update_fog()
+		_fog_timer = FOG_INTERVAL / _vision.size()
+		_fog_turn = (_fog_turn + 1) % _vision.size()
+		_update_fog(_fog_turn)
 	if not game_over:
 		match_time += delta
 		_run_ai(delta)
@@ -424,6 +438,7 @@ func _push_units_out(r: Rect2) -> void:
 	for u in units:
 		if not u.flying and r.grow(u.radius).has_point(u.position):
 			u.position = terrain.nearest_open(u.position)
+			u.reset_physics_interpolation()
 
 
 func _is_ai(player_id: int) -> bool:
@@ -1574,24 +1589,34 @@ func _ai_find_spot_on(p: Player, type_id: String, same_level: bool):
 # --- Units: lookups, targeting, separation ---------------------------------------
 
 func _rebuild_grid() -> void:
-	_grid.clear()
+	if _grid.is_empty():
+		_grid.resize(GRID_W * GRID_W)
+		for i in _grid.size():
+			_grid[i] = []
+	for i in _grid_used:
+		_grid[i].clear()
+	_grid_used.clear()
 	for u in units:
-		var key := Vector2i(floori(u.position.x / CELL), floori(u.position.y / CELL))
-		if _grid.has(key):
-			_grid[key].append(u)
-		else:
-			_grid[key] = [u]
+		var x := clampi(int(u.position.x / CELL), 0, GRID_W - 1)
+		var y := clampi(int(u.position.y / CELL), 0, GRID_W - 1)
+		var i := y * GRID_W + x
+		var cell: Array = _grid[i]
+		if cell.is_empty():
+			_grid_used.append(i)
+		cell.append(u)
 
 
 func units_near(pos: Vector2, r: float) -> Array:
 	var out := []
 	var r2 := r * r
-	for x in range(floori((pos.x - r) / CELL), floori((pos.x + r) / CELL) + 1):
-		for y in range(floori((pos.y - r) / CELL), floori((pos.y + r) / CELL) + 1):
-			var cell = _grid.get(Vector2i(x, y))
-			if cell == null:
-				continue
-			for u in cell:
+	var x0 := clampi(int((pos.x - r) / CELL), 0, GRID_W - 1)
+	var x1 := clampi(int((pos.x + r) / CELL), 0, GRID_W - 1)
+	var y0 := clampi(int((pos.y - r) / CELL), 0, GRID_W - 1)
+	var y1 := clampi(int((pos.y + r) / CELL), 0, GRID_W - 1)
+	for y in range(y0, y1 + 1):
+		var row := y * GRID_W
+		for x in range(x0, x1 + 1):
+			for u in _grid[row + x]:
 				if not u.dead and u.position.distance_squared_to(pos) <= r2:
 					out.append(u)
 	return out
@@ -1614,8 +1639,38 @@ func gap(a, b) -> float:
 func find_enemy_target(u, r: float):
 	var best = null
 	var best_score := INF
-	var reach: float = r + (u.half if u.is_building else 0.0)
-	for o in units_near(u.position, reach * 1.42 + 20.0):
+	# A unit's reach is a circle (its edge plus r plus the biggest foe's radius); a building's
+	# square footprint reaches further at its corners.
+	var reach: float = (u.half * 1.42 + r + 20.0) if u.is_building else (u.radius + r + 24.0)
+	if not u.is_building:
+		# A unit looking for a foe (most calls, and in a big fight each one weighs up a crowd): the
+		# same rules as gap / can_target / target_tier, worked out inline.
+		var upos: Vector2 = u.position
+		var urad: float = u.radius
+		var pid: int = u.player_id
+		var u_fly: bool = u.flying
+		var u_lv := terrain.level_at(upos)
+		var u_air: bool = u.can_hit_air()
+		var vision: PackedByteArray = _vision[pid]
+		for o in units_near(upos, reach):
+			if o.player_id == pid:
+				continue
+			var opos: Vector2 = o.position
+			var d: float = upos.distance_to(opos) - o.radius - urad
+			if d > r:
+				continue
+			if o.flying:
+				if not u_air or not air_visible(pid, opos):
+					continue
+			elif not u_fly and terrain.level_at(opos) > u_lv and vision[_fog_index(opos)] != 1:
+				continue  # up on higher ground we can't see
+			var tier := 2 if o.is_worker else (0 if o.damage > 0.0 and o.heal_rate <= 0.0 and (not u_fly or o.can_hit_air()) else 1)
+			var score := TIER_SPAN * tier + d - (TARGETING_ME_BONUS if o.target == u else 0.0)
+			if score < best_score:
+				best_score = score
+				best = o
+		return _best_building_target(u, r, reach, best, best_score)
+	for o in units_near(u.position, reach):
 		if o.player_id == u.player_id:
 			continue
 		var d := gap(u, o)
@@ -1625,8 +1680,15 @@ func find_enemy_target(u, r: float):
 		if score < best_score:
 			best_score = score
 			best = o
+	return _best_building_target(u, r, reach, best, best_score)
+
+
+## find_enemy_target's buildings: whether one beats the best unit found so far.
+func _best_building_target(u, r: float, reach: float, best, best_score: float):
 	for b in buildings:
 		if b.player_id != u.player_id:
+			if absf(b.position.x - u.position.x) > reach + b.half or absf(b.position.y - u.position.y) > reach + b.half:
+				continue  # nowhere near
 			var d := gap(u, b)
 			if d > r or not can_target(u, b):
 				continue
@@ -1661,7 +1723,7 @@ func target_tier(u, o) -> int:
 func can_hurt(o, u) -> bool:
 	if o.damage <= 0.0 or o.heal_rate > 0.0:
 		return false
-	if u.get("flying") and not o.can_hit_air():
+	if not u.is_building and u.flying and not o.can_hit_air():
 		return false
 	return true
 
@@ -1669,9 +1731,9 @@ func can_hurt(o, u) -> bool:
 ## Whether u may attack t: anything on its own level or below, but higher ground only while
 ## u's side has vision there (someone up there, as in StarCraft). Units without it walk up.
 func can_target(u, t) -> bool:
-	if t.get("flying"):
+	if not t.is_building and t.flying:
 		return (u.is_building or u.can_hit_air()) and air_visible(u.player_id, t.position)
-	if u.get("flying") or terrain.level_at(t.position) <= terrain.level_at(u.position):
+	if (not u.is_building and u.flying) or terrain.level_at(t.position) <= terrain.level_at(u.position):
 		return true
 	return _vision[u.player_id][_fog_index(t.position)] == 1
 
@@ -1708,44 +1770,120 @@ func find_heal_target(u, r: float, exclude = null):
 	return best
 
 
-## Pushes a unit out of overlapping neighbours, buildings and walls, and keeps it on the map.
-## Workers on the mineral line pass through each other (as in StarCraft), so mining never jams.
-func separate(u) -> void:
-	if u.flying:
-		# Flyers pass over everything; they only drift apart a little so a flock doesn't stack.
-		for o in units_near(u.position, u.radius * 2.0):
-			if o != u and o.flying:
-				var fd: Vector2 = u.position - o.position
-				var fl := fd.length()
-				if fl < u.radius + o.radius:
-					u.position += (Vector2.RIGHT.rotated(randf() * TAU) if fl < 0.01 else fd / fl) * (u.radius + o.radius - fl) * 0.08
-		u.position = u.position.clamp(Vector2.ONE * u.radius, MAP_SIZE - Vector2.ONE * u.radius)
+## Pushes overlapping units apart, every unit at once (one pass over plain arrays, not each
+## unit looking up its own neighbours). The rules:
+##   - flyers only drift apart from other flyers, gently;
+##   - phasing units (Baloth) walk through the crowd and nothing walks into them;
+##   - workers busy on the mineral line pass through one another, and barely budge for others;
+##   - a guard never shoves its ward: it yields the whole overlap, stepping aside if the ward
+##     is on the move.
+## Each unit moves by its share of every overlap it is in, measured from where everyone stood
+## at the start of the pass.
+const SEP_CELL := 40.0  # px: at least the widest two units' radii together, so overlaps are in adjacent cells
+const SEP_W := int(MAP_SIZE.x / SEP_CELL) + 1
+var _sep_head := PackedInt32Array()  # per cell: the first unit index in it (-1: none)
+var _sep_next := PackedInt32Array()  # per unit: the next unit index in the same cell
+var _sep_pos := PackedVector2Array()
+var _sep_rad := PackedFloat32Array()
+var _sep_kind := PackedByteArray()   # 0 on foot, 1 flying, 2 phasing, 3 a worker on the mineral line
+var _sep_guard := PackedByteArray()  # 1: guarding another unit
+var _sep_move := PackedVector2Array()
+
+
+func _separate_all() -> void:
+	var n := units.size()
+	if n == 0:
 		return
-	var ghost: bool = u.is_worker and u.is_gathering()
-	for o in units_near(u.position, u.radius + 16.0):
-		if u.phasing:
-			break  # walks straight through the crowd
-		if o == u or o.flying or o.phasing:
-			continue
-		if ghost and o.is_worker and o.is_gathering():
-			continue
-		var d: Vector2 = u.position - o.position
-		var dist := d.length()
-		var min_d: float = u.radius + o.radius
-		if dist < min_d:
-			var dir := Vector2.RIGHT.rotated(randf() * TAU) if dist < 0.01 else d / dist
-			# Right of way: a unit never gets shoved by its own guard; the guard yields the full overlap.
-			var share := 0.5
-			if o.order == Unit.Order.PROTECT and o.escort == u:
-				share = 0.0
-			elif u.order == Unit.Order.PROTECT and u.escort == o:
-				share = 1.0
-				if o.is_walking():
-					dir = (dir + o._facing.orthogonal() * signf(o._facing.orthogonal().dot(d) + 0.001)).normalized()
-			elif ghost:
-				share = 0.15  # busy workers barely budge
-			u.position += dir * (min_d - dist) * share
-	u.position = terrain.push_out(u.position.clamp(Vector2.ONE * u.radius, MAP_SIZE - Vector2.ONE * u.radius), u.radius)
+	if _sep_head.size() != SEP_W * SEP_W:
+		_sep_head.resize(SEP_W * SEP_W)
+	_sep_head.fill(-1)
+	for a in [_sep_next, _sep_pos, _sep_rad, _sep_kind, _sep_guard, _sep_move]:
+		a.resize(n)
+	_sep_move.fill(Vector2.ZERO)
+	for i in n:
+		var u = units[i]
+		var p: Vector2 = u.position
+		_sep_pos[i] = p
+		_sep_rad[i] = u.radius
+		_sep_kind[i] = 1 if u.flying else (2 if u.phasing else (3 if u.is_worker and u.is_gathering() else 0))
+		_sep_guard[i] = 1 if u.order == Unit.Order.PROTECT else 0
+		var c := clampi(int(p.y / SEP_CELL), 0, SEP_W - 1) * SEP_W + clampi(int(p.x / SEP_CELL), 0, SEP_W - 1)
+		_sep_next[i] = _sep_head[c]
+		_sep_head[c] = i
+	# Every pair once: each unit with those after it in its own cell, and with everyone in four of
+	# its cell's neighbours (right, and the three below), so no pair of cells is visited twice.
+	for i in n:
+		var p := _sep_pos[i]
+		var r := _sep_rad[i]
+		var cx := clampi(int(p.x / SEP_CELL), 0, SEP_W - 1)
+		var cy := clampi(int(p.y / SEP_CELL), 0, SEP_W - 1)
+		var j := _sep_next[i]
+		while j != -1:
+			var d := p - _sep_pos[j]
+			var md := r + _sep_rad[j]
+			if absf(d.x) < md and absf(d.y) < md:
+				_sep_pair(i, j)
+			j = _sep_next[j]
+		for c in [cy * SEP_W + cx + 1 if cx + 1 < SEP_W else -1,
+				(cy + 1) * SEP_W + cx - 1 if cy + 1 < SEP_W and cx > 0 else -1,
+				(cy + 1) * SEP_W + cx if cy + 1 < SEP_W else -1,
+				(cy + 1) * SEP_W + cx + 1 if cy + 1 < SEP_W and cx + 1 < SEP_W else -1]:
+			if c < 0:
+				continue
+			j = _sep_head[c]
+			while j != -1:
+				var d := p - _sep_pos[j]
+				var md := r + _sep_rad[j]
+				if absf(d.x) < md and absf(d.y) < md:
+					_sep_pair(i, j)
+				j = _sep_next[j]
+	for i in n:
+		var k := _sep_kind[i]
+		var p := _sep_pos[i]
+		var r := _sep_rad[i]
+		var np := (p + _sep_move[i]).clamp(Vector2(r, r), MAP_SIZE - Vector2(r, r))
+		if k != 1:
+			np = terrain.push_out(np, r)
+		if np != p:
+			units[i].position = np
+
+
+## One pair's overlap, shared out between them by the rules above.
+func _sep_pair(i: int, j: int) -> void:
+	var d := _sep_pos[i] - _sep_pos[j]
+	var min_d := _sep_rad[i] + _sep_rad[j]
+	if absf(d.x) >= min_d or absf(d.y) >= min_d:
+		return
+	var dist := d.length()
+	if dist >= min_d:
+		return
+	var ki := _sep_kind[i]
+	var kj := _sep_kind[j]
+	var dir := Vector2.RIGHT.rotated(randf() * TAU) if dist < 0.01 else d / dist
+	var over := min_d - dist
+	if ki == 1 or kj == 1:
+		if ki == 1 and kj == 1:  # a flock drifts apart
+			_sep_move[i] += dir * over * (4.8 / PHYSICS_HZ)
+			_sep_move[j] -= dir * over * (4.8 / PHYSICS_HZ)
+		return
+	if ki == 2 or kj == 2 or (ki == 3 and kj == 3):
+		return
+	_sep_move[i] += _sep_share(i, j, dir, d) * over
+	_sep_move[j] += _sep_share(j, i, -dir, -d) * over
+
+
+## How far (as a fraction of the overlap, along its direction) unit a moves off unit b.
+func _sep_share(a: int, b: int, dir: Vector2, d: Vector2) -> Vector2:
+	if _sep_guard[a] == 1 or _sep_guard[b] == 1:
+		var ua = units[a]
+		var ub = units[b]
+		if _sep_guard[b] == 1 and ub.escort == ua:
+			return Vector2.ZERO  # its guard yields instead
+		if _sep_guard[a] == 1 and ua.escort == ub:
+			if ub.is_walking():  # step aside out of the moving ward's way
+				return (dir + ub._facing.orthogonal() * signf(ub._facing.orthogonal().dot(d) + 0.001)).normalized()
+			return dir
+	return dir * (0.15 if _sep_kind[a] == 3 else 0.5)
 
 
 func on_unit_killed(u, killer_id: int) -> void:
@@ -1913,6 +2051,7 @@ func blink(u, to: Vector2) -> void:
 	for o in group:
 		var p: Vector2 = o.position + off
 		o.position = p.clamp(Vector2.ONE * 8.0, Vector2.ONE * (Terrain.SIZE * Terrain.CELL - 8.0)) if o.flying else terrain.nearest_open(p)
+		o.reset_physics_interpolation()  # a jump, not a glide
 		if o.order in [Unit.Order.MOVE, Unit.Order.ATTACK_MOVE, Unit.Order.IDLE, Unit.Order.PROTECT]:
 			o.command_stop()
 	if u.player_id == HUMAN or is_visible_at(from) or is_visible_at(from + off):
@@ -2393,7 +2532,10 @@ func _console_swordsman(arg: String, type_id := "swordsman", cmd := "sw") -> voi
 
 
 const SPEED_MIN := 0.1
-const PHYSICS_HZ := 60
+## Game logic steps a second. Like most RTS games, the simulation runs at a modest fixed rate
+## (a big battle is a lot of work per step) and the engine's physics interpolation glides units
+## smoothly between steps on screen, at whatever frame rate the machine draws.
+const PHYSICS_HZ := 20
 const SPEED_MAX := 16.0  # 16x already means ~960 simulation steps a second
 
 
@@ -2411,7 +2553,7 @@ func _console_speed(arg: String) -> void:
 
 
 ## Sets how fast game time runs. The physics tick rate scales with it, so every simulation step
-## still covers 1/60 s of game time: units behave exactly as at normal speed, only more steps run
+## still covers 1/PHYSICS_HZ s of game time: units behave exactly as at normal speed, only more steps run
 ## per frame (if the computer can't keep up, the game runs a little slower than asked).
 func set_game_speed(x: float) -> void:
 	Engine.time_scale = x
@@ -2913,7 +3055,12 @@ void fragment() {
 """
 
 var _vision := []  # per player: PackedByteArray, 1 where that player can see right now
-var _fog_soft := PackedFloat32Array()  # the human's sight, 0 (fog) .. 1 (clear), soft at the edge
+## The fog texture's bytes (RGBA8, only alpha used): written by the human's reveals each update
+## (the lowest alpha wins), then handed to the texture in one go.
+var _fog_bytes := PackedByteArray()
+var _fog_full := PackedByteArray()   # every cell fogged (alpha FOG_EXPLORED)
+var _fog_clear := PackedByteArray()  # every cell clear
+var _sight_disks := {}  # sight px -> PackedInt32Array of [dx, dy, alpha] for cells in range
 
 
 func _init_fog() -> void:
@@ -2921,7 +3068,12 @@ func _init_fog() -> void:
 	_fog_visible.resize(n)
 	_fog_seen.resize(n)
 	_fog_seen.fill(1)  # the terrain is known from the start; only what's on it is hidden
-	_fog_soft.resize(n)
+	_fog_full.resize(n * 4)
+	var fogged := int(round(255.0 * FOG_EXPLORED))
+	for i in n:
+		_fog_full[i * 4 + 3] = fogged
+	_fog_clear.resize(n * 4)
+	_fog_bytes = _fog_full.duplicate()
 	for i in PLAYER_NAMES.size():
 		var v := PackedByteArray()
 		v.resize(n)
@@ -2950,47 +3102,85 @@ func _init_fog() -> void:
 
 ## Marks what a unit or building of player pid at pos sees: cells within `sight` on its own
 ## level or below (you can't see up a cliff). For the human, also the soft edge for display.
-func _reveal(pid: int, pos: Vector2, sight: float, from_air := false) -> void:
-	var vis: PackedByteArray = _vision[pid]
-	var soft := pid == HUMAN
-	var c := terrain.cell_of(pos)
-	var lv := 99 if from_air else terrain.level_at(pos)  # flyers see down onto every level
+## The cells within `sight` px of a cell's centre, as [dx, dy, fog alpha] triples (the alpha
+## thins toward the edge of sight, so the fog's edge is soft). Cached per sight.
+func _sight_disk(sight: int) -> PackedInt32Array:
+	if _sight_disks.has(sight):
+		return _sight_disks[sight]
+	var out := PackedInt32Array()
 	var reach := ceili(sight / Terrain.CELL)
 	var fade := Terrain.CELL * FOG_SOFT
 	for dy in range(-reach, reach + 1):
-		var y := c.y + dy
-		if y < 0 or y >= Terrain.SIZE:
-			continue
 		for dx in range(-reach, reach + 1):
-			var x := c.x + dx
-			if x < 0 or x >= Terrain.SIZE:
-				continue
-			var i := y * Terrain.SIZE + x
-			if terrain.level[i] > lv:
-				continue
-			var d := Vector2((x + 0.5) * Terrain.CELL - pos.x, (y + 0.5) * Terrain.CELL - pos.y).length()
+			var d := Vector2(dx, dy).length() * Terrain.CELL
 			if d > sight:
 				continue
-			vis[i] = 1
-			if soft:
-				_fog_soft[i] = maxf(_fog_soft[i], clampf((sight - d) / fade + 0.25, 0.0, 1.0))
+			var clear := clampf((sight - d) / fade + 0.25, 0.0, 1.0)
+			out.append_array([dx, dy, int(round(255.0 * FOG_EXPLORED * (1.0 - clear)))])
+	_sight_disks[sight] = out
+	return out
 
 
-func _update_fog() -> void:
-	for v in _vision:
-		v.fill(0)
-	_fog_soft.fill(0.0)
+## What a player sees from the centre of cell (cx, cy) on level lv (99: from the air, seeing down
+## onto every level), out to `sight` px.
+func _reveal_cell(pid: int, cx: int, cy: int, lv: int, sight: int) -> void:
+	var vis: PackedByteArray = _vision[pid]
+	var soft := pid == HUMAN and fog_enabled
+	var disk := _sight_disk(sight)
+	var levels: PackedByteArray = terrain.level
+	for k in range(0, disk.size(), 3):
+		var x := cx + disk[k]
+		var y := cy + disk[k + 1]
+		if x < 0 or y < 0 or x >= Terrain.SIZE or y >= Terrain.SIZE:
+			continue
+		var i := y * Terrain.SIZE + x
+		if levels[i] > lv:
+			continue
+		vis[i] = 1
+		if soft and disk[k + 2] < _fog_bytes[i * 4 + 3]:
+			_fog_bytes[i * 4 + 3] = disk[k + 2]
+
+
+func _reveal(pid: int, pos: Vector2, sight: float, from_air := false) -> void:
+	var c := terrain.cell_of(pos)
+	_reveal_cell(pid, c.x, c.y, 99 if from_air else terrain.level_at(pos), int(sight))
+
+
+## Recomputes what player `only` sees (every player when -1); the human's view also redraws
+## the fog and shows or hides enemy units.
+func _update_fog(only := -1) -> void:
+	for p in _vision.size():
+		if only == -1 or only == p:
+			_vision[p].fill(0)
+	var human := only == -1 or only == HUMAN
+	if human:
+		_fog_bytes = (_fog_full if fog_enabled else _fog_clear).duplicate()
 	for b in buildings:
-		_reveal(b.player_id, b.position, b.sight if not b.constructing else b.sight * 0.5)
+		if only == -1 or b.player_id == only:
+			_reveal(b.player_id, b.position, b.sight if not b.constructing else b.sight * 0.5)
+	# Units: one reveal per player per occupied cell, with the longest sight there (an army packs
+	# several units into each cell, and they'd all reveal the same ground).
+	var best := {}
 	for u in units:
-		_reveal(u.player_id, u.position, u.sight, u.flying)
+		if only != -1 and u.player_id != only:
+			continue
+		var c := terrain.cell_of(u.position)
+		var key: int = ((u.player_id * 2 + (1 if u.flying else 0)) * Terrain.SIZE + c.y) * Terrain.SIZE + c.x
+		if best.get(key, 0) < u.sight:
+			best[key] = int(u.sight)
+	for key in best:
+		var x: int = key % Terrain.SIZE
+		var y: int = (key / Terrain.SIZE) % Terrain.SIZE
+		var pf: int = key / (Terrain.SIZE * Terrain.SIZE)
+		var air := pf % 2 == 1
+		_reveal_cell(pf / 2, x, y, 99 if air else terrain.level[y * Terrain.SIZE + x], best[key])
+	if not human:
+		return
 	if fog_enabled:
 		_fog_visible = _vision[HUMAN].duplicate()
 	else:
 		_fog_visible.fill(1)
-		_fog_soft.fill(1.0)
-	for i in _fog_soft.size():
-		_fog_img.set_pixel(i % Terrain.SIZE, i / Terrain.SIZE, Color(0, 0, 0, FOG_EXPLORED * (1.0 - _fog_soft[i])))
+	_fog_img.set_data(Terrain.SIZE, Terrain.SIZE, false, Image.FORMAT_RGBA8, _fog_bytes)
 	fog_tex.update(_fog_img)
 	for u in units:
 		if u.player_id != HUMAN:
@@ -3014,6 +3204,11 @@ func _building_in_sight(b) -> bool:
 func _fog_index(pos: Vector2) -> int:
 	var c := terrain.cell_of(pos)
 	return clampi(c.y, 0, Terrain.SIZE - 1) * Terrain.SIZE + clampi(c.x, 0, Terrain.SIZE - 1)
+
+
+## True if pos is on screen (or near it).
+func in_view(pos: Vector2) -> bool:
+	return _view_rect.has_point(pos)
 
 
 func is_visible_at(pos: Vector2) -> bool:
@@ -3380,6 +3575,8 @@ func _enemy_at(world: Vector2):
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
+	# What's on screen, with a margin (units and their effects reach out past their centre).
+	_view_rect = (get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(160.0)
 	_update_hud()
 	_update_timer_hud(delta)
 	_update_console(delta)
@@ -3667,6 +3864,19 @@ func _draw_mark(e: Dictionary, k: float) -> void:
 
 
 func _draw_overlay() -> void:
+	# Effects are timed in logic steps; draw them as far on as the frame is between steps, so
+	# they animate at the full frame rate.
+	var lead := Engine.get_physics_interpolation_fraction() / PHYSICS_HZ
+	var was := PackedFloat32Array()
+	for e in _effects:
+		was.append(e.t)
+		e.t = minf(e.t + lead, e.dur)
+	_draw_overlay_now()
+	for i in _effects.size():
+		_effects[i].t = was[i]
+
+
+func _draw_overlay_now() -> void:
 	_draw_waypoints()
 	_draw_rites()
 	_draw_blinks()
