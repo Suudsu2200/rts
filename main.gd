@@ -122,6 +122,12 @@ const MINIMAP_SIZE := 220.0
 
 func _ready() -> void:
 	randomize()
+	# The human player's race as picked in the main menu (GameSettings.race, game_settings.gd);
+	# --race= below overrides it. Looked up by path so this runs without the menu too.
+	if ResourceLoader.exists("res://game_settings.gd"):
+		var picked = load("res://game_settings.gd").get("race")
+		if picked is String and UnitTypes.RACES.has(picked):
+			start_races[HUMAN] = picked
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--autotest="):
 			_autotest_time = float(arg.get_slice("=", 1))
