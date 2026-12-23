@@ -215,6 +215,27 @@ func _draw() -> void:
 		_draw_bar(Vector2(0, minf(top, -h) - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
 
 
+## This building's sprite as it looks now (scaffolding while it goes up).
+func sprite_name() -> String:
+	if constructing:
+		return type_id + "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
+	return type_id
+
+
+## Draws a building sprite fitted inside `rect` on another canvas (the selection panel),
+## team-coloured.
+static func draw_portrait(c: CanvasItem, sprite: String, rect: Rect2, color: Color) -> void:
+	if not _textures.has(sprite):
+		var base := "res://assets/buildings/" + sprite
+		_textures[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]
+	var tex: Array = _textures[sprite]
+	var ts: Vector2 = tex[0].get_size()
+	var k := minf(rect.size.x / ts.x, rect.size.y / ts.y)
+	var dst := Rect2(rect.get_center() - ts * k * 0.5, ts * k)
+	c.draw_texture_rect(tex[0], dst, false)
+	c.draw_texture_rect(tex[1], dst, false, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3))
+
+
 ## Draws a sprite anchored on the footprint centre, team-coloured and flashing white when hit.
 ## Returns the y of its top edge.
 func _draw_sprite(sprite: String) -> float:

@@ -8,6 +8,7 @@ extends Control
 ##  - Several buildings: one icon per building with what it's making and its queue length.
 ##    Click one to select just it; Shift-click takes it out of the selection.
 
+const Building = preload("res://building.gd")
 const Unit = preload("res://unit.gd")
 const UnitTypes = preload("res://unit_types.gd")
 const CommandCard = preload("res://command_card.gd")
@@ -76,7 +77,7 @@ func _draw_unit_grid(units: Array) -> void:
 
 func _draw_building_grid(list: Array) -> void:
 	_text(Vector2(PAD, PAD + 12), "%d %s selected   (training is split between them)" % [list.size(), list[0].info().name], 14, Color(1, 1, 1, 0.75))
-	var s := 56.0
+	var s := 68.0
 	var per_row := maxi(1, floori((size.x - PAD * 2 + ICON_GAP) / (s + ICON_GAP)))
 	for i in list.size():
 		var b = list[i]
@@ -88,16 +89,24 @@ func _draw_building_grid(list: Array) -> void:
 		var hc := health_color(b.hp / b.max_hp)
 		draw_rect(rect, hc.darkened(0.75))
 		draw_rect(rect, hc, false, 2.0)
-		if b.queue.is_empty():
-			CommandCard.draw_icon(self, "build_" + b.type_id, rect.get_center(), s * 0.24, 0.6)
-		else:
+		# The building itself, then its queue: a block per item along the top (the front one
+		# filling as it trains), and a progress bar along the bottom.
+		Building.draw_portrait(self, b.sprite_name(), rect.grow(-4), b.color)
+		if b.constructing:
+			_draw_progress(Rect2(rect.position + Vector2(4, s - 9), Vector2(s - 8, 5)), b.build_progress, Color(0.95, 0.8, 0.3))
+		elif not b.queue.is_empty():
 			var front: String = b.queue[0]
-			if UnitTypes.is_upgrade(front):
-				CommandCard.draw_icon(self, "research_" + front, rect.get_center(), s * 0.24, 1.0)
-			else:
-				UnitTypes.draw_body(self, front, rect.get_center(), s * 0.26, Vector2.RIGHT, b.color)
-			_draw_progress(Rect2(rect.position + Vector2(4, s - 9), Vector2(s - 8, 5)), b.train_progress / UnitTypes.item(front).time, Color(0.6, 0.85, 1.0))
-			_text(rect.position + Vector2(s - 14, 14), str(b.queue.size()), 13, Color.WHITE)
+			var frac: float = b.train_progress / UnitTypes.item(front).time
+			var bw := (s - 8.0 - 2.0 * 4) / 5.0
+			for k in mini(b.queue.size(), 5):
+				var br := Rect2(rect.position + Vector2(4 + k * (bw + 2.0), 4), Vector2(bw, 9))
+				draw_rect(br, Color(0, 0, 0, 0.75))
+				if k == 0:
+					draw_rect(Rect2(br.position, Vector2(bw * clampf(frac, 0.0, 1.0), 9)), Color(0.6, 0.85, 1.0))
+				else:
+					draw_rect(br.grow(-1), Color(0.85, 0.9, 1.0, 0.85))
+				draw_rect(br, Color(1, 1, 1, 0.5), false, 1.0)
+			_draw_progress(Rect2(rect.position + Vector2(4, s - 9), Vector2(s - 8, 5)), frac, Color(0.6, 0.85, 1.0))
 
 
 func _draw_single_unit(u) -> void:

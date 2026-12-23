@@ -1114,7 +1114,9 @@ func separate(u) -> void:
 		return
 	var ghost: bool = u.is_worker and u.is_gathering()
 	for o in units_near(u.position, u.radius + 16.0):
-		if o == u or o.flying:
+		if u.phasing:
+			break  # walks straight through the crowd
+		if o == u or o.flying or o.phasing:
 			continue
 		if ghost and o.is_worker and o.is_gathering():
 			continue
@@ -1594,7 +1596,7 @@ func card_buttons() -> Array:
 				b[6] = _btn("build", "B", "Build")
 				shadow_b = true
 	elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
-		var sb = selected_building
+		var sb = card_building()
 		if not sb.constructing:
 			var trains: Array = sb.info().trains
 			var first := 4 if trains.size() <= 3 else 0  # four or more fill the top row
@@ -1631,7 +1633,7 @@ func run_card_command(id: String) -> void:
 		queue_unit(_least_busy(id.trim_prefix("train_")), id.trim_prefix("train_"))
 		return
 	if id.begins_with("research_"):
-		start_research(selected_building, id.trim_prefix("research_"))
+		start_research(card_building(), id.trim_prefix("research_"))
 		return
 	match id:
 		"move", "attack", "protect", "gather":
@@ -1688,7 +1690,16 @@ func _least_busy(type_id: String):
 		if score < best_score:
 			best_score = score
 			best = b
-	return best if best != null else selected_building
+	return best if best != null else card_building()
+
+
+## The building the command card speaks for: the first selected one that's finished, so a
+## selection where one is still going up can still train in the others.
+func card_building():
+	for b in selected_buildings:
+		if is_valid_target(b) and not b.constructing:
+			return b
+	return selected_building
 
 
 func _own_buildings() -> Array:

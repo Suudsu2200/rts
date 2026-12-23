@@ -120,6 +120,8 @@ var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in
 ## and other units, see over cliff edges, and can only be hit by ranged attacks (not by melee
 ## units or workers, which can't reach up).
 var flying := false
+var phasing := false        # passes through other units (the Baloth)
+var building_bonus := 0.0   # extra damage to structures, as a fraction
 const FLY_LIFT := 22.0      # how high above its shadow a flyer is drawn
 var _burn_time := 0.0      # seconds left burning
 var _burn_dps := 0.0
@@ -147,6 +149,8 @@ func apply_upgrade(id: String) -> void:
 
 ## Damage one of our attacks does to t before armor (Deadly Shot hits unarmored units harder).
 func attack_damage(t) -> float:
+	if building_bonus > 0.0 and t.is_building:
+		return damage * (1.0 + building_bonus)
 	if unarmored_bonus > 0.0 and not t.is_building and t.armor <= 0.0:
 		return damage * (1.0 + unarmored_bonus)
 	return damage
@@ -171,6 +175,8 @@ func set_type(id: String) -> void:
 	heal_range = t.get("heal_range", 0.0)
 	ability = t.get("ability", "")
 	unarmored_bonus = t.get("unarmored_bonus", 0.0)
+	building_bonus = t.get("building_bonus", 0.0)
+	phasing = t.get("phasing", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
 

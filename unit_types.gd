@@ -88,10 +88,12 @@ const TYPES := {
 	## know the Forbidden Rite give their lives to call it up (main.gd start_rite). A towering
 	## cloaked demon wreathed in arcane fire. Slow, but each blow is a smash: the strike lands
 	## on its target and every ground foe within smash px of it takes the full damage too.
-	## aura: drawn with arcane energy swirling around it.
+	## aura: drawn with arcane energy swirling around it. building_bonus: extra damage to
+	## structures, as a fraction (3.0 = +300%). phasing: walks through other units and they
+	## through it (terrain and buildings still block it).
 	"baloth": {"name": "Baloth", "desc": "A towering demon summoned by the Forbidden Rite. Slow, all but unstoppable; every blow smashes the ground around its foe.",
 		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 50, "sight": 300,
-		"smash": 48.0, "aura": true,
+		"smash": 48.0, "aura": true, "building_bonus": 3.0, "phasing": true,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
 		"sprite": "baloth", "sprite_scale": 1.2,
 		"walk": "baloth_walk", "walk_frames": 8, "walk_stride": 1.15,
