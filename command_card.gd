@@ -92,7 +92,7 @@ func _draw_tooltip(b: Dictionary) -> void:
 	if not facts.is_empty():
 		lines.append(["   ".join(facts), 12, MINERAL, 3.0])
 	if b.has("need"):
-		lines.append(["Requires a %s" % b.need, 12, RED, 3.0])
+		lines.append(["Requires %s" % game.a_an(b.need), 12, RED, 3.0])
 	if b.get("stats", "") != "":
 		lines.append([b.stats, 11, Color(0.8, 0.85, 0.75), 5.0])
 	if desc != "":
@@ -283,6 +283,20 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(s, -s), at + Vector2(s * 0.55, -s * 0.85), at + Vector2(s * 0.85, -s * 0.55)]), Color(0.45, 1.0, 0.6, alpha))
 			c.draw_circle(at + Vector2(-s * 0.3, -s * 0.3), s * 0.38, Color(0.85, 0.1, 0.2, alpha))
 			c.draw_circle(at + Vector2(-s * 0.3, -s * 0.3), s * 0.16, Color(0.5, 0.0, 0.08, alpha))
+		"verdant":  # a green leaf with motes rising off it
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, s), at + Vector2(-s * 0.7, 0), at + Vector2(0, -s), at + Vector2(s * 0.7, 0)]), Color(0.3, 0.85, 0.4, alpha))
+			c.draw_line(at + Vector2(0, s), at + Vector2(0, -s * 0.7), Color(0.1, 0.35, 0.12, alpha), 1.5)
+			for k in 3:
+				c.draw_circle(at + Vector2(-s * 0.7 + k * s * 0.7, -s * 0.6 - k % 2 * s * 0.3), s * 0.12, Color(0.6, 1.0, 0.7, alpha))
+		"wildfervor":  # a claw mark of gold on the Bloom
+			c.draw_circle(at, s * 0.95, Color(0.12, 0.35, 0.2, alpha))
+			for k in 3:
+				var x := (k - 1) * s * 0.4
+				c.draw_line(at + Vector2(x - s * 0.25, -s * 0.7), at + Vector2(x + s * 0.2, s * 0.7), Color(1.0, 0.82, 0.35, alpha), 2.5)
+		"mossguard":  # a round shield of moss ringed with light
+			c.draw_circle(at, s * 0.9, Color(0.18, 0.4, 0.15, alpha))
+			c.draw_arc(at, s * 0.9, 0.0, TAU, 20, Color(0.35, 1.0, 0.6, alpha), 2.0)
+			c.draw_circle(at, s * 0.3, Color(0.35, 1.0, 0.7, alpha))
 		"moonwings":  # silver dragonfly wings under a crescent
 			for sx in [-1.0, 1.0]:
 				for k in 2:
@@ -365,6 +379,9 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_circle(at, s * 0.9, col)
 			c.draw_circle(at, s * 0.62, Color(0.45, 0.75, 1.0, alpha))
 			c.draw_circle(at + Vector2(-s * 0.15, -s * 0.15), s * 0.2, Color(0.9, 0.95, 1.0, alpha))
+		"treantseed":  # the Treefolk itself, rising from a ring of roots
+			c.draw_arc(at + Vector2(0, s * 0.7), s * 0.9, 0.0, PI, 12, Color(0.35, 1.0, 0.7, alpha), 2.0)
+			UnitTypes.draw_body(c, "treant", at, s * 0.95, Vector2(1, 1).normalized(), Color(0.92, 0.95, 0.9, alpha))
 		"ancient":  # an old oak with a face and heavy roots
 			c.draw_rect(Rect2(at + Vector2(-s * 0.5, -s * 0.4), Vector2(s * 1.0, s * 1.2)), col)
 			c.draw_circle(at + Vector2(0, -s * 0.6), s * 0.75, col)

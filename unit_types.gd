@@ -172,6 +172,18 @@ const TYPES := {
 		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "treant_smash", "ability": "root",
 		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
+	## bloom_aura: carries the Bloom with it, this many px round it (main.gd on_bloom): its
+	## side's units heal and hasten there, and seeds can be planted at its feet.
+	"tender": {"name": "Grove Tender", "desc": "An old druid who carries the Bloom with it: the moss spreads wherever it walks, so your units heal and quicken round it and seeds (Treefolk too) can be planted at its feet. Throws glowing seeds.",
+		"race": "faedrel", "bloom_aura": 110.0,
+		"hp": 130, "armor": 0, "damage": 14, "cooldown": 1.5, "range": 160, "speed": 78, "sight": 280,
+		"radius": 10, "shape": "round", "barrel": [1.5, 0.3, 1],
+		"sprite": "tender", "sprite_scale": 1.15, "muzzle": Vector3(0.55, -0.1, 1.45),
+		"walk": "tender_walk", "walk_frames": 8, "walk_stride": 1.337,
+		"attack": "tender_attack", "attack_frames": 6, "attack_time": 0.8, "attack_hit": 0.5,
+		"shot_style": "orb", "shot_time": 0.26, "shot_color": Color(0.45, 1.0, 0.7),
+		"attack_sound": "fae_bolt", "impact_sound": "fae_hit",
+		"cost": 150, "time": 30.0, "supply": 2, "key": "T"},
 }
 
 ## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
@@ -181,7 +193,7 @@ const RACES := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
 		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
-		"build": ["lantern", "hollow", "grove", "moonwell", "thornspire", "ancient"]},
+		"build": ["lantern", "hollow", "grove", "moonwell", "thornspire", "ancient", "treantseed"]},
 }
 
 ## The Bloom (Faedrel): glowing moss around every Faedrel building (its "bloom" radius in px,
@@ -268,7 +280,7 @@ const BUILDINGS := {
 	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",
 		"race": "faedrel", "hq": true, "dropoff": true, "bloom": 288.0,
 		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
-		"trains": ["mycolid"], "key": "G"},
+		"trains": ["mycolid"], "researches": ["moonwings"], "key": "G"},
 	"lantern": {"name": "Spore Lantern", "desc": "Provides 8 supply and spreads a wide Bloom: plant Lanterns to make room for more buildings.",
 		"race": "faedrel", "bloom": 200.0,
 		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
@@ -284,14 +296,21 @@ const BUILDINGS := {
 		"damage": 10, "cooldown": 1.0, "range": 170, "shot_time": 0.16, "muzzle_height": 46.0,
 		"slow": 0.3, "slow_time": 1.2},
 	## heal_aura: friendly units within heal_range px of its edge regrow heal_aura health a second.
-	"moonwell": {"name": "Moonwell", "desc": "A pool of moonlight. Friendly units close by heal 4 health a second. Trains Wisps; researches Moonlit Wings.",
+	"moonwell": {"name": "Moonwell", "desc": "A pool of moonlight. Friendly units close by heal 4 health a second. Trains Wisps; researches the Bloom's blessings: Verdant Embrace, Wild Fervor and Mossguard.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow", "heal_aura": 4.0, "heal_range": 120.0,
 		"hp": 700, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
-		"trains": ["wisp"], "researches": ["moonwings"], "key": "M"},
-	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Treefolk; researches Ironbark.",
+		"trains": ["wisp"], "researches": ["verdant", "wildfervor", "mossguard"], "key": "M"},
+	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Grove Tenders; researches Ironbark. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
 		"race": "faedrel", "bloom": 128.0, "requires": "moonwell",
 		"hp": 1100, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["treant"], "researches": ["ironbark"], "key": "A"},
+		"trains": ["tender"], "researches": ["ironbark"], "key": "A"},
+	## becomes: not a building for long. A Mycolid plants it anywhere on the Bloom; it grows like
+	## any Faedrel building, then pulls up its roots and walks off as this unit (main.gd _hatch).
+	## Its supply is held from planting.
+	"treantseed": {"name": "Treefolk", "desc": "Plant a Treefolk anywhere on your Bloom. It grows where it's planted, like a building, and walks off as a Treefolk once it's grown. Needs an Elder Ancient.",
+		"race": "faedrel", "becomes": "treant", "bloom": 0.0, "requires": "ancient",
+		"hp": 250, "armor": 1, "size": 1, "cost": 275, "time": 42.0, "supply": 0, "sight": 200,
+		"trains": [], "key": "E"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -343,6 +362,15 @@ const UPGRADES := {
 		"race": "faedrel", "unit": "dryad", "damage": 3, "slow": 0.5, "cost": 125, "time": 60.0, "key": "R"},
 	"moonwings": {"name": "Moonlit Wings", "effect": "Fae bolts bounce to two more foes, and Fae reach 20 further.",
 		"race": "faedrel", "unit": "fae", "bounces": 2, "range": 20, "cost": 150, "time": 70.0, "key": "W"},
+	## The Moonwell's blessings of the Bloom: whole-army auras that work on every unit of yours
+	## standing on your Bloom (bloom_regen: health a second; bloom_haste: attack this much faster;
+	## bloom_armor: added armor). unit "": no one unit's stats change; they're read in unit.gd.
+	"verdant": {"name": "Verdant Embrace", "effect": "Your units on the Bloom regrow 3 more health a second (5 in all). Motes of green light rise round them.",
+		"race": "faedrel", "unit": "", "visual": false, "bloom_regen": 3.0, "cost": 150, "time": 60.0, "key": "V"},
+	"wildfervor": {"name": "Wild Fervor", "effect": "Your units on the Bloom attack 20% faster. Gold sparks rise round them.",
+		"race": "faedrel", "unit": "", "visual": false, "bloom_haste": 0.2, "cost": 175, "time": 70.0, "key": "F"},
+	"mossguard": {"name": "Mossguard", "effect": "Your units on the Bloom gain +2 armor. A ring of moss glows round their feet.",
+		"race": "faedrel", "unit": "", "visual": false, "bloom_armor": 2, "cost": 150, "time": 65.0, "key": "G"},
 	"ironbark": {"name": "Ironbark", "effect": "Treefolk are plated in iron-hard bark: +2 armor and +60 health.",
 		"race": "faedrel", "unit": "treant", "armor": 2, "hp": 60, "cost": 175, "time": 75.0, "key": "I"},
 }

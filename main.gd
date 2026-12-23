@@ -256,7 +256,56 @@ func on_bloom(pid: int, pos: Vector2) -> bool:
 			var r: float = b.bloom_radius()
 			if b.position.distance_squared_to(pos) <= r * r:
 				return true
+	for u in units:  # Grove Tenders carry it with them
+		if u.bloom_aura > 0.0 and u.player_id == pid and not u.dead and u.position.distance_squared_to(pos) <= u.bloom_aura * u.bloom_aura:
+			return true
 	return false
+
+
+## The sum of a key (bloom_regen, bloom_haste, bloom_armor) over the player's Moonwell blessings.
+func bloom_bonus(pid: int, key: String) -> float:
+	var total := 0.0
+	for id in players[pid].upgrades:
+		total += float(UnitTypes.UPGRADES[id].get(key, 0.0))
+	return total
+
+
+## A grown Treefolk seed (a building that "becomes" a unit) pulls up its roots: the building
+## goes and the unit walks off in its place, with the supply held since it was planted.
+func _hatch(b) -> void:
+	var p := players[b.player_id]
+	var was_selected: bool = selected_buildings.has(b)
+	buildings.erase(b)
+	terrain.set_blocked(b.footprint(), false)
+	if was_selected:
+		selected_buildings.erase(b)
+		if selected_building == b:
+			selected_building = selected_buildings[0] if not selected_buildings.is_empty() else null
+	b.dead = true
+	b.queue_free()
+	var u = spawn_unit(p, b.info().becomes, b.position, true)
+	if b.has_rally:
+		u.command_move(b.rally_point)
+	if p.id == HUMAN or is_visible_at(b.position):
+		_add_sparks(b.position, UnitTypes.BLOOM_COLOR, 16, 0.8, 60.0)
+		_add_debris(b.position, Color(0.2, 0.14, 0.07), 8.0)
+		sfx.play(race_info(p.id).ready, b.position)
+	if p.id == HUMAN:
+		announce("%s has grown." % UnitTypes.get_type(u.type_id).name, Color(0.7, 1.0, 0.7))
+		if was_selected and selected_buildings.is_empty() and selection.is_empty():
+			_set_selection([u])
+	_update_supply()
+
+
+## Supply held by seeds that will become units: planted and growing, or on their way.
+func _seed_supply(pid: int, planned := true) -> int:
+	var total := 0
+	if planned:
+		for c in planned_builds(pid):
+			var info := UnitTypes.get_building(c.type)
+			if info.has("becomes"):
+				total += int(UnitTypes.get_type(info.becomes).supply)
+	return total
 
 
 ## The Bloom: a glow of moss and spores round each Faedrel building, fading out at its edge (only
@@ -279,6 +328,18 @@ func _draw_bloom() -> void:
 			var p: Vector2 = b.position + Vector2.from_angle(h * TAU) * sqrt(h2) * r * 0.97
 			var tw := 0.5 + 0.5 * sin(now * (1.2 + h2) + i)
 			bloom_layer.draw_circle(p, 1.1 + 0.6 * tw, Color(c, 0.12 + 0.3 * tw))
+	for u in units:  # the Bloom a Grove Tender carries, spores swirling round it
+		if u.bloom_aura <= 0.0 or not u.visible or u.dead:
+			continue
+		var r: float = u.bloom_aura
+		for k in 4:
+			bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.06 + 0.02 * k))
+		bloom_layer.draw_arc(u.position, r, now * 0.4, now * 0.4 + TAU, 64, Color(c, 0.2), 2.0)
+		for i in 14:
+			var a := now * 0.5 + i * TAU / 14.0
+			var d := r * (0.35 + 0.6 * fposmod(i * 0.37 + now * 0.05, 1.0))
+			var tw := 0.5 + 0.5 * sin(now * 2.0 + i)
+			bloom_layer.draw_circle(u.position + Vector2.from_angle(a) * d, 1.2 + 0.6 * tw, Color(c, 0.15 + 0.3 * tw))
 
 
 ## Eight mineral fields in an L around the d-ward corner of a base site (centre cell c),
@@ -496,7 +557,7 @@ func queue_unit(b, type_id: String) -> bool:
 	var t := UnitTypes.get_type(type_id)
 	var need := missing_tech(p.id, t)
 	if need != "":
-		_refuse(p, "Requires a %s." % need)
+		_refuse(p, "Requires %s." % a_an(need))
 		return false
 	if b.queue.size() >= Building.MAX_QUEUE:
 		_refuse(p, "The queue is full.")
@@ -569,6 +630,11 @@ func cancel_training(b, index: int) -> void:
 	b.queue.remove_at(index)
 	if index == 0:
 		b.train_progress = 0.0
+
+
+## "a Barracks", "an Elder Ancient".
+static func a_an(noun: String) -> String:
+	return ("an " if noun.substr(0, 1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + noun
 
 
 func _refuse(p: Player, text: String) -> void:
@@ -656,13 +722,16 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	var info := UnitTypes.get_building(type_id)
 	var need := missing_tech(p.id, info)
 	if need != "":
-		_refuse(p, "Requires a %s." % need)
+		_refuse(p, "Requires %s." % a_an(need))
 		return false
 	if p.minerals < info.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
 	if not can_place(type_id, top_left, 0, p.id) or _overlaps_plan(p.id, Rect2i(top_left, Vector2i.ONE * int(info.size))):
 		_refuse(p, place_problem(type_id, top_left))
+		return false
+	if info.has("becomes") and p.supply_used + _seed_supply(p.id) + int(UnitTypes.get_type(info.becomes).supply) > p.supply_cap:
+		_refuse(p, "Not enough supply. Build more %ss." % UnitTypes.get_building(race_info(p.id).supply).name)
 		return false
 	if _is_ai(p.id) and not planned_builds(p.id).filter(func(c): return c.type == type_id).is_empty():
 		return false  # the AI already has a worker on its way to put one of these down
@@ -711,8 +780,15 @@ func found_building(worker, cmd: Dictionary):
 		if p.id == HUMAN:
 			announce(place_problem(cmd.type, cmd.cell), Color(1.0, 0.75, 0.4))
 		return null
+	var becomes: String = UnitTypes.get_building(cmd.type).get("becomes", "")
+	if becomes != "" and p.supply_used + int(UnitTypes.get_type(becomes).supply) > p.supply_cap:
+		refund_plan(p.id, cmd)
+		_refuse(p, "Not enough supply. Build more %ss." % UnitTypes.get_building(race_info(p.id).supply).name)
+		return null
 	cmd.paid = 0
 	var b = place_building(p, cmd.type, cmd.cell)
+	if becomes != "":
+		p.supply_used += int(UnitTypes.get_type(becomes).supply)  # held until it walks off
 	if b.grown and (p.id == HUMAN or is_visible_at(b.position)):
 		sfx.play("seed", b.position)
 		_add_sparks(b.position, UnitTypes.BLOOM_COLOR, 10, 0.7, b.half * 1.6)
@@ -720,6 +796,9 @@ func found_building(worker, cmd: Dictionary):
 
 
 func on_building_complete(b) -> void:
+	if b.info().has("becomes"):
+		_hatch(b)
+		return
 	_update_supply()
 	if b.player_id == HUMAN:
 		sfx.play(race_info(b.player_id).ready, b.position, 0.75)  # deeper call for a building
@@ -734,6 +813,8 @@ func on_building_destroyed(b, killer_id: int) -> void:
 		if selected_building == b:
 			selected_building = selected_buildings[0] if not selected_buildings.is_empty() else null
 	var p := players[b.player_id]
+	if b.constructing and b.info().has("becomes"):  # a seed cut down before it walked
+		p.supply_used -= int(UnitTypes.get_type(b.info().becomes).supply)
 	for id in b.queue:  # refund supply held by units that will never come out
 		if not UnitTypes.is_upgrade(id):
 			p.supply_used -= UnitTypes.get_type(id).supply
@@ -1090,7 +1171,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 	for u in army:
 		count[u.type_id] = count.get(u.type_id, 0) + 1
 	var wants := {"bloodmoon": count.get("wolf", 0) >= 4, "briarthorn": count.get("dryad", 0) >= 3,
-			"moonwings": count.get("fae", 0) >= 4, "ironbark": count.get("treant", 0) >= 2}
+			"moonwings": count.get("fae", 0) >= 4, "ironbark": count.get("treant", 0) >= 2,
+			"verdant": army.size() >= 8, "mossguard": army.size() >= 12, "wildfervor": army.size() >= 16}
 	for b in mine_b:
 		if not b.can_train() or not b.queue.is_empty():
 			continue
@@ -1102,14 +1184,23 @@ func _ai_tick_faedrel(p: Player) -> void:
 
 	# Units: wolves and Dryads (about two wolves to each Dryad), Fae once there's a Moonwell,
 	# a Wisp for every six others, and Treefolk from the Ancient. Queued ones count.
-	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "wisp": 0, "treant": 0}
+	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "wisp": 0, "treant": 0, "tender": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in mine_b:
 		for q in b.queue:
 			if mix.has(q):
 				mix[q] += 1
-	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant
+		if b.type_id == "treantseed":
+			mix.treant += 1
+	for c in planned_builds(p.id):
+		if c.type == "treantseed":
+			mix.treant += 1
+	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant + mix.tender
+	# Treefolk are planted on the Bloom by a Mycolid, one at a time, about one in five.
+	if has_building(p.id, "ancient") and mix.treant * 5 < total and p.minerals >= 275 + 50 \
+			and p.supply_used + _seed_supply(p.id) + 4 <= p.supply_cap:
+		_ai_build(p, "treantseed", workers)
 	for b in mine_b:
 		if not b.can_train() or b.queue.size() >= 2:
 			continue
@@ -1125,8 +1216,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 				if mix.wisp * 6 < total - 3 and b.queue.is_empty():
 					pick = "wisp"
 			"ancient":
-				if mix.treant * 5 < total and p.minerals >= 275 and b.queue.is_empty():
-					pick = "treant"
+				if mix.tender * 6 < total - 2 and b.queue.is_empty():
+					pick = "tender"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 1
 			total += 1
@@ -1915,7 +2006,10 @@ func _tech_btn(id: String, info: Dictionary, name: String, mode: String) -> Dict
 	b.desc = info.get("desc", "")
 	b.time = info.get("time", 0.0)
 	b.supply = info.get("supply", 0)
-	if id.begins_with("train_"):
+	if info.has("becomes"):
+		b.supply = UnitTypes.get_type(info.becomes).supply
+		b.stats = _unit_stats_text(UnitTypes.get_type(info.becomes))
+	elif id.begins_with("train_"):
 		b.stats = _unit_stats_text(info)
 	elif info.has("size"):
 		b.stats = "Health %d   Armor %d   Size %d x %d" % [info.hp, info.get("armor", 0), info.size, info.size]
@@ -2052,7 +2146,7 @@ func run_card_command(id: String) -> void:
 		var type_id := id.trim_prefix("build_")
 		var need := missing_tech(HUMAN, UnitTypes.get_building(type_id))
 		if need != "":
-			announce("Requires a %s." % need, Color(1.0, 0.75, 0.4))
+			announce("Requires %s." % a_an(need), Color(1.0, 0.75, 0.4))
 		elif players[HUMAN].minerals < UnitTypes.get_building(type_id).cost:
 			announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
 		else:
@@ -3234,9 +3328,9 @@ func _help_text() -> String:
 	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \
-			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient. Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
-			+ "Dryads: E Entangle, then click where the roots should burst up   Treefolk: R Root / Uproot   Faedrel units heal and run faster on the Bloom; buildings regrow\n" \
-			+ "Buildings: S train mycolid (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  W moonlit wings (Moonwell, heals units close by)   T treefolk  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
+			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
+			+ "Dryads: E Entangle, then click where the roots should burst up   Treefolk: R Root / Uproot   Faedrel units heal and run faster on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
+			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard (Moonwell, heals units close by)   T grove tender  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
 			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \

@@ -234,6 +234,9 @@ func _draw() -> void:
 			draw_dashed_line(Vector2.ZERO, r, Color(0.4, 1.0, 0.4, 0.8), 2.0, 8.0)
 			draw_circle(r, 6.0, Color(0.4, 1.0, 0.4, 0.8))
 
+	if info().has("becomes"):
+		_draw_seedling(h)
+		return
 	# Walls rising inside scaffolding while under construction, then the finished building.
 	var sprite := type_id
 	if constructing:
@@ -249,6 +252,28 @@ func _draw() -> void:
 		_draw_bar(Vector2(0, minf(top, -h) - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
 
 
+## A planted Treefolk: a ring of roots and moss with the creature growing up out of it, small and
+## dim at first, full size and nearly awake when it's about to walk.
+func _draw_seedling(h: float) -> void:
+	var k := build_progress if constructing else 1.0
+	var unit_id: String = info().becomes
+	var now := Time.get_ticks_msec() * 0.001
+	draw_set_transform(Vector2(0, h * 0.4), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, h * 1.3, Color(0.06, 0.12, 0.05, 0.8))
+	for i in 7:
+		var a := i * TAU / 7.0 + 0.3
+		draw_line(Vector2.from_angle(a) * h * 0.4, Vector2.from_angle(a + 0.25) * h * (1.1 + 0.3 * k), Color(0.22, 0.15, 0.07), 3.0)
+	draw_arc(Vector2.ZERO, h * 1.3, 0.0, TAU, 24, Color(UnitTypes.BLOOM_COLOR, 0.35 + 0.15 * sin(now * 2.0)), 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var r: float = UnitTypes.get_type(unit_id).radius * lerpf(0.35, 1.0, k)
+	var tint := color.lerp(Color(0.35, 0.5, 0.3), 0.6 * (1.0 - k))
+	UnitTypes.draw_body(self, unit_id, Vector2(0, h * 0.2 - r * 0.2), r, Vector2(1, 1).normalized(), tint, _hit_flash)
+	if constructing:
+		_draw_bar(Vector2(0, h + 8), build_progress, Color(0.45, 1.0, 0.6))
+	if hp < max_hp or selected:
+		_draw_bar(Vector2(0, -r * 2.6 - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
+
+
 ## This building's sprite as it looks now (scaffolding while it goes up).
 func sprite_name() -> String:
 	if constructing:
@@ -259,6 +284,10 @@ func sprite_name() -> String:
 ## Draws a building sprite fitted inside `rect` on another canvas (the selection panel),
 ## team-coloured.
 static func draw_portrait(c: CanvasItem, sprite: String, rect: Rect2, color: Color) -> void:
+	var info: Dictionary = UnitTypes.BUILDINGS.get(sprite.get_slice("_", 0), {})
+	if info.has("becomes"):  # a growing Treefolk: draw the creature
+		UnitTypes.draw_body(c, info.becomes, rect.get_center() + Vector2(0, rect.size.y * 0.1), rect.size.y * 0.3, Vector2(1, 1).normalized(), color)
+		return
 	if not _textures.has(sprite):
 		var base := "res://assets/buildings/" + sprite
 		_textures[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]

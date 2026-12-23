@@ -136,6 +136,7 @@ var _slowed := 0.0          # seconds left slowed, and by how much
 var _slowed_by := 0.0
 var _held := 0.0            # seconds left held fast by Entangle's roots (can't move)
 var rooted := false         # a Treefolk with its roots sunk in (Root): can't move, tougher
+var bloom_aura := 0.0      # carries the Bloom this far round it (the Grove Tender)
 var _on_bloom := false      # standing on our own Bloom (faster, regrowing); checked every so often
 var _bloom_check := 0.0
 
@@ -261,6 +262,7 @@ func set_type(id: String) -> void:
 	ability = t.get("ability", "")
 	unarmored_bonus = t.get("unarmored_bonus", 0.0)
 	building_bonus = t.get("building_bonus", 0.0)
+	bloom_aura = t.get("bloom_aura", 0.0)
 	phasing = t.get("phasing", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
@@ -533,7 +535,8 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	if game.invincible and player_id == game.HUMAN:
 		_hit_flash = 1.0  # still flashes, so you can see it shrug the hit off
 		return
-	hp -= UnitTypes.hit_damage(amount, armor)
+	var a: float = armor + (game.bloom_bonus(player_id, "bloom_armor") if _on_bloom else 0.0)
+	hp -= UnitTypes.hit_damage(amount, a)
 	_hit_flash = 1.0
 	if hp <= 0.0:
 		die(attacker_id)
@@ -569,7 +572,7 @@ func _physics_process(delta: float) -> void:
 		if _bloom_check <= 0.0:
 			_bloom_check = 0.25
 			_on_bloom = race == "faedrel" and game.on_bloom(player_id, position)
-		var regen := (UnitTypes.BLOOM_REGEN if _on_bloom else 0.0) + (UnitTypes.ABILITIES.root.regen if rooted else 0.0)
+		var regen: float = (UnitTypes.BLOOM_REGEN + game.bloom_bonus(player_id, "bloom_regen") if _on_bloom else 0.0) + (UnitTypes.ABILITIES.root.regen if rooted else 0.0)
 		if regen > 0.0 and hp < max_hp:
 			hp = minf(hp + regen * delta, max_hp)
 	if _burn_time > 0.0:
@@ -871,7 +874,7 @@ func _engage(delta: float) -> void:
 	var to_t := target.position - position
 	_facing = to_t.normalized()
 	if _cooldown <= 0.0:
-		_cooldown = attack_cooldown
+		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0))
 		_attack_age = 0.0
 		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
 		_shot_time = _shot_total
@@ -1092,6 +1095,26 @@ func _draw_flight() -> Vector2:
 	return Vector2(0.0, -lift)
 
 
+## The Moonwell's blessings show on units standing on the Bloom: green motes rising (Verdant
+## Embrace), gold sparks (Wild Fervor), a ring of glowing moss at the feet (Mossguard).
+func _draw_blessings(body: Vector2) -> void:
+	var ups: Dictionary = game.players[player_id].upgrades
+	if not (ups.has("verdant") or ups.has("wildfervor") or ups.has("mossguard")):
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	if ups.has("mossguard"):
+		draw_set_transform(Vector2(0, radius * 0.35), 0.0, Vector2(1.0, 0.4))
+		draw_arc(Vector2.ZERO, radius * 1.15, 0.0, TAU, 20, Color(0.3, 1.0, 0.55, 0.55), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for kind in [["verdant", Color(0.45, 1.0, 0.6)], ["wildfervor", Color(1.0, 0.82, 0.35)]]:
+		if not ups.has(kind[0]):
+			continue
+		for k in 3:
+			var age := fposmod(now * 0.7 + k / 3.0 + _hover_phase + (0.5 if kind[0] == "wildfervor" else 0.0), 1.0)
+			var x := sin(k * 2.4 + _hover_phase * 3.0 + (1.3 if kind[0] == "wildfervor" else 0.0)) * radius * 0.8
+			draw_circle(body + Vector2(x, radius * 0.4 - age * radius * 2.4), 1.4 * (1.0 - age) + 0.5, Color(kind[1], 0.85 * sin(age * PI)))
+
+
 ## The Baloth's aura: bands of arcane fire wheeling round it at different heights and tilts,
 ## sparks streaming up off them, and a dark glow on the ground beneath.
 func _draw_aura(body: Vector2) -> void:
@@ -1193,6 +1216,8 @@ func _draw() -> void:
 	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant)  # flashes white when hit
 	if UnitTypes.get_type(type_id).get("aura", false):
 		_draw_aura(body)
+	if _on_bloom and race == "faedrel":
+		_draw_blessings(body)
 	if _burn_time > 0.0:
 		_draw_burn(body)
 	if is_held():
