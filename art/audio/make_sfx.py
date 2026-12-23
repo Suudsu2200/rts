@@ -555,6 +555,24 @@ def rite_summon(rng, v):
     return reverb(m.buf, rng, 1.2, 0.3, bright=3000)
 
 
+def blink(rng, v):
+    """Dimensional Blink: space folds. A quick hollow suck down into nothing, then a bright,
+    glassy pop and a scatter of glitter where they land. Short."""
+    m = Mix(0.55)
+    n = n_of(0.16)
+    t = taxis(n)
+    f = 900.0 * (1 - t / 0.16) ** 2 + 120 + 20 * v
+    m.add(fm(f, 1.5, 1.2, n) * np.clip(t / 0.03, 0, 1) * np.clip((0.16 - t) / 0.02, 0, 1), 0.0, 0.35)
+    np_ = n_of(0.3)
+    tp = taxis(np_)
+    root = (520.0, 587.0, 466.0)[v % 3]
+    for ratio, g in ((1.0, 0.4), (2.01, 0.25), (3.0, 0.15)):
+        m.add(fm(root * ratio, 1.41, 0.5, np_) * np.exp(-tp / 0.09), 0.16, g)
+    m.add(biquad(noise(rng, np_), "hp", 3000.0) * np.exp(-tp / 0.04), 0.16, 0.25)
+    sparkle(rng, m, 9, 0.18, 0.25, 0.1)
+    return reverb(m.buf, rng, 0.45, 0.2, bright=7000)
+
+
 def screech(rng, v):
     """A gryphon's battle screech: a raw raptor cry. A harsh, rasping FM tone sweeping up then
     tearing down, a scratch of noise through a sweeping band, short and loud."""
@@ -787,6 +805,7 @@ SOUNDS = {
     "fire_spit": (fire_spit, 6, 0.32),
     "fire_hit": (fire_hit, 6, 0.38),
     "screech": (screech, 4, 0.6),
+    "blink": (blink, 3, 0.55),
     "baloth_smash": (baloth_smash, 5, 0.4),
     "rite_summon": (rite_summon, 2, 1.6),
     "squelch": (squelch, 5, 0.2),

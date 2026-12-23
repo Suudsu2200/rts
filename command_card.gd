@@ -193,6 +193,21 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 					var corner := at + Vector2(sx, sy) * s
 					c.draw_line(corner, corner - Vector2(sx * s * 0.6, 0), col, width)
 					c.draw_line(corner, corner - Vector2(0, sy * s * 0.6), col, width)
+		"blink":  # a faded ring where the Mage was, an arc of sparks, a bright ring where it lands
+			var col := Color(0.62, 0.52, 1.0, alpha)
+			var a := at + Vector2(-s * 0.5, s * 0.45)
+			var d := at + Vector2(s * 0.5, -s * 0.35)
+			c.draw_set_transform(a, 0.0, Vector2(1.0, 0.55))
+			c.draw_arc(Vector2.ZERO, s * 0.42, 0.0, TAU, 20, Color(col, alpha * 0.4), width * 0.7)
+			c.draw_set_transform(d, 0.0, Vector2(1.0, 0.55))
+			c.draw_circle(Vector2.ZERO, s * 0.42, Color(col, alpha * 0.3))
+			c.draw_arc(Vector2.ZERO, s * 0.42, 0.0, TAU, 20, col, width)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			for k in 5:
+				var f := (k + 0.5) / 5.0
+				var p := a.lerp(d, f) + Vector2(0, -sin(f * PI) * s * 0.55)
+				c.draw_circle(p, s * (0.05 + 0.05 * f), Color(0.85, 0.8, 1.0, alpha))
+			c.draw_circle(d + Vector2(0, -s * 0.2), s * 0.14, Color(1, 1, 1, alpha))
 		"rite":  # three violet points round a ring, beams to a horned eye in the middle
 			_draw_rite_icon(c, at, s, alpha)
 		"starfall":  # a violet star with stars streaking down behind it
