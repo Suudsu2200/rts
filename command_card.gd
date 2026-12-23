@@ -210,6 +210,11 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.9, 0), at + Vector2(-s * 0.35, -s * 0.22), at + Vector2(-s * 0.35, s * 0.22)]), Color(0.9, 0.6, 0.1, alpha))
 			for k in 3:
 				c.draw_arc(at + Vector2(-s * 0.4, 0), s * (0.45 + 0.35 * k), -0.6, 0.6, 8, col, 2.0)
+		"offering":  # a curved knife over a drop of blood
+			c.draw_circle(at + Vector2(0, s * 0.45), s * 0.35, Color(0.9, 0.05, 0.05, alpha))
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, s * 0.0), at + Vector2(-s * 0.32, s * 0.35), at + Vector2(s * 0.32, s * 0.35)]), Color(0.9, 0.05, 0.05, alpha))
+			c.draw_line(at + Vector2(-s * 0.8, -s * 0.9), at + Vector2(s * 0.5, -s * 0.15), Color(0.85, 0.85, 0.9, alpha), 3.0)
+			c.draw_line(at + Vector2(-s * 0.9, -s * 1.0), at + Vector2(-s * 0.55, -s * 0.65), Color(0.4, 0.25, 0.15, alpha), 4.0)
 		"entangle":  # roots curling up out of a green ring
 			var g := Color(0.35, 1.0, 0.55, alpha)
 			c.draw_arc(at + Vector2(0, s * 0.55), s * 0.85, PI * 0.05, PI * 0.95, 16, Color(g, alpha * 0.7), 2.0)
@@ -309,6 +314,25 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 					c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, s * 0.1), tip + Vector2(0, -s * 0.2), tip + Vector2(0, s * 0.2)]), Color(0.75, 0.85, 1.0, alpha * 0.8))
 			c.draw_line(at + Vector2(0, -s * 0.3), at + Vector2(0, s * 0.9), Color(0.45, 1.0, 0.6, alpha), 2.0)
 			c.draw_arc(at + Vector2(0, -s * 0.75), s * 0.3, PI * 0.6, PI * 2.1, 12, Color(0.9, 0.95, 1.0, alpha), 2.0)
+		"rabidfangs":  # two yellow fangs dripping froth, red eyes above
+			for k in [-1.0, 1.0]:
+				c.draw_colored_polygon(PackedVector2Array([at + Vector2(k * s * 0.5, -s * 0.2), at + Vector2(k * s * 0.15, -s * 0.2), at + Vector2(k * s * 0.3, s * 0.9)]), Color(0.95, 0.85, 0.45, alpha))
+				c.draw_circle(at + Vector2(k * s * 0.4, -s * 0.7), s * 0.15, Color(1.0, 0.15, 0.05, alpha))
+			c.draw_circle(at + Vector2(s * 0.3, s * 0.95), s * 0.09, Color(0.9, 0.95, 0.8, alpha))
+		"deathfrenzy":  # a skull with a red burst behind it
+			for k in 8:
+				var d := Vector2.from_angle(k * TAU / 8.0)
+				c.draw_line(at + d * s * 0.5, at + d * s * 1.05, Color(1.0, 0.15, 0.05, alpha), 2.5)
+			c.draw_circle(at + Vector2(0, -s * 0.1), s * 0.5, Color(0.9, 0.85, 0.7, alpha))
+			c.draw_rect(Rect2(at + Vector2(-s * 0.25, s * 0.25), Vector2(s * 0.5, s * 0.35)), Color(0.9, 0.85, 0.7, alpha))
+			c.draw_circle(at + Vector2(-s * 0.18, -s * 0.15), s * 0.13, Color(0.6, 0.0, 0.0, alpha))
+			c.draw_circle(at + Vector2(s * 0.18, -s * 0.15), s * 0.13, Color(0.6, 0.0, 0.0, alpha))
+		"infernal_pact":  # a burning pentagram in a ring
+			var pc := Color(1.0, 0.3, 0.05, alpha)
+			c.draw_arc(at, s * 0.95, 0.0, TAU, 28, pc, 2.0)
+			for k in 5:
+				var a0 := -PI / 2 + k * TAU / 5.0
+				c.draw_line(at + Vector2.from_angle(a0) * s * 0.95, at + Vector2.from_angle(a0 + TAU * 2.0 / 5.0) * s * 0.95, pc, 2.0)
 		"ironbark":  # a bark shield banded with iron and a blue rune
 			c.draw_rect(Rect2(at - Vector2(s * 0.7, s * 0.9), Vector2(s * 1.4, s * 1.8)), Color(0.45, 0.32, 0.18, alpha))
 			for y in [-0.55, 0.45]:
@@ -395,6 +419,40 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_line(at + Vector2(-s * 0.25, s * 0.35), at + Vector2(s * 0.25, s * 0.35), dark, 2.0)
 			for k in [-1.0, 1.0]:
 				c.draw_line(at + Vector2(k * s * 0.45, s * 0.6), at + Vector2(k * s * 1.0, s * 0.95), col, 3.0)
+		"hellmaw":  # a fiery pit under a demon's ribs
+			c.draw_circle(at + Vector2(0, s * 0.45), s * 0.75, dark)
+			c.draw_circle(at + Vector2(0, s * 0.45), s * 0.5, Color(1.0, 0.35, 0.05, alpha))
+			for k in 4:
+				var x := -s * 0.75 + k * s * 0.5
+				c.draw_arc(at + Vector2(0, s * 0.2), absf(x) + s * 0.2, PI * 1.05, PI * 1.95, 10, col, 2.5)
+			c.draw_circle(at + Vector2(0, -s * 0.9), s * 0.25, col)
+		"totem":  # a pole stacked with skulls, a fire on top
+			c.draw_rect(Rect2(at + Vector2(-s * 0.1, -s * 0.6), Vector2(s * 0.2, s * 1.6)), Color(0.5, 0.35, 0.22, alpha))
+			for k in 3:
+				c.draw_circle(at + Vector2(0, -s * 0.3 + k * s * 0.45), s * 0.26, col)
+				c.draw_circle(at + Vector2(-s * 0.08, -s * 0.32 + k * s * 0.45), s * 0.06, dark)
+				c.draw_circle(at + Vector2(s * 0.08, -s * 0.32 + k * s * 0.45), s * 0.06, dark)
+			c.draw_circle(at + Vector2(0, -s * 0.85), s * 0.22, Color(1.0, 0.35, 0.05, alpha))
+		"warren":  # a dirt mound full of burrow holes
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, s * 0.85), at + Vector2(-s * 0.75, -s * 0.1), at + Vector2(-s * 0.2, -s * 0.7), at + Vector2(s * 0.45, -s * 0.6), at + Vector2(s * 0.9, 0), at + Vector2(s, s * 0.85)]), col)
+			c.draw_circle(at + Vector2(0, s * 0.55), s * 0.3, dark)
+			c.draw_circle(at + Vector2(-s * 0.45, 0), s * 0.13, dark)
+			c.draw_circle(at + Vector2(s * 0.4, -s * 0.15), s * 0.12, dark)
+		"altar":  # a stepped dais with a bloody slab and horned obelisks
+			c.draw_rect(Rect2(at + Vector2(-s, s * 0.45), Vector2(s * 2.0, s * 0.45)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.6, s * 0.05), Vector2(s * 1.2, s * 0.42)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.45, -s * 0.05), Vector2(s * 0.9, s * 0.12)), Color(0.85, 0.05, 0.05, alpha))
+			for k in [-1.0, 1.0]:
+				c.draw_colored_polygon(PackedVector2Array([at + Vector2(k * s * 0.85, -s * 1.0), at + Vector2(k * s * 1.0, s * 0.45), at + Vector2(k * s * 0.7, s * 0.45)]), col)
+		"nest":  # a heap with glowing eggs
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, s * 0.8), at + Vector2(-s * 0.6, -s * 0.2), at + Vector2(0, -s * 0.5), at + Vector2(s * 0.6, -s * 0.2), at + Vector2(s, s * 0.8)]), col)
+			for p in [Vector2(-0.4, 0.3), Vector2(0.1, 0.0), Vector2(0.45, 0.4), Vector2(-0.05, 0.55)]:
+				c.draw_circle(at + p * s, s * 0.2, Color(0.5, 1.0, 0.15, alpha))
+		"bonespire":  # a spire of vertebrae with a fire at its crest
+			for k in 5:
+				var w := s * (0.55 - 0.08 * k)
+				c.draw_rect(Rect2(at + Vector2(-w * 0.5, s * 0.75 - k * s * 0.35), Vector2(w, s * 0.25)), col)
+			c.draw_circle(at + Vector2(0, -s * 1.0), s * 0.22, Color(1.0, 0.35, 0.05, alpha))
 		_:  # depot
 			c.draw_rect(Rect2(at - Vector2(s, s) * 0.7, Vector2(s, s) * 1.4), col)
 			c.draw_line(at + Vector2(-s * 0.5, 0), at + Vector2(s * 0.5, 0), dark, 2.5)

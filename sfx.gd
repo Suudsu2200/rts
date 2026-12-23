@@ -45,6 +45,19 @@ const SOUNDS := {
 	"root": [2, -9.0, 1500.0, 1.03],             # a Treefolk roots or uproots
 	"call": [2, -9.0, 99999.0, 1.0],             # a Faedrel unit or building is ready (always heard)
 	"seed": [3, -11.0, 1500.0, 1.04],            # a seed is planted; a Dryad gathers Entangle
+	# The Abyssal Horde
+	"cackle": [2, -9.0, 99999.0, 1.0],           # an Abyssal unit or building is ready (always heard)
+	"gnaw": [6, -14.0, 1200.0, 1.1],             # a Gnawer or Broodling bites
+	"sling": [6, -14.0, 1300.0, 1.08],           # a Slinger lets fly
+	"sling_hit": [6, -15.0, 1200.0, 1.1],        # the stone strikes
+	"shade_claw": [5, -12.0, 1400.0, 1.07],      # a Shade rakes
+	"brood_spit": [4, -11.0, 1400.0, 1.07],      # a Broodmother spits
+	"brood_hit": [4, -13.0, 1300.0, 1.08],       # the ichor splats
+	"hellbolt": [5, -11.0, 1500.0, 1.06],        # a Hellpriest hurls hellfire
+	"hellbolt_hit": [5, -12.0, 1300.0, 1.08],    # the hellfire bursts
+	"offering_charge": [3, -11.0, 1500.0, 1.03], # a Hellpriest raises the knife
+	"offering": [3, -5.0, 2000.0, 1.04],         # the Blood Offering
+	"pit_summon": [3, -8.0, 1800.0, 1.04],       # a Drudge is thrown into the pit
 }
 
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]

@@ -112,6 +112,7 @@ var _heal_sound := 0.0  # seconds until the healing chime plays again
 # Abilities (the Mage's Starfall).
 var ability := ""         # id in UnitTypes.ABILITIES, or "" for none
 var ability_cd := 0.0     # seconds until the ability can be used again
+var cast_on = null         # a Blood Offering's chosen victim: the cast follows it if it moves
 var _cast_t := -1.0       # seconds into the cast animation; negative while not casting
 var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
 var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
@@ -137,6 +138,13 @@ var _slowed_by := 0.0
 var _stunned := 0.0         # seconds left stunned (Battle Screech): can't move, attack or cast
 var _held := 0.0            # seconds left held fast by Entangle's roots (can't move)
 var rooted := false         # a Treefolk with its roots sunk in (Root): can't move, tougher
+var life := 0.0            # Abyssal timed units: seconds left before it drops dead (0: no limit)
+var life_max := 0.0
+var lifesteal := 0.0       # heals this fraction of the damage it deals (the Shade)
+var brood_of = null        # a Broodling: the Broodmother whose spit it crawled out of
+var _bloodlust := 0.0      # seconds left in a Bloodlust (Blood Offering, Death Frenzy)
+var _bloodlust_haste := 0.0
+var _bloodlust_speed := 0.0
 var bloom_aura := 0.0      # carries the Bloom this far round it (the Grove Tender)
 var _on_bloom := false      # standing on our own Bloom (faster, regrowing); checked every so often
 var _bloom_check := 0.0
@@ -159,6 +167,9 @@ func apply_upgrade(id: String) -> void:
 	attack_range += up.get("range", 0)
 	slow = up.get("slow", slow)
 	bounces += up.get("bounces", 0)
+	if life_max > 0.0:
+		life += up.get("life", 0.0)
+		life_max += up.get("life", 0.0)
 	if up.get("flying", false):
 		flying = true
 		z_index = 2  # drawn over everything on the ground
@@ -243,7 +254,20 @@ func speed_now() -> float:
 		k *= 1.0 - _slowed_by
 	if _on_bloom:
 		k *= 1.0 + UnitTypes.BLOOM_SPEED
+	if _bloodlust > 0.0:
+		k *= 1.0 + _bloodlust_speed
 	return speed * k
+
+
+## Bloodlust (the Hellpriest's Blood Offering, or Death Frenzy): attacks `haste` faster and moves
+## `move` faster for `time` seconds. A stronger or longer one replaces a weaker one.
+func bloodlust(time: float, haste: float, move: float) -> void:
+	if dead:
+		return
+	_bloodlust = maxf(_bloodlust, time)
+	_bloodlust_haste = maxf(_bloodlust_haste, haste)
+	_bloodlust_speed = maxf(_bloodlust_speed, move)
+	_cooldown = minf(_cooldown, attack_cooldown / (1.0 + _bloodlust_haste))
 
 
 ## Call before adding to the tree.
@@ -274,6 +298,9 @@ func set_type(id: String) -> void:
 	unarmored_bonus = t.get("unarmored_bonus", 0.0)
 	building_bonus = t.get("building_bonus", 0.0)
 	bloom_aura = t.get("bloom_aura", 0.0)
+	life = t.get("life", 0.0)
+	life_max = life
+	lifesteal = t.get("lifesteal", 0.0)
 	phasing = t.get("phasing", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
@@ -521,6 +548,7 @@ func command_cast(point: Vector2) -> void:
 	_stop_work()
 	order = Order.CAST
 	goal = point
+	cast_on = game.offering_victim(self, point) if ability == "offering" else null
 	target = null
 	_reset_progress()
 
@@ -593,6 +621,17 @@ func _physics_process(delta: float) -> void:
 			if hp <= 0.0:
 				die(_burn_by)
 				return
+	if life_max > 0.0:
+		life -= delta
+		if life <= 0.0:
+			game.on_unit_expired(self)
+			die(-1)  # its time is up: it crumbles away
+			return
+	if _bloodlust > 0.0:
+		_bloodlust = maxf(_bloodlust - delta, 0.0)
+		if _bloodlust <= 0.0:
+			_bloodlust_haste = 0.0
+			_bloodlust_speed = 0.0
 	if _stunned > 0.0:
 		_stunned = maxf(_stunned - delta, 0.0)
 		queue_redraw()
@@ -743,6 +782,8 @@ func _do_place(delta: float) -> void:
 	var p := plan
 	plan = {}
 	var b = game.found_building(self, p)
+	if dead:
+		return  # a Drudge: thrown into the pit to summon it
 	if b == null:
 		order = Order.IDLE
 		for cmd in cmd_queue:
@@ -831,6 +872,8 @@ func _work(delta: float, at: Vector2) -> void:
 func _do_cast(delta: float) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[ability]
 	var t := UnitTypes.get_type(type_id)
+	if cast_on != null and game.is_valid_target(cast_on) and _cast_t < 0.0:
+		goal = cast_on.position  # follow the chosen victim until the knife comes down
 	if _cast_t < 0.0:
 		if position.distance_to(goal) > ab.range:
 			_navigate(goal, delta)
@@ -889,7 +932,7 @@ func _engage(delta: float) -> void:
 	var to_t := target.position - position
 	_facing = to_t.normalized()
 	if _cooldown <= 0.0:
-		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0))
+		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste)
 		_attack_age = 0.0
 		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
 		_shot_time = _shot_total
@@ -904,7 +947,11 @@ func _engage(delta: float) -> void:
 			game.burst(self, target)  # a Wisp: it bursts on its target, and is gone
 			return
 		var smash_at: Vector2 = target.position
-		target.take_damage(attack_damage(target), player_id)
+		var dealt: float = attack_damage(target)
+		target.take_damage(dealt, player_id)
+		if lifesteal > 0.0:
+			hp = minf(hp + UnitTypes.hit_damage(dealt, target.armor) * lifesteal, max_hp)
+			game.on_lifesteal(self, target)
 		if slow > 0.0 and not target.is_building:
 			target.apply_slow(slow, slow_time)
 		if target.dead and not target.is_building:
@@ -927,6 +974,8 @@ func _land_orb() -> void:
 			if o.player_id != player_id and not o.dead and o.position.distance_to(_shot_to) <= info.splash + o.radius:
 				o.ignite(info.burn_dps, info.burn_time, player_id)
 	t.take_damage(attack_damage(t), player_id)
+	if info.has("brood"):
+		game.spawn_brood(self, _shot_to)  # a Broodling crawls out of the ichor
 	if t.dead and not t.is_building:
 		kills += 1
 	if info.has("bounce") and bounces > 0:
@@ -1110,6 +1159,42 @@ func _draw_flight() -> Vector2:
 	return Vector2(0.0, -lift)
 
 
+## The Horde's marks: a Bloodlust's red haze and rising blood drops, a timed unit's life
+## running out (a dark ring at its feet that drains away, flickering in the last seconds),
+## Rabid Fangs' burning eyes and the Infernal Pact's sigil under a Hellpriest.
+func _draw_abyssal(body: Vector2) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	if _bloodlust > 0.0:
+		var f := clampf(_bloodlust / 2.0, 0.3, 1.0)
+		draw_set_transform(Vector2(0, radius * 0.2), 0.0, Vector2(1.0, 0.6))
+		draw_circle(Vector2.ZERO, radius * 1.35, Color(1.0, 0.05, 0.02, 0.22 * f))
+		draw_arc(Vector2.ZERO, radius * 1.35, 0.0, TAU, 20, Color(1.0, 0.15, 0.05, 0.7 * f), 1.5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for k in 3:
+			var ph := fposmod(now * 1.3 + k / 3.0 + _hover_phase, 1.0)
+			var p := body + Vector2(sin(k * 2.1 + _hover_phase) * radius * 0.8, radius * 0.3 - ph * radius * 2.0)
+			draw_circle(p, 1.6 * (1.0 - ph) + 0.5, Color(1.0, 0.1, 0.05, 0.9 * (1.0 - ph)))
+	if life_max > 0.0:
+		var frac := clampf(life / life_max, 0.0, 1.0)
+		var a := 0.55 if life > 3.0 else 0.55 * (0.5 + 0.5 * sin(now * 18.0))
+		draw_set_transform(Vector2(0, radius * 0.35), 0.0, Vector2(1.0, 0.55))
+		draw_arc(Vector2.ZERO, radius + 2.0, -PI / 2, -PI / 2 + TAU * frac, 20, Color(0.55, 0.15, 0.85, a), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if type_id == "gnawer" and game.players[player_id].upgrades.has("rabidfangs"):
+		var e := Color(1.0, 0.2, 0.05, 0.6 + 0.3 * sin(now * 9.0 + _hover_phase))
+		var head := body + _facing * radius * 0.9 + Vector2(0, -radius * 0.5)
+		draw_circle(head, 2.6, Color(e, 0.35))
+		draw_circle(head, 1.2, e)
+	if type_id == "hellpriest" and game.players[player_id].upgrades.has("infernal_pact"):
+		draw_set_transform(Vector2(0, radius * 0.4), now * 0.6, Vector2(1.0, 0.55))
+		var c := Color(0.75, 0.25, 1.0, 0.6)
+		draw_arc(Vector2.ZERO, radius * 1.25, 0.0, TAU, 24, c, 1.2)
+		for k in 5:
+			var a0 := k * TAU / 5.0
+			draw_line(Vector2.from_angle(a0) * radius * 1.25, Vector2.from_angle(a0 + TAU * 2.0 / 5.0) * radius * 1.25, Color(c, 0.4), 1.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 ## Stunned: little stars wheeling round the head.
 func _draw_stun(body: Vector2) -> void:
 	var now := Time.get_ticks_msec() * 0.001
@@ -1245,6 +1330,8 @@ func _draw() -> void:
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
 		_draw_blessings(body)
+	if race == "abyssal":
+		_draw_abyssal(body)
 	if _burn_time > 0.0:
 		_draw_burn(body)
 	if _stunned > 0.0:

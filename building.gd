@@ -206,7 +206,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			builder = null
 	else:
-		if grown and hp < max_hp:
+		if grown and hp < max_hp and info().get("race", "") == "faedrel":
 			hp = minf(hp + UnitTypes.REGROWTH * delta, max_hp)  # bark knits itself back
 		if info().has("heal_aura"):
 			_heal_aura(delta)

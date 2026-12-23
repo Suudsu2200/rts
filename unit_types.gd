@@ -56,7 +56,7 @@ const TYPES := {
 		"attack": "mage_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.4,
 		"cast": "mage_cast", "cast_frames": 8, "cast_time": 0.9, "cast_hit": 0.75,
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
-		"ability": "starfall",
+		"ability": "starfall", "rite_upgrade": "forbidden_rite",
 		"cost": 125, "time": 28.0, "supply": 2, "key": "M"},
 	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it spits
 	## gobs of fire. shot_style "fire": the gob arcs to the target and lands after shot_time,
@@ -91,7 +91,7 @@ const TYPES := {
 	## aura: drawn with arcane energy swirling around it. building_bonus: extra damage to
 	## structures, as a fraction (3.0 = +300%). phasing: walks through other units and they
 	## through it (terrain and buildings still block it).
-	"baloth": {"name": "Baloth", "desc": "A towering demon summoned by the Forbidden Rite. Slow, all but unstoppable; every blow smashes the ground around its foe.",
+	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon summoned by the Forbidden Rite. Slow, all but unstoppable; every blow smashes the ground around its foe.",
 		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 50, "sight": 300,
 		"smash": 48.0, "aura": true, "building_bonus": 3.0, "phasing": true,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
@@ -196,6 +196,79 @@ const TYPES := {
 		"cast": "gryphon_cast", "cast_frames": 8, "cast_time": 0.7, "cast_hit": 0.45,
 		"attack_sound": "wolf_bite", "ability": "screech",
 		"cost": 300, "time": 50.0, "supply": 4, "key": "G"},
+	# --- The Abyssal Horde (docs/abyssal.md): goblins, shades and vermin under demon overlords.
+	"drudge": {"name": "Goblin Drudge", "desc": "A goblin slave. Gathers minerals, and is thrown into the pit to summon each new building.",
+		"race": "abyssal", "worker": true,
+		"hp": 40, "armor": 0, "damage": 5, "cooldown": 1.07, "range": 4, "speed": 104, "sight": 208,
+		"radius": 8, "shape": "round", "barrel": [1.0, 0.45, 1],
+		"sprite": "drudge", "sprite_scale": 1.15,
+		"walk": "drudge_walk", "walk_frames": 8, "walk_stride": 0.587,
+		"attack": "drudge_work", "attack_frames": 8, "attack_time": 1.07, "attack_hit": 0.45,
+		"attack_sound": "clank",
+		"cost": 40, "time": 10.0, "supply": 1, "key": "S"},
+	## batch: how many come out per training. life: seconds before it drops dead by itself
+	## (timed life; no supply, so swarms of them don't block an army).
+	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail, and rot away after 50 s: spend them. Use no supply.",
+		"race": "abyssal", "batch": 3, "life": 50.0,
+		"hp": 35, "armor": 0, "damage": 6, "cooldown": 0.8, "range": 4, "speed": 125, "sight": 200,
+		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
+		"sprite": "gnawer", "sprite_scale": 1.3,
+		"walk": "gnawer_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "gnawer_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
+		"attack_sound": "gnaw",
+		"cost": 75, "time": 20.0, "supply": 0, "key": "G"},
+	"slinger": {"name": "Goblin Slinger", "desc": "A scrawny goblin with a sling. Cheap and frail, but there are always more of them.",
+		"race": "abyssal",
+		"hp": 42, "armor": 0, "damage": 7, "cooldown": 0.9, "range": 130, "speed": 92, "sight": 240,
+		"radius": 8, "shape": "round", "barrel": [1.0, 0.35, 1],
+		"sprite": "slinger", "sprite_scale": 1.15, "muzzle": Vector3(0.4, -0.2, 1.4),
+		"walk": "slinger_walk", "walk_frames": 8, "walk_stride": 0.685,
+		"attack": "slinger_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.55,
+		"shot_style": "orb", "shot_time": 0.22, "shot_color": Color(0.45, 0.4, 0.35),
+		"attack_sound": "sling", "impact_sound": "sling_hit",
+		"cost": 40, "time": 14.0, "supply": 1, "key": "L"},
+	## phasing: slips through other units. lifesteal: heals this fraction of the damage it deals.
+	"shade": {"name": "Shade", "desc": "A wraith of living shadow. Drifts through other units and drinks the life of what it claws: heals half the damage it deals.",
+		"race": "abyssal", "requires": "altar", "phasing": true, "lifesteal": 0.5,
+		"hp": 100, "armor": 0, "damage": 12, "cooldown": 1.0, "range": 6, "speed": 112, "sight": 240,
+		"radius": 9, "shape": "round", "barrel": [1.0, 0.4, 1],
+		"sprite": "shade", "sprite_scale": 1.2, "hover": true,
+		"walk": "shade_walk", "walk_frames": 8, "walk_stride": 0.0,
+		"attack": "shade_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.5,
+		"attack_sound": "shade_claw",
+		"cost": 100, "time": 26.0, "supply": 2, "key": "H"},
+	## brood: what crawls out where its spit lands (a timed unit, at most brood_max per mother alive).
+	"broodmother": {"name": "Broodmother", "desc": "A bloated spider-thing from the deep pits. Slow and tough; spits ichor, and a Broodling crawls out wherever it lands.",
+		"race": "abyssal", "brood": "broodling", "brood_max": 4,
+		"hp": 360, "armor": 1, "damage": 16, "cooldown": 2.0, "range": 140, "speed": 62, "sight": 280,
+		"radius": 15, "shape": "round", "barrel": [1.5, 0.6, 1],
+		"sprite": "broodmother", "sprite_scale": 0.8, "muzzle": Vector3(0.75, 0.0, 0.5), "portrait_scale": 0.8,
+		"walk": "broodmother_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "broodmother_attack", "attack_frames": 6, "attack_time": 0.9, "attack_hit": 0.55,
+		"shot_style": "orb", "shot_time": 0.45, "shot_color": Color(0.4, 0.95, 0.1),
+		"attack_sound": "brood_spit", "impact_sound": "brood_hit",
+		"cost": 225, "time": 45.0, "supply": 4, "key": "B"},
+	"broodling": {"name": "Broodling", "desc": "A Broodmother's spawn: a skittering little biter that lives 12 s.",
+		"race": "abyssal", "life": 12.0,
+		"hp": 22, "armor": 0, "damage": 4, "cooldown": 0.7, "range": 4, "speed": 130, "sight": 180,
+		"radius": 5, "shape": "round", "barrel": [1.0, 0.4, 1],
+		"sprite": "broodmother", "sprite_scale": 1.0,
+		"walk": "broodmother_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "broodmother_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.55,
+		"attack_sound": "gnaw",
+		"cost": 0, "time": 1.0, "supply": 0, "key": ""},
+	## rite_upgrade: with this upgrade, three of them can perform the Rite and summon a Baloth.
+	"hellpriest": {"name": "Hellpriest", "desc": "A goblin elder in the demons' service. Hurls hellfire. Blood Offering (F): sacrifice one of your units to drive the others round it into a Bloodlust. With the Infernal Pact, three together can summon a Baloth.",
+		"race": "abyssal", "rite_upgrade": "infernal_pact",
+		"hp": 65, "armor": 0, "damage": 11, "cooldown": 1.4, "range": 150, "speed": 72, "sight": 260,
+		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
+		"sprite": "hellpriest", "sprite_scale": 1.1, "muzzle": Vector3(0.7, -0.3, 1.5),
+		"walk": "hellpriest_walk", "walk_frames": 8, "walk_stride": 0.783,
+		"attack": "hellpriest_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
+		"cast": "hellpriest_cast", "cast_frames": 8, "cast_time": 0.8, "cast_hit": 0.6,
+		"shot_style": "orb", "shot_time": 0.32, "shot_color": Color(1.0, 0.25, 0.05),
+		"attack_sound": "hellbolt", "impact_sound": "hellbolt_hit", "ability": "offering",
+		"cost": 125, "time": 30.0, "supply": 2, "key": "P"},
 }
 
 ## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
@@ -206,6 +279,8 @@ const RACES := {
 		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
 		"build": ["lantern", "hollow", "grove", "moonwell", "thornspire", "ancient", "treantseed"]},
+	"abyssal": {"name": "Abyssal", "hq": "hellmaw", "worker": "drudge", "supply": "totem", "ready": "cackle",
+		"build": ["totem", "warren", "hellmaw", "altar", "bonespire", "nest"]},
 }
 
 ## The Bloom (Faedrel): glowing moss around every Faedrel building (its "bloom" radius in px,
@@ -228,9 +303,15 @@ static func race_of(id: String) -> String:
 	return UPGRADES[id].get("race", "human") if UPGRADES.has(id) else "human"
 
 
-## Faedrel buildings grow by themselves (no worker needs to stay) and spread the Bloom.
+## Faedrel buildings grow by themselves (no worker needs to stay) and spread the Bloom; Abyssal
+## ones are summoned and also rise by themselves (see is_summoned).
 static func is_grown(building_id: String) -> bool:
-	return BUILDINGS[building_id].get("race", "human") == "faedrel"
+	return BUILDINGS[building_id].get("race", "human") in ["faedrel", "abyssal"]
+
+
+## Abyssal buildings are summoned: the Drudge that founds one is sacrificed to the pit.
+static func is_summoned(building_id: String) -> bool:
+	return BUILDINGS[building_id].get("race", "human") == "abyssal"
 
 
 static func is_hq(building_id: String) -> bool:
@@ -263,6 +344,11 @@ const ABILITIES := {
 		"stun": 1.6, "damage": 8.0, "cooldown": 24.0, "color": Color(1.0, 0.85, 0.45)},
 	"root": {"name": "Root", "key": "R", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
 		"color": Color(0.55, 0.8, 0.3)},
+	## The Hellpriest's Blood Offering: aimed at one of your own units (within pick px of the
+	## point). It dies, and every one of your units within radius px of it flies into a Bloodlust
+	## for `time` seconds: haste faster attacks, speed faster movement.
+	"offering": {"name": "Blood Offering", "key": "F", "range": 170.0, "radius": 130.0, "pick": 40.0,
+		"time": 10.0, "haste": 0.5, "speed": 0.3, "cooldown": 15.0, "color": Color(1.0, 0.12, 0.08)},
 }
 
 ## size is the footprint in map cells (Terrain.CELL px). supply is what the finished building provides.
@@ -328,6 +414,34 @@ const BUILDINGS := {
 		"race": "faedrel", "becomes": "treant", "bloom": 0.0, "requires": "ancient",
 		"hp": 250, "armor": 1, "size": 1, "cost": 275, "time": 42.0, "supply": 0, "sight": 200,
 		"trains": [], "key": "E"},
+
+	# --- The Abyssal Horde: summoned, not built (UnitTypes.is_summoned). A Drudge is thrown into
+	# the pit: the building claws its way up out of a hellfire rift by itself, and the Drudge is gone.
+	"hellmaw": {"name": "Hellmaw", "desc": "The heart of an Abyssal base: a burning pit under a demon's ribs. Trains Goblin Drudges, who bring it their minerals.",
+		"race": "abyssal", "hq": true, "dropoff": true,
+		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
+		"trains": ["drudge"], "key": "H"},
+	"totem": {"name": "Skull Totem", "desc": "Provides 8 supply.",
+		"race": "abyssal",
+		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 20.0, "supply": 8, "sight": 234,
+		"trains": [], "key": "S"},
+	"warren": {"name": "Goblin Warren", "desc": "A burrowed mound. Trains Gnawers (three to a litter), Goblin Slingers, and Shades once there's a Blood Altar; researches Rabid Fangs.",
+		"race": "abyssal",
+		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
+		"trains": ["gnawer", "slinger", "shade"], "researches": ["rabidfangs"], "key": "W"},
+	"bonespire": {"name": "Bone Spire", "desc": "Base defense. Hurls bone shards at enemies in range.",
+		"race": "abyssal", "requires": "warren",
+		"hp": 380, "armor": 1, "size": 1, "cost": 125, "time": 32.0, "supply": 0, "sight": 300,
+		"trains": [], "key": "T",
+		"damage": 11, "cooldown": 1.0, "range": 175, "shot_time": 0.14, "muzzle_height": 48.0},
+	"altar": {"name": "Blood Altar", "desc": "A stepped dais running with blood. Trains Hellpriests; researches Death Frenzy and the Infernal Pact.",
+		"race": "abyssal", "requires": "warren",
+		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
+		"trains": ["hellpriest"], "researches": ["deathfrenzy", "infernal_pact"], "key": "A"},
+	"nest": {"name": "Brood Nest", "desc": "A heap of webbed rubble full of glowing eggs. Trains Broodmothers.",
+		"race": "abyssal", "requires": "altar",
+		"hp": 900, "armor": 1, "size": 2, "cost": 200, "time": 50.0, "supply": 0, "sight": 260,
+		"trains": ["broodmother"], "key": "N"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -390,6 +504,15 @@ const UPGRADES := {
 		"race": "faedrel", "unit": "", "visual": false, "bloom_armor": 2, "cost": 150, "time": 65.0, "key": "G"},
 	"ironbark": {"name": "Ironbark", "effect": "Treefolk are plated in iron-hard bark: +2 armor and +60 health.",
 		"race": "faedrel", "unit": "treant", "armor": 2, "hp": 60, "cost": 175, "time": 75.0, "key": "I"},
+	## The Abyssal Horde's. life: seconds added to a timed unit's life.
+	"rabidfangs": {"name": "Rabid Fangs", "effect": "Gnawers froth with rabies: +2 damage and they live 15 s longer. Their eyes burn brighter.",
+		"race": "abyssal", "unit": "gnawer", "visual": false, "damage": 2, "life": 15.0, "cost": 100, "time": 50.0, "key": "R"},
+	## frenzy: whenever one of your units is slain by a foe, your units within frenzy_range px of
+	## it fly into a Bloodlust for frenzy seconds.
+	"deathfrenzy": {"name": "Death Frenzy", "effect": "Whenever one of your units is slain, your units close by fly into a Bloodlust for 3 s.",
+		"race": "abyssal", "unit": "", "visual": false, "frenzy": 3.0, "frenzy_range": 100.0, "cost": 150, "time": 60.0, "key": "D"},
+	"infernal_pact": {"name": "Infernal Pact", "effect": "Three Hellpriests together can perform the Rite (R): they channel for 5 s and give their lives to summon a Baloth.",
+		"race": "abyssal", "unit": "hellpriest", "visual": false, "cost": 250, "time": 90.0, "key": "I"},
 }
 const UPGRADE_VARIANT := "_up"
 const SUPPLY_MAX := 200
