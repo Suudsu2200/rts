@@ -625,12 +625,7 @@ func _draw() -> void:
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
 		if arrow:
-			# An arrow in flight: dark shaft, steel head, white fletching.
-			var at := muzzle.lerp(to, 1.0 - _shot_time / _shot_total)
-			var dir := (to - muzzle).normalized()
-			draw_line(at - dir * 10.0, at, Color(0.35, 0.22, 0.1), 1.6)
-			draw_line(at - dir * 1.0, at + dir * 2.5, Color(0.85, 0.87, 0.9), 2.2)
-			draw_line(at - dir * 10.0, at - dir * 7.0, Color(1, 1, 1, 0.9), 2.4)
+			pass  # arrows fly in world space with a trail: main.gd's "arrow" effect
 		else:
 			var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
 			draw_line(muzzle, to, Color(shot, 0.9), 2.0)

@@ -756,7 +756,13 @@ func on_unit_killed(u, killer_id: int) -> void:
 func on_unit_fired(u, _target) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
 		return
-	sfx.play(UnitTypes.get_type(u.type_id).get("attack_sound", "clank"), u.position)
+	var t: Dictionary = UnitTypes.get_type(u.type_id)
+	sfx.play(t.get("attack_sound", "clank"), u.position)
+	if t.get("shot_style", "") == "arrow":
+		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
+		var flight: float = t.get("shot_time", 0.08)
+		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight,
+				"color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
 
 
 ## A worker's pick lands while mining or building.
@@ -1532,6 +1538,39 @@ func _mark(thing, color: Color) -> void:
 	_effects.append({"kind": "mark", "pos": thing.position, "target": thing, "color": color, "t": 0.0, "dur": MARK_TIME})
 
 
+const ARROW_TRAIL_FADE := 0.3  # how long an arrow's streak lingers after the arrow passes
+const ARROW_TRAIL_SEGMENTS := 14
+
+
+## A fast arrow streaking ahead of a fading trail of light: each bit of the trail fades out
+## ARROW_TRAIL_FADE seconds after the arrow passed it, so the shot reads as quick and powerful
+## but stays easy to follow.
+func _draw_arrow(e: Dictionary) -> void:
+	var from: Vector2 = e.pos
+	var to: Vector2 = e.to
+	var flight: float = e.flight
+	var reach: float = clampf(e.t / flight, 0.0, 1.0)  # how far along its path the arrow has got
+	var z := 1.0 / camera.zoom.x
+	for i in ARROW_TRAIL_SEGMENTS:
+		var s0 := reach * i / ARROW_TRAIL_SEGMENTS
+		var s1 := reach * (i + 1) / ARROW_TRAIL_SEGMENTS
+		var passed: float = e.t - (s0 + s1) * 0.5 * flight
+		var a := clampf(1.0 - passed / ARROW_TRAIL_FADE, 0.0, 1.0)
+		if a <= 0.0:
+			continue
+		var p0 := from.lerp(to, s0)
+		var p1 := from.lerp(to, s1)
+		overlay.draw_line(p0, p1, Color(1.0, 0.82, 0.45, 0.45 * a), 1.0 + 3.5 * a + z)   # warm glow
+		overlay.draw_line(p0, p1, Color(1.0, 0.98, 0.88, 0.95 * a * a), 0.5 + 1.3 * a)    # bright core
+	if e.t < flight:
+		# The arrow itself: dark shaft, steel head, white fletching.
+		var at := from.lerp(to, reach)
+		var dir := (to - from).normalized()
+		overlay.draw_line(at - dir * 10.0, at, Color(0.35, 0.22, 0.1), 1.6)
+		overlay.draw_line(at - dir * 1.0, at + dir * 2.5, Color(0.85, 0.87, 0.9), 2.2)
+		overlay.draw_line(at - dir * 10.0, at - dir * 7.0, Color(1, 1, 1, 0.9), 2.4)
+
+
 const MARK_TIME := 0.9
 const MARK_FLASHES := 3
 
@@ -1562,6 +1601,8 @@ func _draw_overlay() -> void:
 				overlay.draw_arc(e.pos, lerpf(14.0, 3.0, k), 0.0, TAU, 16, Color(e.color, 1.0 - k), 2.0)
 			"mark":
 				_draw_mark(e, k)
+			"arrow":
+				_draw_arrow(e)
 			"death":
 				overlay.draw_circle(e.pos, lerpf(8.0, 26.0, k), Color(1.0, 0.85, 0.5, 0.5 * (1.0 - k) * (1.0 - k)))
 				overlay.draw_arc(e.pos, lerpf(6.0, 28.0, k), 0.0, TAU, 20, Color(e.color.lightened(0.3), 1.0 - k), 2.5)

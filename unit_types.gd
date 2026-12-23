@@ -24,7 +24,7 @@ const TYPES := {
 		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
 		"walk": "archer_walk", "walk_frames": 8, "walk_stride": 1.386,
 		"attack": "archer_attack", "attack_frames": 6, "attack_time": 0.61,
-		"shot_style": "arrow", "shot_time": 0.16, "attack_sound": "bow", "impact_sound": "arrow_hit",
+		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
 		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
 		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
