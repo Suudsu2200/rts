@@ -23,7 +23,7 @@ const PLAYER_NAMES := ["Blue (You)", "Red"]
 # Command Center centre cells: the two players start in the high-ground mains of opposite
 # corners. Every other base site (terrain.gd base_sites(): the other mains, the naturals and
 # the thirds) is a free expansion with its own minerals.
-const START_CELLS := [Vector2i(7, 72), Vector2i(72, 7)]
+const START_CELLS := [Vector2i(9, 90), Vector2i(90, 9)]  # Terrain.play_cell of design cells (7,72), (72,7)
 
 const CAM_SPEED := 1100.0  # arrow-key panning, in screen pixels per second
 const EDGE_SPEED := 1500.0  # edge panning speed with the mouse right at the window edge
@@ -882,7 +882,7 @@ func _ai_find_spot_on(p: Player, type_id: String, same_level: bool):
 	var corner := Vector2(-1 if c.x < Terrain.HALF else 1, -1 if c.y < Terrain.HALF else 1).normalized()
 	var s: int = UnitTypes.get_building(type_id).size
 	var home := terrain.level_of(c)
-	for ring in range(3, 16):
+	for ring in range(3, 20):
 		var options := []
 		for dy in range(-ring, ring + 1):
 			for dx in range(-ring, ring + 1):

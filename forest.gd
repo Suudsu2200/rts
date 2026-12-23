@@ -207,17 +207,17 @@ func _draw_trees(canvas: Node2D) -> void:
 				var roll := rng.randf()
 				var kinds: Array = AUTUMN if roll < 0.06 else (PINES if roll < 0.26 else TREES)
 				# The canopy sits above the base, so the base goes a little below the cell centre.
-				var size := rng.randf_range(1.2, 1.5)  # canopies overlap their neighbours: dense forest
+				var size: float = rng.randf_range(1.2, 1.5) * terrain.CELL / 40.0  # canopies overlap their neighbours: dense forest
 				var base := center + Vector2(rng.randf_range(-6, 6), 24.0 * size + rng.randf_range(-5, 5))
 				placed.append([kinds[rng.randi() % kinds.size()], base, size])
 			elif terrain.is_cliff_cell(c):
-				if rng.randf() < 0.4:  # boulders tumbled along the cliffs
+				if rng.randf() < 0.3:  # boulders tumbled along the cliffs
 					var tex: Texture2D = CLUTTER[rng.randi() % 3]
 					var base := center + Vector2(rng.randf_range(-12, 12), rng.randf_range(-8, 14))
 					placed.append([tex, base, rng.randf_range(0.55, 0.9)])
 			elif terrain.is_ramp_cell(c):
 				pass
-			elif not terrain.is_path_cell(c) and rng.randf() < 0.045:
+			elif not terrain.is_path_cell(c) and rng.randf() < 0.045 * pow(terrain.CELL / 40.0, 2.0):
 				var tex: Texture2D = CLUTTER[rng.randi() % CLUTTER.size()]
 				var base := center + Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
 				placed.append([tex, base, rng.randf_range(0.45, 0.7)])

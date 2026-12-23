@@ -6,7 +6,7 @@ const Terrain = preload("res://terrain.gd")
 ## Crystal clusters rendered by art/blender/buildings.py: crystal_<variant>_<stage>.png, stage 0
 ## full to 2 nearly mined out, each with its shadow, anchored on the cell centre.
 const SpriteInfo = preload("res://assets/buildings/sprite_info.gd")
-const SPRITE_SCALE := 18.0 / SpriteInfo.PX_PER_UNIT
+const SPRITE_SCALE := 18.0 / SpriteInfo.PX_PER_UNIT * Terrain.CELL / 40.0
 const VARIANTS := 3
 const STAGES := 3
 const COLOR := Color(0.35, 0.8, 1.0)
@@ -18,7 +18,7 @@ static var _glow: Texture2D
 var is_building := false
 var game  # main.gd
 var cell := Vector2i.ZERO
-var radius := 20.0
+var radius := Terrain.CELL * 0.5
 var amount := START_AMOUNT
 var dead := false
 var miner = null  # the worker currently mining it
@@ -74,7 +74,7 @@ func _draw() -> void:
 		g.gradient.set_color(1, Color(1, 1, 1, 0))
 		_glow = g
 	# A soft blue glow on the ground around the crystals.
-	var glow := 52.0 - 8.0 * stage
+	var glow := (52.0 - 8.0 * stage) * Terrain.CELL / 40.0
 	draw_texture_rect(_glow, Rect2(Vector2(-glow * 0.5, -glow * 0.38), Vector2(glow, glow * 0.76)), false, Color(COLOR, 0.28))
 	var tex: Texture2D = _textures[sprite]
 	draw_texture_rect(tex, Rect2(-SpriteInfo.ANCHORS[sprite] * SPRITE_SCALE, tex.get_size() * SPRITE_SCALE), false)

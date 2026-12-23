@@ -5,7 +5,10 @@ extends RefCounted
 ## The layout is described once for the top-left quadrant and mirrored across both map axes,
 ## so the four corners are identical (the two players start in opposite corners).
 ##
-## Each quadrant has (quadrant cells, corner at 0,0, map centre at 40,40):
+## The layout is drawn on a coarse design grid (DESIGN-pixel cells, 80 per side) and sampled
+## onto the finer play grid (CELL-pixel cells), so the map keeps its shape whatever the cell size.
+##
+## Each quadrant has (design cells, corner at 0,0, map centre at 40,40):
 ##   - a main base on high ground (level 2) in the corner, ringed by cliffs, with one narrow
 ##     ramp down to
 ##   - a natural expansion on a middle level (level 1) beside it, with one wide ramp down to
@@ -13,11 +16,14 @@ extends RefCounted
 ##     under the main's cliff.
 ## Units can't see up a level (main.gd's fog) and can't shoot up without vision there.
 
-const CELL := 40.0
-const SIZE := 80  # cells per side (80 * 40 = 3200, the map size)
-const HALF := 40
+const CELL := 32.0
+const SIZE := 100  # cells per side (100 * 32 = 3200, the map size)
+const HALF := 50
+const DESIGN := 40.0  # pixels per design cell
+const DSIZE := 80     # design cells per side
+const DHALF := 40
 
-## Base sites in the top-left quadrant: [Command Center centre cell, direction of its
+## Base sites in the top-left quadrant: [Command Center centre (design cell), direction of its
 ## minerals (toward that corner of the base), kind].
 const QUAD_BASES := [
 	[Vector2i(7, 7), Vector2i(-1, -1), "main"],
@@ -45,7 +51,7 @@ func _init() -> void:
 	raw.resize(n)
 	for y in SIZE:
 		for x in SIZE:
-			var q := _quad(Vector2i(x, y))
+			var q := _quad(design_cell(Vector2i(x, y)))
 			var i := y * SIZE + x
 			raw[i] = _quad_level(q.x, q.y)
 			ramp[i] = 1 if q in MAIN_RAMP or q in NATURAL_RAMP else 0
@@ -83,9 +89,19 @@ func _init() -> void:
 				astar.set_point_solid(Vector2i(x, y))
 
 
-## The same cell in the top-left quadrant (the map is mirrored across both axes).
+## The design cell a play cell's centre falls in.
+static func design_cell(c: Vector2i) -> Vector2i:
+	return Vector2i(floori((c.x + 0.5) * CELL / DESIGN), floori((c.y + 0.5) * CELL / DESIGN))
+
+
+## The play cell holding a design cell's centre.
+static func play_cell(d: Vector2i) -> Vector2i:
+	return Vector2i(floori((d.x + 0.5) * DESIGN / CELL), floori((d.y + 0.5) * DESIGN / CELL))
+
+
+## The same design cell in the top-left quadrant (the map is mirrored across both axes).
 static func _quad(c: Vector2i) -> Vector2i:
-	return Vector2i(c.x if c.x < HALF else SIZE - 1 - c.x, c.y if c.y < HALF else SIZE - 1 - c.y)
+	return Vector2i(c.x if c.x < DHALF else DSIZE - 1 - c.x, c.y if c.y < DHALF else DSIZE - 1 - c.y)
 
 
 ## Every base site on the map: [{center, dir, kind}], the quadrant's sites mirrored into all four.
@@ -96,10 +112,10 @@ static func base_sites() -> Array:
 			var c: Vector2i = b[0]
 			var d: Vector2i = b[1]
 			if flip.x < 0:
-				c.x = SIZE - 1 - c.x
+				c.x = DSIZE - 1 - c.x
 			if flip.y < 0:
-				c.y = SIZE - 1 - c.y
-			out.append({"center": c, "dir": Vector2i(d.x * flip.x, d.y * flip.y), "kind": b[2]})
+				c.y = DSIZE - 1 - c.y
+			out.append({"center": play_cell(c), "dir": Vector2i(d.x * flip.x, d.y * flip.y), "kind": b[2]})
 	return out
 
 
@@ -114,7 +130,7 @@ func _quad_level(x: int, y: int) -> int:
 
 ## Forest on the low ground (quadrant cells).
 func _quad_forest(x: int, y: int) -> bool:
-	var to_center := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(HALF, HALF))
+	var to_center := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(DHALF, DHALF))
 	if to_center < 2.5:
 		return true   # centre pillar: fights in the middle flank around it
 	if x >= 32 and y <= 11:
@@ -137,7 +153,7 @@ func _quad_forest(x: int, y: int) -> bool:
 ## Where dirt paths are drawn: the base clearings, the ramps and the roads between them.
 func _quad_path(x: int, y: int) -> bool:
 	var p := Vector2(x + 0.5, y + 0.5)
-	if p.distance_to(Vector2(HALF, HALF)) < 7.5:
+	if p.distance_to(Vector2(DHALF, DHALF)) < 7.5:
 		return true
 	for b in QUAD_BASES:
 		if p.distance_to(Vector2(b[0]) + Vector2(0.5, 0.5)) < 4.5:
