@@ -129,10 +129,12 @@ func _ready() -> void:
 	var forest := Forest.new()
 	forest.setup(terrain, MAP_SIZE)
 	add_child(forest)
+	# Buildings, mineral fields and units share one layer drawn sorted top to bottom, so a
+	# building hides what stands behind it and units in front of it overlap its base.
 	building_layer = Node2D.new()
+	building_layer.y_sort_enabled = true
 	add_child(building_layer)
-	unit_layer = Node2D.new()
-	add_child(unit_layer)
+	unit_layer = building_layer
 	overlay = Node2D.new()
 	overlay.z_index = 100
 	add_child(overlay)
