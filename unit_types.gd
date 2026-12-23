@@ -65,8 +65,8 @@ const TYPES := {
 ## appears, so a quick player can pull units out, and units that get out between waves take
 ## less. cooldown is per caster.
 const ABILITIES := {
-	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 45.0,
-		"waves": 3, "wave_gap": 0.35, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
+	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 33.75,
+		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 }
 
 ## size is the footprint in map cells (40 px). supply is what the finished building provides.
