@@ -9,7 +9,8 @@ Renders the standing sprite plus two animations:
                     up to guard. A wide flat arc reads best from the high camera.
 
 With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall rectangular tower
-shield with a steel rim and a gold cross; the sheets are named swordsman_up*.
+shield with a gold rim and a gold cross, and his pauldrons are gilded, so the upgrade shows as
+a flash of gold; the sheets are named swordsman_up*.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/swordsman.py [-- --upgraded]
@@ -52,10 +53,10 @@ with b.under(body):
     b.box(m.team, (0.03, 0.0, 1.18), (0.40, 0.44, 0.38), bevel=0.08)
     b.box(m.gold, (0.235, 0.0, 1.22), (0.02, 0.09, 0.09), bevel=0.0, rot=(0.785, 0, 0))
 
-    # Layered steel pauldrons sloping down and out.
+    # Layered steel pauldrons sloping down and out (gilded when upgraded).
     for s in (P.L, P.R):
         for i in range(3):
-            b.box(m.steel, (-0.01, (0.30 + 0.035 * i) * s, 1.45 - 0.06 * i), (0.34 - 0.03 * i, 0.20, 0.07),
+            b.box(m.gold if UPGRADED else m.steel, (-0.01, (0.30 + 0.035 * i) * s, 1.45 - 0.06 * i), (0.34 - 0.03 * i, 0.20, 0.07),
                   bevel=0.03, rot=(-(0.45 + 0.1 * i) * s, 0, 0))
 
     # Great helm with a dark eye slit and a team plume sweeping back over the top.
@@ -76,7 +77,7 @@ with b.under(body):
         side = Vector((-0.34, 0.94, 0.0))
         for k in (-1, 0, 1):  # three slats, the outer ones bent back a little: a curved face
             o = c + side * (0.19 * k) - n * (0.035 * abs(k))
-            b.box(m.steel, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
+            b.box(m.gold, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
             b.box(m.paint, o + n * 0.006, (0.04, 0.17, 0.85), bevel=0.015, rot=(0, 0, turn - 0.3 * k))
         b.box(m.gold, c + n * 0.035 + Vector((0, 0, 0.08)), (0.02, 0.06, 0.62), bevel=0.0, rot=(0, 0, turn))
         b.box(m.gold, c + n * 0.035 + Vector((0, 0, 0.22)), (0.02, 0.36, 0.06), bevel=0.0, rot=(0, 0, turn))

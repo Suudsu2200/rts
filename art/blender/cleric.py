@@ -7,8 +7,9 @@ Renders the standing sprite plus two animations:
   cleric_cast  6 frames, looping: her raised hand circles as the light in it swells and fades,
                played while she heals
 
-With --upgraded (the Armory's Blessed Silver) her gold trim turns to polished silver and a pale
-silver halo hangs behind her head; the sheets are named cleric_up*.
+With --upgraded (the Armory's Blessed Silver) her gold trim turns to polished silver, broad
+sky-blue silver bands edge her robe, the light on her staff turns pale blue and a glowing halo
+hangs behind her head; the sheets are named cleric_up*.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/cleric.py [-- --upgraded]
@@ -27,10 +28,13 @@ UPGRADED = "--upgraded" in sys.argv
 NAME = "cleric_up" if UPGRADED else "cleric"
 C.reset_scene()
 m = P.Mats()
-if UPGRADED:  # every gold part becomes bright polished silver
+blessed = C.material("blessed", (0.3, 0.58, 1.0), rough=0.3, emit=0.9)   # sky-blue silver
+halo = C.material("halo", (0.55, 0.78, 1.0), rough=0.2, emit=1.2)
+if UPGRADED:  # every gold part becomes bright polished silver; the holy light turns pale blue
     m.gold = C.material("silver", (0.92, 0.94, 1.0), metal=1.0, rough=0.15)
-halo = C.material("halo", (0.75, 0.85, 1.0), rough=0.2, emit=0.9)
-holy = C.material("holy", (1.0, 0.82, 0.35), rough=0.2, emit=1.3)
+    holy = C.material("holy_blue", (0.6, 0.82, 1.0), rough=0.2, emit=1.3)
+if not UPGRADED:
+    holy = C.material("holy", (1.0, 0.82, 0.35), rough=0.2, emit=1.3)
 hair = C.material("hair", (0.28, 0.15, 0.07), metal=0.0, rough=0.55)
 b = C.Builder("cleric")
 body = b.pivot("body", (0.0, 0.0, 0.0))
@@ -46,10 +50,13 @@ for s in (P.L, P.R):
 with b.under(robe):
     b.cone(m.linen, (0.0, 0.0, 0.02), (0.0, 0.0, 1.02), 0.33, verts=32, radius2=0.17, smooth=True)
     b.ring(m.gold, (0.0, 0.0, 0.05), 0.325, 0.022, axis="Z")
+    if UPGRADED:  # broad blessed bands round the skirt
+        b.ring(blessed, (0.0, 0.0, 0.14), 0.305, 0.05, axis="Z")
+        b.ring(blessed, (0.0, 0.0, 0.45), 0.265, 0.04, axis="Z")
 
 with b.under(body):
     b.ring(m.gold, (0.0, 0.0, 0.99), 0.175, 0.025, axis="Z")
-    b.blob(m.linen, (0.01, 0.0, 1.20), (0.15, 0.20, 0.22))                     # bodice
+    b.blob(blessed if UPGRADED else m.linen, (0.01, 0.0, 1.20), (0.15, 0.20, 0.22))  # bodice
 
     # Team stole: over the shoulders and hanging down the front; team cape down the back.
     b.blob(m.team, (0.0, 0.0, 1.36), (0.16, 0.23, 0.06))
