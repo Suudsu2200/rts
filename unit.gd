@@ -4,7 +4,7 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 
-enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
@@ -71,6 +71,8 @@ var _resume_mineral = null  # field to go back to after finishing a building
 ## only appears once the worker gets there; its cost is set aside when ordered and handed
 ## back if the plan is dropped (another order, death, or the spot is blocked on arrival).
 var plan := {}
+var rite = null             # the Forbidden Rite this Mage is part of (main.gd start_rite), or null
+var rite_spot := Vector2.ZERO
 
 var _cooldown := 0.0
 var _retarget := 0.0
@@ -138,7 +140,8 @@ func apply_upgrade(id: String) -> void:
 	if up.get("flying", false):
 		flying = true
 		z_index = 2  # drawn over everything on the ground
-	variant = UnitTypes.UPGRADE_VARIANT
+	if up.get("visual", true):
+		variant = UnitTypes.UPGRADE_VARIANT
 	queue_redraw()
 
 
@@ -358,6 +361,21 @@ func command_return() -> void:
 
 
 ## Workers: go and construct (or resume constructing) a building.
+## Join a Forbidden Rite: go to our place in its ring and channel there (main.gd runs it).
+func command_rite(r, spot: Vector2) -> void:
+	clear_queue()
+	_stop_work()
+	rite = r
+	rite_spot = spot
+	target = null
+	order = Order.RITE
+	_reset_progress()
+
+
+func in_rite_place() -> bool:
+	return order == Order.RITE and position.distance_to(rite_spot) <= 8.0
+
+
 ## Walk to a planned building's spot and put it down there (see `plan`).
 func command_place(cmd: Dictionary) -> void:
 	if not is_worker:
@@ -485,6 +503,11 @@ func _physics_process(delta: float) -> void:
 			_do_cast(delta)
 		Order.PLACE:
 			_do_place(delta)
+		Order.RITE:
+			if not in_rite_place():
+				_navigate(rite_spot, delta)
+			elif rite != null:
+				_facing = (rite.center - position).normalized()
 		_:
 			if order == Order.PROTECT and not game.is_valid_target(escort):
 				order = Order.IDLE  # ward died
@@ -737,9 +760,12 @@ func _engage(delta: float) -> void:
 			game.on_unit_fired(self, target)
 			return
 		game.on_unit_fired(self, target)
+		var smash_at: Vector2 = target.position
 		target.take_damage(attack_damage(target), player_id)
 		if target.dead and not target.is_building:
 			kills += 1
+		if UnitTypes.get_type(type_id).has("smash"):
+			kills += game.smash(self, smash_at, target)
 
 
 ## An orb arrives: it hits whatever it was chasing, wherever that has got to.
@@ -812,6 +838,8 @@ func _anim_state() -> Array:
 	var t := UnitTypes.get_type(type_id)
 	if _cast_t >= 0.0 and t.has("cast"):
 		return ["cast", clampf(_cast_t / float(t.cast_time), 0.0, 0.999)]
+	if order == Order.RITE and rite != null and rite.t > 0.0 and t.has("cast"):
+		return ["cast", 0.3 + 0.35 * fposmod(_cast_clock * 0.8, 1.0)]  # staff raised, crystal blazing
 	if flying and not (t.has("attack") and _attack_age < float(t.attack_time) * (1.0 - float(t.get("attack_hit", 0.0)))):
 		# Flyers beat their wings all the time, a little faster on the move.
 		return ["walk", fposmod(_cast_clock * (1.6 if _moved else 1.2) + _hover_phase, 1.0)]
@@ -933,6 +961,29 @@ func _draw_flight() -> Vector2:
 	return Vector2(0.0, -lift)
 
 
+## The Baloth's aura: bands of arcane fire wheeling round it at different heights and tilts,
+## sparks streaming up off them, and a dark glow on the ground beneath.
+func _draw_aura(body: Vector2) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var c := UnitTypes.RITE_COLOR
+	draw_set_transform(Vector2(0.0, radius * 0.4), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, radius * 1.6, Color(0.25, 0.0, 0.35, 0.22))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 3:
+		var spin := now * (1.3 + 0.4 * k) * (1.0 if k % 2 == 0 else -1.0) + k * 2.1
+		var h := body + Vector2(0.0, -radius * (0.6 + 0.75 * k))
+		draw_set_transform(h, 0.15 * sin(now * 0.7 + k), Vector2(1.0, 0.35))
+		var r := radius * (1.25 - 0.18 * k)
+		draw_arc(Vector2.ZERO, r, spin, spin + 2.2, 18, Color(c, 0.75), 2.2)
+		draw_arc(Vector2.ZERO, r, spin + PI, spin + PI + 1.2, 12, Color(c.lightened(0.4), 0.55), 1.4)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 6:
+		var age := fposmod(now * 0.6 + k / 6.0 + _hover_phase, 1.0)
+		var ang := k * 1.9 + _hover_phase + now * 0.8
+		var p := body + Vector2(cos(ang) * radius * 1.1, sin(ang) * radius * 0.4 - age * radius * 3.0)
+		draw_circle(p, 1.8 * (1.0 - age) + 0.5, Color(c.lightened(0.5), 0.8 * sin(age * PI)))
+
+
 ## Burning units: little flames licking up off them and embers drifting away.
 func _draw_burn(body: Vector2) -> void:
 	var now := Time.get_ticks_msec() * 0.001
@@ -976,6 +1027,8 @@ func _draw() -> void:
 		body += _draw_flight()
 	var anim := _anim_state()
 	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant)  # flashes white when hit
+	if UnitTypes.get_type(type_id).get("aura", false):
+		_draw_aura(body)
 	if _burn_time > 0.0:
 		_draw_burn(body)
 	if carrying > 0:

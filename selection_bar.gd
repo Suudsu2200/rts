@@ -16,7 +16,7 @@ const ICON := 40.0
 const ICON_GAP := 4.0
 const PAD := 12.0
 const PORTRAIT := 104.0
-const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting", "Going to build"]
+const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting", "Going to build", "Performing the Forbidden Rite"]
 
 var game  # main.gd
 var _icon_rects: Array = []   # [Rect2, unit] for click hit-testing

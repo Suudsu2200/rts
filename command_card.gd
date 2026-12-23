@@ -144,6 +144,8 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 					var corner := at + Vector2(sx, sy) * s
 					c.draw_line(corner, corner - Vector2(sx * s * 0.6, 0), col, width)
 					c.draw_line(corner, corner - Vector2(0, sy * s * 0.6), col, width)
+		"rite":  # three violet points round a ring, beams to a horned eye in the middle
+			_draw_rite_icon(c, at, s, alpha)
 		"starfall":  # a violet star with stars streaking down behind it
 			var col := Color(0.72, 0.55, 1.0, alpha)
 			for k in 3:
@@ -162,6 +164,19 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 			c.draw_string(font, at + Vector2(-w * 0.5, s * 0.5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.5), col)
 
 
+static func _draw_rite_icon(c: CanvasItem, at: Vector2, s: float, alpha: float) -> void:
+	var col := Color(0.8, 0.35, 1.0, alpha)
+	c.draw_arc(at, s * 0.95, 0.0, TAU, 28, Color(col, alpha * 0.7), 1.5)
+	for i in 3:
+		var p := at + Vector2.from_angle(-PI / 2.0 + i * TAU / 3.0) * s * 0.95
+		c.draw_line(p, at, Color(col, alpha * 0.6), 2.0)
+		c.draw_circle(p, s * 0.17, Color(1.0, 0.85, 1.0, alpha))
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.45, -s * 0.15), at + Vector2(-s * 0.2, -s * 0.05), at + Vector2(-s * 0.3, -s * 0.5)]), col)  # horns
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(s * 0.45, -s * 0.15), at + Vector2(s * 0.2, -s * 0.05), at + Vector2(s * 0.3, -s * 0.5)]), col)
+	c.draw_circle(at, s * 0.28, Color(0.25, 0.0, 0.3, alpha))
+	c.draw_circle(at, s * 0.12, Color(1.0, 0.75, 1.0, alpha))
+
+
 static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: float, alpha: float) -> void:
 	match kind:
 		"tower_shield":  # a tall shield with a gold cross
@@ -176,6 +191,8 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 				var p := at + Vector2(s * dx, s * 0.45)
 				c.draw_rect(Rect2(p - Vector2(s * 0.1, s * 0.35), Vector2(s * 0.2, s * 0.7)), Color(1.0, 0.9, 0.5, alpha))
 				c.draw_rect(Rect2(p - Vector2(s * 0.35, s * 0.1), Vector2(s * 0.7, s * 0.2)), Color(1.0, 0.9, 0.5, alpha))
+		"forbidden_rite":
+			_draw_rite_icon(c, at, s, alpha)
 		"draconic_aspect":  # a red dragon's wing, its ribs fanning out from the shoulder
 			var root := at + Vector2(-s * 0.85, s * 0.7)
 			var tips := [at + Vector2(-s * 0.3, -s * 1.0), at + Vector2(s * 0.45, -s * 0.75), at + Vector2(s * 0.95, -s * 0.1), at + Vector2(s * 0.9, s * 0.6)]

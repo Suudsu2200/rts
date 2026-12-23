@@ -518,6 +518,43 @@ def fire_hit(rng, v):
     return reverb(m.buf, rng, 0.25, 0.06, bright=5000)
 
 
+def baloth_smash(rng, v):
+    """The Baloth's fists hit the ground: a huge low thud with a cracking snap on top, stone
+    grinding apart, and an arcane crackle running out through the cracks. Short tail."""
+    m = Mix(0.6)
+    n = n_of(0.35)
+    m.add(drive(osc(glide(95 - 6 * v, 32, 0.05, n), n) * env(n, 0.12, 0.0), 4.0), 0.0, 1.0)   # thud
+    m.add(drive(osc(glide(210, 80, 0.015, n), n) * env(n, 0.03, 0.0), 2.5), 0.0, 0.5)         # punch
+    nc = n_of(0.012)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.003, 0.0), "bp", 2200, q=1.0), 0.0, 0.9)        # snap
+    ng = n_of(0.3)
+    tg = taxis(ng)
+    grind = biquad(noise(rng, ng), "bp", 300 + 500 * np.exp(-tg / 0.1), q=1.5) * np.clip(tg / 0.01, 0, 1) * np.exp(-tg / 0.1)
+    m.add(drive(grind * 3.0, 2.0), 0.01, 0.45)
+    nz = n_of(0.2)
+    zap = fm(glide(900 + 60 * v, 200, 0.05, nz), 1.41, 4.0, nz, 0.05) * env(nz, 0.06, 0.005)
+    m.add(zap, 0.03, 0.18)
+    crackle(rng, m, 6, 0.03, 0.25, 0.3)
+    return reverb(m.buf, rng, 0.45, 0.12, bright=2500)
+
+
+def rite_summon(rng, v):
+    """The Rite completes and the Baloth rises: a deep boom under a dissonant swell of voices
+    (a tritone, beating), falling into a growl, with glassy shards scattering."""
+    m = Mix(2.0)
+    n = n_of(1.0)
+    t = taxis(n)
+    m.add(drive(osc(glide(70, 28, 0.15, n), n) * env(n, 0.35, 0.0), 3.0), 0.0, 1.0)            # boom
+    for f, g in ((110.0, 0.35), (155.6, 0.3), (220.0, 0.2), (311.1, 0.15)):                   # tritones
+        shape = np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.45)
+        m.add(fm(f * (1 - 0.15 * t), 1.0, 1.5, n, 0.3) * shape, 0.0, g)
+    ng = n_of(0.8)
+    growl = biquad(noise(rng, ng), "lp", 260) * np.sin(2 * np.pi * 28 * taxis(ng)) ** 2
+    m.add(growl * np.clip(taxis(ng) / 0.1, 0, 1) * np.exp(-taxis(ng) / 0.35) * 3.0, 0.08, 0.5)
+    sparkle(rng, m, 10, 0.0, 0.5, 0.2, lo=1500.0, hi=5000.0)
+    return reverb(m.buf, rng, 1.2, 0.3, bright=3000)
+
+
 def horn(rng, v):
     """A unit reports for duty: a short two-note war horn call."""
     m = Mix(1.4)
@@ -553,6 +590,8 @@ SOUNDS = {
     "starfall": (starfall, 3, 1.3),
     "fire_spit": (fire_spit, 6, 0.32),
     "fire_hit": (fire_hit, 6, 0.38),
+    "baloth_smash": (baloth_smash, 5, 0.4),
+    "rite_summon": (rite_summon, 2, 1.6),
 }
 
 

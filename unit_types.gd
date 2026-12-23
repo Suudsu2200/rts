@@ -84,7 +84,27 @@ const TYPES := {
 		"attack": "horseman_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.4,
 		"attack_sound": "sword",
 		"cost": 125, "time": 26.0, "supply": 2, "key": "H"},
+	## The most powerful thing on the field, and the only unit nobody trains: three Mages who
+	## know the Forbidden Rite give their lives to call it up (main.gd start_rite). A towering
+	## cloaked demon wreathed in arcane fire. Slow, but each blow is a smash: the strike lands
+	## on its target and every ground foe within smash px of it takes the full damage too.
+	## aura: drawn with arcane energy swirling around it.
+	"baloth": {"name": "Baloth", "desc": "A towering demon summoned by the Forbidden Rite. Slow, all but unstoppable; every blow smashes the ground around its foe.",
+		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 50, "sight": 300,
+		"smash": 48.0, "aura": true,
+		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
+		"sprite": "baloth", "sprite_scale": 1.2,
+		"walk": "baloth_walk", "walk_frames": 8, "walk_stride": 1.15,
+		"attack": "baloth_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
+		"attack_sound": "baloth_smash",
+		"cost": 375, "time": 5.0, "supply": 6, "key": ""},
 }
+
+## The Forbidden Rite: three Mages stand in a ring RITE_RING px around its centre, channel for
+## RITE_TIME seconds, and die; a Baloth rises where they stood.
+const RITE_TIME := 5.0
+const RITE_RING := 30.0
+const RITE_COLOR := Color(0.75, 0.2, 1.0)
 
 ## Activated abilities. range is how far from the caster's centre the spell can be aimed;
 ## radius is the area hit. damage is the total, split over `waves` strikes wave_gap seconds
@@ -119,7 +139,7 @@ const BUILDINGS := {
 		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 40.0},
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
-		"trains": [], "key": "W", "requires": "barracks"},
+		"trains": [], "researches": ["forbidden_rite"], "key": "W", "requires": "barracks"},
 	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["horseman", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
@@ -162,6 +182,9 @@ const UPGRADES := {
 		"unit": "cleric", "heal_targets": 2, "heal_factor": 0.75, "cost": 150, "time": 70.0, "key": "B"},
 	"deadly_shot": {"name": "Deadly Shot", "effect": "Archers' arrows do 25% more damage to unarmored units.",
 		"unit": "archer", "unarmored_bonus": 0.25, "cost": 125, "time": 60.0, "key": "D"},
+	## visual false: no new look for the unit (the Mage stays as he is).
+	"forbidden_rite": {"name": "Forbidden Rite", "effect": "Three Mages together can perform the Rite (R): they channel for 5 s and give their lives to summon a Baloth.",
+		"unit": "mage", "visual": false, "cost": 250, "time": 90.0, "key": "R"},
 	"draconic_aspect": {"name": "Draconic Aspect", "effect": "Salamanders grow wings and fly: over cliffs, forest and armies, out of reach of swords.",
 		"unit": "salamander", "flying": true, "cost": 200, "time": 80.0, "key": "D"},
 }

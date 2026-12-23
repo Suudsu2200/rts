@@ -59,7 +59,8 @@ var buildings: Array = []
 var minerals: Array = []
 var selection: Array = []
 var selected_building = null      # the building whose card and panel show (the first selected)
-var selected_buildings: Array = []  # every selected building (double-click selects all of a type)
+var selected_buildings: Array = []
+var rites: Array = []  # Forbidden Rites under way: {owner, members, center, t}  # every selected building (double-click selects all of a type)
 var control_groups := {}
 var target_mode := ""  # "", "move", "attack", "protect", "gather" or "place:<building>": what the next left-click does
 var card_page := ""    # "" or "build" (a worker's build menu)
@@ -210,6 +211,7 @@ func _physics_process(delta: float) -> void:
 	if not game_over:
 		match_time += delta
 		_run_ai(delta)
+	_run_rites(delta)
 	for e in _effects:
 		e.t += delta
 		if e.kind == "starfall" and e.hits < e.waves and e.t >= e.delay + e.hits * e.wave_gap:
@@ -753,6 +755,11 @@ func _ai_tick(p: Player) -> void:
 		if not ids.is_empty() and p.minerals >= UnitTypes.UPGRADES[ids[0]].cost + 100:
 			start_research(arm, ids[0])
 
+	for tw in mine_b.filter(func(b): return b.type_id == "tower" and b.can_train() and b.queue.is_empty()):
+		if not p.upgrades.has("forbidden_rite") and not is_researching(p.id, "forbidden_rite") \
+				and army.filter(func(u): return u.type_id == "mage").size() >= 3 \
+				and p.minerals >= UnitTypes.UPGRADES.forbidden_rite.cost + 100:
+			start_research(tw, "forbidden_rite")
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train() and b.queue.is_empty()):
 		if not p.upgrades.has("draconic_aspect") and not is_researching(p.id, "draconic_aspect") \
 				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
@@ -802,9 +809,10 @@ func _ai_tick(p: Player) -> void:
 			threat = e
 			break
 	_ai_cast(army)
+	_ai_rite(p, army, threat)
 	if threat != null:
 		for u in army:
-			if u.order == Unit.Order.CAST:
+			if u.order in [Unit.Order.CAST, Unit.Order.RITE]:
 				continue  # let the spell go off
 			if u.order != Unit.Order.ATTACK_MOVE or u.goal.distance_to(threat.position) > 300.0:
 				u.command_attack_move(threat.position)
@@ -819,10 +827,25 @@ func _ai_tick(p: Player) -> void:
 				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
 
 
+## With the Forbidden Rite known, the AI turns its Mages into a Baloth whenever three of them
+## are close together and out of a fight (keeping its Rites to one at a time).
+func _ai_rite(p: Player, army: Array, threat) -> void:
+	if not p.upgrades.has("forbidden_rite") or rites.any(func(r): return r.owner == p.id):
+		return
+	var calm := army.filter(func(u): return u.type_id == "mage" and u.order != Unit.Order.CAST \
+			and (u.target == null or not is_valid_target(u.target)) \
+			and (threat == null or u.position.distance_to(threat.position) > 400.0))
+	for a in calm:
+		var near := calm.filter(func(o): return o.position.distance_to(a.position) < 220.0)
+		if near.size() >= 3:
+			start_rite(near)
+			return
+
+
 ## AI Mages cast Starfall on the thickest clump of enemies in reach (at least three in the circle).
 func _ai_cast(army: Array) -> void:
 	for u in army:
-		if not u.ability_ready() or u.ability != "starfall":
+		if not u.ability_ready() or u.ability != "starfall" or u.order == Unit.Order.RITE:
 			continue
 		var ab: Dictionary = UnitTypes.ABILITIES.starfall
 		var foes := units_near(u.position, ab.range + ab.radius).filter(
@@ -1151,6 +1174,141 @@ func on_unit_fired(u, _target) -> void:
 				"color": Color.WHITE, "t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
 
+## A Baloth's blow lands at `at`: every other ground foe within its smash radius takes the
+## full damage too, and the ground splits in a ring of arcane fire. Returns the kills.
+func smash(u, at: Vector2, struck) -> int:
+	var info: Dictionary = UnitTypes.get_type(u.type_id)
+	var kills := 0
+	for o in units_near(at, info.smash + 24.0):
+		if o == struck or o.player_id == u.player_id or o.dead or o.flying:
+			continue
+		if o.position.distance_to(at) <= info.smash + o.radius:
+			o.take_damage(u.attack_damage(o), u.player_id)
+			if o.dead:
+				kills += 1
+	if u.player_id == HUMAN or is_visible_at(at):
+		_effects.append({"kind": "smash", "pos": at, "radius": info.smash, "color": UnitTypes.RITE_COLOR, "t": 0.0, "dur": 0.6})
+		_add_sparks(at, UnitTypes.RITE_COLOR, 12, 0.55, 70.0)
+		_add_debris(at, Color(0.35, 0.3, 0.25), 9.0)
+	return kills
+
+
+# --- The Forbidden Rite -------------------------------------------------------------
+
+## Starts a Rite with three of these Mages (the three closest together). They walk into a ring
+## round the middle of them, and once all three are in place they channel for RITE_TIME seconds.
+## Returns false (and says why, for the human) if it can't.
+func start_rite(mages: Array) -> bool:
+	var pid: int = mages[0].player_id if not mages.is_empty() else HUMAN
+	if not players[pid].upgrades.has("forbidden_rite"):
+		_refuse(players[pid], "Research the Forbidden Rite at a Wizard's Tower first.")
+		return false
+	var free := mages.filter(func(u): return is_valid_target(u) and u.type_id == "mage" and u.order != Unit.Order.RITE)
+	if free.size() < 3:
+		_refuse(players[pid], "The Forbidden Rite needs three Mages.")
+		return false
+	# The tightest trio: the Mage with the two nearest others.
+	var best := []
+	var best_spread := INF
+	for a in free:
+		var others := free.filter(func(o): return o != a)
+		others.sort_custom(func(x, y): return x.position.distance_to(a.position) < y.position.distance_to(a.position))
+		var spread: float = others[0].position.distance_to(a.position) + others[1].position.distance_to(a.position)
+		if spread < best_spread:
+			best_spread = spread
+			best = [a, others[0], others[1]]
+	var mid := Vector2.ZERO
+	for u in best:
+		mid += u.position
+	var center := terrain.nearest_open(mid / 3.0)
+	var r := {"owner": pid, "members": best, "center": center, "t": 0.0}
+	rites.append(r)
+	for i in 3:
+		var spot := center + Vector2.from_angle(-PI / 2.0 + i * TAU / 3.0) * Vector2(1.0, 0.8) * UnitTypes.RITE_RING
+		best[i].command_rite(r, terrain.nearest_open(spot))
+	return true
+
+
+func _run_rites(delta: float) -> void:
+	for r in rites.duplicate():
+		var broken: bool = r.members.any(func(u): return not is_valid_target(u) or u.order != Unit.Order.RITE or u.rite != r)
+		if broken:
+			for u in r.members:
+				if is_valid_target(u) and u.rite == r:
+					u.rite = null
+					if u.order == Unit.Order.RITE:
+						u.order = Unit.Order.IDLE
+			rites.erase(r)
+			if r.t > 0.0 and r.owner == HUMAN:
+				announce("The Forbidden Rite was broken.", Color(0.8, 0.5, 1.0))
+			continue
+		if r.t <= 0.0 and not r.members.all(func(u): return u.in_rite_place()):
+			continue  # still gathering
+		if r.t <= 0.0 and (r.owner == HUMAN or is_visible_at(r.center)):
+			sfx.play("starfall_charge", r.center, 0.7)
+			sfx.play("starfall_charge", r.center, 0.55)
+		r.t += delta
+		if r.t >= UnitTypes.RITE_TIME:
+			_complete_rite(r)
+
+
+func _complete_rite(r: Dictionary) -> void:
+	rites.erase(r)
+	var p := players[r.owner]
+	for u in r.members:
+		u.rite = null
+		u.die(-1)
+	var b = spawn_unit(p, "baloth", r.center)
+	b._facing = (MAP_SIZE * 0.5 - b.position).normalized()
+	if r.owner == HUMAN or is_visible_at(r.center):
+		sfx.play("rite_summon", r.center)
+		_effects.append({"kind": "summon", "pos": r.center, "color": UnitTypes.RITE_COLOR, "t": 0.0, "dur": 1.4})
+		_add_sparks(r.center, UnitTypes.RITE_COLOR, 24, 0.9, 130.0)
+	if r.owner == HUMAN:
+		announce("A Baloth answers the Forbidden Rite.", Color(0.85, 0.55, 1.0), 4.0)
+
+
+## Draws each Rite: while the Mages gather, a faint circle where it will be; while they
+## channel, a turning rune ring that blazes brighter, beams of power from each Mage into the
+## middle, and a swelling knot of energy where the Baloth will rise.
+func _draw_rites() -> void:
+	var c := UnitTypes.RITE_COLOR
+	for r in rites:
+		if r.owner != HUMAN and not is_visible_at(r.center):
+			continue
+		var k: float = clampf(r.t / UnitTypes.RITE_TIME, 0.0, 1.0)
+		var R := UnitTypes.RITE_RING * 1.5
+		overlay.draw_set_transform(r.center, 0.0, Vector2(1.0, 0.8))
+		if r.t <= 0.0:
+			overlay.draw_arc(Vector2.ZERO, R, 0.0, TAU, 40, Color(c, 0.35), 1.5)
+			overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			continue
+		var spin: float = r.t * (0.8 + 2.5 * k)
+		overlay.draw_circle(Vector2.ZERO, R, Color(c.darkened(0.5), 0.15 + 0.25 * k))
+		overlay.draw_arc(Vector2.ZERO, R, 0.0, TAU, 48, Color(c, 0.5 + 0.5 * k), 2.5)
+		overlay.draw_arc(Vector2.ZERO, R * 0.7, -spin, -spin + TAU, 40, Color(c.lightened(0.3), 0.4 + 0.5 * k), 1.5)
+		var star := PackedVector2Array()
+		for i in 6:  # a hexagram turning inside the ring
+			star.append(Vector2.from_angle(spin + i * TAU / 3.0 + (PI / 3.0 if i >= 3 else 0.0)) * R * 0.92)
+		for i in 3:
+			overlay.draw_line(star[i], star[(i + 1) % 3], Color(c, 0.6 * k + 0.2), 1.5)
+			overlay.draw_line(star[3 + i], star[3 + (i + 1) % 3], Color(c, 0.6 * k + 0.2), 1.5)
+		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for u in r.members:
+			if is_valid_target(u):
+				var from: Vector2 = u.position + Vector2(0, -26)
+				var pulse := 0.6 + 0.4 * sin(r.t * 18.0 + u.position.x)
+				overlay.draw_line(from, r.center - Vector2(0, 14), Color(c, 0.35 * pulse + 0.3 * k), 4.0 + 3.0 * k)
+				overlay.draw_line(from, r.center - Vector2(0, 14), Color(c.lightened(0.6), 0.8 * pulse), 1.2)
+		var core := 4.0 + 16.0 * k * k
+		overlay.draw_circle(r.center - Vector2(0, 14), core * 1.8, Color(c, 0.25))
+		overlay.draw_circle(r.center - Vector2(0, 14), core, Color(c.lightened(0.4), 0.85))
+		for i in 8:  # motes spiralling in
+			var a: float = r.t * 3.0 + i * TAU / 8.0
+			var d: float = R * (1.0 - fposmod(r.t * 0.7 + i * 0.13, 1.0))
+			overlay.draw_circle(r.center + Vector2(cos(a), sin(a) * 0.8) * d - Vector2(0, 14.0 * (1.0 - d / R)), 1.8, Color(c.lightened(0.5), 0.9))
+
+
 ## A worker's pick lands while mining or building.
 func on_unit_working(u, at: Vector2) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
@@ -1424,6 +1582,12 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					sf.cool = casters.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = sf
+			if me.upgrades.has("forbidden_rite"):
+				var mages := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage" and u.order != Unit.Order.RITE)
+				var rb := _btn("rite", "R", "Forbidden Rite: three Mages channel for %d s and give their lives to summon a Baloth" % UnitTypes.RITE_TIME, "", mages.size() >= 3)
+				if mages.size() < 3:
+					rb.need = "needs 3 Mages selected"
+				b[6] = rb
 			if has_worker:
 				b[4] = _btn("gather", "G", "Gather", "gather")
 				b[5] = _btn("return", "C", "Return cargo", "", selection.any(func(u): return is_instance_valid(u) and u.carrying > 0))
@@ -1478,6 +1642,8 @@ func run_card_command(id: String) -> void:
 				target_mode = "" if target_mode == id else id
 			else:
 				announce("Starfall is recharging.", Color(0.75, 0.6, 1.0))
+		"rite":
+			start_rite(selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage"))
 		"stop":
 			for u in selection:
 				u.command_stop()
@@ -2421,6 +2587,7 @@ func _draw_mark(e: Dictionary, k: float) -> void:
 
 func _draw_overlay() -> void:
 	_draw_waypoints()
+	_draw_rites()
 	for e in _effects:
 		var k: float = e.t / e.dur
 		match e.kind:
@@ -2434,6 +2601,22 @@ func _draw_overlay() -> void:
 				_draw_orb(e)
 			"fire":
 				_draw_fire(e)
+			"smash":  # the ground splits: a dark ring bursting outward with cracks of arcane fire
+				var r: float = e.radius * lerpf(0.3, 1.15, sqrt(k))
+				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))
+				overlay.draw_circle(Vector2.ZERO, r, Color(0.1, 0.0, 0.15, 0.35 * (1.0 - k)))
+				overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(e.color, 0.9 * (1.0 - k)), 3.0)
+				for i in 7:
+					var a := i * TAU / 7.0 + 0.4
+					overlay.draw_line(Vector2.from_angle(a) * 6.0, Vector2.from_angle(a + 0.15) * e.radius * 0.9, Color(e.color.lightened(0.4), 0.8 * (1.0 - k)), 2.0)
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"summon":  # the Baloth rises: a blinding column and a shockwave
+				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
+				overlay.draw_arc(Vector2.ZERO, lerpf(10.0, 140.0, sqrt(k)), 0.0, TAU, 48, Color(e.color, 1.0 - k), 4.0)
+				overlay.draw_circle(Vector2.ZERO, 50.0 * (1.0 - k), Color(e.color.lightened(0.5), 0.6 * (1.0 - k)))
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				var w := 30.0 * (1.0 - k)
+				overlay.draw_rect(Rect2(e.pos + Vector2(-w * 0.5, -260.0), Vector2(w, 260.0)), Color(e.color.lightened(0.6), 0.7 * (1.0 - k)))
 			"fire_burst":
 				var r: float = e.radius * lerpf(0.5, 1.2, sqrt(k))
 				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
@@ -2543,7 +2726,7 @@ func _build_hud() -> void:
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   R forbidden rite (Wizard's Tower)   Units: R with 3 Mages selected performs the Rite   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)
