@@ -9,7 +9,7 @@ extends RefCounted
 const PX := 26.0
 
 const TYPES := {
-	"worker": {"name": "Worker", "desc": "Gathers minerals and constructs buildings.",
+	"worker": {"name": "Worker", "desc": "Gathers minerals and constructs buildings.", "worker": true,
 		"hp": 45, "armor": 0, "damage": 5, "cooldown": 1.07, "range": 4, "speed": 102, "sight": 208,
 		"radius": 9, "shape": "round", "barrel": [1.15, 0.45, 1],
 		"sprite": "worker", "sprite_scale": 1.1,
@@ -100,7 +100,117 @@ const TYPES := {
 		"attack": "baloth_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "baloth_smash",
 		"cost": 375, "time": 5.0, "supply": 6, "key": ""},
+
+	# --- The Faedrel (docs/faedrel.md) ------------------------------------------------------
+	## race: which race fields it (types without one are Human). worker: mines and plants.
+	"mycolid": {"name": "Mycolid", "desc": "A fungus-folk worker. Gathers minerals and plants seeds that grow into buildings on their own.",
+		"race": "faedrel", "worker": true,
+		"hp": 40, "armor": 0, "damage": 4, "cooldown": 1.0, "range": 4, "speed": 100, "sight": 208,
+		"radius": 9, "shape": "round", "barrel": [1.0, 0.45, 1],
+		"sprite": "mycolid", "sprite_scale": 1.15,
+		"walk": "mycolid_walk", "walk_frames": 8, "walk_stride": 0.685,
+		"attack": "mycolid_work", "attack_frames": 8, "attack_time": 1.0, "attack_hit": 0.45,
+		"attack_sound": "squelch",
+		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
+	## pack: Pack Hunt, +pack damage (fraction) for each other unit of its type within pack_range
+	## px, up to pack_max.
+	"wolf": {"name": "Dire Wolf", "desc": "A fast, shaggy pack hunter. Pack Hunt: +15% damage for each other Dire Wolf close by (up to +45%).",
+		"race": "faedrel",
+		"hp": 75, "armor": 0, "damage": 8, "cooldown": 0.8, "range": 6, "speed": 140, "sight": 260,
+		"pack": 0.15, "pack_range": 90.0, "pack_max": 0.45,
+		"radius": 11, "shape": "round", "barrel": [1.3, 0.4, 1],
+		"sprite": "wolf", "sprite_scale": 1.0,
+		"walk": "wolf_walk", "walk_frames": 8, "walk_stride": 1.2,
+		"attack": "wolf_attack", "attack_frames": 6, "attack_time": 0.55, "attack_hit": 0.45,
+		"attack_sound": "wolf_bite",
+		"cost": 75, "time": 20.0, "supply": 1, "key": "W"},
+	## slow / slow_time: each hit slows the target by this fraction for slow_time seconds.
+	"dryad": {"name": "Dryad", "desc": "A willowy spirit of living wood. Her thorn spears slow what they hit. Entangle (E): roots burst up and hold every foe in an area.",
+		"race": "faedrel",
+		"hp": 70, "armor": 0, "damage": 9, "cooldown": 1.1, "range": 140, "speed": 86, "sight": 260,
+		"slow": 0.3, "slow_time": 1.2,
+		"radius": 9, "shape": "round", "barrel": [1.6, 0.25, 1],
+		"sprite": "dryad", "sprite_scale": 1.1, "muzzle": Vector3(0.5, 0.1, 0.5),
+		"walk": "dryad_walk", "walk_frames": 8, "walk_stride": 1.467,
+		"attack": "dryad_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
+		"cast": "dryad_cast", "cast_frames": 8, "cast_time": 0.8, "cast_hit": 0.6,
+		"shot_style": "thorn", "shot_time": 0.16, "attack_sound": "thorn_throw", "impact_sound": "thorn_hit",
+		"ability": "entangle",
+		"cost": 100, "time": 24.0, "supply": 2, "key": "D"},
+	## flies: in the air from birth (Unit.flying). bounce: after its bolt lands it leaps to the
+	## nearest other foe within bounce_range px for this fraction of the damage, `bounces` times.
+	"fae": {"name": "Fae", "desc": "A tiny fairy on dragonfly wings. Flies over everything; her bolts of light bounce to a second foe.",
+		"race": "faedrel", "flies": true,
+		"hp": 40, "armor": 0, "damage": 6, "cooldown": 0.7, "range": 110, "speed": 125, "sight": 260,
+		"bounce": 0.5, "bounces": 1, "bounce_range": 70.0,
+		"radius": 7, "shape": "round", "barrel": [1.2, 0.3, 1], "requires": "moonwell",
+		"sprite": "fae", "sprite_scale": 1.45, "muzzle": Vector3(0.45, 0.08, 0.1),
+		"walk": "fae_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "fae_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
+		"shot_style": "orb", "shot_time": 0.22, "shot_color": Color(0.55, 1.0, 0.7),
+		"attack_sound": "fae_bolt", "impact_sound": "fae_hit",
+		"cost": 75, "time": 20.0, "supply": 1, "key": "F"},
+	## burst: on reaching its target it bursts, doing burst damage to every foe (ground or air)
+	## within burst_radius px, and dies. hits_air: can attack flyers although it's melee.
+	"wisp": {"name": "Wisp", "desc": "A will-o'-the-wisp. Flies, the fastest thing on the field, and bursts on its target: 30 damage to every foe close by, ground or air.",
+		"race": "faedrel", "flies": true, "hits_air": true,
+		"hp": 25, "armor": 0, "damage": 30, "cooldown": 1.0, "range": 4, "speed": 165, "sight": 234,
+		"burst": 30.0, "burst_radius": 45.0,
+		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
+		"sprite": "wisp", "sprite_scale": 1.35,
+		"walk": "wisp_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "wisp_attack", "attack_frames": 6, "attack_time": 0.3, "attack_hit": 0.5,
+		"attack_sound": "wisp_burst",
+		"cost": 50, "time": 15.0, "supply": 1, "key": "W"},
+	"treant": {"name": "Treefolk", "desc": "A walking oak. Slow, huge and hard to kill; tears buildings apart. Root (R): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second.",
+		"race": "faedrel",
+		"hp": 420, "armor": 2, "damage": 26, "cooldown": 1.9, "range": 10, "speed": 55, "sight": 260,
+		"building_bonus": 1.0,
+		"radius": 15, "shape": "round", "barrel": [1.3, 0.5, 1], "requires": "ancient",
+		"sprite": "treant", "sprite_scale": 1.15,
+		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
+		"attack_sound": "treant_smash", "ability": "root",
+		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
 }
+
+## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
+## expansions); worker; supply: the supply building; build: the worker's build menu in order;
+## ready: the sound a finished unit or building makes. A player's race is Player.race in main.gd.
+const RACES := {
+	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
+		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]},
+	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
+		"build": ["lantern", "hollow", "grove", "moonwell", "thornspire", "ancient"]},
+}
+
+## The Bloom (Faedrel): glowing moss around every Faedrel building (its "bloom" radius in px,
+## spreading as it grows). Faedrel buildings other than the Heartgrove are planted only on their
+## owner's Bloom; Faedrel units on it regrow BLOOM_REGEN health a second and move BLOOM_SPEED
+## faster. Finished Faedrel buildings regrow REGROWTH health a second; growing ones grow
+## TEND_BONUS faster while a Mycolid tends them.
+const BLOOM_REGEN := 2.0
+const BLOOM_SPEED := 0.15
+const REGROWTH := 2.0
+const TEND_BONUS := 0.5
+const BLOOM_COLOR := Color(0.25, 1.0, 0.7)
+
+
+static func race_of(id: String) -> String:
+	if TYPES.has(id):
+		return TYPES[id].get("race", "human")
+	if BUILDINGS.has(id):
+		return BUILDINGS[id].get("race", "human")
+	return UPGRADES[id].get("race", "human") if UPGRADES.has(id) else "human"
+
+
+## Faedrel buildings grow by themselves (no worker needs to stay) and spread the Bloom.
+static func is_grown(building_id: String) -> bool:
+	return BUILDINGS[building_id].get("race", "human") == "faedrel"
+
+
+static func is_hq(building_id: String) -> bool:
+	return BUILDINGS[building_id].get("hq", false)
 
 ## The Forbidden Rite: three Mages stand in a ring RITE_RING px around its centre, channel for
 ## RITE_TIME seconds, and die; a Baloth rises where they stood.
@@ -116,12 +226,20 @@ const RITE_COLOR := Color(0.75, 0.2, 1.0)
 const ABILITIES := {
 	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 33.75,
 		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
+	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
+	## every enemy ground unit in it for root_time seconds (they can still fight), doing damage.
+	"entangle": {"name": "Entangle", "key": "E", "range": 180.0, "radius": 60.0, "damage": 10.0,
+		"root_time": 2.5, "delay": 0.45, "cooldown": 22.0, "color": Color(0.35, 1.0, 0.55)},
+	## The Treefolk's Root: no target (instant: "self"). It toggles; rooted, the Treefolk can't move
+	## but gains `armor` and regrows `regen` health a second. Any move order pulls it up.
+	"root": {"name": "Root", "key": "R", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
+		"color": Color(0.55, 0.8, 0.3)},
 }
 
 ## size is the footprint in map cells (Terrain.CELL px). supply is what the finished building provides.
 ## requires (here and on unit types) names a building that must be finished first.
 const BUILDINGS := {
-	"hq": {"name": "Command Center", "desc": "Trains Workers. Workers drop off minerals here.",
+	"hq": {"name": "Command Center", "desc": "Trains Workers. Workers drop off minerals here.", "hq": true, "dropoff": true,
 		"hp": 1500, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
 		"trains": ["worker"], "key": "C"},
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
@@ -145,6 +263,35 @@ const BUILDINGS := {
 	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["horseman", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
+
+	# --- The Faedrel: grown, not built (UnitTypes.is_grown). bloom: the Bloom's radius in px.
+	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",
+		"race": "faedrel", "hq": true, "dropoff": true, "bloom": 288.0,
+		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
+		"trains": ["mycolid"], "key": "G"},
+	"lantern": {"name": "Spore Lantern", "desc": "Provides 8 supply and spreads a wide Bloom: plant Lanterns to make room for more buildings.",
+		"race": "faedrel", "bloom": 200.0,
+		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
+		"trains": [], "key": "L"},
+	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves, Dryads and Fae (once there's a Moonwell); researches Blood Moon and Briarthorn.",
+		"race": "faedrel", "bloom": 128.0,
+		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
+		"trains": ["wolf", "dryad", "fae"], "researches": ["bloodmoon", "briarthorn"], "key": "H"},
+	"thornspire": {"name": "Thorn Spire", "desc": "Base defense. Shoots thorns at enemies in range, slowing them.",
+		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
+		"hp": 350, "armor": 1, "size": 1, "cost": 125, "time": 30.0, "supply": 0, "sight": 300,
+		"trains": [], "key": "T",
+		"damage": 10, "cooldown": 1.0, "range": 170, "shot_time": 0.16, "muzzle_height": 46.0,
+		"slow": 0.3, "slow_time": 1.2},
+	## heal_aura: friendly units within heal_range px of its edge regrow heal_aura health a second.
+	"moonwell": {"name": "Moonwell", "desc": "A pool of moonlight. Friendly units close by heal 4 health a second. Trains Wisps; researches Moonlit Wings.",
+		"race": "faedrel", "bloom": 128.0, "requires": "hollow", "heal_aura": 4.0, "heal_range": 120.0,
+		"hp": 700, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
+		"trains": ["wisp"], "researches": ["moonwings"], "key": "M"},
+	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Treefolk; researches Ironbark.",
+		"race": "faedrel", "bloom": 128.0, "requires": "moonwell",
+		"hp": 1100, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
+		"trains": ["treant"], "researches": ["ironbark"], "key": "A"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -168,7 +315,6 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 ## runs out, so the blade connects on the hit frame.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
-const BUILD_ORDER := ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]
 
 ## Research (Armory, Bestiary): each improves one unit type, once per player, for its units
 ## already out and all to come. Units with an upgrade are drawn from their <sprite>_up sheets
@@ -189,8 +335,18 @@ const UPGRADES := {
 		"unit": "mage", "visual": false, "cost": 250, "time": 90.0, "key": "R"},
 	"draconic_aspect": {"name": "Draconic Aspect", "effect": "Salamanders grow wings and fly: over cliffs, forest and armies, out of reach of swords.",
 		"unit": "salamander", "flying": true, "cost": 200, "time": 80.0, "key": "D"},
+	## The Faedrel's. cooldown_mult: attack cooldown times this. damage / armor / range: added.
+	## slow: replaces the unit's slow. bounces: added bounces.
+	"bloodmoon": {"name": "Blood Moon", "effect": "Dire Wolves attack 25% faster. Their eyes and markings burn blood-red.",
+		"race": "faedrel", "unit": "wolf", "cooldown_mult": 0.8, "cost": 125, "time": 60.0, "key": "B"},
+	"briarthorn": {"name": "Briarthorn", "effect": "Dryads' thorn spears do 3 more damage and slow by 50%.",
+		"race": "faedrel", "unit": "dryad", "damage": 3, "slow": 0.5, "cost": 125, "time": 60.0, "key": "R"},
+	"moonwings": {"name": "Moonlit Wings", "effect": "Fae bolts bounce to two more foes, and Fae reach 20 further.",
+		"race": "faedrel", "unit": "fae", "bounces": 2, "range": 20, "cost": 150, "time": 70.0, "key": "W"},
+	"ironbark": {"name": "Ironbark", "effect": "Treefolk are plated in iron-hard bark: +2 armor and +60 health.",
+		"race": "faedrel", "unit": "treant", "armor": 2, "hp": 60, "cost": 175, "time": 75.0, "key": "I"},
 }
-const UPGRADE_VARIANT := "_up"  # order of the worker's build menu
+const UPGRADE_VARIANT := "_up"
 const SUPPLY_MAX := 200
 
 

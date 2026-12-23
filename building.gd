@@ -1,6 +1,8 @@
 extends Node2D
 ## A building on the map grid. A worker constructs it (it only progresses while a worker
 ## is working on it), then it trains units from a queue. Training buildings keep a rally point.
+## Faedrel buildings are grown instead: planted as a seed, they grow by themselves (faster while a
+## Mycolid tends them), spread the Bloom round them and slowly regrow lost health.
 
 const UnitTypes = preload("res://unit_types.gd")
 const Terrain = preload("res://terrain.gd")
@@ -52,6 +54,8 @@ var _cooldown := 0.0
 var _retarget := 0.0
 var _land := -1.0          # seconds until the arrow in flight lands (for its sound)
 var _land_at := Vector2.ZERO
+var grown := false         # a Faedrel building: it grows by itself (faster while tended)
+var _aura_tick := 0.0      # a Moonwell's next healing pulse
 
 var selected := false:
 	set(value):
@@ -74,6 +78,7 @@ func setup(id: String, top_left: Vector2i, complete: bool) -> void:
 	constructing = not complete
 	build_progress = 1.0 if complete else 0.0
 	hp = max_hp if complete else max_hp * 0.1
+	grown = UnitTypes.is_grown(id)
 
 
 func info() -> Dictionary:
@@ -99,7 +104,14 @@ func supply_provided() -> int:
 
 
 func is_dropoff() -> bool:
-	return type_id == "hq" and not constructing
+	return info().get("dropoff", false) and not constructing
+
+
+## How far its Bloom reaches (px from its centre; 0 for non-Faedrel buildings). A seed's Bloom
+## spreads as it grows.
+func bloom_radius() -> float:
+	var r: float = info().get("bloom", 0.0)
+	return r * (0.35 + 0.65 * build_progress) if constructing else r
 
 
 ## True if it has a production queue (it trains units or researches upgrades) and is finished.
@@ -138,8 +150,23 @@ func _defend(delta: float) -> void:
 	_land_at = target.pick_point() if not target.is_building else position + to.limit_length(game.gap(self, target) + half)
 	game.on_building_fired(self, target, _land_at)
 	target.take_damage(t.damage, player_id)
+	if t.has("slow") and not target.is_building:
+		target.apply_slow(t.slow, t.slow_time)
 	if target.dead and not target.is_building:
 		kills += 1
+
+
+## Moonwell: four times a second, friendly units close by heal a little (shown by main.gd).
+func _heal_aura(delta: float) -> void:
+	_aura_tick -= delta
+	if _aura_tick > 0.0:
+		return
+	_aura_tick = 0.25
+	var t := info()
+	for u in game.units_near(position, half + t.heal_range + 20.0):
+		if u.player_id == player_id and u.hp < u.max_hp and edge_dist(u.position) <= t.heal_range:
+			u.hp = minf(u.hp + t.heal_aura * 0.25, u.max_hp)
+			game.on_aura_healed(self, u)
 
 
 func take_damage(amount: float, attacker_id: int) -> void:
@@ -166,8 +193,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	if constructing:
-		if _builder_working():
-			var t: float = info().time
+		var tended := _builder_working()
+		if tended or grown:
+			# A seed grows on its own; a Mycolid tending it makes it grow faster.
+			var t: float = info().time / ((1.0 + UnitTypes.TEND_BONUS) if grown and tended else 1.0)
 			build_progress = minf(build_progress + delta / t, 1.0)
 			hp = minf(hp + max_hp * 0.9 * delta / t, max_hp)
 			if build_progress >= 1.0:
@@ -176,17 +205,22 @@ func _physics_process(delta: float) -> void:
 				game.on_building_complete(self)
 		else:
 			builder = null
-	elif can_attack():
-		_defend(delta)
-	elif not queue.is_empty():
-		train_progress += delta
-		if train_progress >= UnitTypes.item(queue[0]).time:
-			var id: String = queue.pop_front()
-			train_progress = 0.0
-			if UnitTypes.is_upgrade(id):
-				game.on_research_done(self, id)
-			else:
-				game.on_unit_trained(self, id)
+	else:
+		if grown and hp < max_hp:
+			hp = minf(hp + UnitTypes.REGROWTH * delta, max_hp)  # bark knits itself back
+		if info().has("heal_aura"):
+			_heal_aura(delta)
+		if can_attack():
+			_defend(delta)
+		elif not queue.is_empty():
+			train_progress += delta
+			if train_progress >= UnitTypes.item(queue[0]).time:
+				var id: String = queue.pop_front()
+				train_progress = 0.0
+				if UnitTypes.is_upgrade(id):
+					game.on_research_done(self, id)
+				else:
+					game.on_unit_trained(self, id)
 	queue_redraw()
 
 

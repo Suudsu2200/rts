@@ -205,6 +205,22 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 				star.append(at + Vector2(s * 0.15, s * 0.2) + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * s * (0.75 if k % 2 == 0 else 0.32))
 			c.draw_colored_polygon(star, col)
 			c.draw_circle(at + Vector2(s * 0.15, s * 0.2), s * 0.15, Color(1, 1, 1, alpha))
+		"entangle":  # roots curling up out of a green ring
+			var g := Color(0.35, 1.0, 0.55, alpha)
+			c.draw_arc(at + Vector2(0, s * 0.55), s * 0.85, PI * 0.05, PI * 0.95, 16, Color(g, alpha * 0.7), 2.0)
+			c.draw_arc(at + Vector2(0, s * 0.55), s * 0.85, PI * 1.05, PI * 1.95, 16, Color(g, alpha * 0.7), 2.0)
+			for k in 3:
+				var x := (k - 1) * s * 0.55
+				var pts := PackedVector2Array([at + Vector2(x, s * 0.6), at + Vector2(x + s * 0.25, 0.0), at + Vector2(x - s * 0.1, -s * 0.5), at + Vector2(x + s * 0.15, -s * 0.85)])
+				c.draw_polyline(pts, Color(0.62, 0.45, 0.25, alpha), width)
+				c.draw_circle(pts[3], s * 0.12, g)
+		"root":  # a trunk sinking roots into the ground
+			var bark := Color(0.62, 0.45, 0.25, alpha)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.25, -s * 1.0), Vector2(s * 0.5, s * 1.2)), bark)
+			c.draw_line(at + Vector2(-s, s * 0.2), at + Vector2(s, s * 0.2), Color(0.4, 0.8, 0.35, alpha), 2.0)
+			for k in [-1.0, -0.4, 0.4, 1.0]:
+				c.draw_polyline(PackedVector2Array([at + Vector2(k * s * 0.2, s * 0.15), at + Vector2(k * s * 0.6, s * 0.55), at + Vector2(k * s * 0.85, s * 0.95)]), bark, width * 0.8)
+			c.draw_circle(at + Vector2(0, -s * 0.2), s * 0.12, Color(0.35, 1.0, 0.55, alpha))
 		"help":  # question mark in a circle
 			var col := Color(WHITE, alpha)
 			c.draw_arc(at, s, 0.0, TAU, 24, col, width * 0.7)
@@ -254,6 +270,32 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			for tip in tips:
 				c.draw_line(root, tip, Color(1.0, 0.75, 0.35, alpha), 2.0)
 			c.draw_circle(root, s * 0.18, Color(1.0, 0.75, 0.35, alpha))
+		"bloodmoon":  # a blood-red moon over a wolf's eye
+			c.draw_circle(at + Vector2(0, -s * 0.25), s * 0.75, Color(0.75, 0.08, 0.1, alpha))
+			c.draw_circle(at + Vector2(s * 0.3, -s * 0.45), s * 0.6, Color(0.1, 0.12, 0.11, alpha))
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.8, s * 0.7), at + Vector2(0, s * 0.35), at + Vector2(s * 0.8, s * 0.7), at + Vector2(0, s * 1.0)]), Color(1.0, 0.85, 0.3, alpha))
+			c.draw_circle(at + Vector2(0, s * 0.68), s * 0.14, Color(0.6, 0.0, 0.0, alpha))
+		"briarthorn":  # a thorned spear with a red rose
+			c.draw_line(at + Vector2(-s, s), at + Vector2(s * 0.8, -s * 0.8), Color(0.62, 0.45, 0.25, alpha), 2.5)
+			for k in 3:
+				var p := at + Vector2(-s * 0.6 + k * s * 0.5, s * 0.6 - k * s * 0.5)
+				c.draw_line(p, p + Vector2(-s * 0.25, -s * 0.15), Color(0.4, 0.8, 0.35, alpha), 1.5)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(s, -s), at + Vector2(s * 0.55, -s * 0.85), at + Vector2(s * 0.85, -s * 0.55)]), Color(0.45, 1.0, 0.6, alpha))
+			c.draw_circle(at + Vector2(-s * 0.3, -s * 0.3), s * 0.38, Color(0.85, 0.1, 0.2, alpha))
+			c.draw_circle(at + Vector2(-s * 0.3, -s * 0.3), s * 0.16, Color(0.5, 0.0, 0.08, alpha))
+		"moonwings":  # silver dragonfly wings under a crescent
+			for sx in [-1.0, 1.0]:
+				for k in 2:
+					var tip := at + Vector2(sx * s * 1.0, -s * 0.3 + k * s * 0.75)
+					c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, s * 0.1), tip + Vector2(0, -s * 0.2), tip + Vector2(0, s * 0.2)]), Color(0.75, 0.85, 1.0, alpha * 0.8))
+			c.draw_line(at + Vector2(0, -s * 0.3), at + Vector2(0, s * 0.9), Color(0.45, 1.0, 0.6, alpha), 2.0)
+			c.draw_arc(at + Vector2(0, -s * 0.75), s * 0.3, PI * 0.6, PI * 2.1, 12, Color(0.9, 0.95, 1.0, alpha), 2.0)
+		"ironbark":  # a bark shield banded with iron and a blue rune
+			c.draw_rect(Rect2(at - Vector2(s * 0.7, s * 0.9), Vector2(s * 1.4, s * 1.8)), Color(0.45, 0.32, 0.18, alpha))
+			for y in [-0.55, 0.45]:
+				c.draw_rect(Rect2(at + Vector2(-s * 0.75, s * y), Vector2(s * 1.5, s * 0.22)), Color(0.6, 0.63, 0.68, alpha))
+			c.draw_line(at + Vector2(0, -s * 0.25), at + Vector2(0, s * 0.3), Color(0.4, 0.75, 1.0, alpha), 2.5)
+			c.draw_line(at + Vector2(-s * 0.22, -s * 0.05), at + Vector2(s * 0.22, s * 0.1), Color(0.4, 0.75, 1.0, alpha), 2.0)
 		"deadly_shot":  # a crimson-fletched arrow with a red streak
 			var a := at + Vector2(-s, s)
 			var tip := at + Vector2(s, -s)
@@ -296,6 +338,41 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_rect(Rect2(at + Vector2(-s * 0.45, -s * 0.3), Vector2(s * 0.9, s * 1.3)), col)
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s * 1.15), at + Vector2(s * 0.7, -s * 0.25), at + Vector2(-s * 0.7, -s * 0.25)]), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.13, s * 0.05), Vector2(s * 0.26, s * 0.45)), Color(0.62, 0.42, 1.0, alpha))
+		"grove":  # a great tree with a team-green crown and glowing roots
+			c.draw_rect(Rect2(at + Vector2(-s * 0.2, -s * 0.1), Vector2(s * 0.4, s * 0.9)), Color(0.55, 0.4, 0.25, alpha))
+			for k in [-1.0, 1.0]:
+				c.draw_line(at + Vector2(0, s * 0.6), at + Vector2(k * s * 0.9, s * 0.95), Color(0.55, 0.4, 0.25, alpha), 2.5)
+			c.draw_circle(at + Vector2(0, -s * 0.45), s * 0.65, col)
+			c.draw_circle(at + Vector2(-s * 0.55, -s * 0.15), s * 0.4, col)
+			c.draw_circle(at + Vector2(s * 0.55, -s * 0.15), s * 0.4, col)
+			c.draw_circle(at + Vector2(0, s * 0.3), s * 0.12, Color(0.35, 1.0, 0.75, alpha))
+		"lantern":  # a glowing spore cap on a stalk
+			c.draw_rect(Rect2(at + Vector2(-s * 0.12, -s * 0.1), Vector2(s * 0.24, s * 1.0)), col)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.8, -s * 0.05), at + Vector2(0, -s * 0.9), at + Vector2(s * 0.8, -s * 0.05)]), col)
+			c.draw_circle(at + Vector2(0, -s * 0.2), s * 0.22, Color(0.35, 1.0, 0.75, alpha))
+		"hollow":  # a mossy mound with a dark den mouth under a root arch
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, s * 0.8), at + Vector2(-s * 0.8, -s * 0.2), at + Vector2(0, -s * 0.8), at + Vector2(s * 0.8, -s * 0.2), at + Vector2(s, s * 0.8)]), col)
+			c.draw_circle(at + Vector2(0, s * 0.45), s * 0.42, dark)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.42, s * 0.45), Vector2(s * 0.84, s * 0.35)), dark)
+			c.draw_arc(at + Vector2(0, s * 0.45), s * 0.55, PI, TAU, 12, Color(0.55, 0.4, 0.25, alpha), 2.5)
+		"thornspire":  # a thorned spike
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s * 1.1), at + Vector2(s * 0.4, s * 0.9), at + Vector2(-s * 0.4, s * 0.9)]), col)
+			for k in 3:
+				var y := -s * 0.4 + k * s * 0.45
+				c.draw_line(at + Vector2(s * 0.12, y), at + Vector2(s * 0.6, y - s * 0.2), col, 2.0)
+				c.draw_line(at + Vector2(-s * 0.12, y + s * 0.2), at + Vector2(-s * 0.6, y), col, 2.0)
+		"moonwell":  # a ring of stones round a moonlit pool
+			c.draw_circle(at, s * 0.9, col)
+			c.draw_circle(at, s * 0.62, Color(0.45, 0.75, 1.0, alpha))
+			c.draw_circle(at + Vector2(-s * 0.15, -s * 0.15), s * 0.2, Color(0.9, 0.95, 1.0, alpha))
+		"ancient":  # an old oak with a face and heavy roots
+			c.draw_rect(Rect2(at + Vector2(-s * 0.5, -s * 0.4), Vector2(s * 1.0, s * 1.2)), col)
+			c.draw_circle(at + Vector2(0, -s * 0.6), s * 0.75, col)
+			c.draw_circle(at + Vector2(-s * 0.2, s * 0.0), s * 0.09, Color(0.35, 1.0, 0.75, alpha))
+			c.draw_circle(at + Vector2(s * 0.2, s * 0.0), s * 0.09, Color(0.35, 1.0, 0.75, alpha))
+			c.draw_line(at + Vector2(-s * 0.25, s * 0.35), at + Vector2(s * 0.25, s * 0.35), dark, 2.0)
+			for k in [-1.0, 1.0]:
+				c.draw_line(at + Vector2(k * s * 0.45, s * 0.6), at + Vector2(k * s * 1.0, s * 0.95), col, 3.0)
 		_:  # depot
 			c.draw_rect(Rect2(at - Vector2(s, s) * 0.7, Vector2(s, s) * 1.4), col)
 			c.draw_line(at + Vector2(-s * 0.5, 0), at + Vector2(s * 0.5, 0), dark, 2.5)
