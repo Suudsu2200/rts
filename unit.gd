@@ -4,7 +4,7 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 
-enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
@@ -73,6 +73,9 @@ var _resume_mineral = null  # field to go back to after finishing a building
 var plan := {}
 var rite = null             # the Forbidden Rite this Mage is part of (main.gd start_rite), or null
 var rite_spot := Vector2.ZERO
+var blink_cd := 0.0          # Mages: seconds until Dimensional Blink can be used again
+var blink_to := Vector2.ZERO # where the Blink being channelled lands
+var _blink_t := 0.0          # seconds of channelling left
 
 var _cooldown := 0.0
 var _retarget := 0.0
@@ -214,7 +217,7 @@ func stun(time: float) -> void:
 	if dead:
 		return
 	_stunned = maxf(_stunned, time)
-	if order == Order.CAST:
+	if order == Order.CAST or order == Order.BLINK:
 		_cast_t = -1.0
 		order = Order.IDLE
 
@@ -479,6 +482,23 @@ func command_rite(r, spot: Vector2) -> void:
 	_reset_progress()
 
 
+## Dimensional Blink: stand and channel, then main.gd's blink() carries us (and our friends
+## nearby) to `to`. Any other order, or a stun, breaks the channel.
+func command_blink(to: Vector2) -> void:
+	clear_queue()
+	_stop_work()
+	target = null
+	blink_to = to
+	_blink_t = UnitTypes.ABILITIES.blink.channel
+	order = Order.BLINK
+	_reset_progress()
+
+
+func blink_ready() -> bool:
+	return type_id == "mage" and blink_cd <= 0.0 and order != Order.BLINK \
+			and game.players[player_id].upgrades.has("blink")
+
+
 func in_rite_place() -> bool:
 	return order == Order.RITE and position.distance_to(rite_spot) <= 8.0
 
@@ -568,6 +588,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	ability_cd = maxf(ability_cd - delta, 0.0)
+	blink_cd = maxf(blink_cd - delta, 0.0)
 	if _shot_time > 0.0 and _shot_time <= delta:
 		_land_orb()
 		game.on_shot_landed(self, _shot_to)  # the arrow (or orb) arrives
@@ -625,6 +646,12 @@ func _physics_process(delta: float) -> void:
 			_do_cast(delta)
 		Order.PLACE:
 			_do_place(delta)
+		Order.BLINK:
+			_facing = (blink_to - position).normalized() if blink_to.distance_to(position) > 1.0 else _facing
+			_blink_t -= delta
+			if _blink_t <= 0.0:
+				order = Order.IDLE
+				game.blink(self, blink_to)
 		Order.RITE:
 			if not in_rite_place():
 				_navigate(rite_spot, delta)
@@ -985,7 +1012,7 @@ func _anim_state() -> Array:
 	var t := UnitTypes.get_type(type_id)
 	if _cast_t >= 0.0 and t.has("cast"):
 		return ["cast", clampf(_cast_t / float(t.cast_time), 0.0, 0.999)]
-	if order == Order.RITE and rite != null and rite.t > 0.0 and t.has("cast"):
+	if (order == Order.BLINK or (order == Order.RITE and rite != null and rite.t > 0.0)) and t.has("cast"):
 		return ["cast", 0.3 + 0.35 * fposmod(_cast_clock * 0.8, 1.0)]  # staff raised, crystal blazing
 	if flying and not (t.has("attack") and _attack_age < float(t.attack_time) * (1.0 - float(t.get("attack_hit", 0.0)))):
 		# Flyers beat their wings all the time, a little faster on the move.
@@ -1108,6 +1135,19 @@ func _draw_flight() -> Vector2:
 	draw_circle(Vector2.ZERO, radius * 0.8, Color(0, 0, 0, 0.18))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	return Vector2(0.0, -lift)
+
+
+## Dimensional Blink known: two violet motes circle the Mage, blinking from side to side
+## (brighter and faster while it channels).
+func _draw_blink_motes(body: Vector2) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var fast := order == Order.BLINK
+	for k in 2:
+		var a := now * (6.0 if fast else 2.2) + k * PI + _hover_phase * TAU
+		var p := body + Vector2(cos(a) * radius * 1.3, -radius * 0.6 + sin(a) * radius * 0.45)
+		var c := Color(0.7, 0.6, 1.0, 0.9 if fast else 0.65)
+		draw_circle(p, 2.6 if fast else 1.9, c)
+		draw_circle(p, 4.5 if fast else 3.2, Color(c, 0.2))
 
 
 ## Stunned: little stars wheeling round the head.
@@ -1245,6 +1285,8 @@ func _draw() -> void:
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
 		_draw_blessings(body)
+	if type_id == "mage" and game.players[player_id].upgrades.has("blink"):
+		_draw_blink_motes(body)
 	if _burn_time > 0.0:
 		_draw_burn(body)
 	if _stunned > 0.0:

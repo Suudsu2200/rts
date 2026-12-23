@@ -962,10 +962,10 @@ func _ai_tick(p: Player) -> void:
 			start_research(arm, ids[0])
 
 	for tw in mine_b.filter(func(b): return b.type_id == "tower" and b.can_train() and b.queue.is_empty()):
-		if not p.upgrades.has("forbidden_rite") and not is_researching(p.id, "forbidden_rite") \
+		if not p.upgrades.has("blink") and not is_researching(p.id, "blink") \
 				and army.filter(func(u): return u.type_id == "mage").size() >= 3 \
-				and p.minerals >= UnitTypes.UPGRADES.forbidden_rite.cost + 100:
-			start_research(tw, "forbidden_rite")
+				and p.minerals >= UnitTypes.UPGRADES.blink.cost + 100:
+			start_research(tw, "blink")
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train() and b.queue.is_empty()):
 		if not p.upgrades.has("draconic_aspect") and not is_researching(p.id, "draconic_aspect") \
 				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
@@ -1020,11 +1020,12 @@ func _ai_army(p: Player, army: Array, mine_b: Array) -> void:
 			threat = e
 			break
 	_ai_cast(army)
+	_ai_blink(p, army)
 	_ai_rite(p, army, threat)
 	_ai_root(army)
 	if threat != null:
 		for u in army:
-			if u.order in [Unit.Order.CAST, Unit.Order.RITE]:
+			if u.order in [Unit.Order.CAST, Unit.Order.RITE, Unit.Order.BLINK]:
 				continue  # let the spell go off
 			if u.order != Unit.Order.ATTACK_MOVE or u.goal.distance_to(threat.position) > 300.0:
 				u.command_attack_move(threat.position)
@@ -1037,6 +1038,27 @@ func _ai_army(p: Player, army: Array, mine_b: Array) -> void:
 			p.waves_sent += 1
 			for u in idle:
 				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
+
+
+## With Dimensional Blink, an AI Mage marching with five or more friends jumps them all onto
+## the enemy it's heading for once that's a little out of reach (over cliffs, past chokes).
+func _ai_blink(p: Player, army: Array) -> void:
+	if not p.upgrades.has("blink"):
+		return
+	var ab: Dictionary = UnitTypes.ABILITIES.blink
+	for u in army:
+		if not u.blink_ready() or u.order != Unit.Order.ATTACK_MOVE:
+			continue
+		var d: float = u.position.distance_to(u.goal)
+		if d < 300.0 or d > 700.0:
+			continue
+		var friends := units_near(u.position, ab.radius).filter(func(o): return o.player_id == p.id and not o.is_worker)
+		if friends.size() >= 6:
+			u.command_blink(u.position + (u.goal - u.position).normalized() * ab.range)
+			for f in friends:
+				if f != u:
+					f.command_stop()  # wait in the circle for the jump
+			return  # one Blink at a time
 
 
 ## With the Forbidden Rite known, the AI turns its Mages into a Baloth whenever three of them
@@ -1653,6 +1675,50 @@ func on_aura_healed(_b, u) -> void:
 		_effects.append({"kind": "mend", "pos": u.position + Vector2(randf_range(-6, 6), -4), "color": Color(0.7, 0.85, 1.0), "t": 0.0, "dur": 0.7})
 
 
+# --- Dimensional Blink ---------------------------------------------------------------
+
+## A Mage's Blink goes off: it and every friendly unit within the radius (fliers too, not
+## workers busy mining) jump by the same offset, at most `range`; ground units land on the
+## nearest open ground. They arrive standing still.
+func blink(u, to: Vector2) -> void:
+	if u.dead:
+		return
+	var ab: Dictionary = UnitTypes.ABILITIES.blink
+	var off: Vector2 = (to - u.position).limit_length(ab.range)
+	var from: Vector2 = u.position
+	u.blink_cd = ab.cooldown
+	var group := units_near(from, ab.radius).filter(func(o): return o.player_id == u.player_id and not o.dead \
+			and not (o.is_worker and o.order in [Unit.Order.GATHER, Unit.Order.RETURN, Unit.Order.BUILD]))
+	if not group.has(u):
+		group.append(u)
+	for o in group:
+		var p: Vector2 = o.position + off
+		o.position = p.clamp(Vector2.ONE * 8.0, Vector2.ONE * (Terrain.SIZE * Terrain.CELL - 8.0)) if o.flying else terrain.nearest_open(p)
+		if o.order in [Unit.Order.MOVE, Unit.Order.ATTACK_MOVE, Unit.Order.IDLE, Unit.Order.PROTECT]:
+			o.command_stop()
+	if u.player_id == HUMAN or is_visible_at(from) or is_visible_at(from + off):
+		sfx.play("blink", from + off)
+		_effects.append({"kind": "blink", "pos": from, "to": from + off, "radius": ab.radius, "t": 0.0, "dur": 0.7})
+
+
+## While a Mage channels Blink: a violet ring tightening round the group, and a dashed ring
+## where they'll land.
+func _draw_blinks() -> void:
+	var ab: Dictionary = UnitTypes.ABILITIES.blink
+	for u in units:
+		if u.order != Unit.Order.BLINK or (u.player_id != HUMAN and not is_visible_at(u.position)):
+			continue
+		var k: float = 1.0 - u._blink_t / ab.channel
+		var dest: Vector2 = u.position + (u.blink_to - u.position).limit_length(ab.range)
+		overlay.draw_set_transform(u.position, 0.0, Vector2(1.0, 0.8))
+		overlay.draw_circle(Vector2.ZERO, ab.radius, Color(ab.color, 0.06 + 0.12 * k))
+		overlay.draw_arc(Vector2.ZERO, ab.radius * (1.0 - 0.15 * k), 0.0, TAU, 48, Color(ab.color, 0.5 + 0.4 * k), 2.0)
+		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if u.player_id == HUMAN:
+			_draw_dotted(overlay, _circle_points(dest, ab.radius * 0.6, 40), Color(ab.color, 0.4 + 0.5 * k), 6.0, 1.5)
+			overlay.draw_line(u.position, dest, Color(ab.color, 0.25), 1.0)
+
+
 # --- The Forbidden Rite -------------------------------------------------------------
 
 ## Starts a Rite with three of these Mages (the three closest together). They walk into a ring
@@ -2153,6 +2219,14 @@ func card_buttons() -> Array:
 				var all_rooted := trees.all(func(u): return u.rooted)
 				b[7] = _btn("root", ab.key, ("Uproot: pull the roots up and walk again" if all_rooted else \
 						"Root: sink the roots in. Can't move; +%d armor and regrows %d health a second" % [ab.armor, ab.regen]), "")
+			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage")
+			if me.upgrades.has("blink") and not blinkers.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.blink
+				var ready := blinkers.filter(func(u): return u.blink_ready())
+				var bb := _btn("blink", ab.key, "Dimensional Blink: the Mage channels for %d s, then it and every friendly unit near it jump up to %d px to the spot you click (%d s cooldown)" % [ab.channel, ab.range, ab.cooldown], "blink", not ready.is_empty())
+				if ready.is_empty():
+					bb.cool = blinkers.map(func(u): return u.blink_cd).min() / ab.cooldown
+				b[5] = bb
 			if me.upgrades.has("forbidden_rite"):
 				var mages := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage" and u.order != Unit.Order.RITE)
 				var rb := _btn("rite", "R", "Forbidden Rite: three Mages channel for %d s and give their lives to summon a Baloth" % UnitTypes.RITE_TIME, "", mages.size() >= 3)
@@ -2220,6 +2294,11 @@ func run_card_command(id: String) -> void:
 				if on:
 					u.command_stop()
 				u.set_rooted(on)
+		"blink":
+			if selection.any(func(u): return is_instance_valid(u) and u.blink_ready()):
+				target_mode = "" if target_mode == "blink" else "blink"
+			else:
+				announce("Dimensional Blink is recharging.", Color(0.75, 0.6, 1.0))
 		"rite":
 			start_rite(selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage"))
 		"stop":
@@ -2335,6 +2414,13 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_mark(m, CommandCard.MINERAL)
 			elif own != null and own.is_dropoff():
 				_mark(own, Color(0.4, 1.0, 0.4))
+		"blink":
+			var mage = _pick_blinker(world)
+			if mage != null:
+				mage.command_blink(world)
+				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
+			if shift and _pick_blinker(world) != null:
+				target_mode = mode
 		"starfall", "entangle", "screech":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
@@ -2353,6 +2439,15 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 
 
 ## The selected unit that should cast `ability` at `world`: of those with it ready, the nearest.
+## The selected Mage ready to Blink that's nearest the spot.
+func _pick_blinker(world: Vector2):
+	var best = null
+	for u in selection:
+		if is_instance_valid(u) and u.blink_ready() and (best == null or u.position.distance_to(world) < best.position.distance_to(world)):
+			best = u
+	return best
+
+
 func _pick_caster(world: Vector2, ability := "starfall"):
 	var best = null
 	var best_d := INF
@@ -3221,6 +3316,7 @@ func _draw_mark(e: Dictionary, k: float) -> void:
 func _draw_overlay() -> void:
 	_draw_waypoints()
 	_draw_rites()
+	_draw_blinks()
 	for e in _effects:
 		var k: float = e.t / e.dur
 		match e.kind:
@@ -3262,6 +3358,13 @@ func _draw_overlay() -> void:
 			"entangle":
 				if e.owner == HUMAN or is_visible_at(e.pos):
 					_draw_entangle(e)
+			"blink":  # a violet flash collapsing where they left and bursting where they arrive
+				var ec: Color = UnitTypes.ABILITIES.blink.color
+				for spot in [[e.pos, 1.0 - k], [e.to, k]]:
+					overlay.draw_set_transform(spot[0], 0.0, Vector2(1.0, 0.8))
+					overlay.draw_circle(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), Color(ec, 0.35 * (1.0 - k)))
+					overlay.draw_arc(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), 0.0, TAU, 40, Color(ec.lightened(0.4), 0.9 * (1.0 - k)), 2.5)
+					overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"screech":  # arcs of sound rolling out across the cone, and the cone itself flashing
 				var a0: float = e.dir.angle() - e.angle
 				var a1: float = e.dir.angle() + e.angle
@@ -3345,7 +3448,17 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(Rect2(Vector2(top_left) * Terrain.CELL, Vector2.ONE * s * Terrain.CELL),
 				Color(0.4, 1.0, 0.4, 0.9) if ok else Color(1.0, 0.35, 0.3, 0.9), false, 2.0 * z)
 			return
-		if target_mode == "screech":
+		if target_mode == "blink":
+			# The group that would go (round the Mage) and where it would land.
+			var ab: Dictionary = UnitTypes.ABILITIES.blink
+			var mage = _pick_blinker(mouse)
+			if mage != null:
+				var dest: Vector2 = mage.position + (mouse - mage.position).limit_length(ab.range)
+				_draw_dotted(overlay, _circle_points(mage.position, ab.range, 64), Color(ab.color, 0.45), 8.0, 1.5)
+				overlay.draw_arc(mage.position, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.8), 2.0 * z)
+				overlay.draw_circle(dest, ab.radius, Color(ab.color, 0.14))
+				overlay.draw_arc(dest, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.85), 2.0 * z)
+		elif target_mode == "screech":
 			# The cone from the Gryphon that would screech, toward the mouse.
 			var ab: Dictionary = UnitTypes.ABILITIES.screech
 			var caster = _pick_caster(mouse, "screech")
@@ -3406,7 +3519,7 @@ func _help_text() -> String:
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   R forbidden rite (Wizard's Tower)   Units: R with 3 Mages selected performs the Rite   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   D dimensional blink (Wizard's Tower)   Mages: D Blink, then click where to land   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" + tail
 
 

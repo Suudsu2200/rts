@@ -57,7 +57,7 @@ const TYPES := {
 		"cast": "mage_cast", "cast_frames": 8, "cast_time": 0.9, "cast_hit": 0.75,
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
 		"ability": "starfall",
-		"cost": 125, "time": 28.0, "supply": 2, "key": "M"},
+		"cost": 200, "time": 28.0, "supply": 2, "key": "M"},
 	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it spits
 	## gobs of fire. shot_style "fire": the gob arcs to the target and lands after shot_time,
 	## doing damage to it and setting it and any foe within splash px of it alight: burning units
@@ -248,7 +248,7 @@ const RITE_COLOR := Color(0.75, 0.2, 1.0)
 ## appears, so a quick player can pull units out, and units that get out between waves take
 ## less. cooldown is per caster.
 const ABILITIES := {
-	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 33.75,
+	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 45.0,
 		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
 	## every enemy ground unit in it for root_time seconds (they can still fight), doing damage.
@@ -261,6 +261,11 @@ const ABILITIES := {
 	## `stun` seconds (can't move, attack or cast) and takes `damage`.
 	"screech": {"name": "Battle Screech", "key": "C", "range": 120.0, "radius": 40.0, "length": 170.0, "angle": 0.62,
 		"stun": 1.6, "damage": 8.0, "cooldown": 24.0, "color": Color(1.0, 0.85, 0.45)},
+	## Dimensional Blink (Mages, after the upgrade): a second ability beside Starfall with its own
+	## cooldown (Unit.blink_cd). Channel `channel` s, then the Mage and every friendly unit within
+	## `radius` px jump to the point picked, at most `range` px away.
+	"blink": {"name": "Dimensional Blink", "key": "D", "range": 320.0, "radius": 110.0, "channel": 2.0,
+		"cooldown": 45.0, "color": Color(0.55, 0.45, 1.0)},
 	"root": {"name": "Root", "key": "R", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
 		"color": Color(0.55, 0.8, 0.3)},
 }
@@ -269,64 +274,64 @@ const ABILITIES := {
 ## requires (here and on unit types) names a building that must be finished first.
 const BUILDINGS := {
 	"hq": {"name": "Command Center", "desc": "Trains Workers. Workers drop off minerals here.", "hq": true, "dropoff": true,
-		"hp": 1500, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
+		"hp": 1350, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
 		"trains": ["worker"], "key": "C"},
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
-		"hp": 400, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
+		"hp": 360, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
 	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen, Clerics and Mages.",
-		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
+		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": ["archer", "swordsman", "cleric", "mage"], "key": "B"},
 	"armory": {"name": "Armory", "desc": "Smiths and armorers. Researches upgrades for Swordsmen, Clerics and Archers.",
-		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
+		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": [], "researches": ["tower_shield", "blessed_silver", "deadly_shot"], "key": "A", "requires": "barracks"},
 	## A building with damage / cooldown / range shoots at enemies like a unit (building.gd
 	## _defend); its arrows leave muzzle_height px above the footprint centre, shot_time to fly.
 	"watchtower": {"name": "Watchtower", "desc": "Base defense. Archers on its platform shoot at enemies in range.",
-		"hp": 400, "armor": 1, "size": 1, "cost": 125, "time": 35.0, "supply": 0, "sight": 300,
+		"hp": 360, "armor": 1, "size": 1, "cost": 125, "time": 35.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T", "requires": "barracks",
 		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 40.0},
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
-		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
-		"trains": [], "researches": ["forbidden_rite"], "key": "W", "requires": "barracks"},
+		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
+		"trains": [], "researches": ["blink"], "key": "W", "requires": "barracks"},
 	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
-		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
+		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["horseman", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 
 	# --- The Faedrel: grown, not built (UnitTypes.is_grown). bloom: the Bloom's radius in px.
 	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",
 		"race": "faedrel", "hq": true, "dropoff": true, "bloom": 288.0,
-		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
+		"hp": 1260, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
 		"trains": ["mycolid"], "researches": ["moonwings"], "key": "G"},
 	"lantern": {"name": "Spore Lantern", "desc": "Provides 8 supply and spreads a wide Bloom: plant Lanterns to make room for more buildings.",
 		"race": "faedrel", "bloom": 200.0,
-		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
+		"hp": 270, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "L"},
 	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves, Dryads and Fae (once there's a Moonwell); researches Blood Moon and Briarthorn.",
 		"race": "faedrel", "bloom": 128.0,
-		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
+		"hp": 810, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
 		"trains": ["wolf", "dryad", "fae"], "researches": ["bloodmoon", "briarthorn"], "key": "H"},
 	"thornspire": {"name": "Thorn Spire", "desc": "Base defense. Shoots thorns at enemies in range, slowing them.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
-		"hp": 350, "armor": 1, "size": 1, "cost": 125, "time": 30.0, "supply": 0, "sight": 300,
+		"hp": 315, "armor": 1, "size": 1, "cost": 125, "time": 30.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T",
 		"damage": 10, "cooldown": 1.0, "range": 170, "shot_time": 0.16, "muzzle_height": 46.0,
 		"slow": 0.3, "slow_time": 1.2},
 	## heal_aura: friendly units within heal_range px of its edge regrow heal_aura health a second.
 	"moonwell": {"name": "Moonwell", "desc": "A pool of moonlight. Friendly units close by heal 4 health a second. Trains Wisps; researches the Bloom's blessings: Verdant Embrace, Wild Fervor and Mossguard.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow", "heal_aura": 4.0, "heal_range": 120.0,
-		"hp": 700, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
+		"hp": 630, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
 		"trains": ["wisp"], "researches": ["verdant", "wildfervor", "mossguard"], "key": "M"},
 	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Grove Tenders and Gryphons; researches Ironbark. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
 		"race": "faedrel", "bloom": 128.0, "requires": "moonwell",
-		"hp": 1100, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
+		"hp": 990, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["tender", "gryphon"], "researches": ["ironbark"], "key": "A"},
 	## becomes: not a building for long. A Mycolid plants it anywhere on the Bloom; it grows like
 	## any Faedrel building, then pulls up its roots and walks off as this unit (main.gd _hatch).
 	## Its supply is held from planting.
 	"treantseed": {"name": "Treefolk", "desc": "Plant a Treefolk anywhere on your Bloom. It grows where it's planted, like a building, and walks off as a Treefolk once it's grown. Needs an Elder Ancient.",
 		"race": "faedrel", "becomes": "treant", "bloom": 0.0, "requires": "ancient",
-		"hp": 250, "armor": 1, "size": 1, "cost": 275, "time": 42.0, "supply": 0, "sight": 200,
+		"hp": 225, "armor": 1, "size": 1, "cost": 275, "time": 42.0, "supply": 0, "sight": 200,
 		"trains": [], "key": "E"},
 }
 
@@ -369,6 +374,11 @@ const UPGRADES := {
 	## visual false: no new look for the unit (the Mage stays as he is).
 	"forbidden_rite": {"name": "Forbidden Rite", "effect": "Three Mages together can perform the Rite (R): they channel for 5 s and give their lives to summon a Baloth.",
 		"unit": "mage", "visual": false, "cost": 250, "time": 90.0, "key": "R"},
+	## Dimensional Blink: a Mage channels for BLINK channel s, then it and every friendly unit
+	## within its radius jump by the same offset to the spot picked (at most `range` px away).
+	## The Mage's motes of violet light orbiting it are the upgrade's look.
+	"blink": {"name": "Dimensional Blink", "effect": "Mages can Blink (D): channel for 2 s, then the Mage and every friendly unit near it vanish and reappear a short way off.",
+		"unit": "mage", "visual": false, "cost": 175, "time": 75.0, "key": "D"},
 	"draconic_aspect": {"name": "Draconic Aspect", "effect": "Salamanders grow wings and fly: over cliffs, forest and armies, out of reach of swords.",
 		"unit": "salamander", "flying": true, "cost": 200, "time": 80.0, "key": "D"},
 	## The Faedrel's. cooldown_mult: attack cooldown times this. damage / armor / range: added.

@@ -17,7 +17,7 @@ const ICON := 40.0
 const ICON_GAP := 4.0
 const PAD := 12.0
 const PORTRAIT := 104.0
-const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting", "Going to build", "Performing the Forbidden Rite"]
+const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting", "Going to build", "Performing the Forbidden Rite", "Channelling Blink"]
 
 var game  # main.gd
 var _icon_rects: Array = []   # [Rect2, unit] for click hit-testing
@@ -150,6 +150,8 @@ func _draw_single_unit(u) -> void:
 	if u.ability != "":
 		var ab: Dictionary = UnitTypes.ABILITIES[u.ability]
 		stats.append([ab.name, "ready  (%s)" % ab.key if u.ability_cd <= 0.0 else "%d s" % ceili(u.ability_cd)])
+	if u.type_id == "mage" and game.players[u.player_id].upgrades.has("blink"):
+		stats.append(["Blink", "ready  (D)" if u.blink_cd <= 0.0 else "%d s" % ceili(u.blink_cd)])
 	var col_w := 200.0
 	for i in stats.size():
 		var cx := x + floori(float(i) / 4) * col_w
