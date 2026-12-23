@@ -787,6 +787,169 @@ def seed(rng, v):
     return reverb(m.buf, rng, 0.4, 0.15, bright=5000)
 
 
+# ---------------------------------------------------------------- the Abyssal Horde
+
+def cackle(rng, v):
+    """An Abyssal unit or building is ready: a goblin's wheezing cackle, three or four nasal
+    'heh' pulses stepping down, over a low hellfire rumble (where Humans blow a horn)."""
+    m = Mix(0.9)
+    base = (520.0, 470.0)[v % 2]
+    for k in range(4 - v % 2):
+        n = n_of(0.09)
+        t = taxis(n)
+        f = base * (1.0 - 0.06 * k) * (1 + 0.15 * np.exp(-t / 0.02))
+        voice = fm(f, 1.0, 2.5, n, 0.05) + 0.6 * fm(f * 2.02, 1.0, 1.5, n, 0.05)
+        nasal = biquad(voice, "bp", 1400, q=2.5) + 0.4 * biquad(voice, "bp", 2800, q=4)
+        breath = biquad(noise(rng, n), "bp", 3000, q=1.5) * 0.4
+        shape = np.clip(t / 0.008, 0, 1) * np.exp(-t / 0.035)
+        m.add(drive((nasal + breath) * shape * 2.0, 1.5), 0.08 + 0.12 * k, 0.5)
+    nr = n_of(0.7)
+    tr = taxis(nr)
+    m.add(biquad(noise(rng, nr), "lp", 160) * np.clip(tr / 0.1, 0, 1) * np.exp(-tr / 0.3) * 2.5, 0.0, 0.5)
+    return reverb(m.buf, rng, 0.5, 0.18, bright=3500)
+
+
+def gnaw(rng, v):
+    """A Gnawer (or Broodling) bites: a shrill rat squeal and a quick crunch of teeth."""
+    m = Mix(0.18)
+    n = n_of(0.07)
+    t = taxis(n)
+    squeal = fm(glide(3200 + 200 * v, 2400, 0.03, n), 1.5, 1.2, n, 0.03)
+    m.add(squeal * np.clip(t / 0.004, 0, 1) * np.exp(-t / 0.025), 0.0, 0.3)
+    nc = n_of(0.03)
+    crunch = drive(biquad(noise(rng, nc), "bp", 1800 + 150 * v, q=1.2) * env(nc, 0.006, 0.0) * 3.0, 2.0)
+    m.add(crunch, 0.03, 0.8)
+    m.add(crunch, 0.05, 0.4)
+    return m.buf
+
+
+def sling(rng, v):
+    """A Slinger lets fly: the whirr of the sling and a snap of leather."""
+    m = Mix(0.22)
+    n = n_of(0.18)
+    t = taxis(n)
+    whirr = biquad(noise(rng, n), "bp", 700 + 60 * v, q=3) * (0.5 + 0.5 * np.sin(2 * np.pi * 22 * t) ** 2)
+    m.add(whirr * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.08), 0.0, 0.8)
+    ns = n_of(0.02)
+    m.add(drive(biquad(noise(rng, ns), "hp", 2500) * env(ns, 0.004, 0.0) * 2.0, 2.0), 0.12, 0.6)
+    return m.buf
+
+
+def sling_hit(rng, v):
+    """The stone strikes: a dull crack of stone on bone or wood."""
+    m = Mix(0.15)
+    n = n_of(0.1)
+    m.add(drive(osc(glide(260 + 30 * v, 120, 0.02, n), n) * env(n, 0.03, 0.0), 2.0), 0.0, 0.6)
+    nc = n_of(0.02)
+    m.add(biquad(noise(rng, nc), "bp", 1500, q=1.0) * env(nc, 0.005, 0.0) * 2.0, 0.0, 0.7)
+    return m.buf
+
+
+def shade_claw(rng, v):
+    """A Shade rakes: a cold rush of breath and a hollow, ghostly hiss that rings off into a
+    breathy whisper."""
+    m = Mix(0.35)
+    n = n_of(0.28)
+    t = taxis(n)
+    hiss = biquad(noise(rng, n), "bp", glide(4000, 1500 + 100 * v, 0.06, n), q=4)
+    m.add(hiss * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.07) * 1.5, 0.0, 0.6)
+    tone = fm(glide(330 + 20 * v, 220, 0.1, n), 1.41, 2.0, n, 0.1)
+    m.add(tone * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.1), 0.0, 0.25)
+    return reverb(m.buf, rng, 0.4, 0.3, bright=5000)
+
+
+def brood_spit(rng, v):
+    """A Broodmother spits: a gurgling hawk of ichor, wet and thick."""
+    m = Mix(0.3)
+    n = n_of(0.22)
+    t = taxis(n)
+    gurgle = biquad(noise(rng, n), "bp", 400 + 40 * v, q=3) * (0.4 + 0.6 * np.abs(np.sin(2 * np.pi * 28 * t)))
+    m.add(drive(gurgle * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.08) * 3.0, 2.0), 0.0, 0.7)
+    np_ = n_of(0.04)
+    m.add(biquad(noise(rng, np_), "bp", 1200, q=2) * env(np_, 0.01, 0.0) * 2.0, 0.12, 0.6)
+    return m.buf
+
+
+def brood_hit(rng, v):
+    """The ichor splats and hisses."""
+    m = Mix(0.25)
+    n = n_of(0.08)
+    m.add(drive(biquad(noise(rng, n), "lp", 900) * env(n, 0.02, 0.0) * 3.0, 2.0), 0.0, 0.7)
+    nh = n_of(0.2)
+    th = taxis(nh)
+    m.add(biquad(noise(rng, nh), "hp", 4000) * np.clip(th / 0.02, 0, 1) * np.exp(-th / 0.07) * 0.6, 0.02, 0.5)
+    return m.buf
+
+
+def hellbolt(rng, v):
+    """A Hellpriest hurls hellfire: a roaring whoosh of flame with a low growl under it."""
+    m = Mix(0.35)
+    n = n_of(0.3)
+    t = taxis(n)
+    roar = biquad(noise(rng, n), "bp", glide(600, 1800 + 100 * v, 0.1, n), q=1.2)
+    m.add(roar * np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.1) * 1.6, 0.0, 0.7)
+    growl = drive(fm(glide(90 + 6 * v, 60, 0.1, n), 0.5, 3.0, n, 0.1), 2.0)
+    m.add(growl * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.09), 0.0, 0.4)
+    crackle(rng, m, 6, 0.02, 0.2, 0.25)
+    return m.buf
+
+
+def hellbolt_hit(rng, v):
+    """The hellfire bursts: a thump and a hiss of flame."""
+    m = Mix(0.3)
+    n = n_of(0.14)
+    m.add(drive(osc(glide(150 + 10 * v, 55, 0.03, n), n) * env(n, 0.05, 0.0), 2.5), 0.0, 0.8)
+    nf = n_of(0.22)
+    tf = taxis(nf)
+    m.add(biquad(noise(rng, nf), "bp", 1400, q=0.8) * np.clip(tf / 0.005, 0, 1) * np.exp(-tf / 0.07), 0.0, 0.6)
+    crackle(rng, m, 5, 0.03, 0.15, 0.2)
+    return m.buf
+
+
+def offering_charge(rng, v):
+    """A Hellpriest raises the knife: a low chanting drone swelling, a heartbeat under it."""
+    m = Mix(0.8)
+    n = n_of(0.75)
+    t = taxis(n)
+    drone = sum(fm(f, 2.0, 1.0, n, 0.5) for f in (110.0, 110.0 * 1.5 * (1.0 + 0.003 * v), 220.0 * 1.19))
+    m.add(biquad(drone, "lp", 900) * np.clip(t / 0.5, 0, 1) * 0.4, 0.0, 0.6)
+    for k in range(2):
+        nb = n_of(0.12)
+        m.add(drive(osc(glide(70, 45, 0.03, nb), nb) * env(nb, 0.05, 0.0), 2.0), 0.15 + 0.3 * k, 0.8)
+    return reverb(m.buf, rng, 0.6, 0.25, bright=2500)
+
+
+def offering(rng, v):
+    """The Blood Offering: a wet, meaty slash, then a roaring surge of red power: a swell of
+    distorted low noise rising in pitch, and a war-cry of a growl."""
+    m = Mix(0.8)
+    ns = n_of(0.08)
+    m.add(drive(biquad(noise(rng, ns), "bp", 1100, q=1.5) * env(ns, 0.03, 0.0) * 3.0, 2.5), 0.0, 0.7)
+    n = n_of(0.65)
+    t = taxis(n)
+    surge = biquad(noise(rng, n), "bp", glide(200, 900 + 50 * v, 0.25, n), q=1.0)
+    m.add(drive(surge * np.clip(t / 0.15, 0, 1) * np.exp(-np.maximum(t - 0.2, 0) / 0.15) * 2.0, 3.0), 0.05, 0.6)
+    growl = drive(fm(glide(70, 110, 0.2, n), 0.5, 4.0, n, 0.3), 2.5)
+    m.add(growl * np.clip(t / 0.08, 0, 1) * np.exp(-np.maximum(t - 0.25, 0) / 0.15), 0.05, 0.45)
+    return reverb(m.buf, rng, 0.7, 0.25, bright=3000)
+
+
+def pit_summon(rng, v):
+    """A building is summoned: a Drudge's yelp cut short, a deep boom from the pit and the
+    rumble and crackle of the rift opening."""
+    m = Mix(1.2)
+    ny = n_of(0.12)
+    ty = taxis(ny)
+    m.add(fm(glide(900, 1300, 0.03, ny), 1.0, 2.0, ny, 0.05) * np.clip(ty / 0.005, 0, 1) * np.exp(-ty / 0.05), 0.0, 0.25)
+    nb = n_of(0.6)
+    m.add(drive(osc(glide(80, 35, 0.15, nb), nb) * env(nb, 0.25, 0.0), 3.0), 0.1, 0.9)
+    nr = n_of(1.0)
+    tr = taxis(nr)
+    m.add(biquad(noise(rng, nr), "lp", 220 + 30 * v) * np.clip(tr / 0.1, 0, 1) * np.exp(-tr / 0.35) * 2.5, 0.1, 0.6)
+    crackle(rng, m, 14, 0.15, 0.8, 0.25)
+    return reverb(m.buf, rng, 0.8, 0.2, bright=2500)
+
+
 SOUNDS = {
     # name: (generator, variants, max length in seconds)
     "bow": (bow, 6, 0.3),
@@ -820,6 +983,19 @@ SOUNDS = {
     "root": (root, 2, 0.5),
     "call": (call, 2, None),
     "seed": (seed, 3, 0.5),
+    # The Abyssal Horde
+    "cackle": (cackle, 2, None),
+    "gnaw": (gnaw, 6, 0.15),
+    "sling": (sling, 5, 0.2),
+    "sling_hit": (sling_hit, 5, 0.14),
+    "shade_claw": (shade_claw, 5, 0.32),
+    "brood_spit": (brood_spit, 4, 0.28),
+    "brood_hit": (brood_hit, 4, 0.24),
+    "hellbolt": (hellbolt, 5, 0.32),
+    "hellbolt_hit": (hellbolt_hit, 5, 0.28),
+    "offering_charge": (offering_charge, 2, 0.8),
+    "offering": (offering, 3, 0.8),
+    "pit_summon": (pit_summon, 2, 1.2),
 }
 
 

@@ -648,6 +648,12 @@ func on_unit_trained(b, type_id: String) -> void:
 	var dir: Vector2 = (toward - b.position).normalized()
 	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
 	var u = spawn_unit(p, type_id, pos, true)
+	for k in range(1, int(UnitTypes.get_type(type_id).get("batch", 1))):
+		# The rest of a litter (Gnawers): they take no supply, so none was reserved.
+		var side := dir.orthogonal() * (k - 1.5) * 14.0
+		var o = spawn_unit(p, type_id, terrain.nearest_open(pos + side - dir * 6.0), true)
+		if b.has_rally:
+			o.command_move(b.rally_point + side)
 	if u.is_worker and is_valid_target(b.rally_mineral):
 		u.command_gather(b.rally_mineral)
 	elif b.has_rally:
@@ -687,7 +693,7 @@ func can_place(type_id: String, top_left: Vector2i, margin := 0, pid := -1) -> b
 
 ## Faedrel buildings other than the Heartgrove are planted only on the Bloom.
 func needs_bloom(type_id: String) -> bool:
-	return UnitTypes.is_grown(type_id) and not UnitTypes.is_hq(type_id)
+	return UnitTypes.race_of(type_id) == "faedrel" and UnitTypes.is_grown(type_id) and not UnitTypes.is_hq(type_id)
 
 
 ## Why a building can't go at top_left, for the human: "" if it can.
@@ -789,7 +795,14 @@ func found_building(worker, cmd: Dictionary):
 	var b = place_building(p, cmd.type, cmd.cell)
 	if becomes != "":
 		p.supply_used += int(UnitTypes.get_type(becomes).supply)  # held until it walks off
-	if b.grown and (p.id == HUMAN or is_visible_at(b.position)):
+	if UnitTypes.is_summoned(cmd.type):
+		# The Drudge is thrown into the pit, and the building starts clawing its way up.
+		if p.id == HUMAN or is_visible_at(b.position):
+			sfx.play("pit_summon", b.position)
+			_add_sparks(b.position, ABYSS_FIRE, 16, 0.8, b.half * 1.4)
+			_effects.append({"kind": "offering", "pos": worker.position, "radius": 24.0, "color": ABYSS_FIRE, "t": 0.0, "dur": 0.6})
+		worker.die(-1)
+	elif b.grown and (p.id == HUMAN or is_visible_at(b.position)):
 		sfx.play("seed", b.position)
 		_add_sparks(b.position, UnitTypes.BLOOM_COLOR, 10, 0.7, b.half * 1.6)
 	return b
@@ -874,6 +887,9 @@ func _run_ai(delta: float) -> void:
 func _ai_tick(p: Player) -> void:
 	if p.race == "faedrel":
 		_ai_tick_faedrel(p)
+		return
+	if p.race == "abyssal":
+		_ai_tick_abyssal(p)
 		return
 	var mine := units.filter(func(u): return u.player_id == p.id)
 	var workers := mine.filter(func(u): return u.is_worker)
@@ -1012,7 +1028,9 @@ func _ai_tick(p: Player) -> void:
 
 ## Army: defend the base if it's attacked, otherwise attack in waves. Casters cast, Mages
 ## perform the Rite, Treefolk root themselves in a fight.
-func _ai_army(p: Player, army: Array, mine_b: Array) -> void:
+## wave_extra: more units to wait for before a wave marches. escort: units that march with a
+## wave but don't count toward it (the Horde's short-lived Gnawers and Broodlings).
+func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := []) -> void:
 	var threat = null
 	for b in mine_b:
 		var e = find_enemy_target(b, 500.0)
@@ -1031,11 +1049,12 @@ func _ai_army(p: Player, army: Array, mine_b: Array) -> void:
 				u.command_attack_move(threat.position)
 		return
 	var idle := army.filter(func(u): return u.is_idle())
-	var wave := AI_FIRST_WAVE if p.waves_sent == 0 else AI_WAVE
+	var wave := (AI_FIRST_WAVE if p.waves_sent == 0 else AI_WAVE) + wave_extra
 	if idle.size() >= wave:
 		var goal = _ai_attack_goal(p, idle[0].position)
 		if goal != null:
 			p.waves_sent += 1
+			idle.append_array(escort.filter(func(u): return is_instance_valid(u) and not u.dead and u.is_idle()))
 			for u in idle:
 				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
 
@@ -1064,9 +1083,9 @@ func _ai_blink(p: Player, army: Array) -> void:
 ## With the Forbidden Rite known, the AI turns its Mages into a Baloth whenever three of them
 ## are close together and out of a fight (keeping its Rites to one at a time).
 func _ai_rite(p: Player, army: Array, threat) -> void:
-	if not p.upgrades.has("forbidden_rite") or rites.any(func(r): return r.owner == p.id):
+	if rites.any(func(r): return r.owner == p.id):
 		return
-	var calm := army.filter(func(u): return u.type_id == "mage" and u.order != Unit.Order.CAST \
+	var calm := army.filter(func(u): return can_rite(u) and u.order != Unit.Order.CAST \
 			and (u.target == null or not is_valid_target(u.target)) \
 			and (threat == null or u.position.distance_to(threat.position) > 400.0))
 	for a in calm:
@@ -1080,6 +1099,25 @@ func _ai_rite(p: Player, army: Array, threat) -> void:
 ## least three in the circle; Entangle only holds ground units).
 func _ai_cast(army: Array) -> void:
 	for u in army:
+		if u.ability == "offering" and u.ability_ready() and u.order != Unit.Order.CAST:
+			# Offer up a unit that's nearly spent (a timed one close to the end, or badly hurt) in
+			# the thick of a fight, where the Bloodlust catches five or more of its comrades.
+			var oab: Dictionary = UnitTypes.ABILITIES.offering
+			var best_v = null
+			var best_n := 4
+			for v in units_near(u.position, oab.range + 40.0):
+				if v == u or v.player_id != u.player_id or v.dead or v.is_worker or v.type_id == "baloth":
+					continue
+				var spent: bool = (v.life_max > 0.0 and v.life < 10.0) or v.hp < v.max_hp * 0.3
+				if not spent or find_enemy_target(v, 200.0) == null:
+					continue
+				var n := units_near(v.position, oab.radius).filter(func(o): return o.player_id == u.player_id and not o.dead and not o.is_worker).size() - 1
+				if n > best_n:
+					best_n = n
+					best_v = v
+			if best_v != null:
+				u.command_cast(best_v.position)
+			continue
 		if u.ability == "screech" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Screech where the cone catches the most foes (three or more).
 			var sab: Dictionary = UnitTypes.ABILITIES.screech
@@ -1134,6 +1172,150 @@ func _ai_root(army: Array) -> void:
 ## Spires at each grove, research once a unit type is out in numbers, and the same attack waves.
 const AI_HOLLOWS_PER_BASE := 3  # like the Humans' Barracks
 const AI_MAX_HOLLOWS := 8
+
+## The Abyssal Horde: Drudges summon Totems, Warrens (thrown into the pit, so it makes them
+## steadily), an Altar and a Nest. It fields a swarm: Slingers, litters of Gnawers bred just
+## before a fight and spent at once (they rot away), Shades, Hellpriests and Broodmothers; offers up its spent
+## units for a Bloodlust, and with the Infernal Pact turns Hellpriests into Baloths.
+const AI_MAX_WARRENS := 6
+const AI_ABYSS_WAVE_EXTRA := 4  # the Horde waits for a bigger wave (its units are smaller)
+
+func _ai_tick_abyssal(p: Player) -> void:
+	var r := race_info(p.id)
+	var mine := units.filter(func(u): return u.player_id == p.id)
+	var workers := mine.filter(func(u): return u.is_worker)
+	var army := mine.filter(func(u): return not u.is_worker)
+	var mine_b := buildings.filter(func(b): return b.player_id == p.id)
+	var maws := mine_b.filter(func(b): return b.type_id == r.hq and not b.constructing)
+	var warrens := mine_b.filter(func(b): return b.type_id == "warren")
+	var rising := mine_b.filter(func(b): return b.constructing)
+	var has := func(id: String) -> bool: return mine_b.any(func(b): return b.type_id == id) \
+			or planned_builds(p.id).any(func(c): return c.type == id)
+
+	for w in workers:
+		if w.is_idle() and not maws.is_empty():
+			var g = _ai_mining_base(maws, workers)
+			var m = find_mineral_near(g.position, 600.0, w)
+			if m != null:
+				w.command_gather(m)
+
+	# Drudges (a few spare, since each building costs one).
+	var queued := 0
+	for g in maws:
+		queued += g.queue.count(r.worker)
+	var target := mini(AI_WORKER_TARGET * maws.size() + 2, AI_WORKER_MAX)
+	for g in maws:
+		if g.queue.size() < 2 and workers.size() + queued < target:
+			if queue_unit(g, r.worker):
+				queued += 1
+
+	# Expand once a base is busy, saving up for the Hellmaw (the swarm would spend every mineral).
+	var all_maws := mine_b.filter(func(b): return b.type_id == r.hq)
+	var saving := false
+	if all_maws.size() < AI_MAX_BASES and workers.size() >= AI_EXPAND_WORKERS * all_maws.size() \
+			and warrens.size() >= 2 and all_maws.size() == maws.size() \
+			and not planned_builds(p.id).any(func(c): return c.type == r.hq):
+		var site = _ai_expansion_site(p)
+		saving = site != null and p.minerals < UnitTypes.get_building(r.hq).cost
+		if site != null and not saving:
+			var w = _ai_pick_builder(workers, terrain.cell_center(site))
+			if w != null:
+				order_build(w, r.hq, site - Vector2i.ONE)
+
+	var pending := 0
+	for b in rising:
+		pending += int(b.info().supply)
+	var spare := p.supply_cap + pending - p.supply_used
+	if p.supply_cap + pending < UnitTypes.SUPPLY_MAX and spare <= 4 + 2 * warrens.size() \
+			and rising.filter(func(b): return b.type_id == r.supply).size() < 1 + floori(warrens.size() / 3.0):
+		_ai_build(p, r.supply, workers)
+	elif saving:
+		pass  # nothing else until the new Hellmaw is paid for
+	elif warrens.size() < mini(AI_BARRACKS_PER_BASE * maws.size(), AI_MAX_WARRENS) and p.supply_cap >= 23 \
+			and workers.size() >= 13 and not rising.any(func(b): return b.type_id == "warren"):
+		_ai_build(p, "warren", workers)
+	elif warrens.size() >= 2 and has_building(p.id, "warren") and not has.call("altar"):
+		_ai_build(p, "altar", workers)
+	elif warrens.size() >= 3 and has_building(p.id, "altar") and not has.call("nest"):
+		_ai_build(p, "nest", workers)
+
+	if warrens.size() >= 2 and not saving and not rising.any(func(b): return b.type_id == "bonespire"):
+		for g in maws:
+			if mine_b.any(func(b): return b.type_id == "bonespire" and b.position.distance_to(g.position) < 360.0):
+				continue
+			if p.minerals < UnitTypes.get_building("bonespire").cost + 50:
+				break
+			var spot = _ai_tower_spot(g, "bonespire")
+			if spot != null:
+				var w = _ai_pick_builder(workers, terrain.cell_center(spot))
+				if w != null and order_build(w, "bonespire", spot):
+					break
+
+	var count := {}
+	for u in army:
+		count[u.type_id] = count.get(u.type_id, 0) + 1
+	var wants := {"rabidfangs": count.get("gnawer", 0) >= 6, "deathfrenzy": army.size() >= 12,
+			"infernal_pact": count.get("hellpriest", 0) >= 3}
+	for b in mine_b:
+		if not b.can_train() or not b.queue.is_empty():
+			continue
+		for id in b.info().get("researches", []):
+			if wants.get(id, false) and not p.upgrades.has(id) and not is_researching(p.id, id) \
+					and p.minerals >= UnitTypes.UPGRADES[id].cost + 100:
+				start_research(b, id)
+				break
+
+	# The mix: Slingers at the core, a litter of Gnawers for every three Slingers, a Shade for
+	# every five fighters once there's an Altar, a Hellpriest for every six and a Broodmother
+	# for every eight. Queued units count.
+	var mix := {"slinger": 0, "gnawer": 0, "shade": 0, "hellpriest": 0, "broodmother": 0}
+	for u in army:
+		if mix.has(u.type_id):
+			mix[u.type_id] += 1
+	for b in mine_b:
+		for q in b.queue:
+			if mix.has(q):
+				mix[q] += 3 if q == "gnawer" else 1
+	var total: int = mix.slinger + mix.shade + mix.hellpriest + mix.broodmother
+	# Gnawers only live 50 s, so they're bred when there's a fight to spend them in: under
+	# attack, or once the standing army is nearly big enough to march (they march with it).
+	var lasting := army.filter(func(u): return u.life_max <= 0.0)
+	var wave := (AI_FIRST_WAVE if p.waves_sent == 0 else AI_WAVE) + AI_ABYSS_WAVE_EXTRA
+	var breed: bool = lasting.filter(func(u): return u.is_idle()).size() >= wave - 5 \
+			or mine_b.any(func(b): return find_enemy_target(b, 500.0) != null)
+	for b in mine_b:
+		if saving or not b.can_train() or b.queue.size() >= 2:
+			continue
+		var pick := ""
+		match b.type_id:
+			"warren":
+				pick = "slinger"
+				if breed and mix.gnawer < mix.slinger * 2 and p.minerals >= 75:
+					pick = "gnawer"
+				elif has_building(p.id, "altar") and mix.shade * 5 < total - 2:
+					pick = "shade"
+			"altar":
+				if mix.hellpriest * 6 < total - 3 and b.queue.is_empty():
+					pick = "hellpriest"
+			"nest":
+				if mix.broodmother * 8 < total - 4 and p.minerals >= 275 and b.queue.is_empty():
+					pick = "broodmother"
+		if pick != "" and queue_unit(b, pick):
+			mix[pick] += 3 if pick == "gnawer" else 1
+			if pick != "gnawer":
+				total += 1
+
+	# The wave waits on the lasting army; idle Gnawers march with it. Gnawers left behind with
+	# under a third of their life go on their own rather than rot at home.
+	var idle_rats := army.filter(func(u): return u.life_max > 0.0 and u.is_idle())
+	var rotting := idle_rats.filter(func(u): return u.life < u.life_max * 0.33)
+	if not rotting.is_empty():
+		var goal = _ai_attack_goal(p, rotting[0].position)
+		if goal != null:
+			for u in rotting:
+				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
+	_ai_army(p, army.filter(func(u): return u.life_max <= 0.0 or not u.is_idle()), mine_b, AI_ABYSS_WAVE_EXTRA, idle_rats)
+
 
 func _ai_tick_faedrel(p: Player) -> void:
 	var r := race_info(p.id)
@@ -1584,6 +1766,14 @@ func on_unit_killed(u, killer_id: int) -> void:
 	players[u.player_id].supply_used -= u.supply
 	if killer_id >= 0 and killer_id != u.player_id:
 		players[killer_id].kills += 1
+		var owner := players[u.player_id]
+		if owner.upgrades.has("deathfrenzy"):
+			# Death Frenzy: its comrades close by fly into a brief Bloodlust.
+			var up: Dictionary = UnitTypes.UPGRADES.deathfrenzy
+			var ab: Dictionary = UnitTypes.ABILITIES.offering
+			for o in units_near(u.position, up.frenzy_range):
+				if o != u and o.player_id == u.player_id and not o.dead and not o.is_worker:
+					o.bloodlust(up.frenzy, ab.haste, ab.speed)
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		_add_effect("death", u.position, u.color, 0.4)
 		_add_debris(u.position, u.color, u.radius)
@@ -1765,12 +1955,9 @@ func _draw_blinks() -> void:
 ## Returns false (and says why, for the human) if it can't.
 func start_rite(mages: Array) -> bool:
 	var pid: int = mages[0].player_id if not mages.is_empty() else HUMAN
-	if not players[pid].upgrades.has("forbidden_rite"):
-		_refuse(players[pid], "Research the Forbidden Rite at a Wizard's Tower first.")
-		return false
-	var free := mages.filter(func(u): return is_valid_target(u) and u.type_id == "mage" and u.order != Unit.Order.RITE)
+	var free := mages.filter(func(u): return is_valid_target(u) and can_rite(u) and u.order != Unit.Order.RITE)
 	if free.size() < 3:
-		_refuse(players[pid], "The Forbidden Rite needs three Mages.")
+		_refuse(players[pid], "The %s needs three casters." % rite_name(pid))
 		return false
 	# The tightest trio: the Mage with the two nearest others.
 	var best := []
@@ -1794,6 +1981,18 @@ func start_rite(mages: Array) -> bool:
 	return true
 
 
+## Whether this unit may join a Rite: its type names the upgrade that teaches it
+## (rite_upgrade: the Hellpriest's Infernal Pact; the Human Mage no longer has one), and its owner has it.
+func can_rite(u) -> bool:
+	var up: String = UnitTypes.get_type(u.type_id).get("rite_upgrade", "")
+	return up != "" and players[u.player_id].upgrades.has(up)
+
+
+## What the player's race calls the Rite.
+func rite_name(pid: int) -> String:
+	return "Infernal Pact" if players[pid].race == "abyssal" else "Forbidden Rite"
+
+
 func _run_rites(delta: float) -> void:
 	for r in rites.duplicate():
 		var broken: bool = r.members.any(func(u): return not is_valid_target(u) or u.order != Unit.Order.RITE or u.rite != r)
@@ -1805,7 +2004,7 @@ func _run_rites(delta: float) -> void:
 						u.order = Unit.Order.IDLE
 			rites.erase(r)
 			if r.t > 0.0 and r.owner == HUMAN:
-				announce("The Forbidden Rite was broken.", Color(0.8, 0.5, 1.0))
+				announce("The %s was broken." % rite_name(r.owner), Color(0.8, 0.5, 1.0))
 			continue
 		if r.t <= 0.0 and not r.members.all(func(u): return u.in_rite_place()):
 			continue  # still gathering
@@ -1830,7 +2029,7 @@ func _complete_rite(r: Dictionary) -> void:
 		_effects.append({"kind": "summon", "pos": r.center, "color": UnitTypes.RITE_COLOR, "t": 0.0, "dur": 1.4})
 		_add_sparks(r.center, UnitTypes.RITE_COLOR, 24, 0.9, 130.0)
 	if r.owner == HUMAN:
-		announce("A Baloth answers the Forbidden Rite.", Color(0.85, 0.55, 1.0), 4.0)
+		announce("A Baloth answers the %s." % rite_name(r.owner), Color(0.85, 0.55, 1.0), 4.0)
 
 
 ## Draws each Rite: while the Mages gather, a faint circle where it will be; while they
@@ -1909,6 +2108,71 @@ func on_shot_landed(u, at: Vector2) -> void:
 			_effects.append({"kind": "fire_burst", "pos": at, "radius": t.splash, "color": Color.WHITE, "t": 0.0, "dur": 0.45})
 
 
+## The Blood Offering: the caster's own unit nearest `at` (within ab.pick px, not the caster)
+## dies, and every one of its comrades within ab.radius flies into a Bloodlust. With no one there
+## the spell fizzles and its cooldown comes straight back.
+func _offering(u, at: Vector2, ab: Dictionary) -> void:
+	var victim = u.cast_on if u.cast_on != null and is_valid_target(u.cast_on) and not u.cast_on.dead \
+			and u.cast_on.position.distance_to(at) <= ab.pick + 30.0 else offering_victim(u, at)
+	u.cast_on = null
+	if victim == null:
+		u.ability_cd = 0.0
+		if u.player_id == HUMAN:
+			announce("There is no one there to offer.", Color(1.0, 0.75, 0.4))
+		return
+	var pos: Vector2 = victim.position
+	victim.die(-1)
+	for o in units_near(pos, ab.radius):
+		if o.player_id == u.player_id and not o.dead and not o.is_worker:
+			o.bloodlust(ab.time, ab.haste, ab.speed)
+	if u.player_id == HUMAN or is_visible_at(pos):
+		sfx.play("offering", pos)
+		_effects.append({"kind": "offering", "pos": pos, "radius": ab.radius, "color": ab.color, "t": 0.0, "dur": 0.7})
+		_add_sparks(pos, ab.color, 22, 0.8, 70.0)
+
+
+## Whom a Blood Offering aimed at `at` would take: the nearest of the caster's own units (not
+## buildings, workers or the caster), within the ability's pick distance.
+func offering_victim(u, at: Vector2):
+	var best = null
+	var best_d: float = UnitTypes.ABILITIES.offering.pick
+	for o in units_near(at, best_d + 20.0):
+		if o == u or o.player_id != u.player_id or o.dead or o.is_worker:
+			continue
+		var d: float = o.position.distance_to(at) - o.radius
+		if d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
+## A Broodmother's spit lands: a Broodling crawls out of it (at most brood_max of hers alive).
+func spawn_brood(mother, at: Vector2) -> void:
+	var t := UnitTypes.get_type(mother.type_id)
+	var kin := units.filter(func(o): return o.brood_of == mother and not o.dead)
+	if kin.size() >= int(t.get("brood_max", 4)):
+		return
+	var p := players[mother.player_id]
+	var b = spawn_unit(p, t.brood, terrain.nearest_open(at), true)
+	b.brood_of = mother
+	if is_valid_target(mother.target):
+		b.command_attack(mother.target)
+	if mother.player_id == HUMAN or is_visible_at(at):
+		_add_sparks(at, Color(0.45, 1.0, 0.1), 8, 0.5, 30.0)
+
+
+## A timed unit's time is up: it crumbles to dust (no corpse, no death cry).
+func on_unit_expired(u) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		_add_sparks(u.position, Color(0.5, 0.2, 0.7), 6, 0.6, u.radius * 2.0)
+
+
+## A Shade drinks the life of what it claws: a thin red thread back to it.
+func on_lifesteal(u, target) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		_effects.append({"kind": "drain", "pos": target.position, "to": u.position, "color": Color(0.8, 0.1, 0.3), "t": 0.0, "dur": 0.35})
+
+
 ## Battle Screech: every foe (ground or air) in the cone from the Gryphon toward `at` is stunned
 ## and hurt, and a wave of sound rolls out across it.
 func _screech(u, at: Vector2, ab: Dictionary) -> void:
@@ -1929,7 +2193,9 @@ func _screech(u, at: Vector2, ab: Dictionary) -> void:
 ## A caster begins its cast at `at` (the windup: a hum as power gathers).
 func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
-		if u.ability != "screech":
+		if u.ability == "offering":
+			sfx.play("offering_charge", u.position)
+		elif u.ability != "screech":
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
@@ -1939,6 +2205,9 @@ func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
 	if id == "screech":
 		_screech(u, at, ab)
+		return
+	if id == "offering":
+		_offering(u, at, ab)
 		return
 	if id == "entangle":
 		# A ring of glowing seeds lands where it's aimed; delay seconds later the roots burst up.
@@ -2216,7 +2485,7 @@ func card_buttons() -> Array:
 	if not selection.is_empty():
 		if card_page == "build" and has_worker:
 			var menu: Array = race_info(HUMAN).build
-			var verb := "Plant " if me.race == "faedrel" else "Build "
+			var verb: String = {"faedrel": "Plant ", "abyssal": "Summon "}.get(me.race, "Build ")
 			for i in menu.size():
 				var id: String = menu[i]
 				var info := UnitTypes.get_building(id)
@@ -2236,6 +2505,14 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					sf.cool = casters.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = sf
+			var priests := selection.filter(func(u): return is_instance_valid(u) and u.ability == "offering")
+			if not priests.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.offering
+				var ready := priests.filter(func(u): return u.ability_ready())
+				var bo := _btn("offering", ab.key, "Blood Offering: sacrifice one of your units; your units round it fly into a Bloodlust for %d s (+%d%% attack speed, +%d%% speed). %d s cooldown" % [ab.time, ab.haste * 100, ab.speed * 100, ab.cooldown], "offering", not ready.is_empty())
+				if ready.is_empty():
+					bo.cool = priests.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[7] = bo
 			var dryads := selection.filter(func(u): return is_instance_valid(u) and u.ability == "entangle")
 			if not dryads.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.entangle
@@ -2266,11 +2543,13 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					bb.cool = blinkers.map(func(u): return u.blink_cd).min() / ab.cooldown
 				b[5] = bb
-			if me.upgrades.has("forbidden_rite"):
-				var mages := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage" and u.order != Unit.Order.RITE)
-				var rb := _btn("rite", "R", "Forbidden Rite: three Mages channel for %d s and give their lives to summon a Baloth" % UnitTypes.RITE_TIME, "", mages.size() >= 3)
+			var ritual := selection.filter(func(u): return is_instance_valid(u) and can_rite(u))
+			if not ritual.is_empty():
+				var kind: String = UnitTypes.get_type(ritual[0].type_id).name
+				var mages := ritual.filter(func(u): return u.order != Unit.Order.RITE)
+				var rb := _btn("rite", "R", "%s: three %ss channel for %d s and give their lives to summon a Baloth" % [rite_name(HUMAN), kind, UnitTypes.RITE_TIME], "", mages.size() >= 3)
 				if mages.size() < 3:
-					rb.need = "needs 3 Mages selected"
+					rb.need = "needs 3 %ss selected" % kind
 				b[6] = rb
 			if has_worker:
 				b[4] = _btn("gather", "G", "Gather", "gather")
@@ -2321,7 +2600,7 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall", "entangle", "screech":
+		"starfall", "entangle", "screech", "offering":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -2339,7 +2618,7 @@ func run_card_command(id: String) -> void:
 			else:
 				announce("Dimensional Blink is recharging.", Color(0.75, 0.6, 1.0))
 		"rite":
-			start_rite(selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage"))
+			start_rite(selection.filter(func(u): return is_instance_valid(u) and can_rite(u)))
 		"stop":
 			for u in selection:
 				u.command_stop()
@@ -2460,7 +2739,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
 			if shift and _pick_blinker(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech":
+		"starfall", "entangle", "screech", "offering":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -3138,6 +3417,7 @@ func _mark(thing, color: Color) -> void:
 	_effects.append({"kind": "mark", "pos": thing.position, "target": thing, "color": color, "t": 0.0, "dur": MARK_TIME})
 
 
+const ABYSS_FIRE := Color(1.0, 0.3, 0.05)  # the Abyssal Horde's hellfire
 const ARROW_TRAIL_FADE := 0.3  # how long an arrow's streak lingers after the arrow passes
 const ARROW_TRAIL_SEGMENTS := 14
 
@@ -3404,6 +3684,16 @@ func _draw_overlay() -> void:
 					overlay.draw_circle(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), Color(ec, 0.35 * (1.0 - k)))
 					overlay.draw_arc(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), 0.0, TAU, 40, Color(ec.lightened(0.4), 0.9 * (1.0 - k)), 2.5)
 					overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"offering":  # a burst of blood and a red ring rushing out over the Bloodlusted
+				var r: float = e.radius * lerpf(0.2, 1.0, sqrt(k))
+				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
+				overlay.draw_circle(Vector2.ZERO, r, Color(e.color, 0.18 * (1.0 - k)))
+				overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(e.color.lightened(0.2), 0.9 * (1.0 - k)), 3.0)
+				overlay.draw_circle(Vector2.ZERO, 10.0 * (1.0 - k) + 2.0, Color(0.5, 0.0, 0.0, 0.8 * (1.0 - k)))
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"drain":  # a Shade's life drain
+				overlay.draw_line(e.pos, e.to, Color(e.color, 0.8 * (1.0 - k)), 2.0)
+				overlay.draw_circle(e.pos.lerp(e.to, k), 2.5, Color(1.0, 0.3, 0.4, 1.0 - k))
 			"screech":  # arcs of sound rolling out across the cone, and the cone itself flashing
 				var a0: float = e.dir.angle() - e.angle
 				var a1: float = e.dir.angle() + e.angle
@@ -3522,6 +3812,10 @@ func _draw_overlay() -> void:
 			var caster = _pick_caster(mouse, target_mode)
 			if caster != null:
 				_draw_dotted(overlay, _circle_points(caster.position, ab.range, 64), Color(ab.color, 0.5), 8.0, 1.5)
+				if target_mode == "offering":  # ring the one who would be offered
+					var v = offering_victim(caster, mouse)
+					if v != null:
+						overlay.draw_arc(v.position, v.radius + 5.0, 0.0, TAU, 24, Color(1.0, 0.1, 0.05, 0.95), 2.5 * z)
 		if target_mode == "protect":
 			var ward = _own_unit_at(mouse)
 			if ward != null:
@@ -3549,6 +3843,12 @@ func _circle_points(center: Vector2, r: float, n: int) -> PackedVector2Array:
 func _help_text() -> String:
 	var common := "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n"
 	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
+	if players.size() > HUMAN and players[HUMAN].race == "abyssal":
+		return common \
+			+ "Drudges: G gather   C return cargo   B summon menu, then S skull totem, W goblin warren, H hellmaw, A blood altar, T bone spire, N brood nest. The Drudge is thrown into the pit and the building rises by itself\n" \
+			+ "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   R the Infernal Pact's Rite (three Hellpriests summon a Baloth)\n" \
+			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three, live 50 s)  L slinger  H shade (needs a Blood Altar)  R rabid fangs (Goblin Warren)   P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)\n" \
+			+ "F2: select army   B / Backspace: select Hellmaw   Ctrl+1-9: set group   1-9: recall\n" + tail
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \
 			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \

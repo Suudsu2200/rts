@@ -1,6 +1,6 @@
 extends Control
-## Main menu: the title, a card per race to pick from (GameSettings.RACES; the last slot hints at
-## races to come), the chosen race's units marching past on a torch-lit field with what it's
+## Main menu: the title, a card per race to pick from (GameSettings.RACES),
+## the chosen race's units marching past on a torch-lit field with what it's
 ## about, and Play / Quit. Keys: Left/Right pick a race, Enter plays, Esc quits.
 ## Runs started for testing (`-- --autotest=…` or `--shot=…`) skip straight into the game.
 
@@ -112,10 +112,10 @@ func _draw() -> void:
 	draw_string(font, tpos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 64, GOLD)
 	_centered(font, "Choose your people", Vector2(s.x * 0.5, 124), 16, DIM)
 
-	# Race cards along the top, with a locked card for what's to come.
+	# Race cards along the top.
 	var cw := 190.0
 	var ch := 64.0
-	var n := _races.size() + 1
+	var n := _races.size()
 	var x0 := (s.x - (n * cw + (n - 1) * 16.0)) * 0.5
 	for i in n:
 		var r := Rect2(x0 + i * (cw + 16.0), 146, cw, ch)
