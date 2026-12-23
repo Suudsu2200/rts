@@ -112,7 +112,8 @@ func _draw_building_grid(list: Array) -> void:
 func _draw_single_unit(u) -> void:
 	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
 	_draw_portrait_frame(p, u.color)
-	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3, u._facing, u.color, 0.0, "", 0.0, u.variant)
+	var fit: float = UnitTypes.get_type(u.type_id).get("portrait_scale", 1.0)  # wide ones (wings) shrink to fit
+	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3 * fit, u._facing, u.color, 0.0, "", 0.0, u.variant)
 	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), u.hp / u.max_hp)
 
 	var x := p.end.x + 18
@@ -154,7 +155,8 @@ func _draw_single_unit(u) -> void:
 		var cx := x + floori(float(i) / 4) * col_w
 		var cy := PAD + 60 + (i % 4) * 18
 		_text(Vector2(cx, cy), stats[i][0], 13, Color(1, 1, 1, 0.5))
-		_text(Vector2(cx + 70, cy), stats[i][1], 13, Color.WHITE)
+		var lw := ThemeDB.fallback_font.get_string_size(stats[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		_text(Vector2(cx + maxf(70.0, lw + 10.0), cy), stats[i][1], 13, Color.WHITE)  # long labels push their value along
 
 
 func _draw_building(b) -> void:

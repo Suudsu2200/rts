@@ -1058,6 +1058,21 @@ func _ai_rite(p: Player, army: Array, threat) -> void:
 ## least three in the circle; Entangle only holds ground units).
 func _ai_cast(army: Array) -> void:
 	for u in army:
+		if u.ability == "screech" and u.ability_ready() and u.order != Unit.Order.CAST:
+			# Screech where the cone catches the most foes (three or more).
+			var sab: Dictionary = UnitTypes.ABILITIES.screech
+			var near := units_near(u.position, sab.length).filter(func(o): return o.player_id != u.player_id and not o.dead)
+			var best_n := 2
+			var best_at = null
+			for f in near:
+				var dir: Vector2 = (f.position - u.position).normalized()
+				var n := near.filter(func(o): return absf(dir.angle_to(o.position - u.position)) <= sab.angle).size()
+				if n > best_n:
+					best_n = n
+					best_at = u.position + dir * 60.0
+			if best_at != null:
+				u.command_cast(best_at)
+			continue
 		if not u.ability_ready() or not u.ability in ["starfall", "entangle"] or u.order == Unit.Order.RITE:
 			continue
 		var ab: Dictionary = UnitTypes.ABILITIES[u.ability]
@@ -1184,7 +1199,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 
 	# Units: wolves and Dryads (about two wolves to each Dryad), Fae once there's a Moonwell,
 	# a Wisp for every six others, and Treefolk from the Ancient. Queued ones count.
-	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "wisp": 0, "treant": 0, "tender": 0}
+	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "wisp": 0, "treant": 0, "tender": 0, "gryphon": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in mine_b:
@@ -1196,7 +1211,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 	for c in planned_builds(p.id):
 		if c.type == "treantseed":
 			mix.treant += 1
-	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant + mix.tender
+	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant + mix.tender + mix.gryphon
 	# Treefolk are planted on the Bloom by a Mycolid, one at a time, about one in five.
 	if has_building(p.id, "ancient") and mix.treant * 5 < total and p.minerals >= 275 + 50 \
 			and p.supply_used + _seed_supply(p.id) + 4 <= p.supply_cap:
@@ -1218,6 +1233,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 			"ancient":
 				if mix.tender * 6 < total - 2 and b.queue.is_empty():
 					pick = "tender"
+				elif mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
+					pick = "gryphon"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 1
 			total += 1
@@ -1787,16 +1804,37 @@ func on_shot_landed(u, at: Vector2) -> void:
 			_effects.append({"kind": "fire_burst", "pos": at, "radius": t.splash, "color": Color.WHITE, "t": 0.0, "dur": 0.45})
 
 
+## Battle Screech: every foe (ground or air) in the cone from the Gryphon toward `at` is stunned
+## and hurt, and a wave of sound rolls out across it.
+func _screech(u, at: Vector2, ab: Dictionary) -> void:
+	var dir: Vector2 = (at - u.position).normalized() if at.distance_to(u.position) > 1.0 else u._facing
+	for o in units_near(u.position, ab.length + 20.0):
+		if o.player_id == u.player_id or o.dead:
+			continue
+		var d: Vector2 = o.position - u.position
+		if d.length() <= ab.length + o.radius and absf(dir.angle_to(d)) <= ab.angle:
+			o.stun(ab.stun)
+			o.take_damage(ab.damage, u.player_id)
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		sfx.play("screech", u.position)
+		_effects.append({"kind": "screech", "pos": u.position, "dir": dir, "length": ab.length, "angle": ab.angle,
+				"color": ab.color, "t": 0.0, "dur": 0.6})
+
+
 ## A caster begins its cast at `at` (the windup: a hum as power gathers).
 func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
-		sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
+		if u.ability != "screech":
+			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
 ## The spell leaves the caster: for Starfall, a rune circle at `at` that the stars strike
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
+	if id == "screech":
+		_screech(u, at, ab)
+		return
 	if id == "entangle":
 		# A ring of glowing seeds lands where it's aimed; delay seconds later the roots burst up.
 		_effects.append({"kind": "entangle", "pos": at, "owner": u.player_id, "caster": u,
@@ -2101,6 +2139,14 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = en
+			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
+			if not gryphons.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.screech
+				var ready := gryphons.filter(func(u): return u.ability_ready())
+				var sc := _btn("screech", ab.key, "Battle Screech: stuns every foe in a cone in front of the Gryphon for %s s (%d damage, %d s cooldown)" % [_speed_text(ab.stun), ab.damage, ab.cooldown], "screech", not ready.is_empty())
+				if ready.is_empty():
+					sc.cool = gryphons.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[5] = sc
 			var trees := selection.filter(func(u): return is_instance_valid(u) and u.ability == "root")
 			if not trees.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.root
@@ -2162,7 +2208,7 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall", "entangle":
+		"starfall", "entangle", "screech":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -2289,7 +2335,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_mark(m, CommandCard.MINERAL)
 			elif own != null and own.is_dropoff():
 				_mark(own, Color(0.4, 1.0, 0.4))
-		"starfall", "entangle":
+		"starfall", "entangle", "screech":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -3216,6 +3262,16 @@ func _draw_overlay() -> void:
 			"entangle":
 				if e.owner == HUMAN or is_visible_at(e.pos):
 					_draw_entangle(e)
+			"screech":  # arcs of sound rolling out across the cone, and the cone itself flashing
+				var a0: float = e.dir.angle() - e.angle
+				var a1: float = e.dir.angle() + e.angle
+				var cone := PackedVector2Array([e.pos])
+				for i in 13:
+					cone.append(e.pos + Vector2.from_angle(lerpf(a0, a1, i / 12.0)) * e.length)
+				overlay.draw_colored_polygon(cone, Color(e.color, 0.18 * (1.0 - k)))
+				for w in 3:
+					var r: float = e.length * clampf(k * 1.4 - w * 0.18, 0.05, 1.0)
+					overlay.draw_arc(e.pos, r, a0, a1, 16, Color(e.color.lightened(0.3), 0.8 * (1.0 - k)), 3.0 - w * 0.7)
 			"zap":  # a Fae's bolt leaping from foe to foe
 				var pts: PackedVector2Array = e.pts
 				for i in pts.size() - 1:
@@ -3289,7 +3345,22 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(Rect2(Vector2(top_left) * Terrain.CELL, Vector2.ONE * s * Terrain.CELL),
 				Color(0.4, 1.0, 0.4, 0.9) if ok else Color(1.0, 0.35, 0.3, 0.9), false, 2.0 * z)
 			return
-		if UnitTypes.ABILITIES.has(target_mode):
+		if target_mode == "screech":
+			# The cone from the Gryphon that would screech, toward the mouse.
+			var ab: Dictionary = UnitTypes.ABILITIES.screech
+			var caster = _pick_caster(mouse, "screech")
+			if caster != null:
+				var from: Vector2 = caster.position
+				var dir: Vector2 = (mouse - from).normalized()
+				if mouse.distance_to(from) > ab.range:
+					from = mouse - dir * ab.range  # it closes in until the point is this near
+				var cone := PackedVector2Array([from])
+				for i in 13:
+					cone.append(from + Vector2.from_angle(dir.angle() - ab.angle + i * ab.angle * 2.0 / 12.0) * ab.length)
+				overlay.draw_colored_polygon(cone, Color(ab.color, 0.14))
+				cone.append(from)
+				overlay.draw_polyline(cone, Color(ab.color, 0.85), 2.0 * z)
+		elif UnitTypes.ABILITIES.has(target_mode):
 			# The area it will hit, and the range ring of the caster that would cast it.
 			var ab: Dictionary = UnitTypes.ABILITIES[target_mode]
 			overlay.draw_set_transform(mouse, 0.0, Vector2(1.0, 0.8))
@@ -3329,8 +3400,8 @@ func _help_text() -> String:
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \
 			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
-			+ "Dryads: E Entangle, then click where the roots should burst up   Treefolk: R Root / Uproot   Faedrel units heal and run faster on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
-			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard (Moonwell, heals units close by)   T grove tender  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
+			+ "Dryads: E Entangle, then click where the roots should burst up   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Faedrel units heal and run faster on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
+			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard (Moonwell, heals units close by)   T grove tender  G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
 			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \

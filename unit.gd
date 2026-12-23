@@ -134,6 +134,7 @@ var slow_time := 0.0        # ...for this long
 var bounces := 0            # Fae: how many more foes our bolt leaps to
 var _slowed := 0.0          # seconds left slowed, and by how much
 var _slowed_by := 0.0
+var _stunned := 0.0         # seconds left stunned (Battle Screech): can't move, attack or cast
 var _held := 0.0            # seconds left held fast by Entangle's roots (can't move)
 var rooted := false         # a Treefolk with its roots sunk in (Root): can't move, tougher
 var bloom_aura := 0.0      # carries the Bloom this far round it (the Grove Tender)
@@ -206,6 +207,16 @@ func entangle(time: float) -> void:
 	if dead or flying:
 		return
 	_held = maxf(_held, time)
+
+
+## Battle Screech: stunned for `time` s. A cast being wound up is lost.
+func stun(time: float) -> void:
+	if dead:
+		return
+	_stunned = maxf(_stunned, time)
+	if order == Order.CAST:
+		_cast_t = -1.0
+		order = Order.IDLE
 
 
 func is_held() -> bool:
@@ -582,6 +593,10 @@ func _physics_process(delta: float) -> void:
 			if hp <= 0.0:
 				die(_burn_by)
 				return
+	if _stunned > 0.0:
+		_stunned = maxf(_stunned - delta, 0.0)
+		queue_redraw()
+		return  # reeling: no moving, attacking or casting
 	_moved = false
 	_healing = false
 	_healing2 = false
@@ -1095,6 +1110,18 @@ func _draw_flight() -> Vector2:
 	return Vector2(0.0, -lift)
 
 
+## Stunned: little stars wheeling round the head.
+func _draw_stun(body: Vector2) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var head := body + Vector2(0, -radius * 1.6)
+	for k in 3:
+		var a := now * 5.0 + k * TAU / 3.0
+		var p := head + Vector2(cos(a) * radius * 0.8, sin(a) * radius * 0.3)
+		var c := Color(1.0, 0.9, 0.4, 0.95)
+		draw_line(p + Vector2(-2.5, 0), p + Vector2(2.5, 0), c, 1.5)
+		draw_line(p + Vector2(0, -2.5), p + Vector2(0, 2.5), c, 1.5)
+
+
 ## The Moonwell's blessings show on units standing on the Bloom: green motes rising (Verdant
 ## Embrace), gold sparks (Wild Fervor), a ring of glowing moss at the feet (Mossguard).
 func _draw_blessings(body: Vector2) -> void:
@@ -1220,6 +1247,8 @@ func _draw() -> void:
 		_draw_blessings(body)
 	if _burn_time > 0.0:
 		_draw_burn(body)
+	if _stunned > 0.0:
+		_draw_stun(body)
 	if is_held():
 		_draw_roots()
 	elif _slowed > 0.0:

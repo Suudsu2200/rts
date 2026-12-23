@@ -205,6 +205,11 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 				star.append(at + Vector2(s * 0.15, s * 0.2) + Vector2.from_angle(-PI / 2.0 + k * PI / 5.0) * s * (0.75 if k % 2 == 0 else 0.32))
 			c.draw_colored_polygon(star, col)
 			c.draw_circle(at + Vector2(s * 0.15, s * 0.2), s * 0.15, Color(1, 1, 1, alpha))
+		"screech":  # a cone of sound arcs fanning out from a beak
+			var col := Color(1.0, 0.85, 0.45, alpha)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.9, 0), at + Vector2(-s * 0.35, -s * 0.22), at + Vector2(-s * 0.35, s * 0.22)]), Color(0.9, 0.6, 0.1, alpha))
+			for k in 3:
+				c.draw_arc(at + Vector2(-s * 0.4, 0), s * (0.45 + 0.35 * k), -0.6, 0.6, 8, col, 2.0)
 		"entangle":  # roots curling up out of a green ring
 			var g := Color(0.35, 1.0, 0.55, alpha)
 			c.draw_arc(at + Vector2(0, s * 0.55), s * 0.85, PI * 0.05, PI * 0.95, 16, Color(g, alpha * 0.7), 2.0)

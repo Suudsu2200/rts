@@ -66,15 +66,35 @@ The supply cap is 200, as for the Humans.
 
 ```
 Heartgrove ── Mycolid
+ │            researches Moonlit Wings
 Spore Lantern                (supply, spreads the Bloom)
 Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
  │                 researches Blood Moon, Briarthorn
  ├── Thorn Spire             (defence: thorns that slow)
  └── Moonwell ── Wisp        heals units nearby
-      │          researches Moonlit Wings
-      └── Elder Ancient ── Treefolk
-                           researches Ironbark
+      │          researches Verdant Embrace, Wild Fervor, Mossguard
+      └── Elder Ancient ── Grove Tender, Gryphon
+           │               researches Ironbark
+           └── Treefolk    planted by Mycolids anywhere on the Bloom
 ```
+
+### Revisions
+
+- **Treefolk are grown, not trained.** A Mycolid plants one (`treantseed`, key E in the plant
+  menu) anywhere on its Bloom once there's an Elder Ancient. It grows like a building, the
+  creature rising out of a ring of roots, then walks off as a Treefolk. Its 4 supply is held from
+  planting; cutting the seed down gives it back.
+- **Grove Tender** [`tender`] (Elder Ancient, 150, 2 supply, 30 s): a stooped antlered druid
+  with a seed-staff. Moderate ranged damage (14, range 160), 130 health. It carries the Bloom
+  110 px round it, so the army heals and quickens around it, and seeds (Treefolk too) can be
+  planted at its feet, far from home.
+- **Gryphon** [`gryphon`] (Elder Ancient, 300, 4 supply, 50 s): a great eagle-lion. Flies,
+  400 health, armor 2, rakes ground and air for 16. **Battle Screech** (C, 24 s cooldown):
+  every foe in a 170 px cone in front of it is stunned for 1.6 s and takes 8.
+- **Moonlit Wings** moved to the Heartgrove. The **Moonwell** now researches the Bloom's
+  blessings, each working on every Faedrel unit standing on the Bloom:
+  Verdant Embrace (+3 regen, green motes), Wild Fervor (+20% attack speed, gold sparks),
+  Mossguard (+2 armor, a ring of glowing moss at the feet).
 
 | Building | Size | Cost | Time | Health | Notes |
 |---|---|---|---|---|---|

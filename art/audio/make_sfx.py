@@ -555,6 +555,24 @@ def rite_summon(rng, v):
     return reverb(m.buf, rng, 1.2, 0.3, bright=3000)
 
 
+def screech(rng, v):
+    """A gryphon's battle screech: a raw raptor cry. A harsh, rasping FM tone sweeping up then
+    tearing down, a scratch of noise through a sweeping band, short and loud."""
+    m = Mix(0.75)
+    n = n_of(0.6)
+    t = taxis(n)
+    f = 1400 + 900 * np.sin(np.clip(t / 0.5, 0, 1) * np.pi) ** 0.6 - 500 * t + 30 * v
+    shape = np.clip(t / 0.02, 0, 1) * np.exp(-np.maximum(t - 0.25, 0) / 0.12)
+    rasp = fm(f, 1.5, 3.5, n, 0.4) * shape
+    m.add(drive(rasp * 2.0, 3.0), 0.0, 0.55)
+    m.add(fm(f * 0.5, 2.01, 2.0, n, 0.3) * shape, 0.0, 0.3)
+    nb = n_of(0.5)
+    tb = taxis(nb)
+    scratch = biquad(noise(rng, nb), "bp", 2500 + 1500 * np.sin(np.clip(tb / 0.45, 0, 1) * np.pi), q=2.0)
+    m.add(scratch * np.clip(tb / 0.01, 0, 1) * np.exp(-tb / 0.2) * 1.5, 0.0, 0.35)
+    return reverb(m.buf, rng, 0.5, 0.15, bright=4000)
+
+
 def horn(rng, v):
     """A unit reports for duty: a short two-note war horn call."""
     m = Mix(1.4)
@@ -768,6 +786,7 @@ SOUNDS = {
     "starfall": (starfall, 3, 1.3),
     "fire_spit": (fire_spit, 6, 0.32),
     "fire_hit": (fire_hit, 6, 0.38),
+    "screech": (screech, 4, 0.6),
     "baloth_smash": (baloth_smash, 5, 0.4),
     "rite_summon": (rite_summon, 2, 1.6),
     "squelch": (squelch, 5, 0.2),

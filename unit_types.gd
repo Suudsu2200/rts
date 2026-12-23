@@ -184,6 +184,18 @@ const TYPES := {
 		"shot_style": "orb", "shot_time": 0.26, "shot_color": Color(0.45, 1.0, 0.7),
 		"attack_sound": "fae_bolt", "impact_sound": "fae_hit",
 		"cost": 150, "time": 30.0, "supply": 2, "key": "T"},
+	## A great eagle-lion. Flies from birth, big and tough, rakes ground and air alike; Battle
+	## Screech stuns every foe in a cone in front of it.
+	"gryphon": {"name": "Gryphon", "desc": "A great eagle-lion. Flies, big and hard to bring down, and rakes foes on the ground or in the air. Battle Screech (C): a deafening cry that stuns every foe in a cone in front of it.",
+		"race": "faedrel", "flies": true, "hits_air": true,
+		"hp": 400, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 14, "speed": 100, "sight": 300,
+		"radius": 17, "shape": "round", "barrel": [1.3, 0.5, 1],
+		"sprite": "gryphon", "sprite_scale": 1.25, "portrait_scale": 0.62,
+		"walk": "gryphon_walk", "walk_frames": 8, "walk_stride": 1.0,
+		"attack": "gryphon_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.45,
+		"cast": "gryphon_cast", "cast_frames": 8, "cast_time": 0.7, "cast_hit": 0.45,
+		"attack_sound": "wolf_bite", "ability": "screech",
+		"cost": 300, "time": 50.0, "supply": 4, "key": "G"},
 }
 
 ## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
@@ -244,6 +256,11 @@ const ABILITIES := {
 		"root_time": 2.5, "delay": 0.45, "cooldown": 22.0, "color": Color(0.35, 1.0, 0.55)},
 	## The Treefolk's Root: no target (instant: "self"). It toggles; rooted, the Treefolk can't move
 	## but gains `armor` and regrows `regen` health a second. Any move order pulls it up.
+	## The Gryphon's Battle Screech: aimed at a point, a cone `length` px long and `angle` radians
+	## either side, from the Gryphon toward it. Every foe inside (ground or air) is stunned for
+	## `stun` seconds (can't move, attack or cast) and takes `damage`.
+	"screech": {"name": "Battle Screech", "key": "C", "range": 120.0, "radius": 40.0, "length": 170.0, "angle": 0.62,
+		"stun": 1.6, "damage": 8.0, "cooldown": 24.0, "color": Color(1.0, 0.85, 0.45)},
 	"root": {"name": "Root", "key": "R", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
 		"color": Color(0.55, 0.8, 0.3)},
 }
@@ -300,10 +317,10 @@ const BUILDINGS := {
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow", "heal_aura": 4.0, "heal_range": 120.0,
 		"hp": 700, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
 		"trains": ["wisp"], "researches": ["verdant", "wildfervor", "mossguard"], "key": "M"},
-	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Grove Tenders; researches Ironbark. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
+	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Grove Tenders and Gryphons; researches Ironbark. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
 		"race": "faedrel", "bloom": 128.0, "requires": "moonwell",
 		"hp": 1100, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["tender"], "researches": ["ironbark"], "key": "A"},
+		"trains": ["tender", "gryphon"], "researches": ["ironbark"], "key": "A"},
 	## becomes: not a building for long. A Mycolid plants it anywhere on the Bloom; it grows like
 	## any Faedrel building, then pulls up its roots and walks off as this unit (main.gd _hatch).
 	## Its supply is held from planting.
