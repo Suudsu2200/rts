@@ -505,6 +505,9 @@ func _engage(delta: float) -> void:
 	if heal_rate > 0.0:
 		_heal(delta)
 		return
+	if not game.can_target(self, target):
+		_navigate(target.position, delta)  # it's up on higher ground we can't see: go up after it
+		return
 	if gap_to(target) > attack_range:
 		_navigate(target.position, delta)
 		return

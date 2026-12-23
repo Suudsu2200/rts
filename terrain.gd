@@ -1,30 +1,74 @@
 extends RefCounted
-## Tile-based terrain. Walls are solid cells that units path around.
+## Tile-based terrain with three ground levels, StarCraft style. Forest and cliffs are solid
+## cells that units path around; the only ways between levels are ramps.
 ##
-## The layout is described once for one eighth of the map (one quadrant, above its
-## diagonal) and mirrored across both map axes and the quadrant diagonal, so every
-## base sees exactly the same terrain.
+## The layout is described once for the top-left quadrant and mirrored across both map axes,
+## so the four corners are identical (the two players start in opposite corners).
+##
+## Each quadrant has (quadrant cells, corner at 0,0, map centre at 40,40):
+##   - a main base on high ground (level 2) in the corner, ringed by cliffs, with one narrow
+##     ramp down to
+##   - a natural expansion on a middle level (level 1) beside it, with one wide ramp down to
+##   - the low ground (level 0): lanes, forest clumps, the centre plaza, and a third base
+##     under the main's cliff.
+## Units can't see up a level (main.gd's fog) and can't shoot up without vision there.
 
 const CELL := 40.0
 const SIZE := 80  # cells per side (80 * 40 = 3200, the map size)
 const HALF := 40
 
-var solid := PackedByteArray()
-var path := PackedByteArray()  # walkable cells drawn as dirt paths (visual only)
-var block := PackedByteArray()  # cells covered by buildings and mineral fields
+## Base sites in the top-left quadrant: [Command Center centre cell, direction of its
+## minerals (toward that corner of the base), kind].
+const QUAD_BASES := [
+	[Vector2i(7, 7), Vector2i(-1, -1), "main"],
+	[Vector2i(24, 7), Vector2i(1, -1), "natural"],
+	[Vector2i(7, 25), Vector2i(-1, 1), "third"],
+]
+const MAIN_RAMP := [Vector2i(15, 8), Vector2i(15, 9)]                         # high -> middle
+const NATURAL_RAMP := [Vector2i(22, 16), Vector2i(23, 16), Vector2i(24, 16)]  # middle -> low
+
+var solid := PackedByteArray()   # blocks movement: forest or cliff
+var forest := PackedByteArray()  # trees (also block shots)
+var cliff := PackedByteArray()   # cliff faces between levels (shots fly over them)
+var ramp := PackedByteArray()    # walkable slopes between levels
+var level := PackedByteArray()   # ground level a unit stands on (ramps count as the lower one)
+var path := PackedByteArray()    # walkable cells drawn as dirt paths (visual only)
+var block := PackedByteArray()   # cells covered by buildings and mineral fields
 var astar := AStarGrid2D.new()
 
 
 func _init() -> void:
-	solid.resize(SIZE * SIZE)
-	path.resize(SIZE * SIZE)
-	block.resize(SIZE * SIZE)
+	var n := SIZE * SIZE
+	for a in [solid, forest, cliff, ramp, level, path, block]:
+		a.resize(n)
+	var raw := PackedByteArray()
+	raw.resize(n)
 	for y in SIZE:
 		for x in SIZE:
-			var qx := x if x < HALF else SIZE - 1 - x
-			var qy := y if y < HALF else SIZE - 1 - y
-			solid[y * SIZE + x] = 1 if _eighth_solid(mini(qx, qy), maxi(qx, qy)) else 0
-			path[y * SIZE + x] = 1 if _eighth_path(mini(qx, qy), maxi(qx, qy)) else 0
+			var q := _quad(Vector2i(x, y))
+			var i := y * SIZE + x
+			raw[i] = _quad_level(q.x, q.y)
+			ramp[i] = 1 if q in MAIN_RAMP or q in NATURAL_RAMP else 0
+			forest[i] = 1 if raw[i] == 0 and _quad_forest(q.x, q.y) else 0
+			path[i] = 1 if _quad_path(q.x, q.y) else 0
+	# A cell on higher ground next to lower ground is a cliff, unless it's a ramp.
+	for y in SIZE:
+		for x in SIZE:
+			var i := y * SIZE + x
+			level[i] = raw[i]
+			if ramp[i]:
+				level[i] = raw[i] - 1
+				continue
+			if raw[i] == 0:
+				continue
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var nx := x + dx
+					var ny := y + dy
+					if nx >= 0 and ny >= 0 and nx < SIZE and ny < SIZE and raw[ny * SIZE + nx] < raw[i]:
+						cliff[i] = 1
+	for i in n:
+		solid[i] = 1 if forest[i] or cliff[i] else 0
 
 	astar.region = Rect2i(0, 0, SIZE, SIZE)
 	astar.cell_size = Vector2(CELL, CELL)
@@ -39,50 +83,76 @@ func _init() -> void:
 				astar.set_point_solid(Vector2i(x, y))
 
 
-## Layout rules for the top-left quadrant, upper triangle only (r <= c).
-## r = distance in cells from the nearer map edge, c = from the farther one.
-## The base sits around cell (7, 7); the map centre is at (40, 40).
-func _eighth_solid(r: int, c: int) -> bool:
-	var to_center := Vector2(c + 0.5, r + 0.5).distance_to(Vector2(HALF, HALF))
-	if to_center < 2.5:
-		return true   # centre pillar: forces fights in the middle to flank around it
-	if to_center < 10.0:
-		return false  # open centre plaza
-	if r < 14 and c < 14:
-		return false  # open base area
-	if r <= 5:
-		return false  # wide outer lane along the map edge
-	var diag := c - r
-	if diag <= 3:
-		return false  # wide middle lane, base to centre
+## The same cell in the top-left quadrant (the map is mirrored across both axes).
+static func _quad(c: Vector2i) -> Vector2i:
+	return Vector2i(c.x if c.x < HALF else SIZE - 1 - c.x, c.y if c.y < HALF else SIZE - 1 - c.y)
 
-	# Two short walls between the outer lane and the jungle, open in the middle.
-	if r <= 7 and ((c >= 16 and c <= 21) or (c >= 29 and c <= 34)):
+
+## Every base site on the map: [{center, dir, kind}], the quadrant's sites mirrored into all four.
+static func base_sites() -> Array:
+	var out := []
+	for flip in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+		for b in QUAD_BASES:
+			var c: Vector2i = b[0]
+			var d: Vector2i = b[1]
+			if flip.x < 0:
+				c.x = SIZE - 1 - c.x
+			if flip.y < 0:
+				c.y = SIZE - 1 - c.y
+			out.append({"center": c, "dir": Vector2i(d.x * flip.x, d.y * flip.y), "kind": b[2]})
+	return out
+
+
+## Ground level of a quadrant cell before cliffs are cut.
+func _quad_level(x: int, y: int) -> int:
+	if x <= 15 and y <= 15 and x + y <= 26:
+		return 2  # the main's plateau
+	if x >= 16 and x <= 31 and y <= 16:
+		return 1  # the natural's shelf
+	return 0
+
+
+## Forest on the low ground (quadrant cells).
+func _quad_forest(x: int, y: int) -> bool:
+	var to_center := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(HALF, HALF))
+	if to_center < 2.5:
+		return true   # centre pillar: fights in the middle flank around it
+	if x >= 32 and y <= 11:
+		return true   # woods between neighbouring naturals
+	if x <= 9 and y >= 35:
+		return true   # woods between neighbouring thirds
+	if x >= 12 and x <= 15 and y >= 12 and y <= 16:
+		return true   # the nook between the main's and the natural's cliffs
+	if x >= 26 and x <= 29 and y >= 23 and y <= 26:
+		return true   # jungle clumps to fight around
+	if x >= 17 and x <= 20 and y >= 31 and y <= 34:
 		return true
-	# Two short walls along the middle lane, open in the middle.
-	if (diag == 5 or diag == 6) and ((r >= 13 and r <= 17) or (r >= 24 and r <= 28)):
+	if x >= 33 and x <= 35 and y >= 20 and y <= 23:
 		return true
-	# Jungle rocks.
-	if r >= 12 and r <= 14 and c >= 22 and c <= 25:
-		return true
-	if r >= 19 and r <= 21 and c >= 31 and c <= 33:
-		return true
-	# Short ridge segments on the quadrant boundary between neighbouring jungles.
-	if c >= 38 and ((r >= 12 and r <= 16) or (r >= 23 and r <= 26)):
-		return true
+	if x >= 21 and x <= 23 and y >= 37:
+		return true   # a stand of trees splitting the lanes along the map edges
 	return false
 
 
-## Where dirt paths are drawn: the middle of each lane, the base clearings and the centre.
-func _eighth_path(r: int, c: int) -> bool:
-	var p := Vector2(c + 0.5, r + 0.5)
+## Where dirt paths are drawn: the base clearings, the ramps and the roads between them.
+func _quad_path(x: int, y: int) -> bool:
+	var p := Vector2(x + 0.5, y + 0.5)
 	if p.distance_to(Vector2(HALF, HALF)) < 7.5:
 		return true
-	if p.distance_to(Vector2(7, 7)) < 5.0:
-		return true
-	if r >= 2 and r <= 3:
-		return true
-	return c - r <= 1
+	for b in QUAD_BASES:
+		if p.distance_to(Vector2(b[0]) + Vector2(0.5, 0.5)) < 4.5:
+			return true
+	var roads := [
+		[Vector2(8.5, 8.5), Vector2(17.5, 9.0)], [Vector2(17.5, 9.0), Vector2(23.5, 9.5)],  # main to natural
+		[Vector2(23.5, 9.5), Vector2(23.5, 18.0)], [Vector2(23.5, 18.0), Vector2(31.0, 31.0)],
+		[Vector2(31.0, 31.0), Vector2(40.0, 40.0)],                                         # natural to centre
+		[Vector2(9.0, 25.5), Vector2(22.0, 28.5)], [Vector2(22.0, 28.5), Vector2(31.0, 31.0)],  # third
+		[Vector2(7.5, 27.0), Vector2(7.5, 40.0)], [Vector2(36.0, 13.0), Vector2(40.0, 13.0)],
+	]
+	for r in roads:
+		if Geometry2D.get_closest_point_to_segment(p, r[0], r[1]).distance_to(p) < 1.2:
+			return true
+	return false
 
 
 func is_path_cell(c: Vector2i) -> bool:
@@ -99,11 +169,33 @@ func cell_center(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * CELL
 
 
-## Forest only (the map's fixed walls).
+## Forest only: trees, which block shots (cliffs don't).
 func is_wall_cell(c: Vector2i) -> bool:
 	if c.x < 0 or c.y < 0 or c.x >= SIZE or c.y >= SIZE:
 		return true
-	return solid[c.y * SIZE + c.x] == 1
+	return forest[c.y * SIZE + c.x] == 1
+
+
+func is_cliff_cell(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x >= SIZE or c.y >= SIZE:
+		return false
+	return cliff[c.y * SIZE + c.x] == 1
+
+
+func is_ramp_cell(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x >= SIZE or c.y >= SIZE:
+		return false
+	return ramp[c.y * SIZE + c.x] == 1
+
+
+## Ground level of a cell: 0 low, 1 middle, 2 high (a ramp counts as its lower end).
+func level_of(c: Vector2i) -> int:
+	c = c.clamp(Vector2i.ZERO, Vector2i.ONE * (SIZE - 1))
+	return level[c.y * SIZE + c.x]
+
+
+func level_at(p: Vector2) -> int:
+	return level_of(cell_of(p))
 
 
 ## Blocks movement: forest, buildings or minerals.
@@ -208,10 +300,12 @@ func push_out(pos: Vector2, radius: float) -> Vector2:
 	return pos
 
 
+## The map as text: T forest, # cliff, / ramp, otherwise the level (0, 1, 2).
 func to_ascii() -> String:
 	var s := ""
 	for y in SIZE:
 		for x in SIZE:
-			s += "#" if solid[y * SIZE + x] else "."
+			var i := y * SIZE + x
+			s += "T" if forest[i] else ("#" if cliff[i] else ("/" if ramp[i] else str(level[i])))
 		s += "\n"
 	return s

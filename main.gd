@@ -20,10 +20,10 @@ const START_WORKERS := 12
 const START_MINERALS := 50
 const PLAYER_COLORS := [Color(0.25, 0.55, 1.0), Color(0.95, 0.3, 0.3)]
 const PLAYER_NAMES := ["Blue (You)", "Red"]
-# Command Center centre cells: the two players start in opposite corners; the other two
-# corners are free expansions with their own minerals.
+# Command Center centre cells: the two players start in the high-ground mains of opposite
+# corners. Every other base site (terrain.gd base_sites(): the other mains, the naturals and
+# the thirds) is a free expansion with its own minerals.
 const START_CELLS := [Vector2i(7, 72), Vector2i(72, 7)]
-const EXPANSION_CELLS := [Vector2i(7, 7), Vector2i(72, 72)]
 
 const CAM_SPEED := 1100.0  # arrow-key panning, in screen pixels per second
 const EDGE_SPEED := 1500.0  # edge panning speed with the mouse right at the window edge
@@ -160,8 +160,8 @@ func _ready() -> void:
 
 
 func _create_players() -> void:
-	for c in START_CELLS + EXPANSION_CELLS:
-		_place_minerals(c)
+	for site in Terrain.base_sites():
+		_place_minerals(site.center, site.dir)
 	for i in PLAYER_NAMES.size():
 		var p := Player.new()
 		p.id = i
@@ -183,10 +183,9 @@ func _create_players() -> void:
 	_update_supply()
 
 
-## Eight mineral fields in an L around the corner side of a base site (centre cell c),
+## Eight mineral fields in an L around the d-ward corner of a base site (centre cell c),
 ## two cells out from the Command Center's edge.
-func _place_minerals(c: Vector2i) -> void:
-	var d := Vector2i(-1 if c.x < Terrain.HALF else 1, -1 if c.y < Terrain.HALF else 1)  # toward the corner
+func _place_minerals(c: Vector2i, d: Vector2i) -> void:
 	var offsets := [Vector2i(4, 0), Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 3),
 		Vector2i(3, 4), Vector2i(2, 4), Vector2i(1, 4), Vector2i(0, 4)]
 	for o in offsets:
@@ -251,7 +250,7 @@ func place_building(p: Player, type_id: String, top_left: Vector2i, complete := 
 	terrain.set_blocked(b.footprint(), true)
 	_push_units_out(b.rect())
 	if p.id != HUMAN:
-		b.visible = _fog_seen.size() > 0 and _fog_seen[_fog_index(b.position)] == 1
+		b.visible = _fog_visible.size() > 0 and is_visible_at(b.position)
 	return b
 
 
@@ -406,6 +405,10 @@ func can_place(type_id: String, top_left: Vector2i, margin := 0) -> bool:
 	var r := Rect2i(top_left, Vector2i.ONE * s)
 	if r.position.x < 1 or r.position.y < 1 or r.end.x > Terrain.SIZE - 1 or r.end.y > Terrain.SIZE - 1:
 		return false
+	for y in range(r.position.y - 1, r.end.y + 1):
+		for x in range(r.position.x - 1, r.end.x + 1):
+			if terrain.is_ramp_cell(Vector2i(x, y)):
+				return false  # never on (or right against) a ramp: it would seal the base off
 	return terrain.is_area_free(r.grow(margin))
 
 
@@ -470,8 +473,12 @@ func _check_victory() -> void:
 
 # --- AI -----------------------------------------------------------------------------
 
-const AI_WORKER_TARGET := 20
-const AI_MAX_BARRACKS := 4
+const AI_WORKER_TARGET := 20     # workers per finished Command Center (up to AI_WORKER_MAX)
+const AI_WORKER_MAX := 50
+const AI_EXPAND_WORKERS := 17    # expand once each base has about this many workers
+const AI_MAX_BASES := 3
+const AI_BARRACKS_PER_BASE := 3  # up to AI_MAX_BARRACKS
+const AI_MAX_BARRACKS := 8
 const AI_FIRST_WAVE := 8
 const AI_WAVE := 12
 
@@ -498,10 +505,11 @@ func _ai_tick(p: Player) -> void:
 	var rax := mine_b.filter(func(b): return b.type_id == "barracks")
 	var building_now := mine_b.filter(func(b): return b.constructing)
 
-	# Idle workers go back to mining.
+	# Idle workers go back to mining, at whichever base is shortest of miners.
 	for w in workers:
 		if w.is_idle() and not hqs.is_empty():
-			var m = find_mineral_near(hqs[0].position, 600.0, w)
+			var hq = _ai_mining_base(hqs, workers)
+			var m = find_mineral_near(hq.position, 600.0, w)
 			if m != null:
 				w.command_gather(m)
 	# Unfinished buildings whose builder died get a new one.
@@ -515,10 +523,21 @@ func _ai_tick(p: Player) -> void:
 	var queued_workers := 0
 	for hq in hqs:
 		queued_workers += hq.queue.count("worker")
+	var worker_target := mini(AI_WORKER_TARGET * hqs.size(), AI_WORKER_MAX)
 	for hq in hqs:
-		if hq.queue.is_empty() and workers.size() + queued_workers < AI_WORKER_TARGET:
+		if hq.queue.is_empty() and workers.size() + queued_workers < worker_target:
 			if queue_unit(hq, "worker"):
 				queued_workers += 1
+
+	# Expand: a new Command Center at the nearest free base once the ones we have are busy.
+	var all_hqs := mine_b.filter(func(b): return b.type_id == "hq")
+	if all_hqs.size() < AI_MAX_BASES and workers.size() >= AI_EXPAND_WORKERS * all_hqs.size() \
+			and rax.size() >= 2 and all_hqs.size() == hqs.size():
+		var site = _ai_expansion_site(p)
+		if site != null and p.minerals >= UnitTypes.get_building("hq").cost:
+			var w = _ai_pick_builder(workers, terrain.cell_center(site))
+			if w != null:
+				order_build(w, "hq", site - Vector2i.ONE)
 
 	# Supply: build a depot when close to the cap (earlier once several Barracks are producing).
 	var pending := 0
@@ -528,7 +547,7 @@ func _ai_tick(p: Player) -> void:
 	if p.supply_cap + pending < UnitTypes.SUPPLY_MAX and spare <= 3 + 2 * rax.size() \
 			and building_now.filter(func(b): return b.type_id == "depot").size() < 1 + floori(rax.size() / 3.0):
 		_ai_build(p, "depot", workers)
-	elif rax.size() < AI_MAX_BARRACKS and p.supply_cap >= 23 and workers.size() >= 14 \
+	elif rax.size() < mini(AI_BARRACKS_PER_BASE * hqs.size(), AI_MAX_BARRACKS) and p.supply_cap >= 23 and workers.size() >= 14 \
 			and not building_now.any(func(b): return b.type_id == "barracks"):
 		_ai_build(p, "barracks", workers)
 
@@ -638,13 +657,57 @@ func _ai_pick_builder(workers: Array, near: Vector2):
 	return best
 
 
+## The Command Center whose minerals have the fewest workers on them for their size.
+func _ai_mining_base(hqs: Array, workers: Array):
+	var best = hqs[0]
+	var best_load := INF
+	for hq in hqs:
+		var fields := minerals.filter(func(m): return is_valid_target(m) and m.position.distance_to(hq.position) < 400.0).size()
+		if fields == 0:
+			continue
+		var miners := workers.filter(func(w): return w.mineral != null and is_valid_target(w.mineral) \
+				and w.mineral.position.distance_to(hq.position) < 400.0).size()
+		var load := float(miners) / fields
+		if load < best_load:
+			best_load = load
+			best = hq
+	return best
+
+
+## Centre cell of the free base site (minerals left, nobody's buildings there) nearest p's main.
+func _ai_expansion_site(p: Player):
+	var best = null
+	var best_d := INF
+	for site in Terrain.base_sites():
+		var c: Vector2i = site.center
+		var pos := terrain.cell_center(c)
+		if not can_place("hq", c - Vector2i.ONE):
+			continue
+		if buildings.any(func(b): return b.position.distance_to(pos) < 320.0):
+			continue
+		if not minerals.any(func(m): return is_valid_target(m) and m.position.distance_to(pos) < 300.0):
+			continue
+		var d := Vector2(c).distance_to(Vector2(p.start_cell))
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
 ## A free spot near the main base, on the side away from the minerals, with a one-cell gap
-## around it so units can always walk between buildings.
+## around it so units can always walk between buildings. Up on the main's plateau if there's
+## room, anywhere nearby otherwise.
 func _ai_find_spot(p: Player, type_id: String):
+	var spot = _ai_find_spot_on(p, type_id, true)
+	return spot if spot != null else _ai_find_spot_on(p, type_id, false)
+
+
+func _ai_find_spot_on(p: Player, type_id: String, same_level: bool):
 	var c := p.start_cell
 	var corner := Vector2(-1 if c.x < Terrain.HALF else 1, -1 if c.y < Terrain.HALF else 1).normalized()
 	var s: int = UnitTypes.get_building(type_id).size
-	for ring in range(3, 14):
+	var home := terrain.level_of(c)
+	for ring in range(3, 16):
 		var options := []
 		for dy in range(-ring, ring + 1):
 			for dx in range(-ring, ring + 1):
@@ -654,6 +717,8 @@ func _ai_find_spot(p: Player, type_id: String):
 				if center.normalized().dot(corner) > -0.2:
 					continue  # keep the mineral line (and the corner behind it) clear
 				var top_left := c + Vector2i(dx, dy) - Vector2i.ONE * floori(s / 2.0)
+				if same_level and terrain.level_of(top_left) != home:
+					continue
 				if can_place(type_id, top_left, 1):
 					options.append(top_left)
 		if not options.is_empty():
@@ -706,7 +771,7 @@ func find_enemy_target(u, r: float):
 		if o.player_id == u.player_id:
 			continue
 		var d := gap(u, o)
-		if d > r:
+		if d > r or not can_target(u, o):
 			continue
 		var score := d + (120.0 if o.is_worker else 0.0)
 		if score < best_score:
@@ -717,10 +782,18 @@ func find_enemy_target(u, r: float):
 	for b in buildings:
 		if b.player_id != u.player_id:
 			var d := gap(u, b)
-			if d <= r and d < best_score:
+			if d <= r and d < best_score and can_target(u, b):
 				best_score = d
 				best = b
 	return best
+
+
+## Whether u may attack t: anything on its own level or below, but higher ground only while
+## u's side has vision there (someone up there, as in StarCraft). Units without it walk up.
+func can_target(u, t) -> bool:
+	if terrain.level_at(t.position) <= terrain.level_at(u.position):
+		return true
+	return _vision[u.player_id][_fog_index(t.position)] == 1
 
 
 ## The wounded ally (not a building) a cleric should heal within r of its edge: the most hurt
@@ -1246,60 +1319,133 @@ func _end_game(title: String) -> void:
 
 # --- Fog of war ----------------------------------------------------------------
 
+const FOG_EXPLORED := 0.55  # fog over ground out of sight (the whole map starts explored)
+const FOG_SOFT := 1.6       # cells over which sight fades out at its edge
+
+## Soft fog: the per-cell fog is blurred into rounded, feathered edges, and slow drifting mist
+## stirs it so the dark isn't a flat sheet.
+const FOG_SHADER := """
+shader_type canvas_item;
+uniform sampler2D noise_tex : repeat_enable, filter_linear;
+uniform vec2 map_size;
+uniform vec2 texel;
+void fragment() {
+	float a = 0.0;
+	float wsum = 0.0;
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			float w = exp(-float(x * x + y * y) / 3.0);
+			a += texture(TEXTURE, UV + vec2(float(x), float(y)) * texel * 0.55).a * w;
+			wsum += w;
+		}
+	}
+	a /= wsum;
+	vec2 world = UV * map_size;
+	float n1 = texture(noise_tex, world / 1100.0 + vec2(TIME * 0.006, TIME * 0.004)).r;
+	float n2 = texture(noise_tex, world / 420.0 - vec2(TIME * 0.009, -TIME * 0.005)).r;
+	float mist = 0.78 + 0.42 * (n1 * 0.6 + n2 * 0.4);
+	vec3 col = mix(vec3(0.02, 0.03, 0.05), vec3(0.17, 0.19, 0.25), n2 * 0.55);
+	COLOR = vec4(col, clamp(a * mist, 0.0, 0.86));
+}
+"""
+
+var _vision := []  # per player: PackedByteArray, 1 where that player can see right now
+var _fog_soft := PackedFloat32Array()  # the human's sight, 0 (fog) .. 1 (clear), soft at the edge
+
+
 func _init_fog() -> void:
 	var n := Terrain.SIZE * Terrain.SIZE
 	_fog_visible.resize(n)
 	_fog_seen.resize(n)
+	_fog_seen.fill(1)  # the terrain is known from the start; only what's on it is hidden
+	_fog_soft.resize(n)
+	for i in PLAYER_NAMES.size():
+		var v := PackedByteArray()
+		v.resize(n)
+		_vision.append(v)
 	_fog_img = Image.create(Terrain.SIZE, Terrain.SIZE, false, Image.FORMAT_RGBA8)
 	fog_tex = ImageTexture.create_from_image(_fog_img)
 	_fog_layer = Node2D.new()
 	_fog_layer.z_index = 50  # above units and walls, below selection/markers
 	_fog_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR  # soft edges
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = FOG_SHADER
+	var noise := NoiseTexture2D.new()
+	noise.width = 256
+	noise.height = 256
+	noise.seamless = true
+	noise.noise = FastNoiseLite.new()
+	noise.noise.frequency = 0.02
+	mat.set_shader_parameter("noise_tex", noise)
+	mat.set_shader_parameter("map_size", MAP_SIZE)
+	mat.set_shader_parameter("texel", Vector2.ONE / Terrain.SIZE)
+	_fog_layer.material = mat
 	add_child(_fog_layer)
 	_fog_layer.draw.connect(func(): _fog_layer.draw_texture_rect(fog_tex, Rect2(Vector2.ZERO, MAP_SIZE), false))
 
 
-func _reveal(pos: Vector2, sight: float) -> void:
+## Marks what a unit or building of player pid at pos sees: cells within `sight` on its own
+## level or below (you can't see up a cliff). For the human, also the soft edge for display.
+func _reveal(pid: int, pos: Vector2, sight: float) -> void:
+	var vis: PackedByteArray = _vision[pid]
+	var soft := pid == HUMAN
 	var c := terrain.cell_of(pos)
+	var lv := terrain.level_at(pos)
 	var reach := ceili(sight / Terrain.CELL)
-	var r2 := (sight / Terrain.CELL) ** 2
+	var fade := Terrain.CELL * FOG_SOFT
 	for dy in range(-reach, reach + 1):
 		var y := c.y + dy
 		if y < 0 or y >= Terrain.SIZE:
 			continue
 		for dx in range(-reach, reach + 1):
 			var x := c.x + dx
-			if x < 0 or x >= Terrain.SIZE or dx * dx + dy * dy > r2:
+			if x < 0 or x >= Terrain.SIZE:
 				continue
-			_fog_visible[y * Terrain.SIZE + x] = 1
-			_fog_seen[y * Terrain.SIZE + x] = 1
+			var i := y * Terrain.SIZE + x
+			if terrain.level[i] > lv:
+				continue
+			var d := Vector2((x + 0.5) * Terrain.CELL - pos.x, (y + 0.5) * Terrain.CELL - pos.y).length()
+			if d > sight:
+				continue
+			vis[i] = 1
+			if soft:
+				_fog_soft[i] = maxf(_fog_soft[i], clampf((sight - d) / fade + 0.25, 0.0, 1.0))
 
 
 func _update_fog() -> void:
-	if not fog_enabled:
-		_fog_visible.fill(1)
-		_fog_seen.fill(1)
+	for v in _vision:
+		v.fill(0)
+	_fog_soft.fill(0.0)
+	for b in buildings:
+		_reveal(b.player_id, b.position, b.sight if not b.constructing else b.sight * 0.5)
+	for u in units:
+		_reveal(u.player_id, u.position, u.sight)
+	if fog_enabled:
+		_fog_visible = _vision[HUMAN].duplicate()
 	else:
-		_fog_visible.fill(0)
-		for b in buildings:
-			if b.player_id == HUMAN:
-				_reveal(b.position, b.sight if not b.constructing else b.sight * 0.5)
-		for u in units:
-			if u.player_id == HUMAN:
-				_reveal(u.position, u.sight)
-	var hidden := Color(0, 0, 0, 0.92)    # never seen
-	var explored := Color(0, 0, 0, 0.5)   # seen before, not currently in sight
-	var clear := Color(0, 0, 0, 0)
-	for i in _fog_visible.size():
-		var col := clear if _fog_visible[i] else (explored if _fog_seen[i] else hidden)
-		_fog_img.set_pixel(i % Terrain.SIZE, i / Terrain.SIZE, col)
+		_fog_visible.fill(1)
+		_fog_soft.fill(1.0)
+	for i in _fog_soft.size():
+		_fog_img.set_pixel(i % Terrain.SIZE, i / Terrain.SIZE, Color(0, 0, 0, FOG_EXPLORED * (1.0 - _fog_soft[i])))
 	fog_tex.update(_fog_img)
 	for u in units:
 		if u.player_id != HUMAN:
 			u.visible = is_visible_at(u.position)
 	for b in buildings:
 		if b.player_id != HUMAN and not b.visible:
-			b.visible = _fog_seen[_fog_index(b.position)] == 1  # once spotted, stays on the map
+			# An enemy building appears once actually spotted, then stays on the map.
+			b.visible = not fog_enabled or is_visible_at(b.position) or _building_in_sight(b)
+
+
+## True if any cell of the building's footprint is in the human's sight.
+func _building_in_sight(b) -> bool:
+	var r: Rect2i = b.footprint()
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if x >= 0 and y >= 0 and x < Terrain.SIZE and y < Terrain.SIZE and _fog_visible[y * Terrain.SIZE + x] == 1:
+				return true
+	return false
 
 
 func _fog_index(pos: Vector2) -> int:
@@ -1966,12 +2112,17 @@ func _build_hud() -> void:
 	for y in Terrain.SIZE:
 		for x in Terrain.SIZE:
 			var c := Vector2i(x, y)
+			var lift := 1.0 + 0.22 * terrain.level_of(c)  # higher ground is drawn lighter
 			if terrain.is_wall_cell(c):
 				img.set_pixel(x, y, Color(0.09, 0.27, 0.14))   # forest
+			elif terrain.is_cliff_cell(c):
+				img.set_pixel(x, y, Color(0.16, 0.15, 0.14))   # cliff
+			elif terrain.is_ramp_cell(c):
+				img.set_pixel(x, y, Color(0.72, 0.66, 0.50))   # ramp
 			elif terrain.is_path_cell(c):
-				img.set_pixel(x, y, Color(0.62, 0.55, 0.40))   # dirt path
+				img.set_pixel(x, y, Color(0.55, 0.48, 0.35) * lift)   # dirt path
 			else:
-				img.set_pixel(x, y, Color(0.20, 0.42, 0.25))   # grass
+				img.set_pixel(x, y, Color(0.17, 0.35, 0.21) * lift)   # grass
 	_minimap_terrain = ImageTexture.create_from_image(img)
 	minimap.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	minimap.draw.connect(_draw_minimap)

@@ -240,6 +240,49 @@ def forest(rng):
     return finish(cv, 5.0, 2.4, ambient=0.45)
 
 
+def slabs(rng, count, warp):
+    """Periodic Voronoi slabs: for each pixel, the nearest seed's index, and the gap to the
+    second nearest (small along the cracks between slabs). Coordinates are warped by noise so
+    the edges are irregular."""
+    yy, xx = np.mgrid[0:N, 0:N].astype(float)
+    xx += (fbm(rng, 2.4, lo=2, hi=24) - 0.5) * warp
+    yy += (fbm(rng, 2.4, lo=2, hi=24) - 0.5) * warp
+    pts = rng.random((count, 2)) * N
+    d1 = np.full((N, N), 1e9)
+    d2 = np.full((N, N), 1e9)
+    idx = np.zeros((N, N), dtype=int)
+    for k, (px, py) in enumerate(pts):
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                d = np.hypot(xx - px - ox, yy - py - oy)
+                closer = d < d1
+                d2 = np.where(closer, d1, np.minimum(d2, d))
+                idx = np.where(closer, k, idx)
+                d1 = np.where(closer, d, d1)
+    return idx, d2 - d1, (xx, yy, pts)
+
+
+def rock(rng):
+    """Cliff rock: angular grey-brown slabs, each its own tone and tilt, split by dark cracks,
+    with a fine grain and a little lichen. The ground shader stretches it vertically on cliff
+    faces."""
+    idx, gap, (xx, yy, pts) = slabs(rng, 70, 60.0)
+    tone = rng.uniform(0.8, 1.15, len(pts))[idx]
+    tilt = rng.normal(0, 1, (len(pts), 2))
+    h = 0.5 + 0.004 * (tilt[idx, 0] * (xx - pts[idx, 0]) + tilt[idx, 1] * (yy - pts[idx, 1]))
+    h = np.clip(h, 0.2, 0.8)
+    crack = np.clip(1.0 - gap / 5.0, 0, 1) ** 1.5
+    fine = fbm(rng, 1.8, lo=16)
+    big = fbm(rng, 2.8)
+    col = np.array((0.47, 0.44, 0.40)) * (1 - big[..., None]) + np.array((0.33, 0.32, 0.31)) * big[..., None]
+    col = col * tone[..., None] * (0.88 + 0.24 * fine[..., None])
+    lichen = (fbm(rng, 2.8, lo=3) > 0.74) & (crack < 0.2)
+    col[lichen] = col[lichen] * 0.6 + np.array((0.25, 0.29, 0.14)) * 0.45
+    h = h + 0.06 * fine - 0.4 * crack
+    cv = Canvas(col * (1 - 0.8 * crack)[..., None], h)
+    return finish(cv, 5.0, 2.5, ambient=0.5)
+
+
 # --- Output --------------------------------------------------------------------------------
 
 def save_png(path, rgba):
@@ -258,7 +301,7 @@ def save_png(path, rgba):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for i, (name, gen) in enumerate((("grass", grass), ("grass_dry", grass_dry), ("dirt", dirt), ("forest", forest))):
+    for i, (name, gen) in enumerate((("grass", grass), ("grass_dry", grass_dry), ("dirt", dirt), ("forest", forest), ("rock", rock))):
         rgba = gen(np.random.default_rng(7000 + i))
         save_png(os.path.join(OUT, name + ".png"), rgba)
         print(name, "mean rgb", np.round(rgba[..., :3].mean((0, 1)), 3), "height", round(float(rgba[..., 3].mean()), 2))
