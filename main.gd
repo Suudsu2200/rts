@@ -261,7 +261,7 @@ func place_building(p: Player, type_id: String, top_left: Vector2i, complete := 
 ## Units standing where a building goes up step out of the way.
 func _push_units_out(r: Rect2) -> void:
 	for u in units:
-		if r.grow(u.radius).has_point(u.position):
+		if not u.flying and r.grow(u.radius).has_point(u.position):
 			u.position = terrain.nearest_open(u.position)
 
 
@@ -677,6 +677,8 @@ func _ai_tick(p: Player) -> void:
 		_ai_build(p, "tower", workers)  # opens up Mages
 	elif rax.size() >= 3 and has_building(p.id, "tower") and not mine_b.any(func(b): return b.type_id == "armory"):
 		_ai_build(p, "armory", workers)
+	elif rax.size() >= 4 and has_building(p.id, "armory") and not mine_b.any(func(b): return b.type_id == "bestiary"):
+		_ai_build(p, "bestiary", workers)
 
 	# A Watchtower at each base, on the side facing the middle of the map.
 	if rax.size() >= 2 and not building_now.any(func(b): return b.type_id == "watchtower"):
@@ -691,7 +693,8 @@ func _ai_tick(p: Player) -> void:
 				if w != null and order_build(w, "watchtower", spot):
 					break
 
-	# Armory upgrades, for whichever unit it fields most of first.
+	# Armory upgrades, for whichever unit it fields most of first (the Bestiary's once it has
+	# a couple of Salamanders).
 	for arm in mine_b.filter(func(b): return b.type_id == "armory" and b.can_train() and b.queue.is_empty()):
 		var counts := {"deadly_shot": 0, "tower_shield": 0, "blessed_silver": 0}
 		for u in army:
@@ -702,6 +705,19 @@ func _ai_tick(p: Player) -> void:
 		ids.sort_custom(func(x, y): return counts[x] > counts[y])
 		if not ids.is_empty() and p.minerals >= UnitTypes.UPGRADES[ids[0]].cost + 100:
 			start_research(arm, ids[0])
+
+	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train() and b.queue.is_empty()):
+		if not p.upgrades.has("draconic_aspect") and not is_researching(p.id, "draconic_aspect") \
+				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
+				and p.minerals >= UnitTypes.UPGRADES.draconic_aspect.cost + 100:
+			start_research(best, "draconic_aspect")
+	# Salamanders: one for every eight or so other fighters, once there's a Bestiary.
+	var beasts := army.filter(func(u): return u.type_id == "salamander").size()
+	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train()):
+		beasts += best.queue.count("salamander")
+		if best.queue.is_empty() and beasts * 8 < army.size() - beasts and p.minerals >= 300:
+			if queue_unit(best, "salamander"):
+				beasts += 1
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
 	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
@@ -966,9 +982,25 @@ func find_enemy_target(u, r: float):
 ## Whether u may attack t: anything on its own level or below, but higher ground only while
 ## u's side has vision there (someone up there, as in StarCraft). Units without it walk up.
 func can_target(u, t) -> bool:
-	if terrain.level_at(t.position) <= terrain.level_at(u.position):
+	if t.get("flying"):
+		return (u.is_building or u.can_hit_air()) and air_visible(u.player_id, t.position)
+	if u.get("flying") or terrain.level_at(t.position) <= terrain.level_at(u.position):
 		return true
 	return _vision[u.player_id][_fog_index(t.position)] == 1
+
+
+## Whether a player can see a flyer at pos: up in the air it's seen from any level, by any of
+## their units or buildings with it in sight range (or the fog's usual vision of that spot).
+func air_visible(pid: int, pos: Vector2) -> bool:
+	if _vision[pid][_fog_index(pos)] == 1:
+		return true
+	for o in units_near(pos, 320.0):
+		if o.player_id == pid and o.position.distance_to(pos) <= o.sight:
+			return true
+	for b in buildings:
+		if b.player_id == pid and not b.constructing and b.position.distance_to(pos) <= b.sight:
+			return true
+	return false
 
 
 ## The wounded ally (not a building) a cleric should heal within r of its edge: the most hurt
@@ -992,9 +1024,19 @@ func find_heal_target(u, r: float, exclude = null):
 ## Pushes a unit out of overlapping neighbours, buildings and walls, and keeps it on the map.
 ## Workers on the mineral line pass through each other (as in StarCraft), so mining never jams.
 func separate(u) -> void:
+	if u.flying:
+		# Flyers pass over everything; they only drift apart a little so a flock doesn't stack.
+		for o in units_near(u.position, u.radius * 2.0):
+			if o != u and o.flying:
+				var fd: Vector2 = u.position - o.position
+				var fl := fd.length()
+				if fl < u.radius + o.radius:
+					u.position += (Vector2.RIGHT.rotated(randf() * TAU) if fl < 0.01 else fd / fl) * (u.radius + o.radius - fl) * 0.08
+		u.position = u.position.clamp(Vector2.ONE * u.radius, MAP_SIZE - Vector2.ONE * u.radius)
+		return
 	var ghost: bool = u.is_worker and u.is_gathering()
-	for o in units_near(u.position, Unit.RADIUS * 2.0):
-		if o == u:
+	for o in units_near(u.position, u.radius + 16.0):
+		if o == u or o.flying:
 			continue
 		if ghost and o.is_worker and o.is_gathering():
 			continue
@@ -1041,6 +1083,11 @@ func on_unit_fired(u, _target) -> void:
 		var flight: float = t.get("shot_time", 0.08)
 		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight,
 				"deadly": u.unarmored_bonus > 0.0, "color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
+	elif t.get("shot_style", "") == "fire":
+		var from: Vector2 = u.pick_point() + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + (Vector2(0, -0.2 * Unit.FLY_LIFT) if u.flying else Vector2.ZERO)
+		var flight: float = t.get("shot_time", 0.3)
+		_effects.append({"kind": "fire", "pos": from, "target": _target, "to": u._shot_to,
+				"flight": flight, "trail": [], "color": Color.WHITE, "t": 0.0, "dur": flight + FIRE_TRAIL_FADE})
 	elif t.get("shot_style", "") == "orb":
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
 		var flight: float = t.get("shot_time", 0.3)
@@ -1063,7 +1110,7 @@ func on_building_fired(b, _target, at: Vector2) -> void:
 	sfx.play("bow", b.position)
 	var info: Dictionary = b.info()
 	var flight: float = info.shot_time
-	_effects.append({"kind": "arrow", "pos": b.position + Vector2(0, -info.muzzle_height), "to": at,
+	_effects.append({"kind": "arrow", "pos": b.position + Vector2(0, -info.muzzle_height * Terrain.CELL / 40.0), "to": at,
 			"flight": flight, "color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
 
 
@@ -1079,6 +1126,9 @@ func on_shot_landed(u, at: Vector2) -> void:
 		sfx.play(sound, at)
 		if t.get("shot_style", "") == "orb":
 			_add_sparks(at, UnitTypes.ABILITIES.starfall.color, 7, 0.45, 40.0)
+		elif t.get("shot_style", "") == "fire":
+			_add_sparks(at, Color(1.0, 0.5, 0.1), 10, 0.5, 55.0)
+			_effects.append({"kind": "fire_burst", "pos": at, "radius": t.splash, "color": Color.WHITE, "t": 0.0, "dur": 0.45})
 
 
 ## A caster begins its cast at `at` (the windup: a hum as power gathers).
@@ -1333,8 +1383,9 @@ func card_buttons() -> Array:
 				var t := UnitTypes.get_type(trains[i])
 				b[first + i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
 			var res: Array = sb.info().get("researches", [])
+			var rfirst := first + trains.size() if first == 4 else 4  # after what it trains
 			for i in res.size():
-				b[4 + i] = _research_btn(res[i])
+				b[rfirst + i] = _research_btn(res[i])
 			if not res.is_empty():
 				shadow_b = true  # Blessed Silver has B
 			if not sb.queue.is_empty():
@@ -1500,10 +1551,10 @@ func _pick_caster(world: Vector2):
 func _own_unit_at(world: Vector2):
 	var best = null
 	var best_d := INF
-	for u in units_near(world, Unit.RADIUS + 6.0):
+	for u in units_near(world, Unit.FLY_LIFT + 24.0):
 		if u.player_id == HUMAN:
-			var d: float = u.position.distance_to(world)
-			if d < best_d:
+			var d: float = u.pick_point().distance_to(world)
+			if d < best_d and d <= u.radius + 6.0:
 				best_d = d
 				best = u
 	return best
@@ -1635,11 +1686,11 @@ func _init_fog() -> void:
 
 ## Marks what a unit or building of player pid at pos sees: cells within `sight` on its own
 ## level or below (you can't see up a cliff). For the human, also the soft edge for display.
-func _reveal(pid: int, pos: Vector2, sight: float) -> void:
+func _reveal(pid: int, pos: Vector2, sight: float, from_air := false) -> void:
 	var vis: PackedByteArray = _vision[pid]
 	var soft := pid == HUMAN
 	var c := terrain.cell_of(pos)
-	var lv := terrain.level_at(pos)
+	var lv := 99 if from_air else terrain.level_at(pos)  # flyers see down onto every level
 	var reach := ceili(sight / Terrain.CELL)
 	var fade := Terrain.CELL * FOG_SOFT
 	for dy in range(-reach, reach + 1):
@@ -1668,7 +1719,7 @@ func _update_fog() -> void:
 	for b in buildings:
 		_reveal(b.player_id, b.position, b.sight if not b.constructing else b.sight * 0.5)
 	for u in units:
-		_reveal(u.player_id, u.position, u.sight)
+		_reveal(u.player_id, u.position, u.sight, u.flying)
 	if fog_enabled:
 		_fog_visible = _vision[HUMAN].duplicate()
 	else:
@@ -1679,7 +1730,7 @@ func _update_fog() -> void:
 	fog_tex.update(_fog_img)
 	for u in units:
 		if u.player_id != HUMAN:
-			u.visible = is_visible_at(u.position)
+			u.visible = air_visible(HUMAN, u.position) if u.flying and fog_enabled else is_visible_at(u.position)
 	for b in buildings:
 		if b.player_id != HUMAN and not b.visible:
 			# An enemy building appears once actually spotted, then stays on the map.
@@ -1860,7 +1911,7 @@ func _set_building_selection(list: Array) -> void:
 
 
 func _box_select(rect: Rect2, additive: bool) -> void:
-	var picked := units.filter(func(u): return u.player_id == HUMAN and rect.grow(u.radius).has_point(u.position))
+	var picked := units.filter(func(u): return u.player_id == HUMAN and rect.grow(u.radius).has_point(u.pick_point()))
 	# Like StarCraft: a box with soldiers in it ignores workers.
 	if picked.any(func(u): return not u.is_worker):
 		picked = picked.filter(func(u): return not u.is_worker)
@@ -2020,10 +2071,10 @@ func _draw_waypoints() -> void:
 func _thing_at(world: Vector2):
 	var best = null
 	var best_d := INF
-	for u in units_near(world, Unit.RADIUS + 8.0):
+	for u in units_near(world, Unit.FLY_LIFT + 24.0):
 		if u.visible:
-			var d: float = u.position.distance_to(world)
-			if d < best_d:
+			var d: float = u.pick_point().distance_to(world)
+			if d < best_d and d <= u.radius + 8.0:
 				best_d = d
 				best = u
 	if best != null:
@@ -2037,10 +2088,10 @@ func _thing_at(world: Vector2):
 func _enemy_at(world: Vector2):
 	var best = null
 	var best_d := INF
-	for u in units_near(world, Unit.RADIUS + 8.0):
+	for u in units_near(world, Unit.FLY_LIFT + 24.0):
 		if u.player_id != HUMAN and u.visible:
-			var d: float = u.position.distance_to(world)
-			if d < best_d:
+			var d: float = u.pick_point().distance_to(world)
+			if d < best_d and d <= u.radius + 8.0:
 				best_d = d
 				best = u
 	if best != null:
@@ -2163,14 +2214,37 @@ func _draw_arrow(e: Dictionary) -> void:
 
 
 const ORB_TRAIL_FADE := 0.35  # how long the sparkle trail behind an orb lingers
+const FIRE_TRAIL_FADE := 0.4  # how long the embers behind a Salamander's fire gob linger
 const STARFALL_AFTER := 0.9   # how long Starfall's blast and scorch last after the stars hit
 
 
 ## The Mage's orb: a violet ball with a white-hot core, wobbling a little off the straight line
 ## as it homes in on its target, shedding a trail of fading sparkles.
+## The Salamander's fire gob: a flaring ball of flame arcing to its target, shedding a trail of
+## smoke-darkening embers.
+func _draw_fire(e: Dictionary) -> void:
+	if is_valid_target(e.target):
+		e.to = e.target.pick_point() if not e.target.is_building else e.to
+	var f: float = clampf(e.t / e.flight, 0.0, 1.0)
+	var at: Vector2 = (e.pos as Vector2).lerp(e.to, f) - Vector2(0, sin(f * PI) * 22.0)
+	var now: float = e.t
+	if e.t < e.flight:
+		e.trail.append([at, now])
+	for pt in e.trail:
+		var a: float = 1.0 - (now - pt[1]) / FIRE_TRAIL_FADE
+		if a > 0.0:
+			var drift: Vector2 = pt[0] - Vector2(0, (1.0 - a) * 8.0)
+			overlay.draw_circle(drift, 1.5 + 3.5 * a, Color(Color(0.25, 0.2, 0.18).lerp(Color(1.0, 0.45, 0.08), a * a), 0.5 * a))
+	if e.t < e.flight:
+		var pulse := 1.0 + 0.2 * sin(e.t * 60.0)
+		overlay.draw_circle(at, 8.0 * pulse, Color(1.0, 0.35, 0.05, 0.35))
+		overlay.draw_circle(at, 5.0 * pulse, Color(1.0, 0.6, 0.12, 0.9))
+		overlay.draw_circle(at, 2.5, Color(1.0, 0.95, 0.6, 1.0))
+
+
 func _draw_orb(e: Dictionary) -> void:
 	if is_valid_target(e.target):
-		e.to = e.target.position
+		e.to = e.target.pick_point() if not e.target.is_building else e.target.position
 	var f: float = clampf(e.t / e.flight, 0.0, 1.0)
 	var from: Vector2 = e.pos
 	var to: Vector2 = e.to
@@ -2283,6 +2357,14 @@ func _draw_overlay() -> void:
 				_draw_arrow(e)
 			"orb":
 				_draw_orb(e)
+			"fire":
+				_draw_fire(e)
+			"fire_burst":
+				var r: float = e.radius * lerpf(0.5, 1.2, sqrt(k))
+				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
+				overlay.draw_circle(Vector2.ZERO, r, Color(1.0, 0.45, 0.05, 0.4 * (1.0 - k)))
+				overlay.draw_circle(Vector2.ZERO, r * 0.55, Color(1.0, 0.85, 0.35, 0.6 * (1.0 - k) * (1.0 - k)))
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"starfall":
 				if e.owner == HUMAN or is_visible_at(e.pos):
 					_draw_starfall(e)
@@ -2384,9 +2466,9 @@ func _build_hud() -> void:
 
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
-		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower (Shift-click to place several)\n" \
+		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   S salamander  D draconic aspect (Bestiary)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)

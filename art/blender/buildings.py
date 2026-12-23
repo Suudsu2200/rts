@@ -222,6 +222,7 @@ class Mats:
         self.coals = C.material("coals", (0.9, 0.22, 0.03), emit=0.9)
         self.water = C.material("water", (0.03, 0.06, 0.08), rough=0.1)
         self.steel = C.material("steel", (0.6, 0.62, 0.66), metal=1.0, rough=0.4)
+        self.bone = C.material("bone", (0.72, 0.66, 0.52), rough=0.6)
 
 
 # ---------------------------------------------------------------- parts
@@ -752,8 +753,102 @@ def build_armory(b, g, m):
     return [(-0.2, hy, hw, hd)], [(-0.2, hy, hw, hd), (cx, cy, 0.62, 0.62)]
 
 
+def beast_skull(b, m, x, y, z, s=1.0):
+    """A great horned skull mounted on a wall facing -y: brow, long snout, dark eye holes, two
+    curling horns."""
+    bone = m.bone
+    b.blob(bone, (x, y - 0.12 * s, z), (0.3 * s, 0.2 * s, 0.24 * s))
+    b.box(bone, (x, y - 0.32 * s, z - 0.12 * s), (0.26 * s, 0.4 * s, 0.16 * s), bevel=0.05 * s)
+    for sx in (-1, 1):
+        b.blob(m.window, (x + sx * 0.12 * s, y - 0.28 * s, z + 0.04 * s), (0.06 * s, 0.04 * s, 0.05 * s))
+        prev = (x + sx * 0.22 * s, y - 0.1 * s, z + 0.12 * s)
+        for k in range(1, 6):  # each horn sweeps out, up and curls forward
+            a = k / 5
+            at = (x + sx * (0.22 + 0.32 * a) * s, y - (0.1 + 0.18 * a * a) * s, z + (0.12 + 0.42 * math.sin(a * 2.2)) * s)
+            b.rod(bone, prev, at, (0.07 - 0.011 * k) * s, verts=10)
+            prev = at
+
+
+def hay_bale(b, m, x, y, z=0.0, rot=0.0):
+    b.box(m.straw, (x, y, z + 0.17), (0.6, 0.36, 0.34), bevel=0.05, rot=(0, 0, rot))
+
+
+def build_bestiary(b, g, m):
+    W, D = footprint(3)
+    g.box(m.dirt, (0, 0, 0.02), (W - 0.15, D - 0.15, 0.04), bevel=0.02)
+    hy, hw, hd = 1.55, 5.0, 2.6
+    front = hy - hd / 2
+    g.box(m.cobble, (0, hy, 0.05), (hw + 0.4, hd + 0.5, 0.06), bevel=0.02)
+    # The beast house: heavy dark stone below, black timber above, a steep team roof with a
+    # smoke vent on the ridge.
+    b.box(m.dark_stone, (0, hy, 0.9), (hw, hd, 1.8), bevel=0.03)
+    b.box(m.stone, (0, hy, 0.15), (hw + 0.12, hd + 0.12, 0.3), bevel=0.03)
+    b.box(m.planks, (0, hy, 2.15), (hw + 0.06, hd + 0.06, 0.7), bevel=0.02)
+    timber_frame(b, m, -hw / 2 - 0.03, hw / 2 + 0.03, front - 0.04, 1.8, 2.5, [-hw / 2, -1.5, 1.5, hw / 2])
+    gable_roof(b, m, (0, hy, 2.5), hw + 0.06, hd + 0.06, 1.35, overhang=0.25, gable_mat=m.planks)
+    b.box(m.dark_stone, (1.2, hy, 3.75), (0.5, 0.5, 0.8), bevel=0.03)
+    b.box(m.coals, (1.2, hy, 4.16), (0.32, 0.32, 0.04), bevel=0.0)
+    # The great gate: a tall stone arch, its iron portcullis half raised over a fire-lit pen.
+    gx = -0.2
+    b.box(m.stone, (gx, front - 0.08, 1.05), (1.9, 0.2, 2.1), bevel=0.04)
+    b.box(m.coals, (gx, front - 0.12, 0.8), (1.35, 0.04, 1.55), bevel=0.0)
+    b.rod(m.stone, (gx, front - 0.12, 1.6), (gx, front - 0.2, 1.6), 0.68, verts=24)   # arch head
+    b.rod(m.coals, (gx, front - 0.15, 1.6), (gx, front - 0.21, 1.6), 0.55, verts=24)
+    for k in range(7):  # portcullis bars
+        x = gx - 0.6 + k * 0.2
+        b.box(m.iron, (x, front - 0.24, 1.45), (0.05, 0.05, 1.1), bevel=0.0)
+    for z in (1.05, 1.5, 1.95):
+        b.box(m.iron, (gx, front - 0.26, z), (1.3, 0.05, 0.05), bevel=0.0)
+    beast_skull(b, m, gx, front - 0.2, 2.45, s=1.1)
+    for x in (gx - 1.25, gx + 1.25):
+        torch(b, m, x, front - 0.06, 1.4)
+    banner(b, m, 1.7, front, 1.7, w=0.4, h=1.0)
+    banner(b, m, -2.0, front, 1.7, w=0.4, h=1.0)
+    # The pen out front: a ring of heavy stakes round a scorched sand floor and a fire pit, a
+    # chained post, a trough, hay, bones.
+    py, pr = -1.55, 1.35
+    g.box(m.dirt, (0, py, 0.045), (2 * pr, 2 * pr * 0.9, 0.02), bevel=0.3)
+    for k in range(16):
+        a = k / 16 * math.tau
+        if -0.5 < math.sin(a) < 0.5 and math.cos(a) > 0.8:
+            continue  # the pen gate gap on the right
+        x, y = math.cos(a) * pr * 1.2, py + math.sin(a) * pr
+        b.rod(m.timber, (x, y, 0.0), (x * 1.03, y, 0.75 + 0.08 * (k % 2)), 0.07, verts=8)
+        b.cone(m.timber, (x * 1.03, y, 0.75 + 0.08 * (k % 2)), (x * 1.04, y, 0.9 + 0.08 * (k % 2)), 0.07, verts=8)
+    for z in (0.3, 0.6):
+        for k in range(16):
+            a0, a1 = k / 16 * math.tau, (k + 1) / 16 * math.tau
+            if (-0.5 < math.sin(a0) < 0.5 and math.cos(a0) > 0.8) or (-0.5 < math.sin(a1) < 0.5 and math.cos(a1) > 0.8):
+                continue
+            b.rod(m.wood, (math.cos(a0) * pr * 1.2, py + math.sin(a0) * pr, z), (math.cos(a1) * pr * 1.2, py + math.sin(a1) * pr, z), 0.035, verts=6)
+    # Fire pit: a ring of stones round glowing coals and a low flame.
+    for k in range(9):
+        a = k / 9 * math.tau
+        b.blob(m.rock, (-0.3 + math.cos(a) * 0.42, py + 0.1 + math.sin(a) * 0.36, 0.08), (0.13, 0.11, 0.09))
+    b.blob(m.coals, (-0.3, py + 0.1, 0.06), (0.36, 0.3, 0.05))
+    b.blob(m.flame, (-0.3, py + 0.1, 0.16), (0.16, 0.12, 0.12))
+    # Chain post with a heavy iron ring.
+    b.rod(m.timber, (0.65, py - 0.35, 0.0), (0.65, py - 0.35, 1.1), 0.09, verts=10)
+    b.ring(m.iron, (0.65, py - 0.43, 0.75), 0.13, 0.03, axis="Y")
+    for k in range(4):
+        b.ring(m.iron, (0.65 + 0.06 * k, py - 0.48 - 0.1 * k, 0.6 - 0.15 * k), 0.06, 0.018, axis="X" if k % 2 else "Y")
+    # Trough, hay, a pile of bones.
+    b.box(m.wood, (-1.0, py - 0.75, 0.15), (0.8, 0.32, 0.3), bevel=0.02, rot=(0, 0, 0.25))
+    b.box(m.water, (-1.0, py - 0.75, 0.29), (0.68, 0.22, 0.04), bevel=0.0, rot=(0, 0, 0.25))
+    hay_bale(b, m, 2.6, front - 0.45, rot=0.2)
+    hay_bale(b, m, 2.6, front - 0.45, z=0.34, rot=-0.1)
+    hay_bale(b, m, -2.7, front - 0.6, rot=-0.3)
+    for k in range(5):
+        a = k * 1.3
+        b.rod(m.bone, (0.4 + 0.25 * math.cos(a), py + 0.75 + 0.2 * math.sin(a), 0.06),
+              (0.4 - 0.2 * math.cos(a), py + 0.75 - 0.15 * math.sin(a), 0.08), 0.035, verts=8)
+    barrel(b, m, 2.9, front + 0.1, r=0.18, h=0.48)
+    crate(b, m, -2.75, front + 0.15, s=0.34, rot=0.3)
+    return [(0, hy, hw, hd)], [(0, hy, hw, hd)]
+
+
 BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "tower": build_tower,
-             "armory": build_armory, "watchtower": build_watchtower}
+             "armory": build_armory, "watchtower": build_watchtower, "bestiary": build_bestiary}
 
 
 def build_crystals(b, m, rng, count_frac, scale):
@@ -1061,7 +1156,7 @@ def render_building(name, build, ortho, look_z, info, tiles):
             for cx, cy, w, d in rects:  # the floor inside the rising walls
                 b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
             # Building materials stacked on the site.
-            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1}[name])
+            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1, "bestiary": 3}[name])
             px, py = W / 2 - 0.45, -D / 2 + 0.45
             for i in range(3):
                 b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
@@ -1117,7 +1212,7 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2), "armory": (10.0, 1.2), "watchtower": (8.5, 2.6)}
+    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2), "armory": (10.0, 1.2), "watchtower": (8.5, 2.6), "bestiary": (15.0, 1.6)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue

@@ -176,6 +176,18 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 				var p := at + Vector2(s * dx, s * 0.45)
 				c.draw_rect(Rect2(p - Vector2(s * 0.1, s * 0.35), Vector2(s * 0.2, s * 0.7)), Color(1.0, 0.9, 0.5, alpha))
 				c.draw_rect(Rect2(p - Vector2(s * 0.35, s * 0.1), Vector2(s * 0.7, s * 0.2)), Color(1.0, 0.9, 0.5, alpha))
+		"draconic_aspect":  # a red dragon's wing, its ribs fanning out from the shoulder
+			var root := at + Vector2(-s * 0.85, s * 0.7)
+			var tips := [at + Vector2(-s * 0.3, -s * 1.0), at + Vector2(s * 0.45, -s * 0.75), at + Vector2(s * 0.95, -s * 0.1), at + Vector2(s * 0.9, s * 0.6)]
+			var web := PackedVector2Array([root])
+			for k in tips.size():
+				web.append(tips[k])
+				if k < tips.size() - 1:
+					web.append((tips[k] as Vector2).lerp(tips[k + 1], 0.5).lerp(root, 0.28))  # scalloped edge
+			c.draw_colored_polygon(web, Color(0.85, 0.25, 0.1, alpha))
+			for tip in tips:
+				c.draw_line(root, tip, Color(1.0, 0.75, 0.35, alpha), 2.0)
+			c.draw_circle(root, s * 0.18, Color(1.0, 0.75, 0.35, alpha))
 		"deadly_shot":  # a crimson-fletched arrow with a red streak
 			var a := at + Vector2(-s, s)
 			var tip := at + Vector2(s, -s)
@@ -208,6 +220,12 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, -s * 0.5), at + Vector2(-s * 1.35, -s * 0.5), at + Vector2(-s, -s * 0.05)]), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.3, -s * 0.05), Vector2(s * 0.6, s * 0.6)), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.75, s * 0.55), Vector2(s * 1.5, s * 0.35)), col)
+		"bestiary":  # a barred pen gate under a peaked roof, a fire glowing inside
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 1.1, -s * 0.2), at + Vector2(0, -s * 1.0), at + Vector2(s * 1.1, -s * 0.2)]), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.85, -s * 0.2), Vector2(s * 1.7, s * 1.1)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.55, s * 0.05), Vector2(s * 1.1, s * 0.85)), Color(1.0, 0.45, 0.1, alpha))
+			for k in 4:
+				c.draw_rect(Rect2(at + Vector2(-s * 0.5 + k * s * 0.3, s * 0.05), Vector2(s * 0.1, s * 0.85)), dark)
 		"tower":  # a round tower under a pointed roof, a violet window
 			c.draw_rect(Rect2(at + Vector2(-s * 0.45, -s * 0.3), Vector2(s * 0.9, s * 1.3)), col)
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s * 1.15), at + Vector2(s * 0.7, -s * 0.25), at + Vector2(-s * 0.7, -s * 0.25)]), col)

@@ -109,6 +109,15 @@ var _cast_t := -1.0       # seconds into the cast animation; negative while not 
 var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
 var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
 
+## Flying units (Salamanders with Draconic Aspect) fly straight over cliffs, forest, buildings
+## and other units, see over cliff edges, and can only be hit by ranged attacks (not by melee
+## units or workers, which can't reach up).
+var flying := false
+const FLY_LIFT := 22.0      # how high above its shadow a flyer is drawn
+var _burn_time := 0.0      # seconds left burning
+var _burn_dps := 0.0
+var _burn_by := -1         # player who set it alight (gets the kill)
+
 
 ## Applies an Armory upgrade if it's for this unit's type (spawn_unit applies the ones already
 ## researched; on_research_done the new one to every unit out).
@@ -121,6 +130,9 @@ func apply_upgrade(id: String) -> void:
 	heal_targets = up.get("heal_targets", heal_targets)
 	heal_factor = up.get("heal_factor", heal_factor)
 	unarmored_bonus += up.get("unarmored_bonus", 0.0)
+	if up.get("flying", false):
+		flying = true
+		z_index = 2  # drawn over everything on the ground
 	variant = UnitTypes.UPGRADE_VARIANT
 	queue_redraw()
 
@@ -159,6 +171,27 @@ func _ready() -> void:
 	_hover_phase = randf() * TAU
 	_retarget = randf() * RETARGET_INTERVAL
 	_facing = (game.MAP_SIZE * 0.5 - position).normalized()
+
+
+## Whether this unit's attacks can hit flyers: anything that shoots (not melee units or workers).
+func can_hit_air() -> bool:
+	return attack_range >= 60.0
+
+
+## Where the unit is drawn (a flyer floats above its position), for clicking on it.
+func pick_point() -> Vector2:
+	return position - Vector2(0.0, FLY_LIFT * 0.8) if flying else position
+
+
+## Sets the unit alight: it loses dps health a second for `time` seconds, armor or not. A new
+## burn replaces a weaker or shorter one.
+func ignite(dps: float, time: float, by: int) -> void:
+	if dead:
+		return
+	if dps >= _burn_dps or time > _burn_time:
+		_burn_dps = maxf(dps, _burn_dps if _burn_time > 0.0 else 0.0)
+		_burn_time = maxf(time, _burn_time)
+		_burn_by = by
 
 
 ## Distance from a point to this unit's edge.
@@ -379,6 +412,13 @@ func _physics_process(delta: float) -> void:
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	_attack_age += delta
 	_cast_clock += delta
+	if _burn_time > 0.0:
+		_burn_time = maxf(_burn_time - delta, 0.0)
+		if not (game.invincible and player_id == game.HUMAN):
+			hp -= _burn_dps * delta
+			if hp <= 0.0:
+				die(_burn_by)
+				return
 	_moved = false
 	_healing = false
 	_healing2 = false
@@ -601,13 +641,18 @@ func _engage(delta: float) -> void:
 	if heal_rate > 0.0:
 		_heal(delta)
 		return
+	if target.get("flying") and not can_hit_air():
+		target = null  # can't reach a flyer: give up on it
+		if order == Order.ATTACK:
+			order = Order.IDLE
+		return
 	if not game.can_target(self, target):
 		_navigate(target.position, delta)  # it's up on higher ground we can't see: go up after it
 		return
 	if gap_to(target) > attack_range:
 		_navigate(target.position, delta)
 		return
-	if _cooldown <= 0.0 and not game.terrain.has_los(position, target.position, 0.0, true):
+	if _cooldown <= 0.0 and not flying and not target.get("flying") and not game.terrain.has_los(position, target.position, 0.0, true):
 		_navigate(target.position, delta)  # in range but a wall is in the way
 		return
 	var to_t := target.position - position
@@ -617,10 +662,10 @@ func _engage(delta: float) -> void:
 		_attack_age = 0.0
 		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
 		_shot_time = _shot_total
-		_shot_to = target.position if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
+		_shot_to = target.pick_point() if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
-		if UnitTypes.get_type(type_id).get("shot_style", "") == "orb":
-			_orb_target = target  # the damage lands with the orb (_land_orb)
+		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
+			_orb_target = target  # the damage lands with the orb or fire gob (_land_orb)
 			game.on_unit_fired(self, target)
 			return
 		game.on_unit_fired(self, target)
@@ -635,7 +680,13 @@ func _land_orb() -> void:
 	_orb_target = null
 	if not game.is_valid_target(t):
 		return
-	_shot_to = t.position if not t.is_building else _shot_to
+	_shot_to = t.pick_point() if not t.is_building else _shot_to
+	var info := UnitTypes.get_type(type_id)
+	if info.get("shot_style", "") == "fire":
+		# The gob bursts: the target and foes right around it catch fire.
+		for o in game.units_near(_shot_to, info.splash + 20.0):
+			if o.player_id != player_id and not o.dead and o.position.distance_to(_shot_to) <= info.splash + o.radius:
+				o.ignite(info.burn_dps, info.burn_time, player_id)
 	t.take_damage(attack_damage(t), player_id)
 	if t.dead and not t.is_building:
 		kills += 1
@@ -693,6 +744,9 @@ func _anim_state() -> Array:
 	var t := UnitTypes.get_type(type_id)
 	if _cast_t >= 0.0 and t.has("cast"):
 		return ["cast", clampf(_cast_t / float(t.cast_time), 0.0, 0.999)]
+	if flying and not (t.has("attack") and _attack_age < float(t.attack_time) * (1.0 - float(t.get("attack_hit", 0.0)))):
+		# Flyers beat their wings all the time, a little faster on the move.
+		return ["walk", fposmod(_cast_clock * (1.6 if _moved else 1.2) + _hover_phase, 1.0)]
 	if _walk >= 0.0:
 		return ["walk", _walk]
 	if t.has("attack"):
@@ -752,6 +806,9 @@ func _reset_progress() -> void:
 ## Moves toward point, walking around walls and buildings via the terrain's A* paths.
 ## Checks are throttled: line-of-sight and path updates run every NAV_INTERVAL.
 func _navigate(point: Vector2, delta: float) -> void:
+	if flying:
+		_move(point, delta)  # straight there, over whatever's below
+		return
 	var terrain = game.terrain
 	_nav_timer -= delta
 	if _nav_timer <= 0.0:
@@ -796,6 +853,31 @@ func _draw_hover() -> Vector2:
 	return Vector2(0.0, -lift)
 
 
+## Flyers: a shadow on the ground below and the beast high above it, rising and falling a
+## little with its wingbeats. Returns the lift.
+func _draw_flight() -> Vector2:
+	var now := Time.get_ticks_msec() * 0.001
+	var lift := FLY_LIFT + 2.5 * sin(now * 7.5 + _hover_phase)
+	draw_set_transform(Vector2(0.0, radius * 0.45), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, radius * 1.25, Color(0, 0, 0, 0.22))
+	draw_circle(Vector2.ZERO, radius * 0.8, Color(0, 0, 0, 0.18))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	return Vector2(0.0, -lift)
+
+
+## Burning units: little flames licking up off them and embers drifting away.
+func _draw_burn(body: Vector2) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var fade := clampf(_burn_time / 0.6, 0.0, 1.0)
+	for k in 5:
+		var age := fposmod(now * 1.8 + k * 0.37 + _hover_phase, 1.0)
+		var ang := k * 2.4 + _hover_phase
+		var p := body + Vector2(cos(ang) * radius * 0.55, sin(ang) * radius * 0.3) - Vector2(0.0, age * radius * 1.4)
+		var s := radius * 0.28 * (1.0 - age) + 1.0
+		draw_circle(p, s * 1.6, Color(1.0, 0.35, 0.05, 0.35 * fade * (1.0 - age)))
+		draw_circle(p, s, Color(1.0, 0.75 - age * 0.4, 0.2, 0.85 * fade * (1.0 - age)))
+
+
 ## Healing beam: a pulsing line of light with a glow where it lands. Blessed Silver beams are
 ## whiter, with a silver sheen.
 func _draw_heal_beam(muzzle: Vector2, to: Vector2, phase: float) -> void:
@@ -822,8 +904,12 @@ func _draw() -> void:
 	var r := radius * (1.0 + kick * 0.08)
 	if UnitTypes.get_type(type_id).get("hover", false):
 		body += _draw_hover()
+	if flying:
+		body += _draw_flight()
 	var anim := _anim_state()
 	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant)  # flashes white when hit
+	if _burn_time > 0.0:
+		_draw_burn(body)
 	if carrying > 0:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)
@@ -837,7 +923,7 @@ func _draw() -> void:
 	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") == "arrow"
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
-		if arrow or UnitTypes.get_type(type_id).get("shot_style", "") == "orb":
+		if arrow or UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
 			pass  # arrows and orbs fly in world space: main.gd's "arrow" and "orb" effects
 		else:
 			var shot: Color = UnitTypes.get_type(type_id).get("shot_color", Color(1.0, 0.95, 0.6))
@@ -853,7 +939,7 @@ func _draw() -> void:
 			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
 	if hp < max_hp or selected:
 		var w := 22.0
-		var top := Vector2(-w * 0.5, -radius - 8.0)
+		var top := Vector2(-w * 0.5, -radius - 8.0 - (FLY_LIFT if flying else 0.0))
 		draw_rect(Rect2(top, Vector2(w, 4.0)), Color(0, 0, 0, 0.7))
 		var frac := clampf(hp / max_hp, 0.0, 1.0)
 		draw_rect(Rect2(top, Vector2(w * frac, 4.0)), Color(1.0 - frac, frac, 0.2))

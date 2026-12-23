@@ -130,6 +130,13 @@ func _draw_single_unit(u) -> void:
 		["Kills", "%d" % u.kills],
 		["Order", order_text],
 	]
+	var info := UnitTypes.get_type(u.type_id)
+	if info.has("burn_dps"):
+		stats.append(["Burns", "%d dps for %d s" % [info.burn_dps, info.burn_time]])
+	if u.flying:
+		stats.append(["Flying", "only ranged attacks hit it"])
+	if u._burn_time > 0.0:
+		stats.append(["On fire", "%.1f s" % u._burn_time])
 	if u.ability != "":
 		var ab: Dictionary = UnitTypes.ABILITIES[u.ability]
 		stats.append([ab.name, "ready  (%s)" % ab.key if u.ability_cd <= 0.0 else "%d s" % ceili(u.ability_cd)])

@@ -10,6 +10,7 @@ Run with any Python 3 that has numpy (Blender's bundled one works):
 """
 import math
 import os
+import sys
 import wave
 
 import numpy as np
@@ -473,6 +474,50 @@ def starfall(rng, v):
     return reverb(m.buf, rng, 0.9, 0.18, bright=5000)
 
 
+def crackle(rng, m, count, start, spread, gain):
+    """Pops and snaps of burning: tiny bright clicks scattered over a stretch of time."""
+    for _ in range(count):
+        n = n_of(0.006)
+        c = biquad(noise(rng, n) * env(n, 0.0012, 0.0), "bp", rng.uniform(2500, 6000), q=2.0)
+        m.add(c, start + rng.uniform(0, spread), gain * rng.uniform(0.4, 1.0))
+
+
+def fire_spit(rng, v):
+    """A Salamander spits fire: a throaty 'hwoff' (a low gulp of air that swells and is shoved
+    out), a roaring breath of filtered noise sweeping up and a few crackles flying off with it."""
+    m = Mix(0.4)
+    n = n_of(0.3)
+    t = taxis(n)
+    base = 70.0 * 2 ** (v / 12.0) * rng.uniform(0.97, 1.03)
+    gulp = drive(osc(glide(base * 1.8, base, 0.05, n), n) * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.07), 2.5)
+    m.add(gulp, 0.0, 0.8)
+    roar = noise(rng, n)
+    roar = biquad(roar, "bp", 400 + 2200 * (1 - np.exp(-t / 0.06)), q=0.9)
+    shape = np.clip(t / 0.015, 0, 1) * np.exp(-t / 0.09)
+    m.add(drive(roar * shape * 3.0, 1.8), 0.0, 0.55)
+    m.add(biquad(noise(rng, n), "lp", 900) * shape, 0.0, 0.35)      # rumble of the breath
+    crackle(rng, m, 6, 0.02, 0.2, 0.35)
+    return reverb(m.buf, rng, 0.25, 0.08, bright=4000)
+
+
+def fire_hit(rng, v):
+    """The fire gob lands: a wet splat-thump, a whoomph as it catches, then a short sizzle and
+    crackle (cut short: burning is shown, not heard for its whole length)."""
+    m = Mix(0.45)
+    n = n_of(0.12)
+    m.add(drive(osc(glide(150 + 10 * v, 55, 0.02, n), n) * env(n, 0.04, 0.0), 3.0), 0.0, 0.9)   # thump
+    ns = n_of(0.02)
+    m.add(biquad(noise(rng, ns) * env(ns, 0.006, 0.0), "bp", 1400, q=1.2), 0.0, 0.7)            # splat
+    nw = n_of(0.3)
+    tw = taxis(nw)
+    whoomph = biquad(noise(rng, nw), "lp", 500 + 1500 * np.exp(-tw / 0.05)) * np.clip(tw / 0.03, 0, 1) * np.exp(-tw / 0.1)
+    m.add(whoomph * 2.0, 0.01, 0.6)
+    sizzle = biquad(noise(rng, nw), "hp", 5000) * np.clip(tw / 0.04, 0, 1) * np.exp(-tw / 0.12)
+    m.add(sizzle, 0.03, 0.18)
+    crackle(rng, m, 8, 0.03, 0.28, 0.4)
+    return reverb(m.buf, rng, 0.25, 0.06, bright=5000)
+
+
 def horn(rng, v):
     """A unit reports for duty: a short two-note war horn call."""
     m = Mix(1.4)
@@ -506,6 +551,8 @@ SOUNDS = {
     "arcane_hit": (arcane_hit, 6, 0.3),
     "starfall_charge": (starfall_charge, 2, 0.85),
     "starfall": (starfall, 3, 1.3),
+    "fire_spit": (fire_spit, 6, 0.32),
+    "fire_hit": (fire_hit, 6, 0.38),
 }
 
 
@@ -520,7 +567,10 @@ def save(path, x):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    only = sys.argv[1:]  # names to make (default: all)
     for name, (gen, count, max_len) in SOUNDS.items():
+        if only and name not in only:
+            continue
         for v in range(count):
             rng = np.random.default_rng(1000 * v + sum(map(ord, name)))  # fixed seeds: same sounds every run
             x = finish(gen(rng, v), max_len)

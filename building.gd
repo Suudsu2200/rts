@@ -129,13 +129,13 @@ func _defend(delta: float) -> void:
 		target = game.find_enemy_target(self, t.range)
 	if target == null or _cooldown > 0.0:
 		return
-	if not game.terrain.has_los(position, target.position, 0.0, true):
+	if not target.get("flying") and not game.terrain.has_los(position, target.position, 0.0, true):
 		target = null
 		return
 	_cooldown = t.cooldown
 	_land = t.shot_time
 	var to: Vector2 = target.position - position
-	_land_at = target.position if not target.is_building else position + to.limit_length(game.gap(self, target) + half)
+	_land_at = target.pick_point() if not target.is_building else position + to.limit_length(game.gap(self, target) + half)
 	game.on_building_fired(self, target, _land_at)
 	target.take_damage(t.damage, player_id)
 	if target.dead and not target.is_building:

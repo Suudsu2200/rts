@@ -58,6 +58,20 @@ const TYPES := {
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
 		"ability": "starfall",
 		"cost": 125, "time": 28.0, "supply": 2, "key": "M"},
+	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it spits
+	## gobs of fire. shot_style "fire": the gob arcs to the target and lands after shot_time,
+	## doing damage to it and setting it and any foe within splash px of it alight: burning units
+	## take burn_dps for burn_time seconds (armor doesn't help; a new hit restarts the burn).
+	## The Bestiary's Draconic Aspect gives it wings: it flies (see Unit.flying).
+	"salamander": {"name": "Salamander", "desc": "A great fire lizard. Slow, huge and hard to kill; spits fire that sets foes alight.",
+		"hp": 350, "armor": 2, "damage": 14, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
+		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1],
+		"sprite": "salamander", "sprite_scale": 1.0, "muzzle": Vector3(0.95, 0.0, 0.42),
+		"walk": "salamander_walk", "walk_frames": 8, "walk_stride": 1.5,
+		"attack": "salamander_attack", "attack_frames": 6, "attack_time": 0.75, "attack_hit": 0.5,
+		"shot_style": "fire", "shot_time": 0.32, "splash": 28.0, "burn_dps": 5.0, "burn_time": 4.0,
+		"attack_sound": "fire_spit", "impact_sound": "fire_hit",
+		"cost": 250, "time": 40.0, "supply": 4, "key": "S"},
 }
 
 ## Activated abilities. range is how far from the caster's centre the spell can be aimed;
@@ -70,7 +84,7 @@ const ABILITIES := {
 		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 }
 
-## size is the footprint in map cells (40 px). supply is what the finished building provides.
+## size is the footprint in map cells (Terrain.CELL px). supply is what the finished building provides.
 ## requires (here and on unit types) names a building that must be finished first.
 const BUILDINGS := {
 	"hq": {"name": "Command Center", "desc": "Trains Workers. Workers drop off minerals here.",
@@ -94,6 +108,9 @@ const BUILDINGS := {
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": [], "key": "W", "requires": "barracks"},
+	"bestiary": {"name": "Bestiary", "desc": "Pens and a fire pit where great beasts are raised. Trains Salamanders; researches Draconic Aspect.",
+		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
+		"trains": ["salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -117,13 +134,15 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 ## runs out, so the blade connects on the hit frame.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
-const BUILD_ORDER := ["depot", "barracks", "hq", "tower", "armory", "watchtower"]
+const BUILD_ORDER := ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]
 
-## Armory research: each improves one unit type, once per player, for its units already out and
-## all to come. Units with an upgrade are drawn from their <sprite>_up sheets (art/blender
-## <unit>.py --upgraded): a tower shield, silver trim and a halo, a crimson-bound bow.
+## Research (Armory, Bestiary): each improves one unit type, once per player, for its units
+## already out and all to come. Units with an upgrade are drawn from their <sprite>_up sheets
+## (art/blender <unit>.py --upgraded): a tower shield, silver trim and a halo, a crimson-bound
+## bow, dragon wings.
 ##   hp: added health. heal_targets / heal_factor: heals this many allies at once, each at this
 ##   fraction of the rate. unarmored_bonus: extra damage (fraction) against units with 0 armor.
+##   flying: the unit takes to the air (Unit.flying).
 const UPGRADES := {
 	"tower_shield": {"name": "Tower Shield", "effect": "Swordsmen carry great tower shields: +30 health.",
 		"unit": "swordsman", "hp": 30, "cost": 100, "time": 60.0, "key": "T"},
@@ -131,6 +150,8 @@ const UPGRADES := {
 		"unit": "cleric", "heal_targets": 2, "heal_factor": 0.75, "cost": 150, "time": 70.0, "key": "B"},
 	"deadly_shot": {"name": "Deadly Shot", "effect": "Archers' arrows do 25% more damage to unarmored units.",
 		"unit": "archer", "unarmored_bonus": 0.25, "cost": 125, "time": 60.0, "key": "D"},
+	"draconic_aspect": {"name": "Draconic Aspect", "effect": "Salamanders grow wings and fly: over cliffs, forest and armies, out of reach of swords.",
+		"unit": "salamander", "flying": true, "cost": 200, "time": 80.0, "key": "D"},
 }
 const UPGRADE_VARIANT := "_up"  # order of the worker's build menu
 const SUPPLY_MAX := 200

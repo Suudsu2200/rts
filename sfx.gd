@@ -27,6 +27,8 @@ const SOUNDS := {
 	"arcane_hit": [5, -12.0, 1300.0, 1.08],      # the orb bursts
 	"starfall_charge": [3, -12.0, 1500.0, 1.03], # a Mage gathers Starfall
 	"starfall": [3, -5.0, 2000.0, 1.05],         # the stars strike
+	"fire_spit": [5, -9.0, 1500.0, 1.06],        # a Salamander spits fire
+	"fire_hit": [5, -11.0, 1300.0, 1.08],        # the fire gob bursts on its target
 }
 
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]
