@@ -28,6 +28,9 @@ UPGRADED = "--upgraded" in sys.argv
 NAME = "swordsman_up" if UPGRADED else "swordsman"
 C.reset_scene()
 m = P.Mats()
+# Tower Shield's gilding: a deeper, more saturated gold than the shared one, with a faint glow
+# so it still reads as gold on the shadowed side at sprite size.
+trim = C.material("tower_gold", (1.0, 0.52, 0.0), metal=0.7, rough=0.2, emit=0.45)
 b = C.Builder("swordsman")
 HIP_Z, KNEE_Z = 0.90, 0.56
 body = b.pivot("body", (0.0, 0.0, 0.0))
@@ -56,7 +59,7 @@ with b.under(body):
     # Layered steel pauldrons sloping down and out (gilded when upgraded).
     for s in (P.L, P.R):
         for i in range(3):
-            b.box(m.gold if UPGRADED else m.steel, (-0.01, (0.30 + 0.035 * i) * s, 1.45 - 0.06 * i), (0.34 - 0.03 * i, 0.20, 0.07),
+            b.box(trim if UPGRADED else m.steel, (-0.01, (0.30 + 0.035 * i) * s, 1.45 - 0.06 * i), (0.34 - 0.03 * i, 0.20, 0.07),
                   bevel=0.03, rot=(-(0.45 + 0.1 * i) * s, 0, 0))
 
     # Great helm with a dark eye slit and a team plume sweeping back over the top.
@@ -77,11 +80,11 @@ with b.under(body):
         side = Vector((-0.34, 0.94, 0.0))
         for k in (-1, 0, 1):  # three slats, the outer ones bent back a little: a curved face
             o = c + side * (0.19 * k) - n * (0.035 * abs(k))
-            b.box(m.gold, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
+            b.box(trim, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
             b.box(m.paint, o + n * 0.006, (0.04, 0.17, 0.85), bevel=0.015, rot=(0, 0, turn - 0.3 * k))
-        b.box(m.gold, c + n * 0.035 + Vector((0, 0, 0.08)), (0.02, 0.06, 0.62), bevel=0.0, rot=(0, 0, turn))
-        b.box(m.gold, c + n * 0.035 + Vector((0, 0, 0.22)), (0.02, 0.36, 0.06), bevel=0.0, rot=(0, 0, turn))
-        b.blob(m.gold, c + n * 0.05 + Vector((0, 0, 0.22)), (0.035, 0.05, 0.05))
+        b.box(trim, c + n * 0.035 + Vector((0, 0, 0.08)), (0.02, 0.06, 0.62), bevel=0.0, rot=(0, 0, turn))
+        b.box(trim, c + n * 0.035 + Vector((0, 0, 0.22)), (0.02, 0.36, 0.06), bevel=0.0, rot=(0, 0, turn))
+        b.blob(trim, c + n * 0.05 + Vector((0, 0, 0.22)), (0.035, 0.05, 0.05))
     else:
         # Heater shield on the left arm, angled forward and out.
         c = Vector((0.38, 0.36, 1.12))
