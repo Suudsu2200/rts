@@ -549,6 +549,7 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	var a: float = armor + (game.bloom_bonus(player_id, "bloom_armor") if _on_bloom else 0.0)
 	hp -= UnitTypes.hit_damage(amount, a)
 	_hit_flash = 1.0
+	_retarget = minf(_retarget, 0.05)  # hit: look round for who's doing it straight away
 	if hp <= 0.0:
 		die(attacker_id)
 
@@ -857,8 +858,15 @@ func _acquire_target() -> void:
 			return
 		target = game.find_heal_target(self, aggro_range)
 		return
-	# Keep shooting a unit that's already in range; otherwise look for the best enemy nearby.
+	# Keep hitting a unit that's already in range, unless something more urgent is about
+	# (main.gd target_tier): a worker or a harmless unit is dropped for one that can hit back.
 	if target != null and not target.is_building and gap_to(target) <= attack_range:
+		var tier: int = game.target_tier(self, target)
+		if tier == 0:
+			return
+		var better = game.find_enemy_target(self, aggro_range)
+		if better != null and game.target_tier(self, better) < tier:
+			target = better
 		return
 	var found = game.find_enemy_target(self, aggro_range)
 	if found != null:

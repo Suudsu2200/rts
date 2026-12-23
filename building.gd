@@ -134,8 +134,9 @@ func _defend(delta: float) -> void:
 		if _land < 0.0:
 			game.on_building_shot_landed(self, _land_at)
 	if target != null and (not game.is_valid_target(target) or game.gap(self, target) > t.range \
-			or not game.can_target(self, target) or (target.is_building and _retarget <= 0.0)):
-		target = null  # (a building target is dropped now and then in case a unit has come along)
+			or not game.can_target(self, target) \
+			or (_retarget <= 0.0 and game.target_tier(self, target) > 0)):
+		target = null  # dropped now and then for a fresh look, unless it's a threat (main.gd target_tier)
 	if target == null and _retarget <= 0.0:
 		_retarget = 0.3
 		target = game.find_enemy_target(self, t.range)

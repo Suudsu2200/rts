@@ -1410,6 +1410,9 @@ func gap(a, b) -> float:
 
 ## Best enemy for `u` (a unit or building) to attack within r of its edge: armed units first,
 ## then workers, then buildings.
+## The enemy u (a unit or a defensive building) should attack within r of its edge, by priority:
+## first whatever can hurt it back (see target_tier), then other fighters, then workers, then
+## buildings; within a tier, one already attacking u first, then the nearest.
 func find_enemy_target(u, r: float):
 	var best = null
 	var best_score := INF
@@ -1420,19 +1423,49 @@ func find_enemy_target(u, r: float):
 		var d := gap(u, o)
 		if d > r or not can_target(u, o):
 			continue
-		var score := d + (120.0 if o.is_worker else 0.0)
+		var score := TIER_SPAN * target_tier(u, o) + d - (TARGETING_ME_BONUS if o.target == u else 0.0)
 		if score < best_score:
 			best_score = score
 			best = o
-	if best != null:
-		return best
 	for b in buildings:
 		if b.player_id != u.player_id:
 			var d := gap(u, b)
-			if d <= r and d < best_score and can_target(u, b):
-				best_score = d
+			if d > r or not can_target(u, b):
+				continue
+			var score := TIER_SPAN * target_tier(u, b) + d - (TARGETING_ME_BONUS if b.target == u else 0.0)
+			if score < best_score:
+				best_score = score
 				best = b
 	return best
+
+
+const TIER_SPAN := 10000.0         # any target in a better tier beats every one in a worse tier
+const TARGETING_ME_BONUS := 60.0   # px: one already attacking us counts as this much nearer
+
+
+## How urgently u should fight o (lower first):
+##   0  a threat: a fighting unit that can hit u (a flyer is only threatened by units that hit
+##      air), or a defensive building with u in its range
+##   1  any other fighting unit (melee under a flyer, a healer, a unit that can't reach u)
+##   2  a worker
+##   3  any other building
+func target_tier(u, o) -> int:
+	if o.is_building:
+		if o.can_attack() and gap(o, u) <= float(o.info().range):
+			return 0
+		return 3
+	if o.is_worker:
+		return 2
+	return 0 if can_hurt(o, u) else 1
+
+
+## Whether unit o can hurt u at all: it has an attack (healers don't), and can reach u in the air.
+func can_hurt(o, u) -> bool:
+	if o.damage <= 0.0 or o.heal_rate > 0.0:
+		return false
+	if u.get("flying") and not o.can_hit_air():
+		return false
+	return true
 
 
 ## Whether u may attack t: anything on its own level or below, but higher ground only while
