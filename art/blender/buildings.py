@@ -6,6 +6,9 @@ key, fill and rim lights) so they sit in the same world as the units and the for
   depot     a timber granary on a stone base, sacks and barrels by the door, on packed dirt
   barracks  a long hall with shields on the wall, and a fenced training yard in front with
             practice dummies, an archery target, a weapon rack and a banner
+  tower     the Wizard's Tower: a tall tapering stone tower under a team-coloured spire, violet
+            light in its windows, an arcane orb floating over the tip, a stair turret at its
+            side, and standing rune stones and a brazier of violet fire before the door
   crystal   glowing blue crystal clusters on rock, CRYSTAL_VARIANTS layouts, each in three sizes
             (crystal_<v>_<s>, s = 0 full .. 2 nearly mined out)
 
@@ -208,6 +211,8 @@ class Mats:
         self.flame = C.material("flame", (1.0, 0.45, 0.08), emit=6.0)
         self.banner = C.material("banner", (1, 1, 1), rough=0.85, team=True)
         self.crystal = crystal_material()
+        self.arcane = C.material("arcane", (0.28, 0.06, 1.0), emit=1.1)   # the mage's violet light
+        self.arcane_dim = C.material("arcane_dim", (0.2, 0.05, 0.7), emit=0.55)
 
 
 # ---------------------------------------------------------------- parts
@@ -542,7 +547,79 @@ def build_barracks(b, g, m):
     return [(0, hy, hw, hd)], [(0, hy, hw, hd)]
 
 
-BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks}
+def arched_window(b, m, x, y, z, w=0.2, h=0.5, mat=None):
+    """A tall arched window glowing from inside, set in a stone surround, facing -y."""
+    b.box(m.dark_stone, (x, y, z), (w + 0.12, 0.08, h + 0.08), bevel=0.02)
+    b.box(mat or m.arcane, (x, y - 0.03, z - 0.03), (w, 0.06, h - 0.06), bevel=0.0)
+    b.rod(mat or m.arcane, (x, y - 0.03, z + h / 2 - 0.06), (x, y - 0.06, z + h / 2 - 0.06), w / 2, verts=12)
+
+
+def build_tower(b, g, m):
+    W, D = footprint(2)
+    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    ty, r0, r1, top = 0.55, 1.05, 0.82, 4.6
+    g.rod(m.cobble, (0, ty, 0.0), (0, ty, 0.07), r0 + 0.55, verts=32)
+
+    def radius(z):
+        return r0 + (r1 - r0) * z / top
+
+    # The tower: plinth, tapering stone shaft with dark bands, a corbelled gallery, the spire.
+    b.rod(m.dark_stone, (0, ty, 0.0), (0, ty, 0.5), r0 + 0.12, verts=28)
+    b.cone(m.stone, (0, ty, 0.0), (0, ty, top), r0, verts=28, radius2=r1)
+    for z in (1.75, 3.25):
+        b.rod(m.dark_stone, (0, ty, z - 0.06), (0, ty, z + 0.06), radius(z) + 0.05, verts=28)
+    b.cone(m.stone, (0, ty, top - 0.05), (0, ty, top + 0.3), r1 + 0.02, verts=28, radius2=r1 + 0.22)
+    b.rod(m.stone, (0, ty, top + 0.3), (0, ty, top + 0.42), r1 + 0.24, verts=28)
+    for i in range(10):
+        a = i / 10 * 2 * math.pi
+        b.box(m.stone, ((r1 + 0.16) * math.cos(a), ty + (r1 + 0.16) * math.sin(a), top + 0.56),
+              (0.2, 0.16, 0.28), bevel=0.02, rot=(0, 0, a))
+    b.cone(m.roof_y, (0, ty, top + 0.4), (0, ty, top + 3.0), r1 + 0.2, verts=28, smooth=True)
+    b.rod(m.gold, (0, ty, top + 2.95), (0, ty, top + 3.35), 0.03, verts=8)
+    # The arcane orb floating over the tip, in a gold ring.
+    oz = top + 3.75
+    b.blob(m.arcane, (0, ty, oz), (0.22, 0.22, 0.22))
+    b.rod(m.gold, (0, ty, oz - 0.015), (0, ty, oz + 0.015), 0.34, verts=24)
+    b.rod(m.arcane_dim, (0, ty, oz - 0.02), (0, ty, oz + 0.02), 0.31, verts=24)
+    # Glowing windows spiralling up the front, a round one under the gallery.
+    for x, z in ((-0.42, 1.25), (0.38, 2.45), (-0.3, 3.7)):
+        rz = radius(z)
+        yy = ty - math.sqrt(max(rz * rz - x * x, 0.01)) - 0.01
+        arched_window(b, m, x, yy, z, h=0.55)
+    b.rod(m.dark_stone, (0, ty - r1 - 0.02, top - 0.15), (0, ty - r1 - 0.09, top - 0.15), 0.19, verts=16)
+    b.rod(m.arcane, (0, ty - r1 - 0.06, top - 0.15), (0, ty - r1 - 0.11, top - 0.15), 0.13, verts=16)
+    # Door: an arch with a studded wooden door, a step, a banner beside it.
+    fy = ty - r0 - 0.02
+    b.box(m.dark_stone, (0.3, fy, 0.6), (0.62, 0.16, 1.2), bevel=0.03)
+    b.rod(m.dark_stone, (0.3, fy, 1.2), (0.3, fy - 0.0, 1.2), 0.31, verts=16)
+    b.box(m.wood, (0.3, fy - 0.07, 0.52), (0.44, 0.05, 0.98), bevel=0.01)
+    b.rod(m.wood, (0.3, fy - 0.07, 1.0), (0.3, fy - 0.12, 1.0), 0.22, verts=16)
+    for z in (0.3, 0.75):
+        b.box(m.iron, (0.3, fy - 0.11, z), (0.44, 0.02, 0.04), bevel=0.0)
+    b.box(m.dark_stone, (0.3, fy - 0.3, 0.06), (0.8, 0.4, 0.12), bevel=0.02)
+    banner(b, m, -0.45, fy + 0.08, 2.1, w=0.36, h=0.85)
+    # Stair turret on the right side, with its own little spire.
+    sx, sy, sr = 0.98, ty + 0.1, 0.36
+    b.rod(m.stone, (sx, sy, 0.0), (sx, sy, 3.0), sr, verts=18)
+    b.rod(m.dark_stone, (sx, sy, 0.0), (sx, sy, 0.4), sr + 0.05, verts=18)
+    b.rod(m.stone, (sx, sy, 2.95), (sx, sy, 3.08), sr + 0.08, verts=18)
+    b.cone(m.roof_y, (sx, sy, 3.05), (sx, sy, 4.05), sr + 0.12, verts=18, smooth=True)
+    b.blob(m.gold, (sx, sy, 4.08), (0.05, 0.05, 0.05))
+    for z in (1.0, 2.1):
+        b.box(m.arcane_dim, (sx, sy - sr + 0.01, z), (0.08, 0.06, 0.28), bevel=0.0)
+    # Standing rune stones in an arc before the door, and a brazier of violet fire.
+    for k, (x, y, lean) in enumerate(((-1.45, -0.55, 0.1), (-0.85, -1.45, -0.06), (0.6, -1.65, 0.08), (1.45, -0.95, -0.1))):
+        b.box(m.dark_stone, (x, y, 0.32), (0.26, 0.17, 0.66), bevel=0.04, rot=(0, lean, 0.3 * (k - 1.5)))
+        b.box(m.arcane, (x, y - 0.09, 0.42), (0.08, 0.02, 0.2), bevel=0.0, rot=(0, lean, 0.3 * (k - 1.5)))
+    bx, by = -0.55, -0.45
+    b.cone(m.iron, (bx, by, 0.0), (bx, by, 0.55), 0.14, verts=10, radius2=0.05)
+    b.cone(m.iron, (bx, by, 0.5), (bx, by, 0.66), 0.08, verts=14, radius2=0.2)
+    b.blob(m.arcane, (bx, by, 0.74), (0.13, 0.13, 0.17))
+    rects = [(0, ty, 2 * r0, 2 * r0)]
+    return rects, rects + [(sx, sy, 2 * sr, 2 * sr)]
+
+
+BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "tower": build_tower}
 
 
 def build_crystals(b, m, rng, count_frac, scale):
@@ -850,7 +927,7 @@ def render_building(name, build, ortho, look_z, info, tiles):
             for cx, cy, w, d in rects:  # the floor inside the rising walls
                 b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
             # Building materials stacked on the site.
-            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2}[name])
+            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2}[name])
             px, py = W / 2 - 0.45, -D / 2 + 0.45
             for i in range(3):
                 b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
@@ -906,7 +983,7 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0)}
+    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue

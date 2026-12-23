@@ -336,12 +336,30 @@ func on_mineral_depleted(m) -> void:
 	terrain.set_blocked(m.footprint(), false)
 
 
+## True once the player has a finished building of this type.
+func has_building(pid: int, type_id: String) -> bool:
+	return buildings.any(func(b): return b.player_id == pid and b.type_id == type_id and not b.constructing)
+
+
+## The name of the building the player still needs before making this unit or building
+## (its "requires"), or "" if nothing is missing.
+func missing_tech(pid: int, info: Dictionary) -> String:
+	var req: String = info.get("requires", "")
+	if req == "" or has_building(pid, req):
+		return ""
+	return UnitTypes.get_building(req).name
+
+
 ## Starts training a unit at a building. Returns false (and tells the human why) if it can't.
 func queue_unit(b, type_id: String) -> bool:
 	if not is_valid_target(b) or not b.can_train() or not b.info().trains.has(type_id):
 		return false
 	var p := players[b.player_id]
 	var t := UnitTypes.get_type(type_id)
+	var need := missing_tech(p.id, t)
+	if need != "":
+		_refuse(p, "Requires a %s." % need)
+		return false
 	if b.queue.size() >= Building.MAX_QUEUE:
 		_refuse(p, "The queue is full.")
 		return false
@@ -416,6 +434,10 @@ func can_place(type_id: String, top_left: Vector2i, margin := 0) -> bool:
 func order_build(worker, type_id: String, top_left: Vector2i) -> bool:
 	var p := players[worker.player_id]
 	var info := UnitTypes.get_building(type_id)
+	var need := missing_tech(p.id, info)
+	if need != "":
+		_refuse(p, "Requires a %s." % need)
+		return false
 	if p.minerals < info.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
@@ -550,6 +572,8 @@ func _ai_tick(p: Player) -> void:
 	elif rax.size() < mini(AI_BARRACKS_PER_BASE * hqs.size(), AI_MAX_BARRACKS) and p.supply_cap >= 23 and workers.size() >= 14 \
 			and not building_now.any(func(b): return b.type_id == "barracks"):
 		_ai_build(p, "barracks", workers)
+	elif rax.size() >= 2 and not mine_b.any(func(b): return b.type_id == "tower") and has_building(p.id, "barracks"):
+		_ai_build(p, "tower", workers)  # opens up Mages
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
 	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
@@ -564,7 +588,7 @@ func _ai_tick(p: Player) -> void:
 			var pick := "archer"
 			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
 				pick = "cleric"
-			elif mix.mage * 6 < mix.archer + mix.swordsman - 3:
+			elif mix.mage * 6 < mix.archer + mix.swordsman - 3 and has_building(p.id, "tower"):
 				pick = "mage"
 			elif mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
@@ -1075,6 +1099,17 @@ func _btn(id: String, key: String, name: String, mode := "", enabled := true, co
 	return {"id": id, "key": key, "name": name, "mode": mode, "enabled": enabled, "cost": cost}
 
 
+## A build or train button: greyed out while unaffordable or while its required building is
+## missing (it says which; pressing it anyway explains).
+func _tech_btn(id: String, info: Dictionary, name: String, mode: String) -> Dictionary:
+	var need := missing_tech(HUMAN, info)
+	var b := _btn(id, info.key, name, mode, need == "" and players[HUMAN].minerals >= info.cost, info.cost)
+	if need != "":
+		b.name += "   (requires %s)" % need
+		b.need = need
+	return b
+
+
 ## The command card's 12 slots (null = empty) for the current selection.
 ## Row 1: unit commands, row 2: worker / building actions, row 3: always there.
 func card_buttons() -> Array:
@@ -1088,7 +1123,7 @@ func card_buttons() -> Array:
 			for i in UnitTypes.BUILD_ORDER.size():
 				var id: String = UnitTypes.BUILD_ORDER[i]
 				var info := UnitTypes.get_building(id)
-				b[i] = _btn("build_" + id, info.key, "Build " + info.name, "place:" + id, me.minerals >= info.cost, info.cost)
+				b[i] = _tech_btn("build_" + id, info, "Build " + info.name, "place:" + id)
 			b[7] = _btn("back", "Esc", "Back")
 			shadow_b = true
 		else:
@@ -1116,7 +1151,7 @@ func card_buttons() -> Array:
 			var first := 4 if trains.size() <= 3 else 0  # four or more fill the top row
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
-				b[first + i] = _btn("train_" + trains[i], t.key, "Train " + t.name, "", me.minerals >= t.cost, t.cost)
+				b[first + i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
 			if not sb.queue.is_empty():
 				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
 	b[8] = _btn("army", "F2", "Select army")
@@ -1129,7 +1164,10 @@ func card_buttons() -> Array:
 func run_card_command(id: String) -> void:
 	if id.begins_with("build_"):
 		var type_id := id.trim_prefix("build_")
-		if players[HUMAN].minerals < UnitTypes.get_building(type_id).cost:
+		var need := missing_tech(HUMAN, UnitTypes.get_building(type_id))
+		if need != "":
+			announce("Requires a %s." % need, Color(1.0, 0.75, 0.4))
+		elif players[HUMAN].minerals < UnitTypes.get_building(type_id).cost:
 			announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
 		else:
 			target_mode = "place:" + type_id
@@ -1542,8 +1580,8 @@ func _handle_key(event: InputEventKey) -> void:
 	if not event.ctrl_pressed and not event.alt_pressed:
 		for b in card_buttons():
 			if b != null and b.key.length() == 1 and OS.find_keycode_from_string(b.key) == key:
-				if b.enabled or b.id == "starfall":
-					run_card_command(b.id)  # (a recharging Starfall says so)
+				if b.enabled or b.id == "starfall" or b.has("need"):
+					run_card_command(b.id)  # (a recharging Starfall, or a missing building, says so)
 				elif b.cost > 0:
 					announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
 				return
@@ -2073,9 +2111,9 @@ func _build_hud() -> void:
 
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
-		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center (Shift-click to place several)\n" \
+		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)

@@ -50,6 +50,7 @@ const TYPES := {
 	"mage": {"name": "Mage", "desc": "A floating wizard. Slow and frail, but his arcane orbs hit hard. Starfall (F): three waves of stars rain on every foe in an area.",
 		"hp": 40, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
 		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
+		"requires": "tower",
 		"sprite": "mage", "sprite_scale": 1.1, "muzzle": Vector3(1.1, 0.19, 0.85), "hover": true,
 		"walk": "mage_walk", "walk_frames": 8, "walk_stride": 4.2,
 		"attack": "mage_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.4,
@@ -70,6 +71,7 @@ const ABILITIES := {
 }
 
 ## size is the footprint in map cells (40 px). supply is what the finished building provides.
+## requires (here and on unit types) names a building that must be finished first.
 const BUILDINGS := {
 	"hq": {"name": "Command Center", "desc": "Trains Workers. Workers drop off minerals here.",
 		"hp": 1500, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
@@ -80,6 +82,9 @@ const BUILDINGS := {
 	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen, Clerics and Mages.",
 		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": ["archer", "swordsman", "cleric", "mage"], "key": "B"},
+	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
+		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
+		"trains": [], "key": "W", "requires": "barracks"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -103,7 +108,7 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 ## runs out, so the blade connects on the hit frame.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
-const BUILD_ORDER := ["depot", "barracks", "hq"]  # order of the worker's build menu
+const BUILD_ORDER := ["depot", "barracks", "hq", "tower"]  # order of the worker's build menu
 const SUPPLY_MAX := 200
 
 

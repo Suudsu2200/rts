@@ -170,6 +170,10 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_rect(Rect2(at - Vector2(s, s * 0.8), Vector2(s * 2.0, s * 1.6)), col)
 			for i in 3:
 				c.draw_rect(Rect2(at + Vector2(-s * 0.75 + i * s * 0.55, 0.0), Vector2(s * 0.35, s * 0.6)), dark)
+		"tower":  # a round tower under a pointed roof, a violet window
+			c.draw_rect(Rect2(at + Vector2(-s * 0.45, -s * 0.3), Vector2(s * 0.9, s * 1.3)), col)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s * 1.15), at + Vector2(s * 0.7, -s * 0.25), at + Vector2(-s * 0.7, -s * 0.25)]), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.13, s * 0.05), Vector2(s * 0.26, s * 0.45)), Color(0.62, 0.42, 1.0, alpha))
 		_:  # depot
 			c.draw_rect(Rect2(at - Vector2(s, s) * 0.7, Vector2(s, s) * 1.4), col)
 			c.draw_line(at + Vector2(-s * 0.5, 0), at + Vector2(s * 0.5, 0), dark, 2.5)
@@ -193,7 +197,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		for i in _buttons.size():
 			var b = _buttons[i]
-			if b != null and b.enabled and _button_rect(i).has_point(event.position):
+			if b != null and (b.enabled or b.has("need")) and _button_rect(i).has_point(event.position):
 				game.run_card_command(b.id)
 				return
 
