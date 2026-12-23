@@ -1,0 +1,924 @@
+"""Buildings and mineral fields, rendered from the units' camera (ELEVATION degrees up, the same
+key, fill and rim lights) so they sit in the same world as the units and the forest.
+
+  hq        a stone keep: a hall with a timber upper floor, a square tower with a pyramid roof and
+            flag behind, round corner towers in front, banners by the door, on a cobbled square
+  depot     a timber granary on a stone base, sacks and barrels by the door, on packed dirt
+  barracks  a long hall with shields on the wall, and a fenced training yard in front with
+            practice dummies, an archery target, a weapon rack and a banner
+  crystal   glowing blue crystal clusters on rock, CRYSTAL_VARIANTS layouts, each in three sizes
+            (crystal_<v>_<s>, s = 0 full .. 2 nearly mined out)
+
+One Blender unit is 18 world px (as for units and trees). A building's footprint (cells of 40 px)
+is centred on the origin, and since the game draws the ground unsquashed, the footprint is
+W wide and W / sin(ELEVATION) deep in Blender, so it covers its square of cells on screen.
+
+Every building gets <name>.png (colour, with its ground pad and its shadow on the ground baked in),
+<name>_team.png (the team-coloured parts: roofs, banners, flags, shields; the game modulates it by
+the team colour) and <name>_flash.png (a white silhouette for the hit flash), plus three
+construction stages <name>_build<k>.png (k = 0..2: walls rising inside scaffolding) with their
+own _team and _flash layers. Crystals get only the colour sprite.
+
+Shadows: the forest draws its shadows offset down and to the right (forest.gd SHADOW_OFFSET), so
+the ground shadow here comes from a separate sun that throws them the same way. The model is
+lit by the usual lights; the pad and the shadow are rendered in passes with the model as a holdout.
+
+Sprites are cropped to what they show; assets/buildings/sprite_info.gd records, per sprite, the
+texture pixel where the footprint centre lands, at PX_PER_UNIT texture px per Blender unit.
+
+Render from the repo root (Blender 3.0+):
+    blender -b --python art/blender/buildings.py
+"""
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common as C  # noqa: E402
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+OUT = os.path.join(ROOT, "assets", "buildings")
+PREVIEW = os.path.join(ROOT, "art", "previews")
+TMP = os.path.join(ROOT, "art", ".frames")
+PX_PER_UNIT = 40          # texture px per Blender unit (the game draws 18 px per unit)
+UNIT_PX = 18.0
+CELL = 40.0 / UNIT_PX     # one map cell in Blender units
+SIN_E = math.sin(math.radians(C.ELEVATION))
+COS_E = math.cos(math.radians(C.ELEVATION))
+SHADOW_ALPHA = 0.42
+SHADOW_SUN_ELEVATION = 52.0
+CRYSTAL_VARIANTS = 3
+STAGE_CUTS = (0.1, 0.42, 0.72)  # construction stages: walls cut off at this fraction of the height
+
+
+def footprint(cells):
+    """(width, depth) of a footprint of cells x cells in Blender units."""
+    w = cells * CELL
+    return w, w / SIN_E
+
+
+# ---------------------------------------------------------------- materials
+
+def _coords(nt, axes):
+    """A 2D texture vector from object coordinates: axes 'x+y,z' (walls), 'x,z' (roofs along x)
+    or 'x,y' (the ground)."""
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(coord.outputs["Object"], sep.inputs[0])
+    comb = nt.nodes.new("ShaderNodeCombineXYZ")
+    u, v = axes.split(",")
+    if u == "x+y":
+        add = nt.nodes.new("ShaderNodeMath")
+        add.operation = "ADD"
+        nt.links.new(sep.outputs["X"], add.inputs[0])
+        nt.links.new(sep.outputs["Y"], add.inputs[1])
+        nt.links.new(add.outputs[0], comb.inputs["X"])
+    else:
+        nt.links.new(sep.outputs[u.upper()], comb.inputs["X"])
+    nt.links.new(sep.outputs[v.upper()], comb.inputs["Y"])
+    return comb.outputs[0], coord.outputs["Object"]
+
+
+def _weathered(nt, color_out, obj_coord, amount=0.3, scale=3.0):
+    """Multiplies a colour by broad noise, so surfaces aren't flat."""
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = scale
+    noise.inputs["Detail"].default_value = 6.0
+    nt.links.new(obj_coord, noise.inputs["Vector"])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (1 - amount, 1 - amount, 1 - amount, 1)
+    ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    mul = nt.nodes.new("ShaderNodeMixRGB")
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Fac"].default_value = 1.0
+    nt.links.new(color_out, mul.inputs["Color1"])
+    nt.links.new(ramp.outputs["Color"], mul.inputs["Color2"])
+    return mul.outputs[0]
+
+
+def bricks(name, c1, c2, mortar, brick_w, row_h, axes="x+y,z", mortar_size=0.02, bump=0.5,
+           rough=0.85, team=False, weather=0.3):
+    """Masonry, planks or roof tiles: a brick texture in world-sized bricks, with bump."""
+    m = C.material(name, c1, rough=rough, team=team)
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Specular"].default_value = 0.2
+    vec, obj = _coords(nt, axes)
+    br = nt.nodes.new("ShaderNodeTexBrick")
+    br.inputs["Scale"].default_value = 1.0
+    br.inputs["Brick Width"].default_value = brick_w
+    br.inputs["Row Height"].default_value = row_h
+    br.inputs["Mortar Size"].default_value = mortar_size
+    br.inputs["Mortar Smooth"].default_value = 0.3
+    br.inputs["Color1"].default_value = (*c1, 1)
+    br.inputs["Color2"].default_value = (*c2, 1)
+    br.inputs["Mortar"].default_value = (*mortar, 1)
+    nt.links.new(vec, br.inputs["Vector"])
+    nt.links.new(_weathered(nt, br.outputs["Color"], obj, weather), bsdf.inputs["Base Color"])
+    b = nt.nodes.new("ShaderNodeBump")
+    b.invert = True
+    b.inputs["Strength"].default_value = bump
+    b.inputs["Distance"].default_value = 0.03
+    nt.links.new(br.outputs["Fac"], b.inputs["Height"])
+    nt.links.new(b.outputs["Normal"], bsdf.inputs["Normal"])
+    return m
+
+
+def rough_surface(name, dark, light, scale=8.0, bump=0.4, rough=0.85, voronoi=False):
+    """Plaster, dirt, straw, rock: two colours mixed by noise (or Voronoi cells), with bump."""
+    m = C.material(name, light, rough=rough)
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Specular"].default_value = 0.2
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    if voronoi:
+        tex = nt.nodes.new("ShaderNodeTexVoronoi")
+        tex.inputs["Scale"].default_value = scale
+        fac = tex.outputs["Distance"]
+    else:
+        tex = nt.nodes.new("ShaderNodeTexNoise")
+        tex.inputs["Scale"].default_value = scale
+        tex.inputs["Detail"].default_value = 8.0
+        fac = tex.outputs["Fac"]
+    nt.links.new(coord.outputs["Object"], tex.inputs["Vector"])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (*dark, 1)
+    ramp.color_ramp.elements[1].color = (*light, 1)
+    nt.links.new(fac, ramp.inputs["Fac"])
+    nt.links.new(_weathered(nt, ramp.outputs["Color"], coord.outputs["Object"], 0.25, 1.5), bsdf.inputs["Base Color"])
+    b = nt.nodes.new("ShaderNodeBump")
+    b.inputs["Strength"].default_value = bump
+    b.inputs["Distance"].default_value = 0.04
+    nt.links.new(fac, b.inputs["Height"])
+    nt.links.new(b.outputs["Normal"], bsdf.inputs["Normal"])
+    return m
+
+
+def crystal_material():
+    """Deep blue glassy crystal that glows brighter toward its edges."""
+    m = C.material("crystal", (0.02, 0.18, 0.6), metal=0.0, rough=0.08)
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Specular"].default_value = 0.9
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.45
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (0.02, 0.16, 0.55, 1)
+    ramp.color_ramp.elements[1].color = (0.35, 0.85, 1.0, 1)
+    nt.links.new(lw.outputs["Facing"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Emission"])
+    bsdf.inputs["Emission Strength"].default_value = 1.1
+    return m
+
+
+class Mats:
+    def __init__(self):
+        self.stone = bricks("stone", (0.24, 0.22, 0.19), (0.16, 0.15, 0.13), (0.07, 0.065, 0.06), 0.42, 0.21)
+        self.dark_stone = bricks("dark_stone", (0.15, 0.14, 0.13), (0.10, 0.095, 0.09), (0.05, 0.05, 0.045), 0.42, 0.21)
+        self.cobble = bricks("cobble", (0.17, 0.16, 0.14), (0.11, 0.105, 0.095), (0.05, 0.045, 0.04), 0.32, 0.24,
+                             axes="x,y", mortar_size=0.035, bump=0.8, weather=0.35)
+        self.planks = bricks("planks", (0.22, 0.12, 0.05), (0.16, 0.085, 0.035), (0.05, 0.03, 0.015), 1.6, 0.14,
+                             mortar_size=0.012, bump=0.4, weather=0.3)
+        self.roof = bricks("roof", (0.42, 0.42, 0.42), (0.3, 0.3, 0.3), (0.1, 0.1, 0.1), 0.2, 0.1,
+                           axes="x,z", mortar_size=0.018, bump=0.7, rough=0.7, team=True, weather=0.2)
+        self.roof_y = bricks("roof_y", (0.42, 0.42, 0.42), (0.3, 0.3, 0.3), (0.1, 0.1, 0.1), 0.2, 0.1,
+                             axes="y,z", mortar_size=0.018, bump=0.7, rough=0.7, team=True, weather=0.2)
+        self.planks_floor = bricks("planks_floor", (0.12, 0.07, 0.03), (0.09, 0.05, 0.022), (0.03, 0.02, 0.01), 1.2, 0.18,
+                                   axes="x,y", mortar_size=0.015, bump=0.4)
+        self.plaster = rough_surface("plaster", (0.42, 0.37, 0.28), (0.56, 0.5, 0.39), scale=6.0, bump=0.25)
+        self.dirt = rough_surface("dirt", (0.07, 0.045, 0.025), (0.15, 0.1, 0.055), scale=5.0, bump=0.6)
+        self.straw = rough_surface("straw", (0.32, 0.22, 0.07), (0.6, 0.45, 0.17), scale=40.0, bump=0.5)
+        self.rock = rough_surface("rock", (0.05, 0.05, 0.048), (0.17, 0.16, 0.145), scale=4.0, bump=0.9, voronoi=True)
+        self.timber = C.material("timber", (0.07, 0.04, 0.02), rough=0.8)
+        self.wood = C.material("wood", (0.3, 0.17, 0.07), rough=0.75)
+        self.fresh_wood = C.material("fresh_wood", (0.45, 0.29, 0.13), rough=0.8)
+        self.iron = C.material("iron", (0.2, 0.2, 0.21), metal=1.0, rough=0.5)
+        self.gold = C.material("gold", (1.0, 0.74, 0.3), metal=1.0, rough=0.3)
+        self.window = C.material("window", (0.012, 0.012, 0.015), rough=0.3)
+        self.linen = C.material("linen", (0.55, 0.48, 0.36), rough=0.9)
+        self.white = C.material("paint_white", (0.75, 0.72, 0.65), rough=0.8)
+        self.red = C.material("paint_red", (0.55, 0.05, 0.03), rough=0.8)
+        self.flame = C.material("flame", (1.0, 0.45, 0.08), emit=6.0)
+        self.banner = C.material("banner", (1, 1, 1), rough=0.85, team=True)
+        self.crystal = crystal_material()
+
+
+# ---------------------------------------------------------------- parts
+
+def mesh(b, mat, verts, faces, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, smooth=False):
+    """A part from raw vertices and faces (normals fixed outward), added through the Builder."""
+    me = bpy.data.meshes.new("part")
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("part", me)
+    bpy.context.scene.collection.objects.link(o)
+    o.location = loc
+    o.rotation_euler = rot
+    for s in bpy.context.selected_objects:
+        s.select_set(False)
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    return b._finish(o, mat, bevel, smooth)
+
+
+def prism(b, mat, center, length, depth, rise, axis="x"):
+    """A triangular prism (a gable end or a whole roof block), base at center, ridge `rise` above."""
+    cx, cy, cz = center
+    if axis == "x":
+        L, D = length / 2, depth / 2
+        v = [(-L, -D, 0), (L, -D, 0), (L, D, 0), (-L, D, 0), (-L, 0, rise), (L, 0, rise)]
+    else:
+        L, D = length / 2, depth / 2
+        v = [(-D, -L, 0), (-D, L, 0), (D, L, 0), (D, -L, 0), (0, -L, rise), (0, L, rise)]
+    v = [(x + cx, y + cy, z + cz) for x, y, z in v]
+    return mesh(b, mat, v, [[0, 3, 2, 1], [0, 1, 5, 4], [2, 3, 4, 5], [3, 0, 4], [1, 2, 5]])
+
+
+def gable_roof(b, m, center, length, depth, rise, overhang=0.2, thick=0.12, gable_mat=None):
+    """A pitched roof along x on walls `length` x `depth` whose tops are at center.z: gable
+    triangles of `gable_mat` and two tiled slabs overhanging the walls, plus a ridge beam."""
+    cx, cy, z0 = center
+    if gable_mat is not None:
+        prism(b, gable_mat, (cx, cy, z0), length - 0.04, depth - 0.04, rise)
+    half = depth / 2
+    a = math.atan2(rise, half)
+    slope = math.hypot(rise, half) + overhang
+    for s in (-1, 1):
+        # Midpoint of the slab, half its length down the slope from the ridge, pushed out by half its thickness.
+        my = cy + s * (slope / 2) * math.cos(a)
+        mz = z0 + rise - (slope / 2) * math.sin(a)
+        ny, nz = s * math.sin(a), math.cos(a)
+        b.box(m.roof, (cx, my + ny * thick / 2, mz + nz * thick / 2), (length + 2 * overhang, slope, thick),
+              bevel=0.02, rot=(s * -a, 0, 0))
+    b.rod(m.timber, (cx - length / 2 - overhang - 0.02, cy, z0 + rise + thick * 0.9),
+          (cx + length / 2 + overhang + 0.02, cy, z0 + rise + thick * 0.9), thick * 0.7, verts=8)
+
+
+def pyramid(b, mat, center, half_w, rise):
+    cx, cy, cz = center
+    v = [(cx - half_w, cy - half_w, cz), (cx + half_w, cy - half_w, cz), (cx + half_w, cy + half_w, cz),
+         (cx - half_w, cy + half_w, cz), (cx, cy, cz + rise)]
+    return mesh(b, mat, v, [[0, 3, 2, 1], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+
+
+def timber_frame(b, m, x0, x1, y, z0, z1, posts):
+    """Dark beams across the face of a plastered wall at depth y (facing -y)."""
+    for z in (z0 + 0.05, z1 - 0.05):
+        b.box(m.timber, ((x0 + x1) / 2, y, z), (x1 - x0 + 0.04, 0.08, 0.1), bevel=0.01)
+    for x in posts:
+        b.box(m.timber, (x, y, (z0 + z1) / 2), (0.1, 0.08, z1 - z0), bevel=0.01)
+
+
+def window(b, m, x, y, z, w=0.3, h=0.42, side=-1):
+    b.box(m.timber, (x, y, z), (w + 0.1, 0.06, h + 0.1), bevel=0.01)
+    b.box(m.window, (x, y + side * 0.02, z), (w, 0.06, h), bevel=0.0)
+    b.box(m.timber, (x, y + side * 0.04, z), (0.035, 0.04, h), bevel=0.0)  # mullion
+
+
+def banner(b, m, x, y, z_top, w=0.42, h=0.9, side=-1):
+    """A team banner hanging from a pole against a wall facing `side` in y."""
+    b.rod(m.wood, (x - w / 2 - 0.08, y + side * 0.06, z_top), (x + w / 2 + 0.08, y + side * 0.06, z_top), 0.03, verts=8)
+    b.box(m.banner, (x, y + side * 0.05, z_top - h / 2), (w, 0.03, h), bevel=0.01)
+    # Swallowtail: a dark notch at the bottom, and a gold emblem.
+    b.box(m.gold, (x, y + side * 0.075, z_top - h * 0.38), (w * 0.35, 0.02, w * 0.35), bevel=0.01, rot=(0, math.pi / 4, 0))
+
+
+def flag(b, m, base, height, w=0.8, h=0.45):
+    x, y, z = base
+    b.rod(m.wood, (x, y, z), (x, y, z + height), 0.035, verts=8)
+    b.blob(m.gold, (x, y, z + height + 0.04), (0.06, 0.06, 0.06))
+    b.box(m.banner, (x + w / 2 + 0.02, y, z + height - h / 2 - 0.05), (w, 0.03, h), bevel=0.01, rot=(0, 0, -0.25))
+
+
+def barrel(b, m, x, y, z=0.0, r=0.2, h=0.5):
+    b.rod(m.wood, (x, y, z), (x, y, z + h), r, verts=14, bevel=0.02)
+    for t in (0.18, 0.82):
+        b.rod(m.iron, (x, y, z + h * t - 0.02), (x, y, z + h * t + 0.02), r + 0.012, verts=14)
+
+
+def crate(b, m, x, y, s=0.38, z=0.0, rot=0.0):
+    b.box(m.wood, (x, y, z + s / 2), (s, s, s), bevel=0.02, rot=(0, 0, rot))
+    b.box(m.timber, (x, y, z + s / 2), (s + 0.02, s * 0.2, s + 0.02), bevel=0.01, rot=(0, 0, rot))
+
+
+def sack(b, m, x, y, z=0.0, r=0.2):
+    b.blob(m.linen, (x, y, z + r * 0.75), (r, r * 0.85, r * 0.8))
+    b.blob(m.linen, (x, y, z + r * 1.45), (r * 0.35, r * 0.35, r * 0.3))
+
+
+def torch(b, m, x, y, z):
+    b.rod(m.iron, (x, y, z - 0.25), (x, y - 0.12, z), 0.025, verts=6)
+    b.blob(m.flame, (x, y - 0.12, z + 0.08), (0.05, 0.05, 0.1))
+
+
+def fence_line(b, m, a, c, height=0.55, step=0.55):
+    a, c = Vector(a), Vector(c)
+    n = max(1, round((c - a).length / step))
+    for i in range(n + 1):
+        p = a.lerp(c, i / n)
+        b.rod(m.wood, (p.x, p.y, 0.0), (p.x, p.y, height), 0.045, verts=8)
+    for z in (height * 0.45, height * 0.85):
+        b.rod(m.wood, (a.x, a.y, z), (c.x, c.y, z), 0.03, verts=6)
+
+
+def dummy(b, m, x, y, lean=0.0):
+    b.rod(m.wood, (x, y, 0.0), (x + lean, y, 1.25), 0.04, verts=8)
+    b.rod(m.wood, (x - 0.32, y, 0.95), (x + 0.32, y, 0.95), 0.03, verts=8)      # arms
+    b.blob(m.straw, (x + lean * 0.7, y, 0.82), (0.17, 0.13, 0.28))               # straw body
+    b.blob(m.linen, (x + lean, y, 1.25), (0.11, 0.11, 0.12))                     # sack head
+    b.box(m.wood, (x, y, 0.03), (0.4, 0.08, 0.06), bevel=0.01)                   # feet
+    b.box(m.wood, (x, y, 0.03), (0.08, 0.4, 0.06), bevel=0.01)
+
+
+def archery_target(b, m, x, y):
+    for dx in (-0.25, 0.25):
+        b.rod(m.wood, (x + dx, y - 0.15, 0.0), (x + dx * 0.4, y + 0.02, 1.05), 0.03, verts=6)
+    b.rod(m.wood, (x, y + 0.35, 0.0), (x, y + 0.05, 1.0), 0.03, verts=6)
+    tilt = Vector((0, -0.12, 0.03))
+    c = Vector((x, y - 0.04, 0.75))
+    b.rod(m.straw, c, c + tilt, 0.42, verts=24)
+    for k, (r, mat) in enumerate(((0.32, m.white), (0.22, m.red), (0.12, m.white), (0.05, m.red))):
+        f = c + tilt * (1.0 + 0.02 * (k + 1))
+        b.rod(mat, f - tilt * 0.02, f, r, verts=24)
+
+
+def weapon_rack(b, m, x, y, w=0.9):
+    for dx in (-w / 2, w / 2):
+        b.rod(m.wood, (x + dx, y, 0.0), (x + dx, y, 0.7), 0.035, verts=6)
+    b.rod(m.wood, (x - w / 2, y, 0.62), (x + w / 2, y, 0.62), 0.03, verts=6)
+    for i in range(4):
+        sx = x - w * 0.36 + i * w * 0.24
+        b.rod(m.wood, (sx, y + 0.12, 0.0), (sx + 0.05, y - 0.05, 1.25), 0.02, verts=6)  # spear shafts
+        b.cone(m.iron, (sx + 0.05, y - 0.05, 1.25), (sx + 0.055, y - 0.06, 1.42), 0.035, verts=4)
+
+
+def scaffold(b, m, rects, top):
+    """Scaffolding around rectangles (cx, cy, w, d): poles at the corners and along the sides,
+    plank walkways every so often up to `top`, and a ladder."""
+    h = max(top + 0.4, 0.9)
+    for cx, cy, w, d in rects:
+        x0, x1, y0, y1 = cx - w / 2 - 0.22, cx + w / 2 + 0.22, cy - d / 2 - 0.22, cy + d / 2 + 0.22
+        nx = max(1, round((x1 - x0) / 1.1))
+        ny = max(1, round((y1 - y0) / 1.1))
+        poles = set()
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            poles.add((round(x, 3), y0))
+            poles.add((round(x, 3), y1))
+        for j in range(ny + 1):
+            y = y0 + (y1 - y0) * j / ny
+            poles.add((x0, round(y, 3)))
+            poles.add((x1, round(y, 3)))
+        for x, y in poles:
+            b.rod(m.fresh_wood, (x, y, 0.0), (x, y, h), 0.035, verts=6)
+        z = 0.85
+        while z < top + 0.1:
+            for yy in (y0, y1):
+                b.box(m.fresh_wood, (cx, yy, z), (x1 - x0 + 0.1, 0.22, 0.04), bevel=0.0)
+            for xx in (x0, x1):
+                b.box(m.fresh_wood, (xx, cy, z), (0.22, y1 - y0 + 0.1, 0.04), bevel=0.0)
+            z += 0.85
+        # Cross braces on the front face.
+        for i in range(nx):
+            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
+            b.rod(m.fresh_wood, (xa, y0 - 0.02, 0.1), (xb, y0 - 0.02, min(h, 1.6)), 0.02, verts=6)
+        # Ladder up the front.
+        lx = x0 + (x1 - x0) * 0.3
+        for dx in (-0.12, 0.12):
+            b.rod(m.fresh_wood, (lx + dx, y0 - 0.25, 0.0), (lx + dx, y0 - 0.05, h), 0.02, verts=6)
+        z = 0.2
+        while z < h:
+            t = z / h
+            b.rod(m.fresh_wood, (lx - 0.12, y0 - 0.25 + 0.2 * t, z), (lx + 0.12, y0 - 0.25 + 0.2 * t, z), 0.015, verts=6)
+            z += 0.25
+
+
+# ---------------------------------------------------------------- the models
+# Each builds the model into b and its ground pad into g, and returns two lists of rectangles
+# (cx, cy, w, d): where scaffolding goes, and the parts that rise during construction (parts
+# elsewhere, like props and fences, only appear once it is finished).
+
+def build_hq(b, g, m):
+    W, D = footprint(3)
+    g.box(m.cobble, (0, 0, 0.04), (W - 0.15, D - 0.15, 0.08), bevel=0.03)
+    hall_y, hall_w, hall_d = -0.75, 4.5, 2.9
+    front = hall_y - hall_d / 2
+    # Square keep behind the hall.
+    ky, kw = 1.9, 2.5
+    b.box(m.stone, (0, ky, 2.4), (kw, kw, 4.8), bevel=0.03)
+    b.box(m.dark_stone, (0, ky, 0.3), (kw + 0.12, kw + 0.12, 0.6), bevel=0.03)   # plinth
+    b.box(m.stone, (0, ky, 4.65), (kw + 0.2, kw + 0.2, 0.3), bevel=0.03)        # parapet corbel
+    n = 5
+    for i in range(n):
+        t = -kw / 2 + (i + 0.5) * kw / n
+        for (x, y) in ((t, ky - kw / 2 - 0.05), (t, ky + kw / 2 + 0.05), (-kw / 2 - 0.05, ky + t), (kw / 2 + 0.05, ky + t)):
+            b.box(m.stone, (x, y, 5.0), (0.3, 0.3, 0.42), bevel=0.02)            # merlons
+    pyramid(b, m.roof_y, (0, ky, 4.8), kw / 2 - 0.15, 1.7)
+    flag(b, m, (0, ky, 6.4), 1.1)
+    for x in (-0.55, 0.55):
+        b.box(m.window, (x, ky - kw / 2 - 0.01, 3.9), (0.14, 0.04, 0.45), bevel=0.0)  # arrow slits
+    banner(b, m, 0, ky - kw / 2, 4.45, w=0.6, h=1.0)
+
+    # The hall: stone ground floor, plastered timber-framed upper floor, tiled roof.
+    b.box(m.stone, (0, hall_y, 0.8), (hall_w, hall_d, 1.6), bevel=0.03)
+    b.box(m.dark_stone, (0, hall_y, 0.15), (hall_w + 0.1, hall_d + 0.1, 0.3), bevel=0.03)
+    b.box(m.plaster, (0, hall_y, 2.1), (hall_w + 0.1, hall_d + 0.1, 1.0), bevel=0.02)
+    xs = [-hall_w / 2, -1.15, 0.0, 1.15, hall_w / 2]
+    timber_frame(b, m, -hall_w / 2 - 0.05, hall_w / 2 + 0.05, front - 0.06, 1.6, 2.6, xs)
+    timber_frame(b, m, -hall_w / 2 - 0.05, hall_w / 2 + 0.05, hall_y + hall_d / 2 + 0.06, 1.6, 2.6, xs)
+    for x in (-1.72, -0.58, 0.58, 1.72):
+        window(b, m, x, front - 0.06, 2.12)
+    gable_roof(b, m, (0, hall_y, 2.6), hall_w + 0.1, hall_d + 0.1, 1.25, overhang=0.25, gable_mat=m.plaster)
+    # Door with stone surround, steps, banners and torches.
+    b.box(m.dark_stone, (0, front - 0.06, 0.75), (1.1, 0.14, 1.5), bevel=0.03)
+    b.box(m.window, (0, front - 0.12, 0.65), (0.78, 0.06, 1.25), bevel=0.0)
+    for x in (-0.19, 0.19):
+        b.box(m.wood, (x, front - 0.15, 0.6), (0.36, 0.05, 1.15), bevel=0.01)
+    b.box(m.iron, (0, front - 0.18, 0.6), (0.7, 0.02, 0.05), bevel=0.0)
+    b.box(m.dark_stone, (0, front - 0.35, 0.07), (1.5, 0.5, 0.14), bevel=0.02)
+    for x in (-1.25, 1.25):
+        banner(b, m, x, front, 1.5, w=0.42, h=0.95)
+        window(b, m, x * 1.45, front - 0.02, 0.9, w=0.16, h=0.4)
+    for x in (-0.72, 0.72):
+        torch(b, m, x, front - 0.06, 1.15)
+    # Round towers at the front corners.
+    for s in (-1, 1):
+        tx, ty, r = s * 2.4, front - 0.1, 0.72
+        b.rod(m.stone, (tx, ty, 0.0), (tx, ty, 3.3), r, verts=20, bevel=0.0)
+        b.rod(m.dark_stone, (tx, ty, 0.0), (tx, ty, 0.55), r + 0.06, verts=20)
+        b.rod(m.stone, (tx, ty, 3.2), (tx, ty, 3.45), r + 0.1, verts=20)
+        b.cone(m.roof_y, (tx, ty, 3.4), (tx, ty, 4.95), r + 0.18, verts=20, smooth=True)
+        b.blob(m.gold, (tx, ty, 5.0), (0.07, 0.07, 0.07))
+        for z in (1.4, 2.6):
+            b.box(m.window, (tx - s * 0.2, ty - r + 0.02, z), (0.12, 0.08, 0.36), bevel=0.0)
+    # Clutter on the square.
+    barrel(b, m, 1.3, front - 0.55)
+    barrel(b, m, 1.68, front - 0.45)
+    crate(b, m, -1.45, front - 0.55, rot=0.3)
+    crate(b, m, -1.45, front - 0.55, s=0.28, z=0.38, rot=0.6)
+    sack(b, m, -1.05, front - 0.5)
+    rects = [(0, ky, kw, kw), (0, hall_y, hall_w, hall_d)]
+    towers = [(s * 2.4, front - 0.1, 1.8, 1.8) for s in (-1, 1)]
+    return rects, rects + towers
+
+
+def build_depot(b, g, m):
+    W, D = footprint(1)
+    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    cy, w, d = 0.28, 1.7, 1.25
+    front = cy - d / 2
+    b.box(m.stone, (0, cy, 0.2), (w + 0.1, d + 0.1, 0.4), bevel=0.03)
+    b.box(m.planks, (0, cy, 0.95), (w, d, 1.1), bevel=0.02)
+    for x in (-w / 2, w / 2):
+        for y in (cy - d / 2, cy + d / 2):
+            b.box(m.timber, (x, y, 0.95), (0.12, 0.12, 1.1), bevel=0.01)
+    b.box(m.timber, (0, front - 0.02, 1.47), (w + 0.05, 0.08, 0.1), bevel=0.01)
+    gable_roof(b, m, (0, cy, 1.5), w, d, 0.62, overhang=0.16, thick=0.1, gable_mat=m.planks)
+    # Double door with iron bands; a hoist beam over it.
+    for x in (-0.18, 0.18):
+        b.box(m.wood, (x, front - 0.03, 0.78), (0.34, 0.05, 0.76), bevel=0.01)
+    for z in (0.6, 0.98):
+        b.box(m.iron, (0, front - 0.06, z), (0.7, 0.02, 0.04), bevel=0.0)
+    # Sacks, a barrel and a crate out front.
+    sack(b, m, -0.6, front - 0.4, r=0.17)
+    sack(b, m, -0.35, front - 0.5, r=0.16)
+    sack(b, m, -0.5, front - 0.42, z=0.22, r=0.14)
+    barrel(b, m, 0.55, front - 0.38, r=0.16, h=0.42)
+    crate(b, m, 0.85, front - 0.2, s=0.3, rot=0.4)
+    return [(0, cy, w, d)], [(0, cy, w, d)]
+
+
+def build_barracks(b, g, m):
+    W, D = footprint(2)
+    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    hy, hw, hd = 1.25, 4.0, 2.3
+    front = hy - hd / 2
+    g.box(m.cobble, (0, hy, 0.05), (hw + 0.3, hd + 0.4, 0.06), bevel=0.02)
+    b.box(m.stone, (0, hy, 0.7), (hw, hd, 1.4), bevel=0.03)
+    b.box(m.dark_stone, (0, hy, 0.13), (hw + 0.1, hd + 0.1, 0.26), bevel=0.03)
+    b.box(m.plaster, (0, hy, 1.85), (hw + 0.08, hd + 0.08, 0.9), bevel=0.02)
+    xs = [-hw / 2, -1.0, 0.0, 1.0, hw / 2]
+    timber_frame(b, m, -hw / 2 - 0.04, hw / 2 + 0.04, front - 0.05, 1.4, 2.3, xs)
+    timber_frame(b, m, -hw / 2 - 0.04, hw / 2 + 0.04, hy + hd / 2 + 0.05, 1.4, 2.3, xs)
+    gable_roof(b, m, (0, hy, 2.3), hw + 0.08, hd + 0.08, 1.0, overhang=0.22, gable_mat=m.plaster)
+    # Shields on the upper wall, windows between.
+    for x in (-1.5, -0.5, 0.5, 1.5):
+        b.rod(m.banner, (x, front - 0.06, 1.85), (x, front - 0.12, 1.85), 0.22, verts=20, bevel=0.02)
+        b.rod(m.iron, (x, front - 0.12, 1.85), (x, front - 0.15, 1.85), 0.06, verts=12)
+    for x in (-1.5, 1.5):
+        window(b, m, x, front - 0.02, 0.85, w=0.3, h=0.45)
+    # Big double door.
+    b.box(m.dark_stone, (0, front - 0.05, 0.65), (1.15, 0.12, 1.3), bevel=0.03)
+    for x in (-0.24, 0.24):
+        b.box(m.wood, (x, front - 0.1, 0.58), (0.46, 0.05, 1.1), bevel=0.01)
+    for z in (0.35, 0.85):
+        b.box(m.iron, (0, front - 0.13, z), (0.9, 0.02, 0.05), bevel=0.0)
+    for x in (-0.75, 0.75):
+        banner(b, m, x, front, 1.3, w=0.32, h=0.8)
+    # The training yard: fence with a gate gap, dummies, target, rack, banner pole.
+    fy = -D / 2 + 0.2
+    fx = W / 2 - 0.2
+    fence_line(b, m, (-fx, fy), (-0.55, fy))
+    fence_line(b, m, (0.55, fy), (fx, fy))
+    fence_line(b, m, (-fx, fy), (-fx, front - 0.25))
+    fence_line(b, m, (fx, fy), (fx, front - 0.25))
+    dummy(b, m, -1.25, -1.0)
+    dummy(b, m, -0.45, -1.7, lean=0.06)
+    archery_target(b, m, 1.2, -0.9)
+    weapon_rack(b, m, 1.15, front - 0.45)
+    flag(b, m, (-fx, fy, 0.0), 2.4, w=0.6, h=0.4)
+    barrel(b, m, -1.6, front - 0.4, r=0.17, h=0.45)
+    return [(0, hy, hw, hd)], [(0, hy, hw, hd)]
+
+
+BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks}
+
+
+def build_crystals(b, m, rng, count_frac, scale):
+    """A crystal cluster on a bed of rock. Crystals are made biggest first, so keeping fewer of
+    them (count_frac) leaves the main spires, as if the small ones were mined away."""
+    W, D = footprint(1)
+    for _ in range(3):
+        p = (rng.uniform(-0.45, 0.45), rng.uniform(-0.5, 0.5), 0.02)
+        rock(b, m, p, rng.uniform(0.35, 0.5), rng)
+    crystals = []
+    n = rng.randint(8, 10)
+    for i in range(n):
+        t = i / (n - 1)
+        a = rng.uniform(0, math.tau)
+        d = 0.0 if i == 0 else rng.uniform(0.2, 0.7) * (0.6 + 0.4 * t)
+        size = (1.0 - 0.6 * t) * rng.uniform(0.85, 1.1)
+        crystals.append(((math.cos(a) * d * 0.85, math.sin(a) * d * 1.05), size, a, d))
+    keep = max(1, math.ceil(n * count_frac))
+    for (x, y), size, a, d in crystals[:keep]:
+        size *= scale
+        h = 1.3 * size
+        r = 0.17 * size + 0.04
+        tilt = 0.15 + d * 0.6
+        rot = (math.sin(a) * -tilt, math.cos(a) * tilt, rng.uniform(0, math.tau))
+        spire(b, m.crystal, (x, y, 0.0), r, h, rot)
+
+
+def spire(b, mat, loc, r, h, rot, sides=6):
+    v = []
+    for k in range(sides):
+        a = k * math.tau / sides
+        v.append((math.cos(a) * r, math.sin(a) * r, -0.3))
+    for k in range(sides):
+        a = k * math.tau / sides
+        v.append((math.cos(a) * r * 0.92, math.sin(a) * r * 0.92, h))
+    v.append((0, 0, h + r * 1.8))
+    faces = [list(range(sides))[::-1]]
+    for k in range(sides):
+        k2 = (k + 1) % sides
+        faces.append([k, k2, sides + k2, sides + k])
+        faces.append([sides + k, sides + k2, 2 * sides])
+    mesh(b, mat, v, faces, loc=loc, rot=rot)
+
+
+_lumps = None
+
+
+def rock(b, m, at, radius, rng):
+    global _lumps
+    if _lumps is None:
+        _lumps = bpy.data.textures.new("rock_lumps", "CLOUDS")
+        _lumps.noise_scale = 0.35
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=radius, location=at)
+    o = bpy.context.active_object
+    o.scale = (1.0, 1.0, rng.uniform(0.45, 0.6))
+    d = o.modifiers.new("lumps", "DISPLACE")
+    d.texture = _lumps
+    d.strength = radius * 0.5
+    d.texture_coords = "GLOBAL"
+    b._finish(o, m.rock, smooth=False)
+
+
+# ---------------------------------------------------------------- passes
+
+def _set_materials(parts, mat, saved):
+    for o in parts:
+        saved[o.name] = list(o.data.materials)
+        for i in range(len(o.data.materials)):
+            o.data.materials[i] = mat
+
+
+def _restore(parts, saved):
+    for o in parts:
+        for i, mt in enumerate(saved.get(o.name, [])):
+            o.data.materials[i] = mt
+    saved.clear()
+
+
+def _holdout():
+    mt = bpy.data.materials.get("holdout")
+    if mt is None:
+        mt = bpy.data.materials.new("holdout")
+        mt.use_nodes = True
+        nt = mt.node_tree
+        nt.nodes.clear()
+        h = nt.nodes.new("ShaderNodeHoldout")
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(h.outputs[0], out.inputs[0])
+    return mt
+
+
+def _show(objs, on):
+    for o in objs:
+        o.hide_render = not on
+
+
+def _over(top, bottom):
+    at, ab = top[..., 3:4], bottom[..., 3:4]
+    a = at + ab * (1 - at)
+    rgb = (top[..., :3] * at + bottom[..., :3] * ab * (1 - at)) / np.maximum(a, 1e-6)
+    return np.concatenate([rgb, a], axis=-1)
+
+
+class Stage:
+    """Lights, the shadow sun and the shadow-catching plane; renders the passes of one sprite."""
+
+    def __init__(self, ortho, look_z):
+        C.setup_stage(look_at=(0, 0, look_z), ortho_scale=ortho)
+        self.ortho, self.look_z = ortho, look_z
+        scene = bpy.context.scene
+        ev = scene.eevee
+        ev.shadow_cascade_size = "4096"
+        ev.gtao_distance = 0.6
+        self.size = int(round(ortho * PX_PER_UNIT))
+        self.lights = {n: bpy.data.objects[n] for n in ("key", "fill", "rim")}
+        for o in self.lights.values():
+            o.data.shadow_cascade_max_distance = 40.0
+        # Shadows thrown down and to the right on screen, like forest.gd's offset shadows.
+        el = math.radians(SHADOW_SUN_ELEVATION)
+        ground = Vector((13.0, -16.0 / SIN_E, 0.0)).normalized()
+        d = Vector((ground.x * math.cos(el), ground.y * math.cos(el), -math.sin(el)))
+        data = bpy.data.lights.new("shadow_sun", "SUN")
+        data.energy = 3.5
+        data.angle = math.radians(6)
+        data.shadow_cascade_max_distance = 40.0
+        self.sun = bpy.data.objects.new("shadow_sun", data)
+        self.sun.rotation_mode = "QUATERNION"
+        self.sun.rotation_quaternion = d.to_track_quat("-Z", "Y")
+        scene.collection.objects.link(self.sun)
+        bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, 0.0))
+        self.plane = bpy.context.active_object
+        pm = bpy.data.materials.new("catcher")
+        pm.use_nodes = True
+        bsdf = pm.node_tree.nodes["Principled BSDF"]
+        bsdf.inputs["Base Color"].default_value = (1, 1, 1, 1)
+        bsdf.inputs["Roughness"].default_value = 1.0
+        bsdf.inputs["Specular"].default_value = 0.0
+        self.plane.data.materials.append(pm)
+        self.world_color = tuple(scene.world.color)
+
+    def _lights(self, key=True, sun=False, fill_shadow=True):
+        for n in ("key", "fill", "rim"):
+            self.lights[n].hide_render = not key
+        self.lights["fill"].data.use_shadow = fill_shadow
+        self.sun.hide_render = not sun
+
+    def _pass(self, tag):
+        path = os.path.join(TMP, f"pass_{tag}.png")
+        C._render(path, self.size)
+        return C._load(path)
+
+    def render(self, b, g, team=True):
+        """Renders a sprite's layers: returns (colour, team, flash) as float arrays."""
+        scene = bpy.context.scene
+        building, ground = b.parts, (g.parts if g else [])
+        saved = {}
+        # 1. The model, normally lit; the ground pad and plane hidden.
+        _show(ground, False)
+        _show([self.plane], False)
+        self._lights(key=True)
+        color = self._pass("color")
+        # 2. Team mask.
+        mask = None
+        if team:
+            C._mask_mode(b, True, saved)
+            mask = self._pass("mask")
+            C._mask_mode(b, False, saved)
+        # 3. The ground pad lit by the shadow sun (and the soft fill), with the model's shadow on it.
+        _set_materials(building, _holdout(), saved)
+        pad = None
+        if ground:
+            _show(ground, True)
+            self._lights(key=False, sun=True)
+            self.lights["fill"].hide_render = False
+            self.lights["fill"].data.use_shadow = False
+            pad = self._pass("ground")
+            _show(ground, False)
+        # 4. The shadow on open ground: a white plane lit only by the shadow sun.
+        _show([self.plane], True)
+        self._lights(key=False, sun=True)
+        scene.world.color = (0, 0, 0)
+        catch = self._pass("shadow")
+        scene.world.color = self.world_color
+        _show([self.plane], False)
+        _restore(building, saved)
+        self._lights(key=True)
+        self.lights["fill"].data.use_shadow = True
+        _show(ground, True)
+
+        lum = catch[..., :3].mean(axis=-1)
+        lit = np.percentile(lum[catch[..., 3] > 0.5], 99) if (catch[..., 3] > 0.5).any() else 1.0
+        shade = np.clip(1.0 - lum / max(lit, 1e-6), 0.0, 1.0) * catch[..., 3] * SHADOW_ALPHA
+        shadow = np.zeros_like(catch)
+        shadow[..., 1] = 0.02
+        shadow[..., 3] = shade
+        base = shadow if pad is None else _over(pad, shadow)
+        out = _over(color, base)
+        team_layer = None
+        if mask is not None:
+            team_layer = color.copy()
+            team_layer[..., 3] *= mask[..., 0]
+        flash = color.copy()
+        flash[..., :3] = 1.0
+        return out, team_layer, flash
+
+    def anchor(self):
+        """Texture pixel (x, y) of the world origin in an uncropped frame."""
+        return self.size / 2, self.size / 2 + self.look_z * COS_E * PX_PER_UNIT
+
+
+def crop_save(name, layers, anchor, info):
+    """Crops all layers to the colour layer's visible pixels, saves them, records the anchor."""
+    color = layers[0]
+    ys, xs = np.nonzero(color[..., 3] > 0.004)
+    y0, y1 = max(ys.min() - 2, 0), min(ys.max() + 3, color.shape[0])
+    x0, x1 = max(xs.min() - 2, 0), min(xs.max() + 3, color.shape[1])
+    for suffix, layer in zip(("", "_team", "_flash"), layers):
+        if layer is not None:
+            C._save(layer[y0:y1, x0:x1], os.path.join(OUT, name + suffix + ".png"))
+    info[name] = (anchor[0] - x0, anchor[1] - y0)
+    print("rendered", name, (x1 - x0, y1 - y0))
+    return color[y0:y1, x0:x1], (layers[1][y0:y1, x0:x1] if layers[1] is not None else None)
+
+
+def preview_tile(color, team, tint=(0.25, 0.55, 1.0)):
+    out = color.copy()
+    if team is not None:
+        m = team[..., 3:4] / np.maximum(color[..., 3:4], 1e-6)
+        out[..., :3] = color[..., :3] * (1 - m) + np.clip(color[..., :3] * np.array(tint) * 1.3, 0, 1) * m
+    bg = np.array([0.16, 0.2, 0.14, 1.0], dtype=np.float32)
+    a = out[..., 3:4]
+    out = out * a + bg * (1 - a)
+    out[..., 3] = 1.0
+    return out
+
+
+def save_preview(tiles, path):
+    h = max(t.shape[0] for t in tiles)
+    padded = []
+    for t in tiles:
+        p = np.zeros((h, t.shape[1] + 8, 4), dtype=np.float32)
+        p[...] = (0.16, 0.2, 0.14, 1.0)
+        p[h - t.shape[0]:, 4:4 + t.shape[1]] = t
+        padded.append(p)
+    C._save(np.concatenate(padded, axis=1), path)
+
+
+def clear_all():
+    C.reset_scene()
+    global _lumps
+    _lumps = None
+
+
+def stage_cut(b, frac, rising):
+    """Cuts off every part above frac of the model's height, and hides parts outside the
+    `rising` rectangles. Returns the cut height and an undo function."""
+    tops = []
+    for o in b.parts:
+        pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        zs = [p.z for p in pts]
+        mid = sum(pts, Vector()) / len(pts)
+        inside = any(abs(mid.x - cx) <= w / 2 + 0.3 and abs(mid.y - cy) <= d / 2 + 0.3 for cx, cy, w, d in rising)
+        tops.append((o, min(zs) if inside else -1e9, max(zs) if inside else -1e9))
+    height = max(t[2] for t in tops)
+    tops = [(o, 1e9, 1e9) if lo == -1e9 else (o, lo, hi) for o, lo, hi in tops]
+    cut = height * frac
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, cut + 50))
+    cutter = bpy.context.active_object
+    cutter.scale = (100, 100, 100)
+    cutter.hide_render = True
+    changed = []
+    for o, lo, hi in tops:
+        if lo >= cut:
+            o.hide_render = True
+            changed.append((o, None))
+        elif hi > cut:
+            mod = o.modifiers.new("cut", "BOOLEAN")
+            mod.operation = "DIFFERENCE"
+            mod.object = cutter
+            changed.append((o, mod))
+
+    def undo():
+        for o, mod in changed:
+            if mod is None:
+                o.hide_render = False
+            else:
+                o.modifiers.remove(mod)
+        bpy.data.objects.remove(cutter, do_unlink=True)
+    return cut, undo
+
+
+def render_building(name, build, ortho, look_z, info, tiles):
+    clear_all()
+    stage = Stage(ortho, look_z)
+    m = Mats()
+    b = C.Builder(name)
+    g = C.Builder(name + "_ground")
+    rects, rising = build(b, g, m)
+    layers = stage.render(b, g)
+    tiles.append(preview_tile(*crop_save(name, layers, stage.anchor(), info)))
+    for k, frac in enumerate(STAGE_CUTS):
+        cut, undo = stage_cut(b, frac, rising)
+        with b.rebuild("scaffold"):
+            scaffold(b, m, rects, cut)
+            for cx, cy, w, d in rects:  # the floor inside the rising walls
+                b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
+            # Building materials stacked on the site.
+            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2}[name])
+            px, py = W / 2 - 0.45, -D / 2 + 0.45
+            for i in range(3):
+                b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
+            if name != "depot":
+                b.box(m.stone, (-px, py, 0.18), (0.5, 0.36, 0.36), bevel=0.03)
+                b.box(m.stone, (-px + 0.32, py + 0.1, 0.13), (0.3, 0.3, 0.26), bevel=0.03)
+        layers = stage.render(b, g)
+        tiles.append(preview_tile(*crop_save(f"{name}_build{k}", layers, stage.anchor(), info)))
+        with b.rebuild("scaffold"):
+            pass
+        undo()
+
+
+def render_crystals(info, tiles):
+    for v in range(CRYSTAL_VARIANTS):
+        for s, (frac, scale) in enumerate(((1.0, 1.0), (0.55, 0.85), (0.25, 0.7))):
+            clear_all()
+            stage = Stage(4.0, 0.5)
+            m = Mats()
+            b = C.Builder("crystal")
+            build_crystals(b, m, random.Random(900 + v), frac, scale)
+            layers = stage.render(b, None, team=False)
+            name = f"crystal_{v + 1}_{s}"
+            color, _ = crop_save(name, (layers[0], None, None), stage.anchor(), info)
+            tiles.append(preview_tile(color, None))
+
+
+def write_info(info):
+    lines = [
+        "## Generated by art/blender/buildings.py: for each building and crystal sprite in this folder,",
+        "## the texture pixel where the footprint centre (on the ground) lands. Textures hold",
+        "## PX_PER_UNIT px per Blender unit; the game draws one Blender unit as 18 world px.",
+        f"const PX_PER_UNIT := {PX_PER_UNIT}.0",
+        "const ANCHORS := {",
+    ]
+    for k in sorted(info):
+        x, y = info[k]
+        lines.append(f'\t"{k}": Vector2({x:.1f}, {y:.1f}),')
+    lines.append("}")
+    with open(os.path.join(OUT, "sprite_info.gd"), "w", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main():
+    for d in (OUT, PREVIEW, TMP):
+        os.makedirs(d, exist_ok=True)
+    only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    info = {}
+    path = os.path.join(OUT, "sprite_info.gd")
+    if only and os.path.exists(path):  # partial render: keep the other anchors
+        for line in open(path):
+            if line.strip().startswith('"'):
+                k = line.split('"')[1]
+                nums = line.split("(")[1].split(")")[0].split(",")
+                info[k] = (float(nums[0]), float(nums[1]))
+    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0)}
+    for name, build in BUILDINGS.items():
+        if only and name not in only:
+            continue
+        tiles = []
+        render_building(name, build, *sizes[name], info, tiles)
+        save_preview(tiles, os.path.join(PREVIEW, f"{name}_building_preview.png"))
+    if not only or "crystal" in only:
+        tiles = []
+        render_crystals(info, tiles)
+        save_preview(tiles, os.path.join(PREVIEW, "crystal_preview.png"))
+    write_info(info)
+    print("DONE")
+
+
+main()
