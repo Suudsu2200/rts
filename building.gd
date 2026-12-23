@@ -43,6 +43,14 @@ var rally_point := Vector2.ZERO
 var rally_mineral = null   # trained workers gather from this field
 var _hit_flash := 0.0      # 1 right after taking damage, fades fast
 
+# Defensive buildings (a "damage" in their stats): what they're shooting at.
+var target = null
+var kills := 0
+var _cooldown := 0.0
+var _retarget := 0.0
+var _land := -1.0          # seconds until the arrow in flight lands (for its sound)
+var _land_at := Vector2.ZERO
+
 var selected := false:
 	set(value):
 		selected = value
@@ -97,6 +105,41 @@ func can_train() -> bool:
 	return not constructing and (not info().trains.is_empty() or not info().get("researches", []).is_empty())
 
 
+func can_attack() -> bool:
+	return not constructing and info().has("damage")
+
+
+## Watchtowers: keep shooting the target while it's in range and visible, otherwise pick the
+## nearest enemy in range (units before buildings), like an idle unit would.
+func _defend(delta: float) -> void:
+	var t := info()
+	_cooldown -= delta
+	_retarget -= delta
+	if _land >= 0.0:
+		_land -= delta
+		if _land < 0.0:
+			game.on_building_shot_landed(self, _land_at)
+	if target != null and (not game.is_valid_target(target) or game.gap(self, target) > t.range \
+			or not game.can_target(self, target) or (target.is_building and _retarget <= 0.0)):
+		target = null  # (a building target is dropped now and then in case a unit has come along)
+	if target == null and _retarget <= 0.0:
+		_retarget = 0.3
+		target = game.find_enemy_target(self, t.range)
+	if target == null or _cooldown > 0.0:
+		return
+	if not game.terrain.has_los(position, target.position, 0.0, true):
+		target = null
+		return
+	_cooldown = t.cooldown
+	_land = t.shot_time
+	var to: Vector2 = target.position - position
+	_land_at = target.position if not target.is_building else position + to.limit_length(game.gap(self, target) + half)
+	game.on_building_fired(self, target, _land_at)
+	target.take_damage(t.damage, player_id)
+	if target.dead and not target.is_building:
+		kills += 1
+
+
 func take_damage(amount: float, attacker_id: int) -> void:
 	if dead:
 		return
@@ -131,6 +174,8 @@ func _physics_process(delta: float) -> void:
 				game.on_building_complete(self)
 		else:
 			builder = null
+	elif can_attack():
+		_defend(delta)
 	elif not queue.is_empty():
 		train_progress += delta
 		if train_progress >= UnitTypes.item(queue[0]).time:

@@ -85,6 +85,12 @@ const BUILDINGS := {
 	"armory": {"name": "Armory", "desc": "Smiths and armorers. Researches upgrades for Swordsmen, Clerics and Archers.",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": [], "researches": ["tower_shield", "blessed_silver", "deadly_shot"], "key": "A", "requires": "barracks"},
+	## A building with damage / cooldown / range shoots at enemies like a unit (building.gd
+	## _defend); its arrows leave muzzle_height px above the footprint centre, shot_time to fly.
+	"watchtower": {"name": "Watchtower", "desc": "Base defense. Archers on its platform shoot at enemies in range.",
+		"hp": 400, "armor": 1, "size": 1, "cost": 125, "time": 35.0, "supply": 0, "sight": 300,
+		"trains": [], "key": "T", "requires": "barracks",
+		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 40.0},
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": [], "key": "W", "requires": "barracks"},
@@ -111,7 +117,7 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 ## runs out, so the blade connects on the hit frame.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
-const BUILD_ORDER := ["depot", "barracks", "hq", "tower", "armory"]
+const BUILD_ORDER := ["depot", "barracks", "hq", "tower", "armory", "watchtower"]
 
 ## Armory research: each improves one unit type, once per player, for its units already out and
 ## all to come. Units with an upgrade are drawn from their <sprite>_up sheets (art/blender

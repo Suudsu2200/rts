@@ -197,6 +197,12 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_rect(Rect2(at - Vector2(s, s * 0.8), Vector2(s * 2.0, s * 1.6)), col)
 			for i in 3:
 				c.draw_rect(Rect2(at + Vector2(-s * 0.75 + i * s * 0.55, 0.0), Vector2(s * 0.35, s * 0.6)), dark)
+		"watchtower":  # a narrow tower with a crenellated top
+			c.draw_rect(Rect2(at + Vector2(-s * 0.35, -s * 0.45), Vector2(s * 0.7, s * 1.45)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.65, -s * 0.85), Vector2(s * 1.3, s * 0.45)), col)
+			for k in 3:
+				c.draw_rect(Rect2(at + Vector2(-s * 0.65 + k * s * 0.5, -s * 1.1), Vector2(s * 0.3, s * 0.3)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.08, -s * 0.15), Vector2(s * 0.16, s * 0.4)), dark)
 		"armory":  # an anvil
 			c.draw_rect(Rect2(at + Vector2(-s, -s * 0.5), Vector2(s * 2.0, s * 0.45)), col)
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, -s * 0.5), at + Vector2(-s * 1.35, -s * 0.5), at + Vector2(-s, -s * 0.05)]), col)

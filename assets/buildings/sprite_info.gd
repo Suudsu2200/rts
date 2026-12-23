@@ -32,4 +32,8 @@ const ANCHORS := {
 	"tower_build0": Vector2(90.0, 92.4),
 	"tower_build1": Vector2(90.0, 155.4),
 	"tower_build2": Vector2(90.0, 214.4),
+	"watchtower": Vector2(45.0, 147.7),
+	"watchtower_build0": Vector2(45.0, 58.7),
+	"watchtower_build1": Vector2(45.0, 103.7),
+	"watchtower_build2": Vector2(45.0, 145.7),
 }

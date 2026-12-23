@@ -625,6 +625,19 @@ func _ai_tick(p: Player) -> void:
 	elif rax.size() >= 3 and has_building(p.id, "tower") and not mine_b.any(func(b): return b.type_id == "armory"):
 		_ai_build(p, "armory", workers)
 
+	# A Watchtower at each base, on the side facing the middle of the map.
+	if rax.size() >= 2 and not building_now.any(func(b): return b.type_id == "watchtower"):
+		for hq in hqs:
+			if mine_b.any(func(b): return b.type_id == "watchtower" and b.position.distance_to(hq.position) < 360.0):
+				continue
+			if p.minerals < UnitTypes.get_building("watchtower").cost + 50:
+				break
+			var spot = _ai_tower_spot(hq)
+			if spot != null:
+				var w = _ai_pick_builder(workers, terrain.cell_center(spot))
+				if w != null and order_build(w, "watchtower", spot):
+					break
+
 	# Armory upgrades, for whichever unit it fields most of first.
 	for arm in mine_b.filter(func(b): return b.type_id == "armory" and b.can_train() and b.queue.is_empty()):
 		var counts := {"deadly_shot": 0, "tower_shield": 0, "blessed_silver": 0}
@@ -777,6 +790,29 @@ func _ai_expansion_site(p: Player):
 		if d < best_d:
 			best_d = d
 			best = c
+	return best
+
+
+## A free cell 3-5 cells out from a Command Center toward the middle of the map, on its level.
+func _ai_tower_spot(hq):
+	var c: Vector2i = terrain.cell_of(hq.position)
+	var toward: Vector2 = (MAP_SIZE * 0.5 - hq.position).normalized()
+	var level := terrain.level_of(c)
+	var best = null
+	var best_score := -INF
+	for dy in range(-5, 6):
+		for dx in range(-5, 6):
+			var off := Vector2(dx, dy)
+			var r := off.length()
+			if r < 3.0 or r > 5.5:
+				continue
+			var cell := c + Vector2i(dx, dy)
+			if terrain.level_of(cell) != level or not can_place("watchtower", cell, 1):
+				continue
+			var score := off.normalized().dot(toward) - absf(r - 4.0) * 0.1
+			if score > best_score:
+				best_score = score
+				best = cell
 	return best
 
 
@@ -965,6 +1001,22 @@ func on_unit_working(u, at: Vector2) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
 		return
 	sfx.play("pick", u.position.lerp(at, 0.5))
+
+
+## A watchtower looses an arrow from its platform at `at`.
+func on_building_fired(b, _target, at: Vector2) -> void:
+	if b.player_id != HUMAN and not is_visible_at(b.position) and not is_visible_at(at):
+		return
+	sfx.play("bow", b.position)
+	var info: Dictionary = b.info()
+	var flight: float = info.shot_time
+	_effects.append({"kind": "arrow", "pos": b.position + Vector2(0, -info.muzzle_height), "to": at,
+			"flight": flight, "color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
+
+
+func on_building_shot_landed(b, at: Vector2) -> void:
+	if b.player_id == HUMAN or is_visible_at(at):
+		sfx.play("arrow_hit", at)
 
 
 func on_shot_landed(u, at: Vector2) -> void:
@@ -2198,7 +2250,7 @@ func _build_hud() -> void:
 
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
-		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory (Shift-click to place several)\n" \
+		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
 		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \

@@ -12,6 +12,9 @@ key, fill and rim lights) so they sit in the same world as the units and the for
   armory    a forge hall under a team roof with a tall stone chimney, an open smithy shed with
             glowing coals and bellows, and a yard with an anvil, an armor stand, a team shield,
             a weapon rack and a quench trough
+  watchtower  a defensive tower: a tapering stone shaft with arrow slits and a team banner, a
+            wooden fighting platform with shooting slits on top under a team roof and flag,
+            a door, a torch and a crate of arrows at its foot
   crystal   glowing blue crystal clusters on rock, CRYSTAL_VARIANTS layouts, each in three sizes
             (crystal_<v>_<s>, s = 0 full .. 2 nearly mined out)
 
@@ -647,6 +650,62 @@ def armor_stand(b, m, x, y):
     b.blob(m.steel, (x, y, 1.42), (0.11, 0.11, 0.05))
 
 
+def frustum(b, mat, cx, cy, z0, z1, w0, w1):
+    """A square tower shaft from width w0 at z0 tapering to w1 at z1."""
+    h0, h1 = w0 / 2, w1 / 2
+    v = [(cx - h0, cy - h0, z0), (cx + h0, cy - h0, z0), (cx + h0, cy + h0, z0), (cx - h0, cy + h0, z0),
+         (cx - h1, cy - h1, z1), (cx + h1, cy - h1, z1), (cx + h1, cy + h1, z1), (cx - h1, cy + h1, z1)]
+    return mesh(b, mat, v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]])
+
+
+def build_watchtower(b, g, m):
+    W, D = footprint(1)
+    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    ty, top = 0.15, 3.3
+    b.box(m.dark_stone, (0, ty, 0.25), (1.35, 1.35, 0.5), bevel=0.03)                # plinth
+    frustum(b, m.stone, 0, ty, 0.45, top, 1.22, 0.98)                                 # shaft
+    b.box(m.dark_stone, (0, ty, top + 0.06), (1.12, 1.12, 0.14), bevel=0.02)          # corbel band
+    front = ty - 0.49
+    # The fighting platform: a timber-framed plank gallery overhanging the shaft, with slits.
+    pz, pw, ph = top + 0.42, 1.5, 0.6
+    b.box(m.planks_floor, (0, ty, top + 0.15), (pw + 0.08, pw + 0.08, 0.08), bevel=0.01)
+    b.box(m.planks, (0, ty, pz), (pw, pw, ph), bevel=0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.box(m.timber, (sx * pw / 2, ty + sy * pw / 2, pz), (0.1, 0.1, ph + 0.04), bevel=0.01)
+            b.rod(m.timber, (sx * 0.5, ty + sy * 0.5, top - 0.25), (sx * pw / 2, ty + sy * pw / 2, top + 0.12), 0.035, verts=6)  # braces
+    for x in (-0.38, 0.0, 0.38):  # shooting slits on the front and sides
+        b.box(m.window, (x, ty - pw / 2 - 0.01, pz + 0.04), (0.08, 0.04, 0.3), bevel=0.0)
+        b.box(m.window, (-pw / 2 - 0.01, ty + x, pz + 0.04), (0.04, 0.08, 0.3), bevel=0.0)
+        b.box(m.window, (pw / 2 + 0.01, ty + x, pz + 0.04), (0.04, 0.08, 0.3), bevel=0.0)
+    b.box(m.timber, (0, ty - pw / 2 - 0.03, pz + ph / 2 - 0.04), (pw + 0.06, 0.06, 0.08), bevel=0.01)
+    # Roof on short posts over the gallery, a flag on top.
+    rz = pz + ph / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.rod(m.timber, (sx * 0.62, ty + sy * 0.62, rz), (sx * 0.62, ty + sy * 0.62, rz + 0.5), 0.04, verts=6)
+    pyramid(b, m.roof_y, (0, ty, rz + 0.48), pw / 2 + 0.04, 0.8)
+    flag(b, m, (0, ty, rz + 1.25), 0.7, w=0.5, h=0.3)
+    # Arrow slits and a banner on the shaft, a door at the foot.
+    for z in (1.55, 2.55):
+        w = 1.22 + (0.98 - 1.22) * (z - 0.45) / (top - 0.45)
+        b.box(m.window, (0.28, ty - w / 2 - 0.01, z), (0.07, 0.05, 0.32), bevel=0.0)
+    banner(b, m, -0.22, ty - 0.56, 2.65, w=0.3, h=0.75)
+    b.box(m.dark_stone, (0.22, front - 0.04, 0.5), (0.5, 0.1, 0.9), bevel=0.02)
+    b.box(m.wood, (0.22, front - 0.08, 0.45), (0.36, 0.05, 0.8), bevel=0.01)
+    b.box(m.iron, (0.22, front - 0.11, 0.6), (0.36, 0.02, 0.04), bevel=0.0)
+    torch(b, m, -0.25, front - 0.04, 0.95)
+    # A crate of arrows and a barrel at the foot.
+    crate(b, m, -0.62, front - 0.35, s=0.3, rot=0.3)
+    for k in range(5):
+        x = -0.68 + k * 0.03
+        b.rod(m.wood, (x, front - 0.36, 0.3), (x + 0.02, front - 0.38, 0.62), 0.01, verts=5)
+        b.box(m.white, (x + 0.02, front - 0.38, 0.6), (0.012, 0.04, 0.06), bevel=0.0)
+    barrel(b, m, 0.7, front - 0.3, r=0.14, h=0.38)
+    rects = [(0, ty, 1.22, 1.22)]
+    return rects, rects + [(0, ty, pw, pw)]
+
+
 def build_armory(b, g, m):
     W, D = footprint(2)
     g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
@@ -694,7 +753,7 @@ def build_armory(b, g, m):
 
 
 BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "tower": build_tower,
-             "armory": build_armory}
+             "armory": build_armory, "watchtower": build_watchtower}
 
 
 def build_crystals(b, m, rng, count_frac, scale):
@@ -1002,7 +1061,7 @@ def render_building(name, build, ortho, look_z, info, tiles):
             for cx, cy, w, d in rects:  # the floor inside the rising walls
                 b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
             # Building materials stacked on the site.
-            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2}[name])
+            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1}[name])
             px, py = W / 2 - 0.45, -D / 2 + 0.45
             for i in range(3):
                 b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
@@ -1058,7 +1117,7 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2), "armory": (10.0, 1.2)}
+    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2), "armory": (10.0, 1.2), "watchtower": (8.5, 2.6)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue

@@ -122,6 +122,10 @@ func _draw_building(b) -> void:
 	_text(Vector2(x, PAD + 60), "Health", 13, Color(1, 1, 1, 0.5))
 	_text(Vector2(x + 70, PAD + 60), "%d / %d  (armor %d)" % [ceili(b.hp), b.max_hp, b.armor], 13, Color.WHITE)
 
+	if info.has("damage"):
+		_text(Vector2(x + 260, PAD + 60), "Damage", 13, Color(1, 1, 1, 0.5))
+		_text(Vector2(x + 330, PAD + 60), "%d every %.1f s   range %d   kills %d" % [info.damage, info.cooldown, info.range, b.kills], 13, Color.WHITE)
+
 	if b.constructing:
 		_text(Vector2(x, PAD + 82), "Under construction  %d%%" % floori(b.build_progress * 100.0), 13, Color(0.95, 0.8, 0.3))
 		_draw_progress(Rect2(x, PAD + 90, 220, 8), b.build_progress, Color(0.95, 0.8, 0.3))
