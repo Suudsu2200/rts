@@ -211,9 +211,9 @@ func _physics_process(delta: float) -> void:
 		_run_ai(delta)
 	for e in _effects:
 		e.t += delta
-		if e.kind == "starfall" and not e.hit and e.t >= e.delay:
-			e.hit = true
+		if e.kind == "starfall" and e.hits < e.waves and e.t >= e.delay + e.hits * e.wave_gap:
 			_starfall_lands(e)
+			e.hits += 1
 	_effects = _effects.filter(func(e): return e.t < e.dur)
 
 	if _autotest_time > 0.0:
@@ -827,16 +827,19 @@ func on_cast_started(u, at: Vector2) -> void:
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
-	var stars := []
-	for i in 9:
-		var d: float = sqrt(randf()) * ab.radius * 0.85
-		stars.append([Vector2.from_angle(randf() * TAU) * Vector2(d, d * 0.8), randf_range(0.0, 0.28)])
+	var stars := []  # [offset, fall delay, wave]
+	for wave in ab.waves:
+		for i in 5:
+			var d: float = sqrt(randf()) * ab.radius * 0.85
+			stars.append([Vector2.from_angle(randf() * TAU) * Vector2(d, d * 0.8), randf_range(0.0, 0.2), wave])
 	_effects.append({"kind": "starfall", "pos": at, "owner": u.player_id, "caster": u,
-			"radius": ab.radius, "damage": ab.damage, "delay": ab.delay, "hit": false,
-			"stars": stars, "color": ab.color, "t": 0.0, "dur": ab.delay + STARFALL_AFTER})
+			"radius": ab.radius, "damage": ab.damage / ab.waves, "delay": ab.delay,
+			"waves": ab.waves, "wave_gap": ab.wave_gap, "hits": 0, "stars": stars, "color": ab.color,
+			"t": 0.0, "dur": ab.delay + (ab.waves - 1) * ab.wave_gap + STARFALL_AFTER})
 
 
-## The stars strike: every enemy unit in the circle takes the damage (buildings are spared).
+## A wave of stars strikes: every enemy unit in the circle takes the wave's damage (buildings
+## are spared).
 func _starfall_lands(e: Dictionary) -> void:
 	var caster = e.caster if is_valid_target(e.caster) else null
 	for o in units_near(e.pos, e.radius + 20.0):
@@ -846,8 +849,8 @@ func _starfall_lands(e: Dictionary) -> void:
 		if o.dead and caster != null:
 			caster.kills += 1
 	if e.owner == HUMAN or is_visible_at(e.pos):
-		sfx.play("starfall", e.pos)
-		_add_sparks(e.pos, e.color, 22, 0.8, e.radius * 1.6)
+		sfx.play("starfall", e.pos, 1.0 + 0.06 * e.hits)  # each wave a touch higher
+		_add_sparks(e.pos, e.color, 12, 0.7, e.radius * 1.5)
 
 
 ## Bright motes bursting out from `pos` and fading (orb impacts, Starfall).
@@ -1024,7 +1027,7 @@ func card_buttons() -> Array:
 			if not casters.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.starfall
 				var ready := casters.filter(func(u): return u.ability_ready())
-				var sf := _btn("starfall", ab.key, "Starfall: stars rain on every foe in the circle (%d damage, %d s cooldown)" % [ab.damage, ab.cooldown], "starfall", not ready.is_empty())
+				var sf := _btn("starfall", ab.key, "Starfall: %d waves of stars rain on every foe in the circle (%d damage each, %d s cooldown)" % [ab.waves, ab.damage / ab.waves, ab.cooldown], "starfall", not ready.is_empty())
 				if ready.is_empty():
 					sf.cool = casters.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = sf
@@ -1733,15 +1736,17 @@ func _draw_orb(e: Dictionary) -> void:
 		overlay.draw_circle(at, 2.0, Color(1, 1, 1, 0.95))
 
 
-## Starfall: a rune circle turns and brightens on the ground (the warning), stars streak down
-## out of the sky in its last moments, then a violet blast and a fading scorch ring.
+## Starfall: a rune circle turns and brightens on the ground (the warning), then stars streak
+## down out of the sky in waves; each wave ends in a violet blast and a fading scorch ring. The
+## circle stays up until the last wave has landed, so you can see where it's still dangerous.
 func _draw_starfall(e: Dictionary) -> void:
 	var c: Color = e.color
 	var r: float = e.radius
 	var z := 1.0 / camera.zoom.x
 	var squash := Vector2(1.0, 0.8)
-	if e.t < e.delay:
-		var w: float = e.t / e.delay  # 0..1 through the warning
+	var last_land: float = e.delay + (e.waves - 1) * e.wave_gap
+	if e.t < last_land:
+		var w: float = minf(e.t / e.delay, 1.0)  # 0..1 through the warning
 		var spin: float = e.t * 1.6
 		overlay.draw_set_transform(e.pos, 0.0, squash)
 		overlay.draw_circle(Vector2.ZERO, r, Color(c, 0.08 + 0.12 * w))
@@ -1756,30 +1761,35 @@ func _draw_starfall(e: Dictionary) -> void:
 			var a0 := spin * -0.4 + k * TAU / 5.0 - PI / 2.0
 			overlay.draw_line(Vector2.from_angle(a0) * r * 0.55, Vector2.from_angle(a0 + TAU * 2.0 / 5.0) * r * 0.55, Color(c, 0.25 + 0.4 * w), 1.4)
 		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# The stars: each falls along a slant from high above, landing just as the delay ends.
-		for st in e.stars:
-			var fall_t: float = e.delay - 0.35 - st[1] * 0.5
-			var f: float = (e.t - fall_t) / 0.35
-			if f <= 0.0 or f >= 1.0:
-				continue
-			var land: Vector2 = e.pos + st[0]
-			var sky := land + Vector2(-90.0, -320.0)
-			var head := sky.lerp(land, f * f)
-			var tail := sky.lerp(land, maxf(f * f - 0.25, 0.0))
-			overlay.draw_line(tail, head, Color(c, 0.4), 4.0 + z)
-			overlay.draw_line(tail.lerp(head, 0.5), head, Color(1.0, 0.95, 1.0, 0.9), 1.8)
-			overlay.draw_circle(head, 2.6, Color(1, 1, 1, 0.95))
-		return
-	var k: float = (e.t - e.delay) / STARFALL_AFTER
-	var flash := maxf(1.0 - k * 4.0, 0.0)
-	overlay.draw_set_transform(e.pos, 0.0, squash)
-	overlay.draw_circle(Vector2.ZERO, r * (0.6 + 0.5 * k), Color(c.lightened(0.4), 0.55 * flash))
-	overlay.draw_circle(Vector2.ZERO, r * 0.5 * (1.0 - k), Color(1, 1, 1, 0.8 * flash))
-	overlay.draw_arc(Vector2.ZERO, r * (0.9 + 0.5 * k), 0.0, TAU, 48, Color(c, 0.8 * (1.0 - k)), 3.0 * (1.0 - k) + z)
-	overlay.draw_circle(Vector2.ZERO, r * 0.95, Color(0.12, 0.05, 0.2, 0.25 * (1.0 - k)))  # scorch
+	# The stars: each falls along a slant from high above, landing with its wave.
 	for st in e.stars:
-		overlay.draw_circle(st[0] / squash, 3.0 + 6.0 * (1.0 - k), Color(c.lightened(0.3), 0.6 * (1.0 - k)))
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var land_t: float = e.delay + st[2] * e.wave_gap
+		var fall_t: float = land_t - 0.35 - st[1] * 0.4
+		var f: float = (e.t - fall_t) / (land_t - fall_t)
+		if f <= 0.0 or f >= 1.0:
+			continue
+		var land: Vector2 = e.pos + st[0]
+		var sky := land + Vector2(-90.0, -320.0)
+		var head := sky.lerp(land, f * f)
+		var tail := sky.lerp(land, maxf(f * f - 0.25, 0.0))
+		overlay.draw_line(tail, head, Color(c, 0.4), 4.0 + z)
+		overlay.draw_line(tail.lerp(head, 0.5), head, Color(1.0, 0.95, 1.0, 0.9), 1.8)
+		overlay.draw_circle(head, 2.6, Color(1, 1, 1, 0.95))
+	# Each wave's blast.
+	for wave in e.waves:
+		var k: float = (e.t - e.delay - wave * e.wave_gap) / STARFALL_AFTER
+		if k < 0.0 or k >= 1.0:
+			continue
+		var flash := maxf(1.0 - k * 4.0, 0.0)
+		overlay.draw_set_transform(e.pos, 0.0, squash)
+		overlay.draw_circle(Vector2.ZERO, r * (0.6 + 0.5 * k), Color(c.lightened(0.4), 0.45 * flash))
+		overlay.draw_circle(Vector2.ZERO, r * 0.4 * (1.0 - k), Color(1, 1, 1, 0.7 * flash))
+		overlay.draw_arc(Vector2.ZERO, r * (0.9 + 0.5 * k), 0.0, TAU, 48, Color(c, 0.7 * (1.0 - k)), 2.5 * (1.0 - k) + z)
+		overlay.draw_circle(Vector2.ZERO, r * 0.95, Color(0.12, 0.05, 0.2, 0.15 * (1.0 - k)))  # scorch
+		for st in e.stars:
+			if st[2] == wave:
+				overlay.draw_circle(st[0] / squash, 3.0 + 6.0 * (1.0 - k), Color(c.lightened(0.3), 0.6 * (1.0 - k)))
+		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 const MARK_TIME := 0.9

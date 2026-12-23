@@ -47,7 +47,7 @@ const TYPES := {
 	## shot_style "orb": a slow homing orb; its damage lands when the orb does.
 	## cast: the animation for his ability, cast_frames over cast_time seconds; the spell is
 	## released cast_hit of the way in.
-	"mage": {"name": "Mage", "desc": "A floating wizard. Slow and frail, but his arcane orbs hit hard. Starfall (F): stars rain on every foe in an area.",
+	"mage": {"name": "Mage", "desc": "A floating wizard. Slow and frail, but his arcane orbs hit hard. Starfall (F): three waves of stars rain on every foe in an area.",
 		"hp": 40, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
 		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
 		"sprite": "mage", "sprite_scale": 1.1, "muzzle": Vector3(1.1, 0.19, 0.85), "hover": true,
@@ -60,11 +60,13 @@ const TYPES := {
 }
 
 ## Activated abilities. range is how far from the caster's centre the spell can be aimed;
-## radius is the area hit; damage lands on enemy units (not buildings) delay seconds after the
-## rune circle appears, so a quick player can pull units out. cooldown is per caster.
+## radius is the area hit. damage is the total, split over `waves` strikes wave_gap seconds
+## apart; the first lands on enemy units (not buildings) delay seconds after the rune circle
+## appears, so a quick player can pull units out, and units that get out between waves take
+## less. cooldown is per caster.
 const ABILITIES := {
 	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 45.0,
-		"delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
+		"waves": 3, "wave_gap": 0.35, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 }
 
 ## size is the footprint in map cells (40 px). supply is what the finished building provides.
