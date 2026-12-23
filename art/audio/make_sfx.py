@@ -823,39 +823,10 @@ def gnaw(rng, v):
     return m.buf
 
 
-def sling(rng, v):
-    """A Slinger lets fly: the whirr of the sling and a snap of leather."""
-    m = Mix(0.22)
-    n = n_of(0.18)
-    t = taxis(n)
-    whirr = biquad(noise(rng, n), "bp", 700 + 60 * v, q=3) * (0.5 + 0.5 * np.sin(2 * np.pi * 22 * t) ** 2)
-    m.add(whirr * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.08), 0.0, 0.8)
-    ns = n_of(0.02)
-    m.add(drive(biquad(noise(rng, ns), "hp", 2500) * env(ns, 0.004, 0.0) * 2.0, 2.0), 0.12, 0.6)
-    return m.buf
 
 
-def sling_hit(rng, v):
-    """The stone strikes: a dull crack of stone on bone or wood."""
-    m = Mix(0.15)
-    n = n_of(0.1)
-    m.add(drive(osc(glide(260 + 30 * v, 120, 0.02, n), n) * env(n, 0.03, 0.0), 2.0), 0.0, 0.6)
-    nc = n_of(0.02)
-    m.add(biquad(noise(rng, nc), "bp", 1500, q=1.0) * env(nc, 0.005, 0.0) * 2.0, 0.0, 0.7)
-    return m.buf
 
 
-def shade_claw(rng, v):
-    """A Shade rakes: a cold rush of breath and a hollow, ghostly hiss that rings off into a
-    breathy whisper."""
-    m = Mix(0.35)
-    n = n_of(0.28)
-    t = taxis(n)
-    hiss = biquad(noise(rng, n), "bp", glide(4000, 1500 + 100 * v, 0.06, n), q=4)
-    m.add(hiss * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.07) * 1.5, 0.0, 0.6)
-    tone = fm(glide(330 + 20 * v, 220, 0.1, n), 1.41, 2.0, n, 0.1)
-    m.add(tone * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.1), 0.0, 0.25)
-    return reverb(m.buf, rng, 0.4, 0.3, bright=5000)
 
 
 def brood_spit(rng, v):
@@ -879,6 +850,57 @@ def brood_hit(rng, v):
     th = taxis(nh)
     m.add(biquad(noise(rng, nh), "hp", 4000) * np.clip(th / 0.02, 0, 1) * np.exp(-th / 0.07) * 0.6, 0.02, 0.5)
     return m.buf
+
+
+def wildfire_throw(rng, v):
+    """A Wildfire hurls a gout of flame: a quick bright 'fwip' of fire, a flutter of flame
+    tearing through the air and a spit of sparks."""
+    m = Mix(0.3)
+    n = n_of(0.22)
+    t = taxis(n)
+    fwip = biquad(noise(rng, n), "bp", glide(900, 3200 + 150 * v, 0.06, n), q=1.6)
+    flutter = 1.0 + 0.6 * np.sin(t * math.tau * 38)
+    m.add(fwip * flutter * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.06) * 1.8, 0.0, 0.6)
+    m.add(biquad(noise(rng, n), "lp", 600) * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.05), 0.0, 0.4)
+    crackle(rng, m, 5, 0.01, 0.15, 0.3)
+    return m.buf
+
+
+def wildfire_hit(rng, v):
+    """The flame splashes: a soft whump and a hiss."""
+    m = Mix(0.25)
+    n = n_of(0.18)
+    t = taxis(n)
+    m.add(biquad(noise(rng, n), "lp", 400 + 1200 * np.exp(-t / 0.03)) * np.clip(t / 0.005, 0, 1) * np.exp(-t / 0.06) * 1.6, 0.0, 0.6)
+    m.add(biquad(noise(rng, n), "hp", 4500 + 200 * v) * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.07), 0.0, 0.2)
+    crackle(rng, m, 4, 0.01, 0.12, 0.25)
+    return m.buf
+
+
+def wildfire_flare(rng, v):
+    """A Wildfire flares for its last charge: a rising roar, like a gas fire catching all at once."""
+    m = Mix(0.6)
+    n = n_of(0.5)
+    t = taxis(n)
+    roar = biquad(noise(rng, n), "bp", 300 + 2500 * np.clip(t / 0.4, 0, 1) ** 0.7 + 60 * v, q=0.8)
+    m.add(drive(roar * np.clip(t / 0.08, 0, 1) * np.exp(-np.maximum(t - 0.3, 0) / 0.08) * 2.5, 2.0), 0.0, 0.6)
+    m.add(drive(osc(glide(55, 110, 0.35, n), n) * np.clip(t / 0.1, 0, 1) * np.exp(-np.maximum(t - 0.3, 0) / 0.08), 2.0), 0.0, 0.4)
+    crackle(rng, m, 10, 0.05, 0.45, 0.35)
+    return m.buf
+
+
+def wildfire_burst(rng, v):
+    """It reaches its foe and bursts: a hard boom, a blast of fire roaring out, crackles falling."""
+    m = Mix(0.7)
+    n = n_of(0.3)
+    t = taxis(n)
+    m.add(drive(osc(glide(120 + 8 * v, 38, 0.12, n), n) * np.exp(-t / 0.12), 3.0), 0.0, 0.9)    # boom
+    nb = n_of(0.5)
+    tb = taxis(nb)
+    blast = biquad(noise(rng, nb), "lp", 300 + 3500 * np.exp(-tb / 0.06))
+    m.add(drive(blast * np.clip(tb / 0.004, 0, 1) * np.exp(-tb / 0.14) * 2.5, 2.0), 0.0, 0.7)
+    crackle(rng, m, 14, 0.04, 0.6, 0.4)
+    return reverb(m.buf, rng, 0.4, 0.12, bright=3500)
 
 
 def hellbolt(rng, v):
@@ -986,12 +1008,13 @@ SOUNDS = {
     # The Abyssal Horde
     "cackle": (cackle, 2, None),
     "gnaw": (gnaw, 6, 0.15),
-    "sling": (sling, 5, 0.2),
-    "sling_hit": (sling_hit, 5, 0.14),
-    "shade_claw": (shade_claw, 5, 0.32),
     "brood_spit": (brood_spit, 4, 0.28),
     "brood_hit": (brood_hit, 4, 0.24),
     "hellbolt": (hellbolt, 5, 0.32),
+    "wildfire_throw": (wildfire_throw, 5, 0.22),
+    "wildfire_hit": (wildfire_hit, 5, 0.18),
+    "wildfire_flare": (wildfire_flare, 3, 0.5),
+    "wildfire_burst": (wildfire_burst, 3, 0.6),
     "hellbolt_hit": (hellbolt_hit, 5, 0.28),
     "offering_charge": (offering_charge, 2, 0.8),
     "offering": (offering, 3, 0.8),

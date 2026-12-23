@@ -206,10 +206,10 @@ const TYPES := {
 		"attack": "drudge_work", "attack_frames": 8, "attack_time": 1.07, "attack_hit": 0.45,
 		"attack_sound": "clank",
 		"cost": 40, "time": 10.0, "supply": 1, "key": "S"},
-	## batch: how many come out per training. life: seconds before it drops dead by itself
-	## (timed life; no supply, so swarms of them don't block an army).
-	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail, and rot away after 50 s: spend them. Use no supply.",
-		"race": "abyssal", "batch": 3, "life": 50.0,
+	## batch: how many come out per training. decay: once it has been hurt it rots, losing this
+	## much health a second until it dies (no supply, so swarms of them don't block an army).
+	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail. Once wounded, the wound festers: it rots away, losing 2 health a second. Use no supply.",
+		"race": "abyssal", "batch": 3, "decay": 2.0,
 		"hp": 35, "armor": 0, "damage": 6, "cooldown": 0.8, "range": 4, "speed": 125, "sight": 200,
 		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
 		"sprite": "gnawer", "sprite_scale": 1.3,
@@ -217,29 +217,24 @@ const TYPES := {
 		"attack": "gnawer_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
 		"attack_sound": "gnaw",
 		"cost": 75, "time": 20.0, "supply": 0, "key": "G"},
-	"slinger": {"name": "Goblin Slinger", "desc": "A scrawny goblin with a sling. Cheap and frail, but there are always more of them.",
-		"race": "abyssal",
-		"hp": 42, "armor": 0, "damage": 7, "cooldown": 0.9, "range": 130, "speed": 92, "sight": 240,
-		"radius": 8, "shape": "round", "barrel": [1.0, 0.35, 1],
-		"sprite": "slinger", "sprite_scale": 1.15, "muzzle": Vector3(0.4, -0.2, 1.4),
-		"walk": "slinger_walk", "walk_frames": 8, "walk_stride": 0.685,
-		"attack": "slinger_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.55,
-		"shot_style": "orb", "shot_time": 0.22, "shot_color": Color(0.45, 0.4, 0.35),
-		"attack_sound": "sling", "impact_sound": "sling_hit",
-		"cost": 40, "time": 14.0, "supply": 1, "key": "L"},
-	## phasing: slips through other units. lifesteal: heals this fraction of the damage it deals.
-	"shade": {"name": "Shade", "desc": "A wraith of living shadow. Drifts through other units and drinks the life of what it claws: heals half the damage it deals.",
-		"race": "abyssal", "requires": "altar", "phasing": true, "lifesteal": 0.5,
-		"hp": 100, "armor": 0, "damage": 12, "cooldown": 1.0, "range": 6, "speed": 112, "sight": 240,
+	## rush: when it would die (or on Immolate) it flares up instead: rush_hp health, rush_time
+	## seconds, rush_speed times as fast, charging the nearest enemy unit. Reaching it, it bursts
+	## for blast damage within blast_radius; killed on the way, it just gutters out.
+	"wildfire": {"name": "Wildfire", "desc": "A flame elemental called up from the pit. Hurls fire. When it falls, or on Immolate (E), it flares up and charges the nearest foe for 2 s, bursting in a blast of fire if it gets there; killed before then, it gutters out.",
+		"race": "abyssal", "ability": "immolate",
+		"hp": 140, "armor": 0, "damage": 12, "cooldown": 1.3, "range": 130, "speed": 88, "sight": 250,
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.4, 1],
-		"sprite": "shade", "sprite_scale": 1.2, "hover": true,
-		"walk": "shade_walk", "walk_frames": 8, "walk_stride": 0.0,
-		"attack": "shade_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.5,
-		"attack_sound": "shade_claw",
-		"cost": 100, "time": 26.0, "supply": 2, "key": "H"},
-	## brood: what crawls out where its spit lands (a timed unit, at most brood_max per mother alive).
-	"broodmother": {"name": "Broodmother", "desc": "A bloated spider-thing from the deep pits. Slow and tough; spits ichor, and a Broodling crawls out wherever it lands.",
-		"race": "abyssal", "brood": "broodling", "brood_max": 4,
+		"sprite": "wildfire", "sprite_scale": 1.55, "portrait_scale": 0.8, "muzzle": Vector3(0.5, -0.3, 1.2), "hover": true,
+		"walk": "wildfire_walk", "walk_frames": 8, "walk_stride": 0.0,
+		"attack": "wildfire_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.5,
+		"shot_style": "orb", "shot_time": 0.25, "shot_color": Color(1.0, 0.5, 0.1),
+		"attack_sound": "wildfire_throw", "impact_sound": "wildfire_hit",
+		"rush_hp": 60.0, "rush_time": 2.0, "rush_speed": 2.0, "blast": 45.0, "blast_radius": 60.0,
+		"cost": 125, "time": 28.0, "supply": 2, "key": "W"},
+	## infest: its spit festers in what it hits for this many seconds; anything (but a minion)
+	## that dies festering bursts into infest_count of infest_spawn for the Broodmother's side.
+	"broodmother": {"name": "Broodmother", "desc": "A bloated spider-thing from the deep pits. Slow and tough; spits festering ichor. Anything that dies within 4 s of a hit (but a Spiderling) bursts open, and two Spiderlings crawl out.",
+		"race": "abyssal", "infest": 4.0, "infest_spawn": "broodling", "infest_count": 2,
 		"hp": 360, "armor": 1, "damage": 16, "cooldown": 2.0, "range": 140, "speed": 62, "sight": 280,
 		"radius": 15, "shape": "round", "barrel": [1.5, 0.6, 1],
 		"sprite": "broodmother", "sprite_scale": 0.8, "muzzle": Vector3(0.75, 0.0, 0.5), "portrait_scale": 0.8,
@@ -248,8 +243,9 @@ const TYPES := {
 		"shot_style": "orb", "shot_time": 0.45, "shot_color": Color(0.4, 0.95, 0.1),
 		"attack_sound": "brood_spit", "impact_sound": "brood_hit",
 		"cost": 225, "time": 45.0, "supply": 4, "key": "B"},
-	"broodling": {"name": "Broodling", "desc": "A Broodmother's spawn: a skittering little biter that lives 12 s.",
-		"race": "abyssal", "life": 12.0,
+	## minion: a summoned thing, not a real unit (nothing bursts out of it; it lives 12 s).
+	"broodling": {"name": "Spiderling", "desc": "A Broodmother's spawn: a skittering little biter that lives 12 s.",
+		"race": "abyssal", "life": 12.0, "minion": true,
 		"hp": 22, "armor": 0, "damage": 4, "cooldown": 0.7, "range": 4, "speed": 130, "sight": 180,
 		"radius": 5, "shape": "round", "barrel": [1.0, 0.4, 1],
 		"sprite": "broodmother", "sprite_scale": 1.0,
@@ -352,6 +348,8 @@ const ABILITIES := {
 	## The Hellpriest's Blood Offering: aimed at one of your own units (within pick px of the
 	## point). It dies, and every one of your units within radius px of it flies into a Bloodlust
 	## for `time` seconds: haste faster attacks, speed faster movement.
+	## The Wildfire's Immolate: it flares up and charges at once (see "rush" on the Wildfire).
+	"immolate": {"name": "Immolate", "key": "E", "cooldown": 0.0, "color": Color(1.0, 0.5, 0.1)},
 	"offering": {"name": "Blood Offering", "key": "F", "range": 170.0, "radius": 130.0, "pick": 40.0,
 		"time": 10.0, "haste": 0.5, "speed": 0.3, "cooldown": 15.0, "color": Color(1.0, 0.12, 0.08)},
 }
@@ -430,19 +428,19 @@ const BUILDINGS := {
 		"race": "abyssal",
 		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 20.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
-	"warren": {"name": "Goblin Warren", "desc": "A burrowed mound. Trains Gnawers (three to a litter), Goblin Slingers, and Shades once there's a Blood Altar; researches Rabid Fangs.",
+	"warren": {"name": "Goblin Warren", "desc": "A burrowed mound. Trains Gnawers (three to a litter); researches Rabid Fangs.",
 		"race": "abyssal",
 		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
-		"trains": ["gnawer", "slinger", "shade"], "researches": ["rabidfangs"], "key": "W"},
+		"trains": ["gnawer"], "researches": ["rabidfangs"], "key": "W"},
 	"bonespire": {"name": "Bone Spire", "desc": "Base defense. Hurls bone shards at enemies in range.",
 		"race": "abyssal", "requires": "warren",
 		"hp": 380, "armor": 1, "size": 1, "cost": 125, "time": 32.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T",
 		"damage": 11, "cooldown": 1.0, "range": 175, "shot_time": 0.14, "muzzle_height": 48.0},
-	"altar": {"name": "Blood Altar", "desc": "A stepped dais running with blood. Trains Hellpriests; researches Death Frenzy and the Infernal Pact.",
+	"altar": {"name": "Blood Altar", "desc": "A stepped dais running with blood. Calls up Wildfires and trains Hellpriests; researches Death Frenzy and the Infernal Pact.",
 		"race": "abyssal", "requires": "warren",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
-		"trains": ["hellpriest"], "researches": ["deathfrenzy", "infernal_pact"], "key": "A"},
+		"trains": ["wildfire", "hellpriest"], "researches": ["deathfrenzy", "infernal_pact"], "key": "A"},
 	"nest": {"name": "Brood Nest", "desc": "A heap of webbed rubble full of glowing eggs. Trains Broodmothers.",
 		"race": "abyssal", "requires": "altar",
 		"hp": 900, "armor": 1, "size": 2, "cost": 200, "time": 50.0, "supply": 0, "sight": 260,
@@ -515,8 +513,8 @@ const UPGRADES := {
 	"ironbark": {"name": "Ironbark", "effect": "Treefolk are plated in iron-hard bark: +2 armor and +60 health.",
 		"race": "faedrel", "unit": "treant", "armor": 2, "hp": 60, "cost": 175, "time": 75.0, "key": "I"},
 	## The Abyssal Horde's. life: seconds added to a timed unit's life.
-	"rabidfangs": {"name": "Rabid Fangs", "effect": "Gnawers froth with rabies: +2 damage and they live 15 s longer. Their eyes burn brighter.",
-		"race": "abyssal", "unit": "gnawer", "visual": false, "damage": 2, "life": 15.0, "cost": 100, "time": 50.0, "key": "R"},
+	"rabidfangs": {"name": "Rabid Fangs", "effect": "Gnawers froth with rabies: +2 damage and +10 health. Their eyes burn brighter.",
+		"race": "abyssal", "unit": "gnawer", "visual": false, "damage": 2, "hp": 10, "cost": 100, "time": 50.0, "key": "R"},
 	## frenzy: whenever one of your units is slain by a foe, your units within frenzy_range px of
 	## it fly into a Bloodlust for frenzy seconds.
 	"deathfrenzy": {"name": "Death Frenzy", "effect": "Whenever one of your units is slain, your units close by fly into a Bloodlust for 3 s.",

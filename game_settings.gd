@@ -30,11 +30,11 @@ const RACES := {
 	"abyssal": {
 		"name": "Abyssal",
 		"tagline": "The Horde Below",
-		"desc": "Goblins, shades and monstrous vermin, whipped on by their demon overlords. The Horde throws a Drudge into the pit for every building it summons, floods the field with litters of Gnawers and Broodlings that rot away in moments, and its Hellpriests offer up their own for a Bloodlust. Three Hellpriests sworn to the Infernal Pact can summon a Baloth.",
+		"desc": "Goblins, fire spirits and monstrous vermin, whipped on by their demon overlords. The Horde throws a Drudge into the pit for every building it summons, floods the field with litters of plague rats, hurls Wildfires that charge in a blaze when they fall, and its Hellpriests offer up their own for a Bloodlust. Three Hellpriests sworn to the Infernal Pact can summon a Baloth.",
 		"traits": ["Summoned, not built: each building costs a Drudge's life",
-				"Swarms of cheap, short-lived Gnawers and Broodlings",
+				"Rat swarms, Spiderlings bursting from the dead, Wildfires that blow up",
 				"Blood Offering, Death Frenzy and the Baloth of the Pact"],
-		"roster": ["drudge", "gnawer", "slinger", "shade", "hellpriest", "broodmother", "baloth"],
+		"roster": ["drudge", "gnawer", "wildfire", "hellpriest", "broodmother", "baloth"],
 		"crest": [Color(0.32, 0.05, 0.04), Color(1.0, 0.4, 0.1)],
 	},
 }

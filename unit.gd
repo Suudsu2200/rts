@@ -143,8 +143,13 @@ var _held := 0.0            # seconds left held fast by Entangle's roots (can't 
 var rooted := false         # a Treefolk with its roots sunk in (Root): can't move, tougher
 var life := 0.0            # Abyssal timed units: seconds left before it drops dead (0: no limit)
 var life_max := 0.0
-var lifesteal := 0.0       # heals this fraction of the damage it deals (the Shade)
-var brood_of = null        # a Broodling: the Broodmother whose spit it crawled out of
+var decay := 0.0           # Gnawers: health lost a second once wounded (0: never rots)
+var _rotting := false      # wounded, so the decay has set in
+var rush_left := 0.0       # Wildfire: seconds left in its last flaming charge (> 0 while charging)
+var _rushed := false       # it has had its charge (the next death is the real one)
+var _spent := false        # dying on purpose (burst or burnt out): no charge
+var _infested := 0.0       # seconds left festering with a Broodmother's ichor
+var infest_by := -1        # the player whose Spiderlings burst out if it dies festering
 var _bloodlust := 0.0      # seconds left in a Bloodlust (Blood Offering, Death Frenzy)
 var _bloodlust_haste := 0.0
 var _bloodlust_speed := 0.0
@@ -259,6 +264,8 @@ func speed_now() -> float:
 		k *= 1.0 + UnitTypes.BLOOM_SPEED
 	if _bloodlust > 0.0:
 		k *= 1.0 + _bloodlust_speed
+	if rush_left > 0.0:
+		k *= UnitTypes.get_type(type_id).rush_speed
 	return speed * k
 
 
@@ -303,7 +310,7 @@ func set_type(id: String) -> void:
 	bloom_aura = t.get("bloom_aura", 0.0)
 	life = t.get("life", 0.0)
 	life_max = life
-	lifesteal = t.get("lifesteal", 0.0)
+	decay = t.get("decay", 0.0)
 	phasing = t.get("phasing", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
@@ -596,14 +603,62 @@ func take_damage(amount: float, attacker_id: int) -> void:
 		return
 	var a: float = armor + (game.bloom_bonus(player_id, "bloom_armor") if _on_bloom else 0.0)
 	hp -= UnitTypes.hit_damage(amount, a)
+	if decay > 0.0:
+		_rotting = true  # the wound festers
 	_hit_flash = 1.0
 	_retarget = minf(_retarget, 0.05)  # hit: look round for who's doing it straight away
 	if hp <= 0.0:
 		die(attacker_id)
 
 
+## A Broodmother's ichor: festering for `time` s; dying meanwhile, it bursts into her Spiderlings.
+func infest(time: float, by: int) -> void:
+	if dead:
+		return
+	_infested = maxf(_infested, time)
+	infest_by = by
+
+
+## Wildfire: flare up and charge the nearest foe (on Immolate, or when it would have died).
+func start_rush() -> void:
+	if dead or _rushed or not UnitTypes.get_type(type_id).has("rush_hp"):
+		return
+	var t := UnitTypes.get_type(type_id)
+	_rushed = true
+	rush_left = t.rush_time
+	hp = t.rush_hp
+	_stunned = 0.0
+	clear_queue()
+	order = Order.IDLE
+	target = game.nearest_enemy_unit(self, 700.0)
+	game.on_rush_started(self)
+
+
+## The charge, every tick: run at the target and burst on contact; burn out when time's up.
+func _rush_tick(delta: float) -> void:
+	rush_left -= delta
+	if rush_left <= 0.0:
+		_spent = true
+		game.on_rush_fizzled(self)
+		die(-1)
+		return
+	if not game.is_valid_target(target) or target.is_building:
+		target = game.nearest_enemy_unit(self, 700.0)
+	if target == null:
+		return
+	if position.distance_to(target.position) <= radius + target.radius + 6.0:
+		_spent = true
+		game.wildfire_burst(self)
+		die(-1)
+		return
+	_navigate(target.position, delta)
+
+
 func die(killer_id: int) -> void:
 	if dead:
+		return
+	if not _rushed and not _spent and UnitTypes.get_type(type_id).has("rush_hp"):
+		start_rush()  # a Wildfire doesn't go out: it flares up and charges
 		return
 	clear_queue()
 	_stop_work()
@@ -649,11 +704,21 @@ func _physics_process(delta: float) -> void:
 			game.on_unit_expired(self)
 			die(-1)  # its time is up: it crumbles away
 			return
+	if _rotting and not (game.invincible and player_id == game.HUMAN):
+		hp -= decay * delta
+		if hp <= 0.0:
+			die(-1)  # rotted away
+			return
+	_infested = maxf(_infested - delta, 0.0)
 	if _bloodlust > 0.0:
 		_bloodlust = maxf(_bloodlust - delta, 0.0)
 		if _bloodlust <= 0.0:
 			_bloodlust_haste = 0.0
 			_bloodlust_speed = 0.0
+	if rush_left > 0.0:
+		_rush_tick(delta)
+		queue_redraw()
+		return  # charging: nothing else matters
 	if _stunned > 0.0:
 		_stunned = maxf(_stunned - delta, 0.0)
 		queue_redraw()
@@ -984,9 +1049,6 @@ func _engage(delta: float) -> void:
 		var smash_at: Vector2 = target.position
 		var dealt: float = attack_damage(target)
 		target.take_damage(dealt, player_id)
-		if lifesteal > 0.0:
-			hp = minf(hp + UnitTypes.hit_damage(dealt, target.armor) * lifesteal, max_hp)
-			game.on_lifesteal(self, target)
 		if slow > 0.0 and not target.is_building:
 			target.apply_slow(slow, slow_time)
 		if target.dead and not target.is_building:
@@ -1008,9 +1070,9 @@ func _land_orb() -> void:
 		for o in game.units_near(_shot_to, info.splash + 20.0):
 			if o.player_id != player_id and not o.dead and o.position.distance_to(_shot_to) <= info.splash + o.radius:
 				o.ignite(info.burn_dps, info.burn_time, player_id)
+	if info.has("infest") and not t.is_building:
+		t.infest(info.infest, player_id)  # before the hit, so a killing blow bursts it
 	t.take_damage(attack_damage(t), player_id)
-	if info.has("brood"):
-		game.spawn_brood(self, _shot_to)  # a Broodling crawls out of the ichor
 	if t.dead and not t.is_building:
 		kills += 1
 	if info.has("bounce") and bounces > 0:
@@ -1222,6 +1284,29 @@ func _draw_abyssal(body: Vector2) -> void:
 			var ph := fposmod(now * 1.3 + k / 3.0 + _hover_phase, 1.0)
 			var p := body + Vector2(sin(k * 2.1 + _hover_phase) * radius * 0.8, radius * 0.3 - ph * radius * 2.0)
 			draw_circle(p, 1.6 * (1.0 - ph) + 0.5, Color(1.0, 0.1, 0.05, 0.9 * (1.0 - ph)))
+	if _rotting:  # festering: sickly green drips
+		for k in 2:
+			var ph := fposmod(now * 1.1 + k * 0.5 + _hover_phase, 1.0)
+			draw_circle(body + Vector2((k - 0.5) * radius * 0.8, -radius * 0.2 + ph * radius * 0.9), 1.4 * (1.0 - ph) + 0.4, Color(0.55, 0.75, 0.1, 0.85 * (1.0 - ph)))
+	if _infested > 0.0:  # webbed with green ichor: a pulsing ring and threads
+		var a := 0.45 + 0.25 * sin(now * 7.0 + _hover_phase)
+		draw_set_transform(Vector2(0, radius * 0.3), 0.0, Vector2(1.0, 0.6))
+		draw_arc(Vector2.ZERO, radius * 1.2, 0.0, TAU, 18, Color(0.45, 1.0, 0.1, a), 1.5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for k in 4:
+			var ang := k * TAU / 4.0 + _hover_phase
+			draw_line(body, body + Vector2(cos(ang), sin(ang) * 0.6) * radius * 1.2, Color(0.6, 1.0, 0.3, a * 0.6), 1.0)
+	if rush_left > 0.0:  # flaring: a roaring blaze round it and a fuse ring burning down
+		var frac := clampf(rush_left / UnitTypes.get_type(type_id).rush_time, 0.0, 1.0)
+		draw_circle(body, radius * (1.5 + 0.2 * sin(now * 30.0)), Color(1.0, 0.45, 0.05, 0.35))
+		draw_circle(body, radius * 0.9, Color(1.0, 0.85, 0.4, 0.4))
+		for k in 5:
+			var ph := fposmod(now * 3.0 + k / 5.0, 1.0)
+			var p := body - _facing * radius * (0.5 + ph * 1.8) + Vector2(sin(k * 2.3 + now * 8.0) * radius * 0.6, -ph * radius)
+			draw_circle(p, 3.0 * (1.0 - ph) + 0.6, Color(1.0, 0.6 - 0.4 * ph, 0.1, 0.9 * (1.0 - ph)))
+		draw_set_transform(Vector2(0, radius * 0.35), 0.0, Vector2(1.0, 0.55))
+		draw_arc(Vector2.ZERO, radius + 4.0, -PI / 2, -PI / 2 + TAU * frac, 20, Color(1.0, 0.9, 0.3, 0.9), 2.5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if life_max > 0.0:
 		var frac := clampf(life / life_max, 0.0, 1.0)
 		var a := 0.55 if life > 3.0 else 0.55 * (0.5 + 0.5 * sin(now * 18.0))

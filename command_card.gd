@@ -225,6 +225,14 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.9, 0), at + Vector2(-s * 0.35, -s * 0.22), at + Vector2(-s * 0.35, s * 0.22)]), Color(0.9, 0.6, 0.1, alpha))
 			for k in 3:
 				c.draw_arc(at + Vector2(-s * 0.4, 0), s * (0.45 + 0.35 * k), -0.6, 0.6, 8, col, 2.0)
+		"immolate":  # a flame rushing forward, a burst star ahead of it
+			for k in 3:
+				var f := 1.0 - k * 0.28
+				c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.9 * f, -s * 0.55 * f), at + Vector2(s * 0.35, 0), at + Vector2(-s * 0.9 * f, s * 0.55 * f), at + Vector2(-s * 0.45 * f, 0)]),
+						[Color(0.85, 0.15, 0.02, alpha), Color(1.0, 0.5, 0.05, alpha), Color(1.0, 0.9, 0.5, alpha)][k])
+			for k in 6:
+				var d := Vector2.from_angle(k * TAU / 6.0)
+				c.draw_line(at + Vector2(s * 0.55, 0) + d * s * 0.12, at + Vector2(s * 0.55, 0) + d * s * 0.42, Color(1.0, 0.8, 0.3, alpha), 2.0)
 		"offering":  # a curved knife over a drop of blood
 			c.draw_circle(at + Vector2(0, s * 0.45), s * 0.35, Color(0.9, 0.05, 0.05, alpha))
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, s * 0.0), at + Vector2(-s * 0.32, s * 0.35), at + Vector2(s * 0.32, s * 0.35)]), Color(0.9, 0.05, 0.05, alpha))

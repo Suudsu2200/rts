@@ -2,17 +2,18 @@
 
 > Under the mountains there is a pit with no bottom, and things climb out of it. Goblins come
 > first, by the thousand, whipped on by the demons who rule them. Behind them come plague
-> rats the size of dogs, shades of living shadow and bloated broodmothers. Their priests
+> rats the size of dogs, spirits of living fire and bloated broodmothers. Their priests
 > know the old pacts, and when three of them give their lives, a Baloth answers.
 
 The third playable race. The Humans build, the Faedrel grow, and the Horde **summons**. It
-plays as a swarm: cheap units, units that only live a short while, and units given up for
-power.
+plays as a swarm: cheap units, units that fester and rot, and units given up for power.
 
 - **Summoned, not built.** A Drudge walks to the spot and is thrown into the pit. The building
   claws its way up out of a hellfire rift by itself, and the Drudge is gone.
-- **Timed life.** Gnawers come three to a litter and rot away after 50 s. Broodlings live 12 s.
-  Neither uses supply, so the Horde can field far more bodies than its supply shows.
+- **Rot and spawn.** Gnawers come three to a litter; once wounded, the wound festers and they
+  rot away at 2 health a second. Broodmothers' ichor makes the dead burst into Spiderlings,
+  which live 12 s. Neither uses supply, so the Horde can field far more bodies than its supply shows.
+- **Wildfires.** Fire spirits that, when they fall, flare up and charge the nearest foe to burst on it.
 - **Sacrificial bloodlust.** Hellpriests sacrifice their own units to drive the rest into a
   Bloodlust. With Death Frenzy, every death in battle does the same on a smaller scale.
 - **Demon overlords.** Three Hellpriests sworn to the Infernal Pact channel for 5 s and give
@@ -42,20 +43,20 @@ building rises over its listed time with no one tending it.
 |---|---|---|---|---|---|---|
 | Hellmaw | `hellmaw` | 3 | 400 | 71 | 1400 | HQ. Trains Drudges, drop-off, 15 supply |
 | Skull Totem | `totem` | 1 | 100 | 20 | 300 | 8 supply |
-| Goblin Warren | `warren` | 2 | 150 | 40 | 900 | Gnawers, Slingers, Shades (after an Altar); Rabid Fangs |
+| Goblin Warren | `warren` | 2 | 150 | 40 | 900 | Gnawers; Rabid Fangs |
 | Bone Spire | `bonespire` | 1 | 125 | 32 | 380 | Defense: 11 damage, range 175. Needs a Warren |
-| Blood Altar | `altar` | 2 | 150 | 45 | 750 | Hellpriests; Death Frenzy, Infernal Pact. Needs a Warren |
+| Blood Altar | `altar` | 2 | 150 | 45 | 750 | Wildfires, Hellpriests; Death Frenzy, Infernal Pact. Needs a Warren |
 | Brood Nest | `nest` | 2 | 200 | 50 | 900 | Broodmothers. Needs an Altar |
 
 ```
 Hellmaw ── Goblin Drudge
 Skull Totem                  (supply)
-Goblin Warren ── Gnawer ×3, Goblin Slinger, Shade (Shades need a Blood Altar)
+Goblin Warren ── Gnawer ×3
  │               researches Rabid Fangs
  ├── Bone Spire               (defense)
- └── Blood Altar ── Hellpriest
+ └── Blood Altar ── Wildfire, Hellpriest
       │             researches Death Frenzy, Infernal Pact
-      └── Brood Nest ── Broodmother (her spit hatches Broodlings)
+      └── Brood Nest ── Broodmother (the dead she has spat on burst into Spiderlings)
 ```
 
 ## Units
@@ -63,16 +64,15 @@ Goblin Warren ── Gnawer ×3, Goblin Slinger, Shade (Shades need a Blood Alta
 | Unit | Id | Cost | Supply | Health | Damage | Notes |
 |---|---|---|---|---|---|---|
 | Goblin Drudge | `drudge` | 40 | 1 | 40 | 5 melee | Worker. Sacrificed to summon each building |
-| Gnawer | `gnawer` | 75 for 3 | 0 | 35 | 6 / 0.8 s melee | Three per training, speed 125, live 50 s |
-| Goblin Slinger | `slinger` | 40 | 1 | 42 | 7 / 0.9 s, range 130 | The cheap core of the army |
-| Shade | `shade` | 100 | 2 | 100 | 12 / 1.0 s melee | Slips through units; heals half the damage it deals |
+| Gnawer | `gnawer` | 75 for 3 | 0 | 35 | 6 / 0.8 s melee | Three per training, speed 125. Once hurt, rots at 2 health a second |
+| Wildfire | `wildfire` | 125 | 2 | 140 | 12 / 1.3 s, range 130 | Falling (or on Immolate, E) it flares to 60 health and charges the nearest foe for 2 s: reaching it, it bursts for 45 within 60 px; shot down first, nothing |
 | Hellpriest | `hellpriest` | 125 | 2 | 65 | 11 / 1.4 s, range 150 | Blood Offering; the Rite with the Infernal Pact |
-| Broodmother | `broodmother` | 225 | 4 | 360 | 16 / 2.0 s, range 140 | Armor 1, slow. Each spit hatches a Broodling (4 alive at most) |
-| Broodling | `broodling` | n/a | 0 | 22 | 4 / 0.7 s melee | Lives 12 s; attacks its mother's target |
+| Broodmother | `broodmother` | 225 | 4 | 360 | 16 / 2.0 s, range 140 | Armor 1, slow. Its spit festers 4 s: anything dying festering (but a Spiderling) bursts into two Spiderlings |
+| Spiderling | `broodling` | n/a | 0 | 22 | 4 / 0.7 s melee | Lives 12 s |
 | Baloth | `baloth` | n/a | 6 | 800 | 32 AoE | From the Rite: three Hellpriests channel 5 s and die |
 
-**Timed life** shows as a violet ring at the unit's feet that drains away and flickers in its
-last 3 s. When it runs out, the unit crumbles to dust. That doesn't count as a kill.
+**Timed life** (Spiderlings) shows as a violet ring at the unit's feet that drains away and flickers in its
+last 3 s. A rotting Gnawer drips sickly green; a unit festering with ichor wears a pulsing green web; a charging Wildfire blazes, a fuse ring burning down at its feet. When it runs out, the unit crumbles to dust. That doesn't count as a kill.
 
 ## Abilities and upgrades
 
@@ -80,9 +80,9 @@ last 3 s. When it runs out, the unit crumbles to dust. That doesn't count as a k
   (not a Drudge). The Hellpriest follows it if it moves, then brings the knife down. The unit
   dies, and every one of your units within 130 px goes into a **Bloodlust** for 10 s: +50%
   attack speed and +30% speed, shown as a red haze and rising drops of blood. With no one
-  there the spell fizzles and its cooldown comes straight back. A Gnawer about to rot away is
+  there the spell fizzles and its cooldown comes straight back. A rotting Gnawer is
   the ideal offering.
-- **Rabid Fangs** (Warren, 100, 50 s). Gnawers get +2 damage and live 15 s longer. Their eyes
+- **Rabid Fangs** (Warren, 100, 50 s). Gnawers get +2 damage and +10 health. Their eyes
   burn red.
 - **Death Frenzy** (Altar, 150, 60 s). Whenever one of your units is killed by a foe, your units
   within 100 px go into a Bloodlust for 3 s.
@@ -95,19 +95,19 @@ Goblin green hide, soot, rusted iron, bone and dried blood, lit by an angry red 
 cold violet for shadow magic. Team colour is on rags, hoods, banners and war paint. The models
 are in `art/blender/` (`abyssal.py` holds the shared palette and the goblin head;
 `abyssal_buildings.py` the buildings and their rift stages). The sounds are in
-`art/audio/make_sfx.py`: `cackle` (ready), `gnaw`, `sling`, `sling_hit`, `shade_claw`,
+`art/audio/make_sfx.py`: `cackle` (ready), `gnaw`, `wildfire_throw`, `wildfire_hit`, `wildfire_flare`, `wildfire_burst`,
 `brood_spit`, `brood_hit`, `hellbolt`, `hellbolt_hit`, `offering_charge`, `offering` and
 `pit_summon`.
 
 ## AI
 
-The AI summons Totems ahead of supply, up to two Warrens per Hellmaw, an Altar, a Nest and a
+The AI summons Totems ahead of supply, Warrens and Blood Altars (three per Hellmaw), a Nest and a
 Bone Spire at each base. It keeps a couple of spare Drudges, since every building costs one.
 
-- **Army mix:** Slingers at the core, Gnawer litters bred just before a wave marches, a Shade for every
-  five fighters, a Hellpriest for every six and a Broodmother for every eight.
-- **Gnawers:** they march with the wave. Any left at home with under a third of their life go
-  on their own rather than rot. The Horde waits for a wave 4 units bigger than the others.
-- **Blood Offering:** Hellpriests offer up units that are nearly spent (rotting or badly hurt)
+- **Army mix:** Wildfires at the core, Gnawers swarming round them (two for each Wildfire and a
+  few more), a Hellpriest for every five fighters and a Broodmother for every seven. The Horde
+  waits for a wave 4 units bigger than the others.
+- **Immolate:** a badly hurt Wildfire with foes close goes up at once.
+- **Blood Offering:** Hellpriests offer up units that are nearly spent (badly hurt)
   in the thick of a fight, where the Bloodlust catches five or more of their comrades.
 - **The Rite:** with the Pact, three Hellpriests out of the fight become a Baloth.
