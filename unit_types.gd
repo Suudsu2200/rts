@@ -64,14 +64,26 @@ const TYPES := {
 	## take burn_dps for burn_time seconds (armor doesn't help; a new hit restarts the burn).
 	## The Bestiary's Draconic Aspect gives it wings: it flies (see Unit.flying).
 	"salamander": {"name": "Salamander", "desc": "A great fire lizard. Slow, huge and hard to kill; spits fire that sets foes alight.",
-		"hp": 350, "armor": 2, "damage": 14, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
-		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1],
+		"hp": 300, "armor": 2, "damage": 17, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
+		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1], "requires": "tower",
 		"sprite": "salamander", "sprite_scale": 1.0, "muzzle": Vector3(0.95, 0.0, 0.42),
 		"walk": "salamander_walk", "walk_frames": 8, "walk_stride": 1.5,
 		"attack": "salamander_attack", "attack_frames": 6, "attack_time": 0.75, "attack_hit": 0.5,
 		"shot_style": "fire", "shot_time": 0.32, "splash": 28.0, "burn_dps": 5.0, "burn_time": 4.0,
 		"attack_sound": "fire_spit", "impact_sound": "fire_hit",
 		"cost": 250, "time": 40.0, "supply": 4, "key": "S"},
+	## Light cavalry from the Bestiary: the fastest unit, a sabre that cuts deep into anything
+	## without armor (unarmored_bonus: extra damage, as a fraction, against units with 0 armor:
+	## Archers, Mages, Workers), but no tougher than a Swordsman.
+	"horseman": {"name": "Horseman", "desc": "Fast light cavalry. Its sabre does double damage to unarmored units.",
+		"hp": 120, "armor": 1, "damage": 10, "cooldown": 1.0, "range": 6, "speed": 150, "sight": 260,
+		"unarmored_bonus": 1.0,
+		"radius": 12, "shape": "round", "barrel": [1.3, 0.4, 1],
+		"sprite": "horseman", "sprite_scale": 1.05,
+		"walk": "horseman_walk", "walk_frames": 8, "walk_stride": 2.6,
+		"attack": "horseman_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.4,
+		"attack_sound": "sword",
+		"cost": 125, "time": 26.0, "supply": 2, "key": "H"},
 }
 
 ## Activated abilities. range is how far from the caster's centre the spell can be aimed;
@@ -108,9 +120,9 @@ const BUILDINGS := {
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": [], "key": "W", "requires": "barracks"},
-	"bestiary": {"name": "Bestiary", "desc": "Pens and a fire pit where great beasts are raised. Trains Salamanders; researches Draconic Aspect.",
+	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
+		"trains": ["horseman", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a

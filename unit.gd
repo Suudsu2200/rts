@@ -167,6 +167,7 @@ func set_type(id: String) -> void:
 	heal_rate = t.get("heal", 0.0)
 	heal_range = t.get("heal_range", 0.0)
 	ability = t.get("ability", "")
+	unarmored_bonus = t.get("unarmored_bonus", 0.0)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
 

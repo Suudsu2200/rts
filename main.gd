@@ -758,13 +758,21 @@ func _ai_tick(p: Player) -> void:
 				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
 				and p.minerals >= UnitTypes.UPGRADES.draconic_aspect.cost + 100:
 			start_research(best, "draconic_aspect")
-	# Salamanders: one for every eight or so other fighters, once there's a Bestiary.
+	# Bestiary: a Horseman for every five or so other fighters, and once there's a Wizard's
+	# Tower a Salamander for every eight.
 	var beasts := army.filter(func(u): return u.type_id == "salamander").size()
+	var riders := army.filter(func(u): return u.type_id == "horseman").size()
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train()):
 		beasts += best.queue.count("salamander")
-		if best.queue.is_empty() and beasts * 8 < army.size() - beasts and p.minerals >= 300:
+		riders += best.queue.count("horseman")
+		if not best.queue.is_empty():
+			continue
+		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - riders and p.minerals >= 300:
 			if queue_unit(best, "salamander"):
 				beasts += 1
+		elif riders * 5 < army.size() - beasts - riders and p.minerals >= 175:
+			if queue_unit(best, "horseman"):
+				riders += 1
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
 	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
@@ -2535,7 +2543,7 @@ func _build_hud() -> void:
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   S salamander  D draconic aspect (Bestiary)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)
