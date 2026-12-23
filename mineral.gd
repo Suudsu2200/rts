@@ -3,8 +3,17 @@ extends Node2D
 ## Only one worker can mine a field at once (others wait or move to a free field).
 
 const Terrain = preload("res://terrain.gd")
+## Crystal clusters rendered by art/blender/buildings.py: crystal_<variant>_<stage>.png, stage 0
+## full to 2 nearly mined out, each with its shadow, anchored on the cell centre.
+const SpriteInfo = preload("res://assets/buildings/sprite_info.gd")
+const SPRITE_SCALE := 18.0 / SpriteInfo.PX_PER_UNIT
+const VARIANTS := 3
+const STAGES := 3
 const COLOR := Color(0.35, 0.8, 1.0)
 const START_AMOUNT := 1500
+
+static var _textures := {}
+static var _glow: Texture2D
 
 var is_building := false
 var game  # main.gd
@@ -13,16 +22,13 @@ var radius := 20.0
 var amount := START_AMOUNT
 var dead := false
 var miner = null  # the worker currently mining it
-var _shards: Array = []  # [offset, size, rotation]
+var _variant := 1
 
 
 func setup(c: Vector2i) -> void:
 	cell = c
 	position = Terrain.CELL * (Vector2(c) + Vector2(0.5, 0.5))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = c.x * 1000 + c.y
-	for i in 5:
-		_shards.append([Vector2(rng.randf_range(-10, 10), rng.randf_range(-10, 10)), rng.randf_range(6.0, 10.0), rng.randf_range(-0.5, 0.5)])
+	_variant = 1 + posmod(c.x * 7 + c.y * 13, VARIANTS)
 
 
 func footprint() -> Rect2i:
@@ -52,16 +58,23 @@ func take(n: int) -> int:
 
 
 func _draw() -> void:
+	# Fewer, smaller crystals as the field runs down.
 	var frac := float(amount) / START_AMOUNT
-	var shown := clampi(ceili(frac * _shards.size()), 1, _shards.size())  # fewer crystals as it runs down
-	draw_circle(Vector2(3, 5), 17.0, Color(0, 0, 0, 0.25))
-	for i in shown:
-		var s: Array = _shards[i]
-		var at: Vector2 = s[0]
-		var sz: float = s[1]
-		var pts := PackedVector2Array([Vector2(0, -sz * 1.4), Vector2(sz * 0.6, 0), Vector2(0, sz * 0.5), Vector2(-sz * 0.6, 0)])
-		for k in pts.size():
-			pts[k] = at + pts[k].rotated(s[2])
-		draw_colored_polygon(pts, COLOR.darkened(0.15))
-		draw_colored_polygon(PackedVector2Array([pts[0], pts[1], pts[2]]), COLOR.lightened(0.35))
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), COLOR.darkened(0.6), 1.0)
+	var stage := clampi(int((1.0 - frac) * STAGES), 0, STAGES - 1)
+	var sprite := "crystal_%d_%d" % [_variant, stage]
+	if not _textures.has(sprite):
+		_textures[sprite] = load("res://assets/buildings/" + sprite + ".png")
+	if _glow == null:
+		var g := GradientTexture2D.new()
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(1.0, 0.5)
+		g.gradient = Gradient.new()
+		g.gradient.set_color(0, Color(1, 1, 1, 1))
+		g.gradient.set_color(1, Color(1, 1, 1, 0))
+		_glow = g
+	# A soft blue glow on the ground around the crystals.
+	var glow := 52.0 - 8.0 * stage
+	draw_texture_rect(_glow, Rect2(Vector2(-glow * 0.5, -glow * 0.38), Vector2(glow, glow * 0.76)), false, Color(COLOR, 0.28))
+	var tex: Texture2D = _textures[sprite]
+	draw_texture_rect(tex, Rect2(-SpriteInfo.ANCHORS[sprite] * SPRITE_SCALE, tex.get_size() * SPRITE_SCALE), false)
