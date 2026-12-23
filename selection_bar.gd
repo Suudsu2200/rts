@@ -5,6 +5,8 @@ extends Control
 ##  - One unit: a large portrait plus its stats.
 ##  - A building: a portrait, its stats, and its construction progress or production queue
 ##    (click a queued unit to cancel it and get the minerals back).
+##  - Several buildings: one icon per building with what it's making and its queue length.
+##    Click one to select just it; Shift-click takes it out of the selection.
 
 const Unit = preload("res://unit.gd")
 const UnitTypes = preload("res://unit_types.gd")
@@ -19,6 +21,7 @@ const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protectin
 var game  # main.gd
 var _icon_rects: Array = []   # [Rect2, unit] for click hit-testing
 var _queue_rects: Array = []  # [Rect2, queue index]
+var _building_rects: Array = []  # [Rect2, building]
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ static func health_color(frac: float) -> Color:
 func _draw() -> void:
 	_icon_rects.clear()
 	_queue_rects.clear()
+	_building_rects.clear()
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, Color(0.06, 0.08, 0.07, 0.88))
 	draw_rect(r, Color(0.45, 0.5, 0.42), false, 2.0)
@@ -45,6 +49,8 @@ func _draw() -> void:
 		_draw_single_unit(units[0])
 	elif units.size() > 1:
 		_draw_unit_grid(units)
+	elif game.selected_buildings.filter(func(b): return is_instance_valid(b) and not b.dead).size() > 1:
+		_draw_building_grid(game.selected_buildings.filter(func(b): return is_instance_valid(b) and not b.dead))
 	elif game.selected_building != null and is_instance_valid(game.selected_building) and not game.selected_building.dead:
 		_draw_building(game.selected_building)
 	else:
@@ -66,6 +72,32 @@ func _draw_unit_grid(units: Array) -> void:
 		draw_rect(rect, hc.darkened(0.7))
 		draw_rect(rect, hc, false, 2.0)
 		UnitTypes.draw_body(self, u.type_id, rect.get_center(), ICON * 0.3, u._facing, hc)
+
+
+func _draw_building_grid(list: Array) -> void:
+	_text(Vector2(PAD, PAD + 12), "%d %s selected   (training is split between them)" % [list.size(), list[0].info().name], 14, Color(1, 1, 1, 0.75))
+	var s := 56.0
+	var per_row := maxi(1, floori((size.x - PAD * 2 + ICON_GAP) / (s + ICON_GAP)))
+	for i in list.size():
+		var b = list[i]
+		var pos := Vector2(PAD + (i % per_row) * (s + ICON_GAP), PAD + 22.0 + floori(float(i) / per_row) * (s + ICON_GAP))
+		if pos.y + s > size.y - 4:
+			break
+		var rect := Rect2(pos, Vector2(s, s))
+		_building_rects.append([rect, b])
+		var hc := health_color(b.hp / b.max_hp)
+		draw_rect(rect, hc.darkened(0.75))
+		draw_rect(rect, hc, false, 2.0)
+		if b.queue.is_empty():
+			CommandCard.draw_icon(self, "build_" + b.type_id, rect.get_center(), s * 0.24, 0.6)
+		else:
+			var front: String = b.queue[0]
+			if UnitTypes.is_upgrade(front):
+				CommandCard.draw_icon(self, "research_" + front, rect.get_center(), s * 0.24, 1.0)
+			else:
+				UnitTypes.draw_body(self, front, rect.get_center(), s * 0.26, Vector2.RIGHT, b.color)
+			_draw_progress(Rect2(rect.position + Vector2(4, s - 9), Vector2(s - 8, 5)), b.train_progress / UnitTypes.item(front).time, Color(0.6, 0.85, 1.0))
+			_text(rect.position + Vector2(s - 14, 14), str(b.queue.size()), 13, Color.WHITE)
 
 
 func _draw_single_unit(u) -> void:
@@ -195,6 +227,13 @@ func _gui_input(event: InputEvent) -> void:
 	for entry in _queue_rects:
 		if entry[0].has_point(event.position):
 			game.cancel_training(game.selected_building, entry[1])
+			return
+	for entry in _building_rects:
+		if entry[0].has_point(event.position) and is_instance_valid(entry[1]):
+			if event.shift_pressed:
+				game._set_building_selection(game.selected_buildings.filter(func(b): return b != entry[1] and is_instance_valid(b)))
+			else:
+				game._set_selection([], entry[1])
 			return
 	for entry in _icon_rects:
 		if entry[0].has_point(event.position) and is_instance_valid(entry[1]):

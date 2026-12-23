@@ -58,7 +58,8 @@ var units: Array = []
 var buildings: Array = []
 var minerals: Array = []
 var selection: Array = []
-var selected_building = null
+var selected_building = null      # the building whose card and panel show (the first selected)
+var selected_buildings: Array = []  # every selected building (double-click selects all of a type)
 var control_groups := {}
 var target_mode := ""  # "", "move", "attack", "protect", "gather" or "place:<building>": what the next left-click does
 var card_page := ""    # "" or "build" (a worker's build menu)
@@ -316,6 +317,40 @@ func find_mineral_near(pos: Vector2, r: float, worker):
 	return best
 
 
+## Where a worker should stand to mine m: just outside the side of the field that faces its
+## nearest Command Center (or the next open side round from it, if another field is there).
+func mining_spot(m, worker) -> Vector2:
+	var hq = nearest_dropoff(worker)
+	var toward: Vector2 = ((hq.position if hq != null else worker.position) - m.position).normalized()
+	var reach: float = Terrain.CELL * 0.5 + worker.radius + 2.0
+	for a in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
+		var p: Vector2 = m.position + toward.rotated(a) * reach
+		if not terrain.is_solid_at(p):
+			return p
+	return m.position + toward * reach
+
+
+## For a worker that found its field taken: the nearest field within r of pos that nobody is
+## mining and that no other worker heading for it is nearer to.
+func find_open_mineral_near(pos: Vector2, r: float, worker):
+	var best = null
+	var best_d := r
+	for m in minerals:
+		if not m.is_free_for(worker):
+			continue
+		var d: float = m.position.distance_to(pos)
+		if d >= best_d:
+			continue
+		var mine: float = worker.position.distance_to(m.position)
+		var beaten := units.any(func(u): return u != worker and u.is_worker and u.player_id == worker.player_id \
+				and u.order == Unit.Order.GATHER and u.mineral == m and u.position.distance_to(m.position) < mine)
+		if beaten:
+			continue
+		best_d = d
+		best = m
+	return best
+
+
 ## Nearest field within r of pos that no other worker is mining or heading to.
 func find_free_mineral_near(pos: Vector2, r: float, worker):
 	var taken := {}
@@ -413,7 +448,8 @@ func on_research_done(b, id: String) -> void:
 			u.apply_upgrade(id)
 	if p.id == HUMAN:
 		sfx.play("horn", b.position, 0.9)
-		announce("%s researched." % UnitTypes.UPGRADES[id].name, Color(0.7, 1.0, 0.7))
+		var up: Dictionary = UnitTypes.UPGRADES[id]
+		announce("Research complete: %s\n%s" % [up.name, up.effect], Color(1.0, 0.88, 0.45), 6.0)
 
 
 func cancel_training(b, index: int) -> void:
@@ -474,7 +510,22 @@ func can_place(type_id: String, top_left: Vector2i, margin := 0) -> bool:
 		for x in range(r.position.x - 1, r.end.x + 1):
 			if terrain.is_ramp_cell(Vector2i(x, y)):
 				return false  # never on (or right against) a ramp: it would seal the base off
+	if type_id == "hq" and too_close_to_minerals(r):
+		return false
 	return terrain.is_area_free(r.grow(margin))
+
+
+## Command Centers keep HQ_MINERAL_GAP empty cells between them and any mineral field, the
+## spacing every base site has, so a base can't be crammed against its minerals.
+const HQ_MINERAL_GAP := 2
+
+func too_close_to_minerals(r: Rect2i) -> bool:
+	for m in minerals:
+		var dx := maxi(maxi(r.position.x - m.cell.x, m.cell.x - (r.end.x - 1)), 0)
+		var dy := maxi(maxi(r.position.y - m.cell.y, m.cell.y - (r.end.y - 1)), 0)
+		if maxi(dx, dy) <= HQ_MINERAL_GAP:
+			return true
+	return false
 
 
 ## Lays a building's foundation (paying for it) and sends the worker to construct it.
@@ -507,8 +558,10 @@ func on_building_complete(b) -> void:
 func on_building_destroyed(b, killer_id: int) -> void:
 	buildings.erase(b)
 	terrain.set_blocked(b.footprint(), false)
-	if selected_building == b:
-		selected_building = null
+	if selected_buildings.has(b):
+		selected_buildings.erase(b)
+		if selected_building == b:
+			selected_building = selected_buildings[0] if not selected_buildings.is_empty() else null
 	var p := players[b.player_id]
 	for id in b.queue:  # refund supply held by units that will never come out
 		if not UnitTypes.is_upgrade(id):
@@ -1305,7 +1358,7 @@ func run_card_command(id: String) -> void:
 			target_mode = "place:" + type_id
 		return
 	if id.begins_with("train_"):
-		queue_unit(selected_building, id.trim_prefix("train_"))
+		queue_unit(_least_busy(id.trim_prefix("train_")), id.trim_prefix("train_"))
 		return
 	if id.begins_with("research_"):
 		start_research(selected_building, id.trim_prefix("research_"))
@@ -1331,8 +1384,13 @@ func run_card_command(id: String) -> void:
 			card_page = ""
 			target_mode = ""
 		"cancel":
-			if is_valid_target(selected_building):
-				cancel_training(selected_building, selected_building.queue.size() - 1)
+			# Cancels the last unit in the longest queue among the selected buildings.
+			var busiest = null
+			for sb in selected_buildings:
+				if is_valid_target(sb) and not sb.queue.is_empty() and (busiest == null or sb.queue.size() > busiest.queue.size()):
+					busiest = sb
+			if busiest != null:
+				cancel_training(busiest, busiest.queue.size() - 1)
 		"army":
 			_set_selection(units.filter(func(u): return u.player_id == HUMAN and not u.is_worker))
 		"base":
@@ -1344,6 +1402,21 @@ func run_card_command(id: String) -> void:
 			toggle_fullscreen()
 		"help":
 			help_label.visible = not help_label.visible
+
+
+## Of the selected buildings that can train this unit, the one with the shortest queue (the
+## least time left on it, on a tie): training several spreads them evenly.
+func _least_busy(type_id: String):
+	var best = null
+	var best_score := INF
+	for b in selected_buildings:
+		if not is_valid_target(b) or not b.can_train() or not b.info().trains.has(type_id):
+			continue
+		var score: float = b.queue.size() * 1000.0 - b.train_progress
+		if score < best_score:
+			best_score = score
+			best = b
+	return best if best != null else selected_building
 
 
 func _own_buildings() -> Array:
@@ -1361,7 +1434,9 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 		if workers.is_empty():
 			return
 		if not can_place(type_id, top_left):
-			announce("Can't build there.", Color(1.0, 0.75, 0.4))
+			var s: int = UnitTypes.get_building(type_id).size
+			var near := type_id == "hq" and too_close_to_minerals(Rect2i(top_left, Vector2i.ONE * s))
+			announce("Too close to the minerals." if near else "Can't build there.", Color(1.0, 0.75, 0.4))
 			target_mode = mode
 			return
 		# The nearest selected worker that isn't already constructing goes.
@@ -1377,17 +1452,17 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 		return
 	match mode:
 		"move":
-			_command_at(world, false)
+			_command_at(world, false, shift)
 		"attack":
-			_command_at(world, true)
+			_command_at(world, true, shift)
 		"gather":
 			var m = _mineral_at(world)
 			var own = _own_building_at(world)
 			for u in selection:
 				if m != null:
-					u.command_gather(m)
+					u.order_cmd({"kind": "gather", "target": m}, shift)
 				elif own != null and own.is_dropoff():
-					u.command_return()
+					u.order_cmd({"kind": "return"}, shift)
 			if m != null:
 				_mark(m, CommandCard.MINERAL)
 			elif own != null and own.is_dropoff():
@@ -1405,7 +1480,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				return
 			for u in selection:
 				if u != ward:
-					u.command_protect(ward)
+					u.order_cmd({"kind": "protect", "target": ward}, shift)
 			_mark(ward, CommandCard.BLUE)
 
 
@@ -1468,11 +1543,11 @@ func toggle_fullscreen() -> void:
 	_borderless_full = not _borderless_full
 
 
-func announce(text: String, color: Color) -> void:
-	print("[%d:%02d] %s" % [int(match_time) / 60, int(match_time) % 60, text])
+func announce(text: String, color: Color, duration := 3.0) -> void:
+	print("[%d:%02d] %s" % [int(match_time) / 60, int(match_time) % 60, text.replace("\n", " - ")])
 	hud_announce.text = text
 	hud_announce.add_theme_color_override("font_color", color)
-	_announce_time = 3.0
+	_announce_time = duration
 
 
 func _update_timer_hud(delta: float) -> void:
@@ -1673,9 +1748,10 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 				if target_mode != "":
 					target_mode = ""  # right-click cancels targeting
 				elif not selection.is_empty():
-					_command_at(world, false)
+					_command_at(world, false, event.shift_pressed)
 				elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
-					_set_rally(selected_building, world)
+					for sb in selected_buildings:
+						_set_rally(sb, world)
 		MOUSE_BUTTON_MIDDLE:
 			_panning = event.pressed
 		MOUSE_BUTTON_WHEEL_UP:
@@ -1702,14 +1778,16 @@ func _handle_key(event: InputEventKey) -> void:
 	if key >= KEY_1 and key <= KEY_9:
 		var slot := key - KEY_0
 		if event.ctrl_pressed:
-			control_groups[slot] = {"units": selection.duplicate(), "building": selected_building}
+			control_groups[slot] = {"units": selection.duplicate(),
+					"buildings": selected_buildings.duplicate() if selection.is_empty() else []}
 		elif control_groups.has(slot):
 			var g: Dictionary = control_groups[slot]
 			var alive: Array = g.units.filter(func(u): return is_valid_target(u))
+			var alive_b: Array = g.buildings.filter(func(b): return is_valid_target(b))
 			if not alive.is_empty():
 				_set_selection(alive)
-			elif is_valid_target(g.building):
-				_set_selection([], g.building)
+			elif not alive_b.is_empty():
+				_set_building_selection(alive_b)
 		return
 	# Contextual buttons on the command card take their hotkeys first.
 	if not event.ctrl_pressed and not event.alt_pressed:
@@ -1734,7 +1812,7 @@ func _handle_key(event: InputEventKey) -> void:
 				target_mode = ""
 			elif card_page != "":
 				card_page = ""
-			elif selection.is_empty() and is_valid_target(selected_building) and not selected_building.queue.is_empty():
+			elif selection.is_empty() and selected_buildings.any(func(b): return is_valid_target(b) and not b.queue.is_empty()):
 				run_card_command("cancel")
 			else:
 				_set_selection([])
@@ -1754,17 +1832,31 @@ func _set_selection(new_units: Array, building = null) -> void:
 	for u in selection:
 		if is_instance_valid(u):
 			u.selected = false
-	if selected_building != null and is_instance_valid(selected_building):
-		selected_building.selected = false
+	for b in selected_buildings:
+		if is_instance_valid(b):
+			b.selected = false
 	selection = new_units
 	for u in selection:
 		u.selected = true
 	selected_building = building
+	selected_buildings = [building] if building != null else []
 	if building != null:
 		building.selected = true
 	card_page = ""
 	if target_mode.begins_with("place:") or (selection.is_empty() and target_mode != ""):
 		target_mode = ""
+
+
+## Selects several buildings at once (all of one type): the card shows the first one's buttons,
+## and training is spread across them.
+func _set_building_selection(list: Array) -> void:
+	if list.is_empty():
+		_set_selection([])
+		return
+	_set_selection([], list[0])
+	selected_buildings = list.duplicate()
+	for b in selected_buildings:
+		b.selected = true
 
 
 func _box_select(rect: Rect2, additive: bool) -> void:
@@ -1783,13 +1875,25 @@ func _box_select(rect: Rect2, additive: bool) -> void:
 
 
 ## Double-click (or Ctrl+click) one of your units: selects every unit of its type on screen.
+## The same on one of your buildings selects every building of its type on screen.
 func _select_kind_on_screen(world: Vector2, additive: bool) -> void:
 	var picked = _own_unit_at(world)
-	if picked == null:
-		_click_select(world, additive)
-		return
 	var view := Rect2(camera.get_screen_center_position() - get_viewport_rect().size * 0.5 / camera.zoom,
 			get_viewport_rect().size / camera.zoom)
+	if picked == null:
+		var pb = _own_building_at(world)
+		if pb == null:
+			_click_select(world, additive)
+			return
+		var same_b := buildings.filter(func(b): return b.player_id == HUMAN and b.type_id == pb.type_id and view.intersects(b.rect()))
+		same_b.erase(pb)
+		same_b.push_front(pb)
+		if additive and selection.is_empty():
+			for b in selected_buildings:
+				if is_valid_target(b) and b.type_id == pb.type_id and not same_b.has(b):
+					same_b.append(b)
+		_set_building_selection(same_b)
+		return
 	var same := units.filter(func(u): return u.player_id == HUMAN and u.type_id == picked.type_id and view.has_point(u.position))
 	if additive:
 		for u in selection:
@@ -1813,14 +1917,24 @@ func _click_select(world: Vector2, additive: bool) -> void:
 			_set_selection([best])
 		return
 	var b = _own_building_at(world)
-	if b != null and not additive:
+	if b != null and additive and selection.is_empty() and is_valid_target(selected_building) \
+			and b.type_id == selected_building.type_id:
+		# Shift-click another building of the same type: add it to (or take it out of) the selection.
+		var list := selected_buildings.filter(func(x): return is_valid_target(x))
+		if list.has(b):
+			list.erase(b)
+		else:
+			list.append(b)
+		_set_building_selection(list)
+	elif b != null and not additive:
 		_set_selection([], b)
 	elif not additive:
 		_set_selection([])
 
 
-## Right-click (attack=false) or A+left-click (attack=true) on the map.
-func _command_at(world: Vector2, attack: bool) -> void:
+## Right-click (attack=false) or A+left-click (attack=true) on the map. queued (Shift held):
+## the order waits until each unit has finished the ones before it.
+func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 	if selection.is_empty():
 		return
 	# Right-click attacks enemies; A-click attacks whatever is under the cursor, even your own.
@@ -1832,7 +1946,7 @@ func _command_at(world: Vector2, attack: bool) -> void:
 		if attackers.is_empty():
 			return
 		for u in attackers:
-			u.command_attack(victim)
+			u.order_cmd({"kind": "attack", "target": victim}, queued)
 		var heal: bool = victim.player_id == HUMAN and attackers.all(func(u): return u.heal_rate > 0.0)
 		_mark(victim, CommandCard.BLUE if heal else Color(1, 0.3, 0.3))
 		return
@@ -1845,13 +1959,13 @@ func _command_at(world: Vector2, attack: bool) -> void:
 			if not u.is_worker:
 				continue
 			if m != null:
-				u.command_gather(m)
+				u.order_cmd({"kind": "gather", "target": m}, queued)
 				handled = true
 			elif own != null and own.constructing:
-				u.command_build(own)
+				u.order_cmd({"kind": "build", "target": own}, queued)
 				handled = true
 			elif own != null and own.is_dropoff() and u.carrying > 0:
-				u.command_return()
+				u.order_cmd({"kind": "return"}, queued)
 				handled = true
 		if handled:
 			if m != null:
@@ -1861,13 +1975,13 @@ func _command_at(world: Vector2, attack: bool) -> void:
 			var rest := selection.filter(func(u): return not u.is_worker)
 			if rest.is_empty():
 				return
-			_formation_order(rest, world, false)
+			_formation_order(rest, world, false, queued)
 			return
-	_formation_order(selection, world, attack)
+	_formation_order(selection, world, attack, queued)
 	_add_effect("attack" if attack else "move", world, Color(1, 0.3, 0.3) if attack else Color(0.4, 1.0, 0.4), 0.4)
 
 
-func _formation_order(group: Array, world: Vector2, attack: bool) -> void:
+func _formation_order(group: Array, world: Vector2, attack: bool, queued := false) -> void:
 	var n := group.size()
 	var cols := ceili(sqrt(n))
 	var rows := ceili(float(n) / cols)
@@ -1877,10 +1991,29 @@ func _formation_order(group: Array, world: Vector2, attack: bool) -> void:
 		var row := floori(float(i) / cols)
 		var offset := Vector2((col - (cols - 1) * 0.5) * spacing, (row - (rows - 1) * 0.5) * spacing)
 		var point := (world + offset).clamp(Vector2.ZERO, MAP_SIZE)
-		if attack:
-			group[i].command_attack_move(point)
-		else:
-			group[i].command_move(point)
+		group[i].order_cmd({"kind": "attack_move" if attack else "move", "point": point}, queued)
+
+
+## Selected units with Shift-queued orders: a faint line through each waypoint, green for moves,
+## red for attacks, with a dot at each.
+func _draw_waypoints() -> void:
+	for u in selection:
+		if not is_instance_valid(u) or u.cmd_queue.is_empty():
+			continue
+		var from: Vector2 = u.position
+		if u.order in [Unit.Order.MOVE, Unit.Order.ATTACK_MOVE]:
+			overlay.draw_line(from, u.goal, Color(0.4, 1.0, 0.4, 0.35), 1.5)
+			from = u.goal
+		elif u.order == Unit.Order.ATTACK and is_valid_target(u.target):
+			from = u.target.position
+		for cmd in u.cmd_queue:
+			var p := Unit.cmd_point(cmd)
+			if p == Vector2.INF:
+				continue
+			var col := Color(1.0, 0.35, 0.3) if cmd.kind in ["attack", "attack_move"] else Color(0.4, 1.0, 0.4)
+			overlay.draw_line(from, p, Color(col, 0.35), 1.5)
+			overlay.draw_circle(p, 3.0, Color(col, 0.7))
+			from = p
 
 
 ## Any visible unit (closest first) or building under the cursor, whoever owns it.
@@ -2138,6 +2271,7 @@ func _draw_mark(e: Dictionary, k: float) -> void:
 
 
 func _draw_overlay() -> void:
+	_draw_waypoints()
 	for e in _effects:
 		var k: float = e.t / e.dur
 		match e.kind:
@@ -2249,7 +2383,7 @@ func _build_hud() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 
 	help_label = Label.new()
-	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
+	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
 		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
@@ -2397,9 +2531,10 @@ func _on_minimap_input(event: InputEvent) -> void:
 			if target_mode != "":
 				target_mode = ""
 			elif not selection.is_empty():
-				_command_at(world, false)
+				_command_at(world, false, event.shift_pressed)
 			elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
-				_set_rally(selected_building, world)
+				for sb in selected_buildings:
+					_set_rally(sb, world)
 		minimap.accept_event()
 	elif event is InputEventMouseMotion and _minimap_dragging:
 		camera.position = _minimap_to_world(event.position)

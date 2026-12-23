@@ -53,6 +53,10 @@ var selected := false:
 		queue_redraw()
 
 var order: Order = Order.IDLE
+## Orders given with Shift wait their turn here, each started once the one before is done:
+## dictionaries {kind: "move" / "attack_move" / "attack" / "gather" / "return" / "build" /
+## "protect", point or target}. See order_cmd.
+var cmd_queue: Array = []
 var goal := Vector2.ZERO
 var target: Node2D = null
 
@@ -74,6 +78,7 @@ var _healing := false  # healing `target` this frame (draws the beam)
 var _heal2 = null       # the second ally a Blessed Silver cleric heals
 var _healing2 := false  # healing _heal2 this frame
 var _heal2_scan := 0.0  # seconds until we look for a second ally again
+var _front_wait := 0.0  # seconds spent touching our mineral field from the wrong side
 var _work_anim := 0.0  # timer for the mining / hammering animation
 var _working := false  # mining or constructing this frame (plays the work loop)
 var _was_working := false
@@ -185,6 +190,50 @@ func _in_ward_way() -> bool:
 
 func is_idle() -> bool:
 	return order == Order.IDLE and target == null
+
+
+## A player's order. Without `queued` it replaces whatever the unit was doing (and any queued
+## orders); with it (Shift held) it goes to the back of the queue, or starts now if the unit
+## has nothing to do.
+func order_cmd(cmd: Dictionary, queued := false) -> void:
+	if queued and not (is_idle() and cmd_queue.is_empty()):
+		cmd_queue.append(cmd)
+		return
+	cmd_queue.clear()
+	_run_cmd(cmd)
+
+
+func _run_cmd(cmd: Dictionary) -> void:
+	var t = cmd.get("target")
+	match cmd.kind:
+		"move":
+			command_move(cmd.point)
+		"attack_move":
+			command_attack_move(cmd.point)
+		"attack":
+			if game.is_valid_target(t):
+				command_attack(t)
+		"gather":
+			if game.is_valid_target(t):
+				command_gather(t)
+		"return":
+			command_return()
+		"build":
+			if game.is_valid_target(t) and t.constructing:
+				command_build(t)
+		"protect":
+			if game.is_valid_target(t):
+				command_protect(t)
+
+
+## Where a queued order leads, for drawing the waypoint line (INF if it has no place).
+static func cmd_point(cmd: Dictionary) -> Vector2:
+	if cmd.has("point"):
+		return cmd.point
+	var t = cmd.get("target")
+	if t != null and is_instance_valid(t):
+		return t.position
+	return Vector2.INF
 
 
 func command_move(point: Vector2) -> void:
@@ -386,6 +435,10 @@ func _physics_process(delta: float) -> void:
 				if position.distance_to(spot) > 20.0:
 					_navigate(spot, delta)
 
+	# Done with this order and nothing else to fight: start the next queued one.
+	if not cmd_queue.is_empty() and order == Order.IDLE and target == null:
+		_run_cmd(cmd_queue.pop_front())
+
 	if not _moved:
 		_speed = 0.0  # stopped: the next move starts from rest
 	if not _healing:
@@ -415,15 +468,25 @@ func _do_gather(delta: float) -> void:
 			order = Order.RETURN
 			_reset_progress()
 		return
+	# Mine from the side facing the Command Center, so the trip home is short; walk round to it
+	# (giving up after a moment if others are crowding that side).
+	var spot: Vector2 = game.mining_spot(mineral, self)
 	if gap_to(mineral) > INTERACT:
-		_navigate(mineral.position, delta)
+		_front_wait = 0.0
+		_navigate(spot, delta)
 		return
+	if position.distance_to(spot) > 14.0 and _front_wait < 1.0:
+		_front_wait += delta
+		_navigate(spot, delta)
+		return
+	_front_wait = 0.0
 	if mineral.is_free_for(self):
 		mineral.miner = self
 		_mine_time = MINE_TIME
 	else:
-		# Someone else is mining this one: hop to a free field close by, or wait our turn.
-		var alt = game.find_free_mineral_near(mineral.position, 130.0, self)
+		# Someone else is mining this one: hop to the nearest field close by that's free (and
+		# that no other worker will reach first), or wait our turn.
+		var alt = game.find_open_mineral_near(mineral.position, 160.0, self)
 		if alt != null:
 			mineral = alt
 			_reset_progress()
@@ -460,6 +523,8 @@ func _finish_build() -> void:
 	build_site = null
 	_resume_mineral = null
 	order = Order.IDLE
+	if not cmd_queue.is_empty():
+		return  # Shift-queued orders come next instead
 	if resume != null and game.is_valid_target(resume):
 		command_gather(resume)
 	elif carrying > 0:
@@ -736,7 +801,7 @@ func _draw_hover() -> Vector2:
 func _draw_heal_beam(muzzle: Vector2, to: Vector2, phase: float) -> void:
 	var hc: Color = UnitTypes.get_type(type_id).get("heal_color", Color(0.4, 1.0, 0.5))
 	if heal_targets > 1:
-		hc = hc.lerp(Color(0.85, 0.9, 1.0), 0.55)
+		hc = Color(0.6, 0.82, 1.0)  # pale blue, like her blessed light
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02 + phase)
 	draw_line(muzzle, to, Color(hc, 0.35 * pulse), 5.0)
 	draw_line(muzzle, to, Color(hc.lerp(Color.WHITE, 0.6), 0.9 * pulse), 1.5)
