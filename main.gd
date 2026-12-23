@@ -1132,8 +1132,8 @@ func _ai_root(army: Array) -> void:
 ## The Faedrel AI: Mycolids all game, Spore Lanterns ahead of supply, Wildwood Hollows turning
 ## out wolves, Dryads and Fae, a Moonwell and an Elder Ancient for Wisps and Treefolk, Thorn
 ## Spires at each grove, research once a unit type is out in numbers, and the same attack waves.
-const AI_HOLLOWS_PER_BASE := 2
-const AI_MAX_HOLLOWS := 6
+const AI_HOLLOWS_PER_BASE := 3  # like the Humans' Barracks
+const AI_MAX_HOLLOWS := 8
 
 func _ai_tick_faedrel(p: Player) -> void:
 	var r := race_info(p.id)
@@ -1165,14 +1165,20 @@ func _ai_tick_faedrel(p: Player) -> void:
 				queued += 1
 
 	# Expand once the groves we have are busy.
+	# Faedrel fighters cost more than Human ones, so the bank seldom reaches a Heartgrove's price
+	# by itself: for a third base (with an army out to cover it) the AI holds back on fighters.
 	var all_groves := mine_b.filter(func(b): return b.type_id == r.hq)
+	var saving := false
 	if all_groves.size() < AI_MAX_BASES and workers.size() >= AI_EXPAND_WORKERS * all_groves.size() \
-			and hollows.size() >= 2 and all_groves.size() == groves.size():
+			and hollows.size() >= 2 and all_groves.size() == groves.size() \
+			and not planned_builds(p.id).any(func(c): return c.type == r.hq):
 		var site = _ai_expansion_site(p)
 		if site != null and p.minerals >= UnitTypes.get_building(r.hq).cost:
 			var w = _ai_pick_builder(workers, terrain.cell_center(site))
 			if w != null:
 				order_build(w, r.hq, site - Vector2i.ONE)
+		elif site != null and all_groves.size() >= 2 and army.size() >= 10:
+			saving = true
 
 	# Lanterns ahead of supply, then Hollows, then the tech.
 	var pending := 0
@@ -1209,7 +1215,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 		count[u.type_id] = count.get(u.type_id, 0) + 1
 	var wants := {"bloodmoon": count.get("wolf", 0) >= 4, "briarthorn": count.get("dryad", 0) >= 3,
 			"moonwings": count.get("fae", 0) >= 4, "ironbark": count.get("treant", 0) >= 2,
-			"verdant": army.size() >= 8, "mossguard": army.size() >= 12, "wildfervor": army.size() >= 16}
+			"verdant": army.size() >= 6, "mossguard": army.size() >= 10, "wildfervor": army.size() >= 14}
 	for b in mine_b:
 		if not b.can_train() or not b.queue.is_empty():
 			continue
@@ -1235,11 +1241,11 @@ func _ai_tick_faedrel(p: Player) -> void:
 			mix.treant += 1
 	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant + mix.tender + mix.gryphon
 	# Treefolk are planted on the Bloom by a Mycolid, one at a time, about one in five.
-	if has_building(p.id, "ancient") and mix.treant * 5 < total and p.minerals >= 275 + 50 \
+	if not saving and has_building(p.id, "ancient") and mix.treant * 5 < total and p.minerals >= 275 + 50 \
 			and p.supply_used + _seed_supply(p.id) + 4 <= p.supply_cap:
 		_ai_build(p, "treantseed", workers)
 	for b in mine_b:
-		if not b.can_train() or b.queue.size() >= 2:
+		if not b.can_train() or b.queue.size() >= 2 or saving:
 			continue
 		var pick := ""
 		match b.type_id:
@@ -3546,7 +3552,7 @@ func _help_text() -> String:
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \
 			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
-			+ "Dryads: E Entangle, then click where the roots should burst up   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Faedrel units heal and run faster on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
+			+ "Dryads: E Entangle, then click where the roots should burst up   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
 			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard (Moonwell, heals units close by)   T grove tender  G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
 			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
 	return common \

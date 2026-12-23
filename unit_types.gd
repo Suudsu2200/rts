@@ -25,7 +25,7 @@ const TYPES := {
 		"walk": "archer_walk", "walk_frames": 8, "walk_stride": 1.386,
 		"attack": "archer_attack", "attack_frames": 6, "attack_time": 0.61,
 		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
-		"cost": 50, "time": 18.0, "supply": 1, "key": "A"},
+		"cost": 60, "time": 20.0, "supply": 1, "key": "A"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
 		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
 		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
@@ -174,7 +174,7 @@ const TYPES := {
 		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
 	## bloom_aura: carries the Bloom with it, this many px round it (main.gd on_bloom): its
 	## side's units heal and hasten there, and seeds can be planted at its feet.
-	"tender": {"name": "Grove Tender", "desc": "An old druid who carries the Bloom with it: the moss spreads wherever it walks, so your units heal and quicken round it and seeds (Treefolk too) can be planted at its feet. Throws glowing seeds.",
+	"tender": {"name": "Grove Tender", "desc": "An old druid who carries the Bloom with it: the moss spreads wherever it walks, so the Moonwell's blessings follow your army and seeds (Treefolk too) can be planted at its feet. Throws glowing seeds.",
 		"race": "faedrel", "bloom_aura": 110.0,
 		"hp": 130, "armor": 0, "damage": 14, "cooldown": 1.5, "range": 160, "speed": 78, "sight": 280,
 		"radius": 10, "shape": "round", "barrel": [1.5, 0.3, 1],
@@ -210,11 +210,11 @@ const RACES := {
 
 ## The Bloom (Faedrel): glowing moss around every Faedrel building (its "bloom" radius in px,
 ## spreading as it grows). Faedrel buildings other than the Heartgrove are planted only on their
-## owner's Bloom; Faedrel units on it regrow BLOOM_REGEN health a second and move BLOOM_SPEED
-## faster. Finished Faedrel buildings regrow REGROWTH health a second; growing ones grow
+## owner's Bloom. On its own the Bloom does nothing for units (BLOOM_REGEN and BLOOM_SPEED are 0):
+## the Moonwell's blessings are what work on units standing in it. Finished Faedrel buildings regrow REGROWTH health a second; growing ones grow
 ## TEND_BONUS faster while a Mycolid tends them.
-const BLOOM_REGEN := 2.0
-const BLOOM_SPEED := 0.15
+const BLOOM_REGEN := 0.0
+const BLOOM_SPEED := 0.0
 const REGROWTH := 2.0
 const TEND_BONUS := 0.5
 const BLOOM_COLOR := Color(0.25, 1.0, 0.7)
@@ -392,7 +392,7 @@ const UPGRADES := {
 	## The Moonwell's blessings of the Bloom: whole-army auras that work on every unit of yours
 	## standing on your Bloom (bloom_regen: health a second; bloom_haste: attack this much faster;
 	## bloom_armor: added armor). unit "": no one unit's stats change; they're read in unit.gd.
-	"verdant": {"name": "Verdant Embrace", "effect": "Your units on the Bloom regrow 3 more health a second (5 in all). Motes of green light rise round them.",
+	"verdant": {"name": "Verdant Embrace", "effect": "Your units on the Bloom regrow 3 health a second. Motes of green light rise round them.",
 		"race": "faedrel", "unit": "", "visual": false, "bloom_regen": 3.0, "cost": 150, "time": 60.0, "key": "V"},
 	"wildfervor": {"name": "Wild Fervor", "effect": "Your units on the Bloom attack 20% faster. Gold sparks rise round them.",
 		"race": "faedrel", "unit": "", "visual": false, "bloom_haste": 0.2, "cost": 175, "time": 70.0, "key": "F"},

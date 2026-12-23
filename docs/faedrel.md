@@ -11,9 +11,9 @@ second playable race that plays differently:
 - **Buildings are grown, not built.** A Mycolid plants a seed and goes straight back to work.
   The building grows by itself.
 - **The Bloom.** Every Faedrel structure spreads a carpet of glowing moss around it. New
-  structures can only be planted on the Bloom, and Faedrel units heal and move faster on it.
-- **Living things heal.** Faedrel buildings slowly regrow their health. Units heal on the Bloom
-  and at the Moonwell. The Faedrel win by wearing the enemy down, not by trading evenly.
+  structures can only be planted on the Bloom, and the Moonwell's blessings work on units in it.
+- **Living things heal.** Faedrel buildings slowly regrow their health. Units heal at the Moonwell,
+  and on the Bloom once it is blessed. The Faedrel win by wearing the enemy down, not by trading evenly.
 - **Pack, swarm and root.** Dire Wolves get stronger in packs. Fae and Wisps fly from the start
   (Humans only fly after a late upgrade). Dryads root enemies in place. Treefolk root
   themselves and become fortresses.
@@ -44,8 +44,8 @@ as it grows.
   Bloom.
 - A Heartgrove can be planted anywhere a base fits, so expanding works as it does for Humans.
   Teching and walling far from home does not.
-- Faedrel units standing on their own Bloom regenerate 2 health a second and move 15% faster.
-  Fighting at home is a real advantage, and the Bloom is worth defending.
+- The Bloom does nothing for units by itself. The Moonwell's blessings (Verdant Embrace, Wild
+  Fervor, Mossguard) work on Faedrel units standing on it, so a blessed Bloom is worth defending.
 
 **Regrowth.** Finished Faedrel structures regrow 2 health a second, all the time.
 
@@ -86,7 +86,7 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
   planting; cutting the seed down gives it back.
 - **Grove Tender** [`tender`] (Elder Ancient, 150, 2 supply, 30 s): a stooped antlered druid
   with a seed-staff. Moderate ranged damage (14, range 160), 130 health. It carries the Bloom
-  110 px round it, so the army heals and quickens around it, and seeds (Treefolk too) can be
+  110 px round it, so the Moonwell's blessings follow the army, and seeds (Treefolk too) can be
   planted at its feet, far from home.
 - **Gryphon** [`gryphon`] (Elder Ancient, 300, 4 supply, 50 s): a great eagle-lion. Flies,
   400 health, armor 2, rakes ground and air for 16. **Battle Screech** (C, 24 s cooldown):
