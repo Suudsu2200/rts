@@ -49,6 +49,7 @@ class Player:
 	var alive := true
 	var ai_timer := 0.0
 	var waves_sent := 0
+	var upgrades := {}      # Armory upgrades researched (id -> true)
 
 
 var terrain = Terrain.new()
@@ -225,6 +226,8 @@ func _physics_process(delta: float) -> void:
 func spawn_unit(p: Player, type_id: String, pos: Vector2, reserved := false):
 	var u := Unit.new()
 	u.set_type(type_id)
+	for id in p.upgrades:
+		u.apply_upgrade(id)
 	u.game = self
 	u.player_id = p.id
 	u.color = p.color
@@ -375,11 +378,55 @@ func queue_unit(b, type_id: String) -> bool:
 	return true
 
 
+## Starts researching an Armory upgrade. Returns false (and tells the human why) if it can't.
+func start_research(b, id: String) -> bool:
+	if not is_valid_target(b) or b.constructing or not b.info().get("researches", []).has(id):
+		return false
+	var p := players[b.player_id]
+	var up: Dictionary = UnitTypes.UPGRADES[id]
+	if p.upgrades.has(id):
+		_refuse(p, "%s is already researched." % up.name)
+		return false
+	if is_researching(p.id, id):
+		_refuse(p, "%s is already being researched." % up.name)
+		return false
+	if b.queue.size() >= Building.MAX_QUEUE:
+		_refuse(p, "The queue is full.")
+		return false
+	if p.minerals < up.cost:
+		_refuse(p, "Not enough minerals.")
+		return false
+	p.minerals -= up.cost
+	b.queue.append(id)
+	return true
+
+
+func is_researching(pid: int, id: String) -> bool:
+	return buildings.any(func(b): return b.player_id == pid and b.queue.has(id))
+
+
+func on_research_done(b, id: String) -> void:
+	var p := players[b.player_id]
+	p.upgrades[id] = true
+	for u in units:
+		if u.player_id == p.id:
+			u.apply_upgrade(id)
+	if p.id == HUMAN:
+		sfx.play("horn", b.position, 0.9)
+		announce("%s researched." % UnitTypes.UPGRADES[id].name, Color(0.7, 1.0, 0.7))
+
+
 func cancel_training(b, index: int) -> void:
 	if not is_valid_target(b) or index < 0 or index >= b.queue.size():
 		return
-	var t := UnitTypes.get_type(b.queue[index])
 	var p := players[b.player_id]
+	if UnitTypes.is_upgrade(b.queue[index]):
+		p.minerals += UnitTypes.UPGRADES[b.queue[index]].cost
+		b.queue.remove_at(index)
+		if index == 0:
+			b.train_progress = 0.0
+		return
+	var t := UnitTypes.get_type(b.queue[index])
 	p.minerals += t.cost
 	p.supply_used -= t.supply
 	b.queue.remove_at(index)
@@ -464,7 +511,8 @@ func on_building_destroyed(b, killer_id: int) -> void:
 		selected_building = null
 	var p := players[b.player_id]
 	for id in b.queue:  # refund supply held by units that will never come out
-		p.supply_used -= UnitTypes.get_type(id).supply
+		if not UnitTypes.is_upgrade(id):
+			p.supply_used -= UnitTypes.get_type(id).supply
 	_update_supply()
 	if b.player_id == HUMAN or is_visible_at(b.position):
 		_add_effect("explosion", b.position, b.color, 0.8)
@@ -574,6 +622,20 @@ func _ai_tick(p: Player) -> void:
 		_ai_build(p, "barracks", workers)
 	elif rax.size() >= 2 and not mine_b.any(func(b): return b.type_id == "tower") and has_building(p.id, "barracks"):
 		_ai_build(p, "tower", workers)  # opens up Mages
+	elif rax.size() >= 3 and has_building(p.id, "tower") and not mine_b.any(func(b): return b.type_id == "armory"):
+		_ai_build(p, "armory", workers)
+
+	# Armory upgrades, for whichever unit it fields most of first.
+	for arm in mine_b.filter(func(b): return b.type_id == "armory" and b.can_train() and b.queue.is_empty()):
+		var counts := {"deadly_shot": 0, "tower_shield": 0, "blessed_silver": 0}
+		for u in army:
+			for id in counts:
+				if UnitTypes.UPGRADES[id].unit == u.type_id:
+					counts[id] += 1
+		var ids: Array = counts.keys().filter(func(id): return not p.upgrades.has(id) and not is_researching(p.id, id))
+		ids.sort_custom(func(x, y): return counts[x] > counts[y])
+		if not ids.is_empty() and p.minerals >= UnitTypes.UPGRADES[ids[0]].cost + 100:
+			start_research(arm, ids[0])
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
 	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
@@ -822,11 +884,11 @@ func can_target(u, t) -> bool:
 
 ## The wounded ally (not a building) a cleric should heal within r of its edge: the most hurt
 ## first, nearer ones breaking ties. null if everyone nearby is at full health.
-func find_heal_target(u, r: float):
+func find_heal_target(u, r: float, exclude = null):
 	var best = null
 	var best_score := INF
 	for o in units_near(u.position, r * 1.42 + 20.0):
-		if o == u or o.player_id != u.player_id or o.hp >= o.max_hp:
+		if o == u or o == exclude or o.player_id != u.player_id or o.hp >= o.max_hp:
 			continue
 		var d := gap(u, o)
 		if d > r:
@@ -889,7 +951,7 @@ func on_unit_fired(u, _target) -> void:
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
 		var flight: float = t.get("shot_time", 0.08)
 		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight,
-				"color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
+				"deadly": u.unarmored_bonus > 0.0, "color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
 	elif t.get("shot_style", "") == "orb":
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
 		var flight: float = t.get("shot_time", 0.3)
@@ -1110,6 +1172,19 @@ func _tech_btn(id: String, info: Dictionary, name: String, mode: String) -> Dict
 	return b
 
 
+## An Armory research button: its effect in the hover text; greyed out once researched, while
+## being researched, or while unaffordable.
+func _research_btn(id: String) -> Dictionary:
+	var up: Dictionary = UnitTypes.UPGRADES[id]
+	var me := players[HUMAN]
+	var name := "Research %s: %s" % [up.name, up.effect]
+	if me.upgrades.has(id):
+		return _btn("research_" + id, up.key, "%s (researched)" % up.name, "", false)
+	if is_researching(HUMAN, id):
+		return _btn("research_" + id, up.key, "%s (researching)" % up.name, "", false)
+	return _btn("research_" + id, up.key, name, "", me.minerals >= up.cost, up.cost)
+
+
 ## The command card's 12 slots (null = empty) for the current selection.
 ## Row 1: unit commands, row 2: worker / building actions, row 3: always there.
 func card_buttons() -> Array:
@@ -1152,6 +1227,11 @@ func card_buttons() -> Array:
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
 				b[first + i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
+			var res: Array = sb.info().get("researches", [])
+			for i in res.size():
+				b[4 + i] = _research_btn(res[i])
+			if not res.is_empty():
+				shadow_b = true  # Blessed Silver has B
 			if not sb.queue.is_empty():
 				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
 	b[8] = _btn("army", "F2", "Select army")
@@ -1174,6 +1254,9 @@ func run_card_command(id: String) -> void:
 		return
 	if id.begins_with("train_"):
 		queue_unit(selected_building, id.trim_prefix("train_"))
+		return
+	if id.begins_with("research_"):
+		start_research(selected_building, id.trim_prefix("research_"))
 		return
 	match id:
 		"move", "attack", "protect", "gather":
@@ -1870,6 +1953,10 @@ func _draw_arrow(e: Dictionary) -> void:
 	var flight: float = e.flight
 	var reach: float = clampf(e.t / flight, 0.0, 1.0)  # how far along its path the arrow has got
 	var z := 1.0 / camera.zoom.x
+	# Deadly Shot arrows leave a crimson trail and are fletched in crimson.
+	var deadly: bool = e.get("deadly", false)
+	var glow := Color(1.0, 0.18, 0.12) if deadly else Color(1.0, 0.82, 0.45)
+	var core := Color(1.0, 0.72, 0.66) if deadly else Color(1.0, 0.98, 0.88)
 	for i in ARROW_TRAIL_SEGMENTS:
 		var s0 := reach * i / ARROW_TRAIL_SEGMENTS
 		var s1 := reach * (i + 1) / ARROW_TRAIL_SEGMENTS
@@ -1879,15 +1966,15 @@ func _draw_arrow(e: Dictionary) -> void:
 			continue
 		var p0 := from.lerp(to, s0)
 		var p1 := from.lerp(to, s1)
-		overlay.draw_line(p0, p1, Color(1.0, 0.82, 0.45, 0.45 * a), 1.0 + 3.5 * a + z)   # warm glow
-		overlay.draw_line(p0, p1, Color(1.0, 0.98, 0.88, 0.95 * a * a), 0.5 + 1.3 * a)    # bright core
+		overlay.draw_line(p0, p1, Color(glow, 0.45 * a), 1.0 + 3.5 * a + z)   # warm glow
+		overlay.draw_line(p0, p1, Color(core, 0.95 * a * a), 0.5 + 1.3 * a)   # bright core
 	if e.t < flight:
 		# The arrow itself: dark shaft, steel head, white fletching.
 		var at := from.lerp(to, reach)
 		var dir := (to - from).normalized()
 		overlay.draw_line(at - dir * 10.0, at, Color(0.35, 0.22, 0.1), 1.6)
 		overlay.draw_line(at - dir * 1.0, at + dir * 2.5, Color(0.85, 0.87, 0.9), 2.2)
-		overlay.draw_line(at - dir * 10.0, at - dir * 7.0, Color(1, 1, 1, 0.9), 2.4)
+		overlay.draw_line(at - dir * 10.0, at - dir * 7.0, Color(0.85, 0.1, 0.08, 0.95) if deadly else Color(1, 1, 1, 0.9), 2.4)
 
 
 const ORB_TRAIL_FADE := 0.35  # how long the sparkle trail behind an orb lingers
@@ -2111,9 +2198,9 @@ func _build_hud() -> void:
 
 	help_label = Label.new()
 	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
-		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower (Shift-click to place several)\n" \
+		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
 		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	help_label.add_theme_font_size_override("font_size", 13)
@@ -2340,6 +2427,7 @@ func _finish_autotest() -> void:
 			p.name, p.minerals, p.mined, p.supply_used, p.supply_cap,
 			mine.filter(func(u): return u.is_worker).size(), army,
 			p.kills, counts, p.alive]
+		line += " upgrades=%s" % [p.upgrades.keys()]
 	print(line)
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--follow-fight":  # debug: centre the screenshot on a fight

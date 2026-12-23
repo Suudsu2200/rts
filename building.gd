@@ -35,7 +35,7 @@ var constructing := false
 var build_progress := 0.0  # 0..1
 var builder = null         # the worker constructing it (set each frame by the worker)
 
-var queue: Array = []      # unit type ids, front is in production
+var queue: Array = []      # unit type ids (or upgrade ids), front is in production
 var train_progress := 0.0  # seconds into the front of the queue
 
 var has_rally := false
@@ -92,8 +92,9 @@ func is_dropoff() -> bool:
 	return type_id == "hq" and not constructing
 
 
+## True if it has a production queue (it trains units or researches upgrades) and is finished.
 func can_train() -> bool:
-	return not constructing and not info().trains.is_empty()
+	return not constructing and (not info().trains.is_empty() or not info().get("researches", []).is_empty())
 
 
 func take_damage(amount: float, attacker_id: int) -> void:
@@ -132,10 +133,13 @@ func _physics_process(delta: float) -> void:
 			builder = null
 	elif not queue.is_empty():
 		train_progress += delta
-		if train_progress >= UnitTypes.get_type(queue[0]).time:
+		if train_progress >= UnitTypes.item(queue[0]).time:
 			var id: String = queue.pop_front()
 			train_progress = 0.0
-			game.on_unit_trained(self, id)
+			if UnitTypes.is_upgrade(id):
+				game.on_research_done(self, id)
+			else:
+				game.on_unit_trained(self, id)
 	queue_redraw()
 
 
@@ -157,7 +161,7 @@ func _draw() -> void:
 	if constructing:
 		_draw_bar(Vector2(0, h + 8), build_progress, Color(0.95, 0.8, 0.3))
 	elif not queue.is_empty():
-		_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.get_type(queue[0]).time, Color(0.6, 0.85, 1.0))
+		_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.item(queue[0]).time, Color(0.6, 0.85, 1.0))
 
 	# Health bar above the roof.
 	if hp < max_hp or selected:

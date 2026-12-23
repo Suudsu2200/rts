@@ -3,6 +3,10 @@
 ## PX_PER_UNIT px per Blender unit; the game draws one Blender unit as 18 world px.
 const PX_PER_UNIT := 40.0
 const ANCHORS := {
+	"armory": Vector2(90.0, 154.5),
+	"armory_build0": Vector2(90.0, 107.5),
+	"armory_build1": Vector2(90.0, 133.5),
+	"armory_build2": Vector2(90.0, 161.5),
 	"barracks": Vector2(94.0, 141.9),
 	"barracks_build0": Vector2(93.0, 109.9),
 	"barracks_build1": Vector2(96.0, 132.9),

@@ -71,7 +71,7 @@ func _draw_unit_grid(units: Array) -> void:
 func _draw_single_unit(u) -> void:
 	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
 	_draw_portrait_frame(p, u.color)
-	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3, u._facing, u.color)
+	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3, u._facing, u.color, 0.0, "", 0.0, u.variant)
 	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), u.hp / u.max_hp)
 
 	var x := p.end.x + 18
@@ -82,14 +82,14 @@ func _draw_single_unit(u) -> void:
 		order_text += "  (carrying %d)" % u.carrying
 	var stats := [
 		["Health", "%d / %d" % [ceili(u.hp), u.max_hp]],
-		["Damage", "%d  (armor %d)" % [u.damage, u.armor]],
+		["Damage", ("%d  (armor %d)" % [u.damage, u.armor]) + ("  +%d%% vs unarmored" % roundi(u.unarmored_bonus * 100.0) if u.unarmored_bonus > 0.0 else "")],
 		["Cooldown", "%.2f s  (%.1f dps)" % [u.attack_cooldown, u.damage / u.attack_cooldown]],
 		["Range", "melee" if u.attack_range < 60.0 else "%d" % u.attack_range],
 	]
 	if u.heal_rate > 0.0:  # clerics heal instead of attacking
 		stats = [
 			["Health", "%d / %d" % [ceili(u.hp), u.max_hp]],
-			["Healing", "%.1f hp/s  (armor %d)" % [u.heal_rate, u.armor]],
+			["Healing", ("%.1f hp/s  (armor %d)" % [u.heal_rate, u.armor]) if u.heal_targets <= 1 else ("%.2f hp/s on 2 allies  (armor %d)" % [u.heal_rate * u.heal_factor, u.armor])],
 			["Range", "%d" % u.heal_range],
 			["", ""],
 		]
@@ -131,6 +131,9 @@ func _draw_building(b) -> void:
 
 	if b.queue.is_empty():
 		_text(Vector2(x, PAD + 82), info.desc, 13, Color(1, 1, 1, 0.7))
+		if info.has("researches"):
+			var done: Array = info.researches.filter(func(id): return game.players[b.player_id].upgrades.has(id)).map(func(id): return UnitTypes.UPGRADES[id].name)
+			_text(Vector2(x, PAD + 100), "Researched: " + (", ".join(done) if not done.is_empty() else "nothing yet"), 13, Color(1, 1, 1, 0.5))
 		if info.trains.size() > 0:
 			_text(Vector2(x, PAD + 100), "Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"), 13, Color(1, 1, 1, 0.5))
 		return
@@ -143,11 +146,14 @@ func _draw_building(b) -> void:
 		_queue_rects.append([rect, i])
 		draw_rect(rect, Color(0.13, 0.2, 0.14))
 		draw_rect(rect, Color(0.45, 0.5, 0.42), false, 1.5)
-		UnitTypes.draw_body(self, b.queue[i], rect.get_center(), s * 0.28, Vector2.RIGHT, b.color)
+		if UnitTypes.is_upgrade(b.queue[i]):
+			CommandCard.draw_icon(self, "research_" + b.queue[i], rect.get_center(), s * 0.28, 1.0)
+		else:
+			UnitTypes.draw_body(self, b.queue[i], rect.get_center(), s * 0.28, Vector2.RIGHT, b.color)
 		qx += s + 6.0
-	var t: float = UnitTypes.get_type(b.queue[0]).time
+	var t: float = UnitTypes.item(b.queue[0]).time
 	_draw_progress(Rect2(x, qy + 50, 44, 6), b.train_progress / t, Color(0.6, 0.85, 1.0))
-	_text(Vector2(qx + 8.0, qy + 20.0), "%s  %ds" % [UnitTypes.get_type(b.queue[0]).name, ceili(t - b.train_progress)], 13, Color(1, 1, 1, 0.75))
+	_text(Vector2(qx + 8.0, qy + 20.0), "%s  %ds" % [UnitTypes.item(b.queue[0]).name, ceili(t - b.train_progress)], 13, Color(1, 1, 1, 0.75))
 	_text(Vector2(qx + 8.0, qy + 38.0), "click to cancel", 11, Color(1, 1, 1, 0.4))
 
 

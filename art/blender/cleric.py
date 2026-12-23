@@ -7,8 +7,11 @@ Renders the standing sprite plus two animations:
   cleric_cast  6 frames, looping: her raised hand circles as the light in it swells and fades,
                played while she heals
 
+With --upgraded (the Armory's Blessed Silver) her gold trim turns to polished silver and a pale
+silver halo hangs behind her head; the sheets are named cleric_up*.
+
 Render from the repo root (Blender 3.0+):
-    blender -b --python art/blender/cleric.py
+    blender -b --python art/blender/cleric.py [-- --upgraded]
 """
 import math
 import os
@@ -20,8 +23,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import people as P  # noqa: E402
 
+UPGRADED = "--upgraded" in sys.argv
+NAME = "cleric_up" if UPGRADED else "cleric"
 C.reset_scene()
 m = P.Mats()
+if UPGRADED:  # every gold part becomes bright polished silver
+    m.gold = C.material("silver", (0.92, 0.94, 1.0), metal=1.0, rough=0.15)
+halo = C.material("halo", (0.75, 0.85, 1.0), rough=0.2, emit=0.9)
 holy = C.material("holy", (1.0, 0.82, 0.35), rough=0.2, emit=1.3)
 hair = C.material("hair", (0.28, 0.15, 0.07), metal=0.0, rough=0.55)
 b = C.Builder("cleric")
@@ -60,6 +68,9 @@ with b.under(body):
         b.blob(hair, (-0.08 - 0.07 * t, 0.0, 1.50 - 0.32 * t), (r, r * 1.2, r * 1.3))
     b.ring(m.gold, (0.02, 0.0, 1.60), 0.10, 0.012, axis="Z")
     b.blob(holy, (0.12, 0.0, 1.605), (0.018, 0.018, 0.018))                     # circlet gem
+    if UPGRADED:  # a thin silver halo standing behind her head, and silver edging on the cape
+        b.ring(halo, (-0.10, 0.0, 1.68), 0.15, 0.012, axis="X")
+        b.box(m.gold, (-0.23, 0.0, 0.29), (0.03, 0.42, 0.04), bevel=0.0, rot=(0, 0.1, 0))
 
 # --- Arms, staff and the light in her hand: rebuilt for every pose ------------------------
 
@@ -136,7 +147,7 @@ def stand_pose():
 stand_pose()
 light_arm(REST_HAND, 0.045)
 staff_arm(STAFF_HAND)
-P.render(b, "cleric")
-P.render_anim(b, "cleric_walk", 8, walk_pose)
-P.render_anim(b, "cleric_cast", 6, cast_pose)
+P.render(b, NAME)
+P.render_anim(b, NAME + "_walk", 8, walk_pose)
+P.render_anim(b, NAME + "_cast", 6, cast_pose)
 print("DONE")

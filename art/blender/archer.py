@@ -6,8 +6,12 @@ Renders the standing sprite plus two animations:
   archer_attack  6 frames: loose at t = 0, reach back to the quiver, nock, draw to full by t = 1
                  (the standing pose), so firing over and over loops smoothly.
 
+With --upgraded (the Armory's Deadly Shot) she carries a blackened bow bound in crimson, arrows
+fletched in crimson with black heads, and a crimson sash across her chest; the sheets are named
+archer_up*.
+
 Render from the repo root (Blender 3.0+):
-    blender -b --python art/blender/archer.py
+    blender -b --python art/blender/archer.py [-- --upgraded]
 """
 import os
 import sys
@@ -18,8 +22,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import people as P  # noqa: E402
 
+UPGRADED = "--upgraded" in sys.argv
+NAME = "archer_up" if UPGRADED else "archer"
 C.reset_scene()
 m = P.Mats()
+crimson = C.material("crimson", (0.55, 0.02, 0.03), rough=0.6)
+bow_wood, fletch, ARROWHEAD, grip_wrap = m.wood, m.feather, m.steel, m.dark_leather
+if UPGRADED:
+    bow_wood = C.material("black_wood", (0.05, 0.04, 0.04), rough=0.5)
+    fletch, ARROWHEAD, grip_wrap = crimson, m.black, crimson
 b = C.Builder("archer")
 HIP_Z, KNEE_Z = 0.85, 0.48
 body = b.pivot("body", (0.0, 0.0, 0.0))
@@ -44,6 +55,8 @@ with b.under(body):
     b.blob(m.gold, (0.17, 0.0, 0.92), (0.025, 0.04, 0.03))                      # buckle
     b.box(m.leather, (0.0, 0.0, 1.14), (0.30, 0.44, 0.44), bevel=0.10)
     b.box(m.dark_leather, (0.15, 0.0, 1.16), (0.02, 0.04, 0.36), bevel=0.0)     # lacing
+    if UPGRADED:  # a crimson sash from the right shoulder to the left hip
+        b.box(crimson, (0.155, 0.0, 1.12), (0.03, 0.09, 0.56), bevel=0.01, rot=(0.75, 0, 0))
 
     # Team cloak hanging down the back from a mantle over the shoulders.
     b.box(m.team, (-0.19, 0.0, 0.98), (0.05, 0.52, 0.86), bevel=0.02, rot=(0, 0.12, 0))
@@ -54,7 +67,7 @@ with b.under(body):
     for dy, dz in ((0.0, 0.0), (0.03, 0.02), (-0.03, 0.01), (0.0, 0.04)):
         top = (-0.28 + dy * 0.5, -0.12 + dy, 1.62 + dz)
         b.rod(m.wood, (-0.27, -0.10 + dy, 1.46), top, 0.008)
-        b.box(m.feather, top, (0.05, 0.012, 0.07), bevel=0.0)
+        b.box(fletch, top, (0.05, 0.012, 0.07), bevel=0.0)
 
     # Head in a team hood with a pointed back; the face peeks out the front.
     b.blob(m.team, (0.0, 0.0, 1.57), (0.15, 0.14, 0.16))
@@ -79,8 +92,11 @@ def arms(grip, hand, mode):
         top_mid, top = grip + Vector((-0.02, 0, 0.30)), grip + Vector((-0.09, 0, 0.56))
         low_mid, low = grip + Vector((-0.02, 0, -0.30)), grip + Vector((-0.09, 0, -0.56))
         for a, c in ((grip, top_mid), (top_mid, top), (grip, low_mid), (low_mid, low)):
-            b.rod(m.wood, a, c, 0.025)
-        b.rod(m.dark_leather, grip - Vector((0, 0, 0.06)), grip + Vector((0, 0, 0.06)), 0.032)
+            b.rod(bow_wood, a, c, 0.025)
+        b.rod(grip_wrap, grip - Vector((0, 0, 0.06)), grip + Vector((0, 0, 0.06)), 0.032)
+        if UPGRADED:  # crimson bindings near the tips
+            for tip_mid in (top_mid, low_mid):
+                b.rod(crimson, tip_mid - Vector((0, 0, 0.03)), tip_mid + Vector((0, 0, 0.03)), 0.03)
         string = hand if mode == "nocked" else grip + Vector((-0.08, 0, 0))
         for tip in (top, low):
             b.rod(m.linen, tip, string, 0.006)
@@ -92,8 +108,8 @@ def arms(grip, hand, mode):
             tail, head = hand - fly * 0.1, hand + fly * (ARROW - 0.1)
         if mode in ("nocked", "carry"):
             b.rod(m.wood, tail, head, 0.011)
-            b.cone(m.steel, head, head + fly * 0.06, 0.022)
-            b.box(m.feather, tail + fly * 0.04, (0.07, 0.012, 0.04), bevel=0.0)
+            b.cone(ARROWHEAD, head, head + fly * 0.06, 0.022)
+            b.box(fletch, tail + fly * 0.04, (0.07, 0.012, 0.04), bevel=0.0)
         # Arms: leather sleeves, dark bracers, bare hands; elbows solved from the hands.
         l_elbow = P.ik(L_SHOULDER, grip, ARM, ARM, (0.0, 1.0, -0.4))
         r_elbow = P.ik(R_SHOULDER, hand, ARM, ARM, (-1.0, -0.6, 0.15))
@@ -124,7 +140,7 @@ def walk_pose(t):
 
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 attack_pose(1.0)
-P.render(b, "archer")
-P.render_anim(b, "archer_walk", 8, walk_pose)
-P.render_anim(b, "archer_attack", 6, attack_pose)
+P.render(b, NAME)
+P.render_anim(b, NAME + "_walk", 8, walk_pose)
+P.render_anim(b, NAME + "_attack", 6, attack_pose)
 print("DONE")

@@ -82,6 +82,9 @@ const BUILDINGS := {
 	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen, Clerics and Mages.",
 		"hp": 1000, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": ["archer", "swordsman", "cleric", "mage"], "key": "B"},
+	"armory": {"name": "Armory", "desc": "Smiths and armorers. Researches upgrades for Swordsmen, Clerics and Archers.",
+		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
+		"trains": [], "researches": ["tower_shield", "blessed_silver", "deadly_shot"], "key": "A", "requires": "barracks"},
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
 		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": [], "key": "W", "requires": "barracks"},
@@ -108,7 +111,22 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 ## runs out, so the blade connects on the hit frame.
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
-const BUILD_ORDER := ["depot", "barracks", "hq", "tower"]  # order of the worker's build menu
+const BUILD_ORDER := ["depot", "barracks", "hq", "tower", "armory"]
+
+## Armory research: each improves one unit type, once per player, for its units already out and
+## all to come. Units with an upgrade are drawn from their <sprite>_up sheets (art/blender
+## <unit>.py --upgraded): a tower shield, silver trim and a halo, a crimson-bound bow.
+##   hp: added health. heal_targets / heal_factor: heals this many allies at once, each at this
+##   fraction of the rate. unarmored_bonus: extra damage (fraction) against units with 0 armor.
+const UPGRADES := {
+	"tower_shield": {"name": "Tower Shield", "effect": "Swordsmen carry great tower shields: +30 health.",
+		"unit": "swordsman", "hp": 30, "cost": 100, "time": 60.0, "key": "T"},
+	"blessed_silver": {"name": "Blessed Silver", "effect": "Clerics heal two allies at once, each at 75% of the rate.",
+		"unit": "cleric", "heal_targets": 2, "heal_factor": 0.75, "cost": 150, "time": 70.0, "key": "B"},
+	"deadly_shot": {"name": "Deadly Shot", "effect": "Archers' arrows do 25% more damage to unarmored units.",
+		"unit": "archer", "unarmored_bonus": 0.25, "cost": 125, "time": 60.0, "key": "D"},
+}
+const UPGRADE_VARIANT := "_up"  # order of the worker's build menu
 const SUPPLY_MAX := 200
 
 
@@ -118,6 +136,15 @@ static func get_type(id: String) -> Dictionary:
 
 static func get_building(id: String) -> Dictionary:
 	return BUILDINGS[id]
+
+
+static func is_upgrade(id: String) -> bool:
+	return UPGRADES.has(id)
+
+
+## A building's queue holds unit types and upgrades: their name, cost and time.
+static func item(id: String) -> Dictionary:
+	return UPGRADES[id] if UPGRADES.has(id) else TYPES[id]
 
 
 static func dps(id: String) -> float:
@@ -136,21 +163,24 @@ static func hit_damage(damage: float, armor: float) -> float:
 ## Draws a unit's body facing `facing`: its rendered sprite if it has one, otherwise a dark rim,
 ## team-coloured shape and barrel(s). flash (0..1) whitens it, for the hit flash. anim names an
 ## animation ("walk", "attack") to draw at `phase` (0..1); empty draws the standing pose.
+## variant ("" or UPGRADE_VARIANT) picks the upgraded sheets: "archer_walk" -> "archer_up_walk".
 ## Shared by units on the map, the selection bar and the command card.
-static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, anim := "", phase := 0.0) -> void:
+static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, anim := "", phase := 0.0, variant := "") -> void:
 	var t: Dictionary = TYPES[id]
 	if t.has("sprite"):
 		var size: float = r * t.get("sprite_scale", 1.0)
+		var sprite: String = t.sprite
 		if anim != "" and t.has(anim):
 			var frames: int = t[anim + "_frames"]
 			var f := clampi(int(phase * frames), 0, frames - 1)
 			var dir := sprite_frame(facing)
 			var src := Rect2(f * SPRITE_FRAME, dir * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
-			_draw_sprite(c, t[anim], at, size, src, color, flash)
+			var sheet: String = t[anim]
+			_draw_sprite(c, sheet if variant == "" else sprite + variant + sheet.substr(sprite.length()), at, size, src, color, flash)
 		else:
 			var i := sprite_frame(facing)
 			var src := Rect2((i % SPRITE_COLS) * SPRITE_FRAME, (i / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
-			_draw_sprite(c, t.sprite, at, size, src, color, flash)
+			_draw_sprite(c, sprite + variant, at, size, src, color, flash)
 		return
 	color = color.lerp(Color(Color.WHITE, color.a), flash)
 	var ang := facing.angle()

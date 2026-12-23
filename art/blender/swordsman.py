@@ -8,8 +8,11 @@ Renders the standing sprite plus two animations:
                     (landing at t = HIT), follows through past his left side, and comes back
                     up to guard. A wide flat arc reads best from the high camera.
 
+With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall rectangular tower
+shield with a steel rim and a gold cross; the sheets are named swordsman_up*.
+
 Render from the repo root (Blender 3.0+):
-    blender -b --python art/blender/swordsman.py
+    blender -b --python art/blender/swordsman.py [-- --upgraded]
 """
 import os
 import sys
@@ -20,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import people as P  # noqa: E402
 
+UPGRADED = "--upgraded" in sys.argv
+NAME = "swordsman_up" if UPGRADED else "swordsman"
 C.reset_scene()
 m = P.Mats()
 b = C.Builder("swordsman")
@@ -62,15 +67,28 @@ with b.under(body):
         t = i / 15.0
         b.blob(m.team, (0.08 - 0.36 * t, 0.0, 1.84 - 0.14 * t * t), (0.065, 0.045 - 0.012 * t, 0.065 - 0.02 * t))
 
-    # Heater shield on the left arm, angled forward and out.
     turn = 0.35
     n = Vector((0.94, 0.34, 0.0))
-    c = Vector((0.38, 0.36, 1.12))
-    b.box(m.steel, c - n * 0.015, (0.04, 0.44, 0.50), bevel=0.02, rot=(0, 0, turn))
-    b.box(m.steel, c - n * 0.015 + Vector((0, 0, -0.23)), (0.04, 0.31, 0.31), bevel=0.02, rot=(0.785, 0, turn))
-    b.box(m.paint, c, (0.05, 0.40, 0.46), bevel=0.02, rot=(0, 0, turn))
-    b.box(m.paint, c + Vector((0, 0, -0.23)), (0.05, 0.28, 0.28), bevel=0.02, rot=(0.785, 0, turn))
-    b.blob(m.gold, c + n * 0.04 + Vector((0, 0, 0.02)), (0.04, 0.07, 0.07))  # boss
+    if UPGRADED:
+        # Tower shield: a tall slightly curved rectangle from shin to shoulder, steel rim,
+        # team face, a gold cross.
+        c = Vector((0.40, 0.37, 1.02))
+        side = Vector((-0.34, 0.94, 0.0))
+        for k in (-1, 0, 1):  # three slats, the outer ones bent back a little: a curved face
+            o = c + side * (0.19 * k) - n * (0.035 * abs(k))
+            b.box(m.steel, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
+            b.box(m.paint, o + n * 0.006, (0.04, 0.17, 0.85), bevel=0.015, rot=(0, 0, turn - 0.3 * k))
+        b.box(m.gold, c + n * 0.035 + Vector((0, 0, 0.08)), (0.02, 0.06, 0.62), bevel=0.0, rot=(0, 0, turn))
+        b.box(m.gold, c + n * 0.035 + Vector((0, 0, 0.22)), (0.02, 0.36, 0.06), bevel=0.0, rot=(0, 0, turn))
+        b.blob(m.gold, c + n * 0.05 + Vector((0, 0, 0.22)), (0.035, 0.05, 0.05))
+    else:
+        # Heater shield on the left arm, angled forward and out.
+        c = Vector((0.38, 0.36, 1.12))
+        b.box(m.steel, c - n * 0.015, (0.04, 0.44, 0.50), bevel=0.02, rot=(0, 0, turn))
+        b.box(m.steel, c - n * 0.015 + Vector((0, 0, -0.23)), (0.04, 0.31, 0.31), bevel=0.02, rot=(0.785, 0, turn))
+        b.box(m.paint, c, (0.05, 0.40, 0.46), bevel=0.02, rot=(0, 0, turn))
+        b.box(m.paint, c + Vector((0, 0, -0.23)), (0.05, 0.28, 0.28), bevel=0.02, rot=(0.785, 0, turn))
+        b.blob(m.gold, c + n * 0.04 + Vector((0, 0, 0.02)), (0.04, 0.07, 0.07))  # boss
     P.limb(b, m.dark_steel, m.steel, (0.0, 0.31, 1.36), (0.14, 0.42, 1.10), (0.30, 0.33, 1.14),
            r_up=0.08, r_fore=0.075, joint=m.steel)
 
@@ -125,7 +143,7 @@ def walk_pose(t):
 
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 attack_pose(0.0)
-P.render(b, "swordsman")
-P.render_anim(b, "swordsman_walk", 8, walk_pose)
-P.render_anim(b, "swordsman_attack", 12, attack_pose)
+P.render(b, NAME)
+P.render_anim(b, NAME + "_walk", 8, walk_pose)
+P.render_anim(b, NAME + "_attack", 12, attack_pose)
 print("DONE")

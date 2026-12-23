@@ -79,6 +79,9 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 	if id.begins_with("train_"):
 		UnitTypes.draw_body(c, id.trim_prefix("train_"), at, s * 0.8, Vector2.RIGHT, Color(WHITE, alpha))
 		return
+	if id.begins_with("research_"):
+		_draw_research_icon(c, id.trim_prefix("research_"), at, s, alpha)
+		return
 	if id.begins_with("build_") or id.begins_with("place:"):
 		_draw_building_icon(c, id.get_slice("_", 1) if id.begins_with("build_") else id.get_slice(":", 1), at, s, alpha)
 		return
@@ -159,6 +162,30 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 			c.draw_string(font, at + Vector2(-w * 0.5, s * 0.5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 1.5), col)
 
 
+static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: float, alpha: float) -> void:
+	match kind:
+		"tower_shield":  # a tall shield with a gold cross
+			var r := Rect2(at - Vector2(s * 0.6, s), Vector2(s * 1.2, s * 2.0))
+			c.draw_rect(r, Color(0.75, 0.78, 0.82, alpha))
+			c.draw_rect(r.grow(-s * 0.15), Color(0.45, 0.7, 1.0, alpha))
+			c.draw_rect(Rect2(at + Vector2(-s * 0.08, -s * 0.7), Vector2(s * 0.16, s * 1.3)), Color(1.0, 0.8, 0.35, alpha))
+			c.draw_rect(Rect2(at + Vector2(-s * 0.45, -s * 0.35), Vector2(s * 0.9, s * 0.16)), Color(1.0, 0.8, 0.35, alpha))
+		"blessed_silver":  # a silver halo over two plus signs
+			c.draw_arc(at + Vector2(0, -s * 0.45), s * 0.55, 0.0, TAU, 24, Color(0.85, 0.9, 1.0, alpha), 2.5)
+			for dx in [-0.45, 0.45]:
+				var p := at + Vector2(s * dx, s * 0.45)
+				c.draw_rect(Rect2(p - Vector2(s * 0.1, s * 0.35), Vector2(s * 0.2, s * 0.7)), Color(1.0, 0.9, 0.5, alpha))
+				c.draw_rect(Rect2(p - Vector2(s * 0.35, s * 0.1), Vector2(s * 0.7, s * 0.2)), Color(1.0, 0.9, 0.5, alpha))
+		"deadly_shot":  # a crimson-fletched arrow with a red streak
+			var a := at + Vector2(-s, s)
+			var tip := at + Vector2(s, -s)
+			c.draw_line(a, tip, Color(1.0, 0.2, 0.15, alpha * 0.5), 5.0)
+			c.draw_line(a, tip, Color(0.85, 0.75, 0.6, alpha), 2.0)
+			c.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-s * 0.55, s * 0.15), tip + Vector2(-s * 0.15, s * 0.55)]), Color(0.9, 0.92, 0.95, alpha))
+			c.draw_line(a + Vector2(-s * 0.05, -s * 0.35), a + Vector2(s * 0.35, -s * 0.35), Color(0.9, 0.12, 0.1, alpha), 3.0)
+			c.draw_line(a + Vector2(s * 0.35, s * 0.05), a + Vector2(s * 0.35, -s * 0.35), Color(0.9, 0.12, 0.1, alpha), 3.0)
+
+
 static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: float, alpha: float) -> void:
 	var col := Color(WHITE, alpha)
 	var dark := Color(0.1, 0.12, 0.11, alpha)
@@ -170,6 +197,11 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_rect(Rect2(at - Vector2(s, s * 0.8), Vector2(s * 2.0, s * 1.6)), col)
 			for i in 3:
 				c.draw_rect(Rect2(at + Vector2(-s * 0.75 + i * s * 0.55, 0.0), Vector2(s * 0.35, s * 0.6)), dark)
+		"armory":  # an anvil
+			c.draw_rect(Rect2(at + Vector2(-s, -s * 0.5), Vector2(s * 2.0, s * 0.45)), col)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, -s * 0.5), at + Vector2(-s * 1.35, -s * 0.5), at + Vector2(-s, -s * 0.05)]), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.3, -s * 0.05), Vector2(s * 0.6, s * 0.6)), col)
+			c.draw_rect(Rect2(at + Vector2(-s * 0.75, s * 0.55), Vector2(s * 1.5, s * 0.35)), col)
 		"tower":  # a round tower under a pointed roof, a violet window
 			c.draw_rect(Rect2(at + Vector2(-s * 0.45, -s * 0.3), Vector2(s * 0.9, s * 1.3)), col)
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s * 1.15), at + Vector2(s * 0.7, -s * 0.25), at + Vector2(-s * 0.7, -s * 0.25)]), col)

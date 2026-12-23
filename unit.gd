@@ -30,6 +30,11 @@ var supply := 1
 var heal_rate := 0.0    # hp per second healed; > 0 for clerics, which heal instead of attacking
 var heal_range := 0.0
 var aggro_range := 220.0
+# Armory upgrades (apply_upgrade).
+var variant := ""          # "" or UnitTypes.UPGRADE_VARIANT: draws the upgraded sprites
+var heal_targets := 1      # allies a cleric heals at once
+var heal_factor := 1.0     # fraction of heal_rate each gets when healing several
+var unarmored_bonus := 0.0 # extra damage (fraction) against units with no armor
 var leash_range := 320.0
 
 var is_building := false
@@ -66,6 +71,9 @@ var _shot_to := Vector2.ZERO
 var _fire_anim := 0.0  # 1 right after firing, eases to 0 (recoil / lunge, muzzle flash)
 var _hit_flash := 0.0  # 1 right after taking damage, fades fast
 var _healing := false  # healing `target` this frame (draws the beam)
+var _heal2 = null       # the second ally a Blessed Silver cleric heals
+var _healing2 := false  # healing _heal2 this frame
+var _heal2_scan := 0.0  # seconds until we look for a second ally again
 var _work_anim := 0.0  # timer for the mining / hammering animation
 var _working := false  # mining or constructing this frame (plays the work loop)
 var _was_working := false
@@ -95,6 +103,28 @@ var ability_cd := 0.0     # seconds until the ability can be used again
 var _cast_t := -1.0       # seconds into the cast animation; negative while not casting
 var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
 var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
+
+
+## Applies an Armory upgrade if it's for this unit's type (spawn_unit applies the ones already
+## researched; on_research_done the new one to every unit out).
+func apply_upgrade(id: String) -> void:
+	var up: Dictionary = UnitTypes.UPGRADES[id]
+	if up.unit != type_id:
+		return
+	max_hp += up.get("hp", 0)
+	hp += up.get("hp", 0)
+	heal_targets = up.get("heal_targets", heal_targets)
+	heal_factor = up.get("heal_factor", heal_factor)
+	unarmored_bonus += up.get("unarmored_bonus", 0.0)
+	variant = UnitTypes.UPGRADE_VARIANT
+	queue_redraw()
+
+
+## Damage one of our attacks does to t before armor (Deadly Shot hits unarmored units harder).
+func attack_damage(t) -> float:
+	if unarmored_bonus > 0.0 and not t.is_building and t.armor <= 0.0:
+		return damage * (1.0 + unarmored_bonus)
+	return damage
 
 
 ## Call before adding to the tree.
@@ -302,6 +332,7 @@ func _physics_process(delta: float) -> void:
 	_cast_clock += delta
 	_moved = false
 	_healing = false
+	_healing2 = false
 	_was_working = _working
 	_working = false
 
@@ -528,7 +559,7 @@ func _engage(delta: float) -> void:
 			game.on_unit_fired(self, target)
 			return
 		game.on_unit_fired(self, target)
-		target.take_damage(damage, player_id)
+		target.take_damage(attack_damage(target), player_id)
 		if target.dead and not target.is_building:
 			kills += 1
 
@@ -540,7 +571,7 @@ func _land_orb() -> void:
 	if not game.is_valid_target(t):
 		return
 	_shot_to = t.position if not t.is_building else _shot_to
-	t.take_damage(damage, player_id)
+	t.take_damage(attack_damage(t), player_id)
 	if t.dead and not t.is_building:
 		kills += 1
 
@@ -556,8 +587,21 @@ func _heal(delta: float) -> void:
 		_navigate(target.position, delta)
 		return
 	_facing = (target.position - position).normalized()
-	target.hp = minf(target.hp + heal_rate * delta, target.max_hp)
+	var rate := heal_rate * (heal_factor if heal_targets > 1 else 1.0)
+	target.hp = minf(target.hp + rate * delta, target.max_hp)
 	_healing = true
+	if heal_targets > 1:  # Blessed Silver: a second wounded ally in reach gets healed too
+		var ok: bool = game.is_valid_target(_heal2) and _heal2 != target and _heal2.player_id == player_id \
+				and _heal2.hp < _heal2.max_hp and gap_to(_heal2) <= heal_range
+		if not ok:
+			_heal2 = null
+			_heal2_scan -= delta
+			if _heal2_scan <= 0.0:
+				_heal2_scan = 0.25
+				_heal2 = game.find_heal_target(self, heal_range, target)
+		if _heal2 != null:
+			_heal2.hp = minf(_heal2.hp + rate * delta, _heal2.max_hp)
+			_healing2 = true
 	_heal_sound -= delta
 	if _heal_sound <= 0.0:
 		game.on_unit_healing(self)
@@ -687,6 +731,19 @@ func _draw_hover() -> Vector2:
 	return Vector2(0.0, -lift)
 
 
+## Healing beam: a pulsing line of light with a glow where it lands. Blessed Silver beams are
+## whiter, with a silver sheen.
+func _draw_heal_beam(muzzle: Vector2, to: Vector2, phase: float) -> void:
+	var hc: Color = UnitTypes.get_type(type_id).get("heal_color", Color(0.4, 1.0, 0.5))
+	if heal_targets > 1:
+		hc = hc.lerp(Color(0.85, 0.9, 1.0), 0.55)
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02 + phase)
+	draw_line(muzzle, to, Color(hc, 0.35 * pulse), 5.0)
+	draw_line(muzzle, to, Color(hc.lerp(Color.WHITE, 0.6), 0.9 * pulse), 1.5)
+	draw_circle(to, 4.0 + 2.0 * pulse, Color(hc, 0.35 * pulse))
+	draw_circle(muzzle, 2.5 + pulse, Color(hc.lerp(Color.WHITE, 0.5), 0.8))
+
+
 func _draw() -> void:
 	if selected:
 		draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 24, Color(0.4, 1.0, 0.4), 1.5)
@@ -701,7 +758,7 @@ func _draw() -> void:
 	if UnitTypes.get_type(type_id).get("hover", false):
 		body += _draw_hover()
 	var anim := _anim_state()
-	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1])  # flashes white when hit
+	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant)  # flashes white when hit
 	if carrying > 0:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)
@@ -709,14 +766,9 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
 	var muzzle := body + UnitTypes.muzzle_offset(type_id, r, _facing)
 	if _healing and target != null:
-		# Healing beam: a pulsing line of light with a glow where it lands.
-		var hc: Color = UnitTypes.get_type(type_id).get("heal_color", Color(0.4, 1.0, 0.5))
-		var to: Vector2 = target.position - position
-		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02)
-		draw_line(muzzle, to, Color(hc, 0.35 * pulse), 5.0)
-		draw_line(muzzle, to, Color(hc.lerp(Color.WHITE, 0.6), 0.9 * pulse), 1.5)
-		draw_circle(to, 4.0 + 2.0 * pulse, Color(hc, 0.35 * pulse))
-		draw_circle(muzzle, 2.5 + pulse, Color(hc.lerp(Color.WHITE, 0.5), 0.8))
+		_draw_heal_beam(muzzle, target.position - position, 0.0)
+	if _healing2 and game.is_valid_target(_heal2):
+		_draw_heal_beam(muzzle, _heal2.position - position, 1.7)  # out of step with the first
 	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") == "arrow"
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position

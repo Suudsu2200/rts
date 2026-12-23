@@ -9,6 +9,9 @@ key, fill and rim lights) so they sit in the same world as the units and the for
   tower     the Wizard's Tower: a tall tapering stone tower under a team-coloured spire, violet
             light in its windows, an arcane orb floating over the tip, a stair turret at its
             side, and standing rune stones and a brazier of violet fire before the door
+  armory    a forge hall under a team roof with a tall stone chimney, an open smithy shed with
+            glowing coals and bellows, and a yard with an anvil, an armor stand, a team shield,
+            a weapon rack and a quench trough
   crystal   glowing blue crystal clusters on rock, CRYSTAL_VARIANTS layouts, each in three sizes
             (crystal_<v>_<s>, s = 0 full .. 2 nearly mined out)
 
@@ -213,6 +216,9 @@ class Mats:
         self.crystal = crystal_material()
         self.arcane = C.material("arcane", (0.28, 0.06, 1.0), emit=1.1)   # the mage's violet light
         self.arcane_dim = C.material("arcane_dim", (0.2, 0.05, 0.7), emit=0.55)
+        self.coals = C.material("coals", (0.9, 0.22, 0.03), emit=0.9)
+        self.water = C.material("water", (0.03, 0.06, 0.08), rough=0.1)
+        self.steel = C.material("steel", (0.6, 0.62, 0.66), metal=1.0, rough=0.4)
 
 
 # ---------------------------------------------------------------- parts
@@ -619,7 +625,76 @@ def build_tower(b, g, m):
     return rects, rects + [(sx, sy, 2 * sr, 2 * sr)]
 
 
-BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "tower": build_tower}
+def anvil(b, m, x, y):
+    b.rod(m.wood, (x, y, 0.0), (x, y, 0.34), 0.17, verts=12)                     # stump
+    b.box(m.iron, (x, y, 0.42), (0.18, 0.14, 0.16), bevel=0.02)                   # waist
+    b.box(m.iron, (x, y, 0.53), (0.44, 0.17, 0.08), bevel=0.02)                   # face
+    b.cone(m.iron, (x + 0.22, y, 0.53), (x + 0.4, y, 0.55), 0.06, verts=8)        # horn
+    b.rod(m.wood, (x - 0.05, y + 0.02, 0.6), (x - 0.25, y + 0.12, 0.64), 0.018, verts=6)  # hammer
+    b.box(m.iron, (x - 0.04, y + 0.015, 0.61), (0.1, 0.06, 0.06), bevel=0.01)
+
+
+def armor_stand(b, m, x, y):
+    b.rod(m.wood, (x, y, 0.0), (x, y, 1.25), 0.03, verts=8)
+    b.box(m.wood, (x, y, 0.02), (0.36, 0.08, 0.05), bevel=0.01)
+    b.box(m.wood, (x, y, 0.02), (0.08, 0.36, 0.05), bevel=0.01)
+    b.rod(m.wood, (x, y - 0.24, 1.08), (x, y + 0.24, 1.08), 0.022, verts=6)       # shoulders
+    b.blob(m.steel, (x - 0.03, y, 0.92), (0.15, 0.2, 0.24))                       # breastplate
+    b.box(m.banner, (x - 0.06, y, 0.62), (0.18, 0.3, 0.2), bevel=0.02)            # team tabard
+    for s in (-1, 1):
+        b.blob(m.steel, (x - 0.03, y + s * 0.22, 1.06), (0.1, 0.1, 0.07))         # pauldrons
+    b.rod(m.steel, (x, y, 1.2), (x, y, 1.42), 0.11, verts=14)                     # helm
+    b.blob(m.steel, (x, y, 1.42), (0.11, 0.11, 0.05))
+
+
+def build_armory(b, g, m):
+    W, D = footprint(2)
+    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    hy, hw, hd = 1.2, 3.3, 2.2
+    front = hy - hd / 2
+    g.box(m.cobble, (0, hy - 0.2, 0.05), (hw + 0.6, hd + 0.8, 0.06), bevel=0.02)
+    # The hall: stone walls, a dark timber upper storey, team roof.
+    b.box(m.stone, (-0.2, hy, 0.75), (hw, hd, 1.5), bevel=0.03)
+    b.box(m.dark_stone, (-0.2, hy, 0.13), (hw + 0.1, hd + 0.1, 0.26), bevel=0.03)
+    b.box(m.planks, (-0.2, hy, 1.85), (hw + 0.06, hd + 0.06, 0.7), bevel=0.02)
+    timber_frame(b, m, -0.2 - hw / 2 - 0.03, -0.2 + hw / 2 + 0.03, front - 0.04, 1.5, 2.2, [-0.2 - hw / 2, -0.75, 0.35, -0.2 + hw / 2])
+    gable_roof(b, m, (-0.2, hy, 2.2), hw + 0.06, hd + 0.06, 0.95, overhang=0.2, gable_mat=m.planks)
+    # Big double door with iron straps and a glow from the forge inside.
+    b.box(m.dark_stone, (0.35, front - 0.05, 0.68), (1.0, 0.12, 1.36), bevel=0.03)
+    b.box(m.coals, (0.35, front - 0.08, 0.6), (0.72, 0.04, 1.12), bevel=0.0)
+    for x in (0.08, 0.62):  # doors swung open
+        b.box(m.wood, (x + (-0.22 if x < 0.35 else 0.22), front - 0.3, 0.58), (0.05, 0.4, 1.1), bevel=0.01)
+    window(b, m, -1.2, front - 0.02, 0.85, w=0.3, h=0.4)
+    banner(b, m, -0.55, front, 1.35, w=0.32, h=0.8)
+    # Tall stone chimney at the right end, glowing at the top.
+    cx, cy = 1.45, hy + 0.3
+    b.box(m.stone, (cx, cy, 1.9), (0.62, 0.62, 3.8), bevel=0.03)
+    b.box(m.dark_stone, (cx, cy, 3.85), (0.74, 0.74, 0.18), bevel=0.02)
+    b.box(m.coals, (cx, cy, 3.95), (0.4, 0.4, 0.04), bevel=0.0)
+    # The open smithy shed on the left front: posts, a sloping plank roof, a stone hearth of
+    # glowing coals, a bellows.
+    sx, sy = -1.05, front - 0.75
+    for px, py in ((sx - 0.6, sy - 0.45), (sx + 0.6, sy - 0.45)):
+        b.rod(m.timber, (px, py, 0.0), (px, py, 1.25), 0.05, verts=8)
+    b.box(m.roof, (sx, sy + 0.05, 1.42), (1.5, 1.25, 0.08), bevel=0.02, rot=(-0.35, 0, 0))
+    b.box(m.dark_stone, (sx - 0.1, sy + 0.15, 0.3), (0.8, 0.6, 0.6), bevel=0.03)
+    b.box(m.coals, (sx - 0.1, sy + 0.15, 0.61), (0.6, 0.42, 0.04), bevel=0.0)
+    b.blob(m.flame, (sx - 0.1, sy + 0.15, 0.66), (0.14, 0.1, 0.06))
+    b.blob(m.leather if hasattr(m, "leather") else m.wood, (sx + 0.42, sy + 0.2, 0.45), (0.16, 0.12, 0.08))  # bellows
+    # The yard: anvil, armor stand, a team shield, weapon rack, quench trough, barrels.
+    anvil(b, m, 0.15, -1.0)
+    armor_stand(b, m, 1.25, -0.85)
+    b.rod(m.banner, (1.55, -1.55, 0.3), (1.6, -1.62, 0.3), 0.26, verts=20, bevel=0.02)  # shield on the ground, leaning
+    b.box(m.wood, (-1.2, -1.75, 0.18), (0.8, 0.36, 0.36), bevel=0.02)
+    b.box(m.water, (-1.2, -1.75, 0.34), (0.68, 0.26, 0.04), bevel=0.0)
+    weapon_rack(b, m, 0.6, front - 0.45, w=0.7)
+    barrel(b, m, 1.75, front - 0.35, r=0.16, h=0.42)
+    crate(b, m, -0.35, -1.75, s=0.3, rot=0.3)
+    return [(-0.2, hy, hw, hd)], [(-0.2, hy, hw, hd), (cx, cy, 0.62, 0.62)]
+
+
+BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "tower": build_tower,
+             "armory": build_armory}
 
 
 def build_crystals(b, m, rng, count_frac, scale):
@@ -927,7 +1002,7 @@ def render_building(name, build, ortho, look_z, info, tiles):
             for cx, cy, w, d in rects:  # the floor inside the rising walls
                 b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
             # Building materials stacked on the site.
-            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2}[name])
+            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2}[name])
             px, py = W / 2 - 0.45, -D / 2 + 0.45
             for i in range(3):
                 b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
@@ -983,7 +1058,7 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2)}
+    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2), "armory": (10.0, 1.2)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue
