@@ -8,7 +8,9 @@ const Terrain = preload("res://terrain.gd")
 ## <type>_team.png (roofs, banners: modulated by the team colour) and <type>_flash.png (white,
 ## for the hit flash), plus construction stages <type>_build0..2 with the same three layers.
 const SpriteInfo = preload("res://assets/buildings/sprite_info.gd")
-const SPRITE_SCALE := 18.0 / SpriteInfo.PX_PER_UNIT  # world px per texture px (18 px per Blender unit)
+## World px per texture px: 18 px per Blender unit on the 40 px grid the art was made for,
+## scaled with the cell size so a building always fits its footprint.
+const SPRITE_SCALE := 18.0 / SpriteInfo.PX_PER_UNIT * Terrain.CELL / 40.0
 const BUILD_STAGES := 3
 
 static var _textures := {}  # sprite name -> [colour, team, flash]
