@@ -50,6 +50,7 @@ class Player:
 	var ai_timer := 0.0
 	var waves_sent := 0
 	var upgrades := {}      # Armory upgrades researched (id -> true)
+	var race := "human"     # a key of UnitTypes.RACES: what this player builds and fields
 
 
 var terrain = Terrain.new()
@@ -86,6 +87,9 @@ var _panning := false
 
 var _autotest_time := 0.0  # >0 when run with `-- --autotest=SECONDS`
 var _autotest_shot := ""
+## Each player's race at the start, from `-- --race=faedrel,human` (the human player's first).
+var start_races := ["human", "human"]
+var bloom_layer: Node2D  # the Faedrel's Bloom, drawn on the ground under everything
 
 var camera: Camera2D
 var unit_layer: Node2D
@@ -118,11 +122,22 @@ const MINIMAP_SIZE := 220.0
 
 func _ready() -> void:
 	randomize()
+	# The human player's race as picked in the main menu (GameSettings.race, game_settings.gd);
+	# --race= below overrides it. Looked up by path so this runs without the menu too.
+	if ResourceLoader.exists("res://game_settings.gd"):
+		var picked = load("res://game_settings.gd").get("race")
+		if picked is String and UnitTypes.RACES.has(picked):
+			start_races[HUMAN] = picked
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--autotest="):
 			_autotest_time = float(arg.get_slice("=", 1))
 		elif arg.begins_with("--shot="):
 			_autotest_shot = arg.get_slice("=", 1)
+		elif arg.begins_with("--race="):
+			var names := arg.get_slice("=", 1).split(",")
+			for i in mini(names.size(), start_races.size()):
+				if UnitTypes.RACES.has(names[i]):
+					start_races[i] = names[i]
 	if _autotest_time > 0.0:
 		set_game_speed(4.0)
 
@@ -132,6 +147,9 @@ func _ready() -> void:
 	var forest := Forest.new()
 	forest.setup(terrain, MAP_SIZE)
 	add_child(forest)
+	bloom_layer = Node2D.new()
+	add_child(bloom_layer)
+	bloom_layer.draw.connect(_draw_bloom)
 	# Buildings, mineral fields and units share one layer drawn sorted top to bottom, so a
 	# building hides what stands behind it and units in front of it overlap its base.
 	building_layer = Node2D.new()
@@ -172,18 +190,95 @@ func _create_players() -> void:
 		p.color = PLAYER_COLORS[i]
 		p.start_cell = START_CELLS[i]
 		p.ai_timer = 1.0
+		p.race = start_races[i]
 		players.append(p)
-		var hq = place_building(p, "hq", START_CELLS[i] - Vector2i.ONE, true)
-		# Starting workers in a ring on the side facing the map centre, each sent to mine.
-		var out: Vector2 = (MAP_SIZE * 0.5 - hq.position).normalized()
-		for k in START_WORKERS:
-			var ang := (float(k) / (START_WORKERS - 1) - 0.5) * PI * 1.1
-			var pos: Vector2 = hq.position + out.rotated(ang) * (hq.half + 22.0 + (k % 2) * 20.0)
-			var u = spawn_unit(p, "worker", terrain.nearest_open(pos))
-			var m = find_mineral_near(hq.position, 400.0, u)
-			if m != null:
-				u.command_gather(m)
+		_spawn_base(p)
 	_update_supply()
+
+
+## A player's starting base for their race: its town hall at their start and 12 workers mining.
+func _spawn_base(p: Player) -> void:
+	var r := race_info(p.id)
+	var hq = place_building(p, r.hq, p.start_cell - Vector2i.ONE, true)
+	# Starting workers in a ring on the side facing the map centre, each sent to mine.
+	var out: Vector2 = (MAP_SIZE * 0.5 - hq.position).normalized()
+	for k in START_WORKERS:
+		var ang := (float(k) / (START_WORKERS - 1) - 0.5) * PI * 1.1
+		var pos: Vector2 = hq.position + out.rotated(ang) * (hq.half + 22.0 + (k % 2) * 20.0)
+		var u = spawn_unit(p, r.worker, terrain.nearest_open(pos))
+		var m = find_mineral_near(hq.position, 400.0, u)
+		if m != null:
+			u.command_gather(m)
+
+
+## The race a player plays: UnitTypes.RACES[their race] (hq, worker, supply, build menu...).
+func race_info(pid: int) -> Dictionary:
+	return UnitTypes.RACES[players[pid].race]
+
+
+## Puts a player on another race mid-game (the "race" cheat): everything they have is cleared
+## away and a fresh base of the new race starts at their start position.
+func set_race(pid: int, race: String) -> void:
+	var p := players[pid]
+	for u in units.duplicate():
+		if u.player_id == pid:
+			units.erase(u)
+			selection.erase(u)
+			u.dead = true
+			u.queue_free()
+	for b in buildings.duplicate():
+		if b.player_id == pid:
+			buildings.erase(b)
+			selected_buildings.erase(b)
+			if selected_building == b:
+				selected_building = null
+			terrain.set_blocked(b.footprint(), false)
+			b.dead = true
+			b.queue_free()
+	p.race = race
+	p.upgrades = {}
+	p.supply_used = 0
+	p.alive = true
+	p.waves_sent = 0
+	card_page = ""
+	target_mode = ""
+	_spawn_base(p)
+	_update_supply()
+	if pid == HUMAN:
+		help_label.text = _help_text()
+		_center_on_base()
+
+
+## True if pos is on the player's Bloom: within the bloom reach of one of their Faedrel buildings.
+func on_bloom(pid: int, pos: Vector2) -> bool:
+	for b in buildings:
+		if b.player_id == pid and b.grown:
+			var r: float = b.bloom_radius()
+			if b.position.distance_squared_to(pos) <= r * r:
+				return true
+	return false
+
+
+## The Bloom: a glow of moss and spores round each Faedrel building, fading out at its edge (only
+## where the local player can see the building).
+func _draw_bloom() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var c := UnitTypes.BLOOM_COLOR
+	for b in buildings:
+		if not b.grown or not b.visible:
+			continue
+		var r: float = b.bloom_radius()
+		for k in 4:
+			bloom_layer.draw_circle(b.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.07 + 0.02 * k))
+		bloom_layer.draw_arc(b.position, r, 0.0, TAU, 64, Color(c, 0.18), 2.0)
+		var seed := int(b.position.x * 7.0 + b.position.y * 13.0)
+		var n := int(r / 6.0)
+		for i in n:  # spores twinkling in the moss
+			var h := float((seed + i * 7919) % 1000) / 1000.0
+			var h2 := float((seed * 3 + i * 104729) % 1000) / 1000.0
+			var p: Vector2 = b.position + Vector2.from_angle(h * TAU) * sqrt(h2) * r * 0.97
+			var tw := 0.5 + 0.5 * sin(now * (1.2 + h2) + i)
+			bloom_layer.draw_circle(p, 1.1 + 0.6 * tw, Color(c, 0.12 + 0.3 * tw))
 
 
 ## Eight mineral fields in an L around the d-ward corner of a base site (centre cell c),
@@ -217,6 +312,9 @@ func _physics_process(delta: float) -> void:
 		if e.kind == "starfall" and e.hits < e.waves and e.t >= e.delay + e.hits * e.wave_gap:
 			_starfall_lands(e)
 			e.hits += 1
+		elif e.kind == "entangle" and not e.sprung and e.t >= e.delay:
+			e.sprung = true
+			_entangle_lands(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
 
 	if _autotest_time > 0.0:
@@ -407,7 +505,8 @@ func queue_unit(b, type_id: String) -> bool:
 		_refuse(p, "Not enough minerals.")
 		return false
 	if p.supply_used + t.supply > p.supply_cap:
-		_refuse(p, "Not enough supply. Build more Supply Depots." if p.supply_cap < UnitTypes.SUPPLY_MAX else "Supply limit reached.")
+		var more: String = UnitTypes.get_building(race_info(p.id).supply).name
+		_refuse(p, ("Not enough supply. Build more %ss." % more) if p.supply_cap < UnitTypes.SUPPLY_MAX else "Supply limit reached.")
 		return false
 	p.minerals -= t.cost
 	p.supply_used += t.supply
@@ -449,7 +548,7 @@ func on_research_done(b, id: String) -> void:
 		if u.player_id == p.id:
 			u.apply_upgrade(id)
 	if p.id == HUMAN:
-		sfx.play("horn", b.position, 0.9)
+		sfx.play(race_info(p.id).ready, b.position, 0.9)
 		var up: Dictionary = UnitTypes.UPGRADES[id]
 		announce("Research complete: %s\n%s" % [up.name, up.effect], Color(1.0, 0.88, 0.45), 6.0)
 
@@ -492,7 +591,7 @@ func on_unit_trained(b, type_id: String) -> void:
 		if m != null:
 			u.command_gather(m)
 	if p.id == HUMAN:
-		sfx.play("horn", b.position)
+		sfx.play(race_info(p.id).ready, b.position)
 
 
 # --- Construction -------------------------------------------------------------------
@@ -503,7 +602,8 @@ func placement_cell(world: Vector2, type_id: String) -> Vector2i:
 	return Vector2i(roundi(world.x / Terrain.CELL - s * 0.5), roundi(world.y / Terrain.CELL - s * 0.5))
 
 
-func can_place(type_id: String, top_left: Vector2i, margin := 0) -> bool:
+## pid >= 0: also checks that player may put it there (Faedrel seeds go on their own Bloom).
+func can_place(type_id: String, top_left: Vector2i, margin := 0, pid := -1) -> bool:
 	var s: int = UnitTypes.get_building(type_id).size
 	var r := Rect2i(top_left, Vector2i.ONE * s)
 	if r.position.x < 1 or r.position.y < 1 or r.end.x > Terrain.SIZE - 1 or r.end.y > Terrain.SIZE - 1:
@@ -512,9 +612,27 @@ func can_place(type_id: String, top_left: Vector2i, margin := 0) -> bool:
 		for x in range(r.position.x - 1, r.end.x + 1):
 			if terrain.is_ramp_cell(Vector2i(x, y)):
 				return false  # never on (or right against) a ramp: it would seal the base off
-	if type_id == "hq" and too_close_to_minerals(r):
+	if UnitTypes.is_hq(type_id) and too_close_to_minerals(r):
+		return false
+	if pid >= 0 and needs_bloom(type_id) and not on_bloom(pid, (Vector2(r.position) + Vector2(r.size) * 0.5) * Terrain.CELL):
 		return false
 	return terrain.is_area_free(r.grow(margin))
+
+
+## Faedrel buildings other than the Heartgrove are planted only on the Bloom.
+func needs_bloom(type_id: String) -> bool:
+	return UnitTypes.is_grown(type_id) and not UnitTypes.is_hq(type_id)
+
+
+## Why a building can't go at top_left, for the human: "" if it can.
+func place_problem(type_id: String, top_left: Vector2i) -> String:
+	var s: int = UnitTypes.get_building(type_id).size
+	var r := Rect2i(top_left, Vector2i.ONE * s)
+	if UnitTypes.is_hq(type_id) and too_close_to_minerals(r):
+		return "Too close to the minerals."
+	if needs_bloom(type_id) and not on_bloom(HUMAN, (Vector2(r.position) + Vector2(r.size) * 0.5) * Terrain.CELL):
+		return "Seeds must be planted on the Bloom."
+	return "Can't build there."
 
 
 ## Command Centers keep HQ_MINERAL_GAP empty cells between them and any mineral field, the
@@ -543,8 +661,8 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	if p.minerals < info.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
-	if not can_place(type_id, top_left) or _overlaps_plan(p.id, Rect2i(top_left, Vector2i.ONE * int(info.size))):
-		_refuse(p, "Can't build there.")
+	if not can_place(type_id, top_left, 0, p.id) or _overlaps_plan(p.id, Rect2i(top_left, Vector2i.ONE * int(info.size))):
+		_refuse(p, place_problem(type_id, top_left))
 		return false
 	if _is_ai(p.id) and not planned_builds(p.id).filter(func(c): return c.type == type_id).is_empty():
 		return false  # the AI already has a worker on its way to put one of these down
@@ -588,19 +706,23 @@ func refund_plan(pid: int, cmd: Dictionary) -> void:
 ## Returns null (and refunds) if the spot is blocked now.
 func found_building(worker, cmd: Dictionary):
 	var p := players[worker.player_id]
-	if not can_place(cmd.type, cmd.cell):
+	if not can_place(cmd.type, cmd.cell, 0, p.id):
 		refund_plan(p.id, cmd)
 		if p.id == HUMAN:
-			announce("Can't build there.", Color(1.0, 0.75, 0.4))
+			announce(place_problem(cmd.type, cmd.cell), Color(1.0, 0.75, 0.4))
 		return null
 	cmd.paid = 0
-	return place_building(p, cmd.type, cmd.cell)
+	var b = place_building(p, cmd.type, cmd.cell)
+	if b.grown and (p.id == HUMAN or is_visible_at(b.position)):
+		sfx.play("seed", b.position)
+		_add_sparks(b.position, UnitTypes.BLOOM_COLOR, 10, 0.7, b.half * 1.6)
+	return b
 
 
 func on_building_complete(b) -> void:
 	_update_supply()
 	if b.player_id == HUMAN:
-		sfx.play("horn", b.position, 0.75)  # deeper call for a building
+		sfx.play(race_info(b.player_id).ready, b.position, 0.75)  # deeper call for a building
 		announce("%s complete." % b.info().name, Color(0.7, 1.0, 0.7))
 
 
@@ -669,6 +791,9 @@ func _run_ai(delta: float) -> void:
 ## A simple macro AI: constant workers, depots before getting supply blocked, up to four
 ## Barracks, constant infantry, and attack waves once enough of it is standing around.
 func _ai_tick(p: Player) -> void:
+	if p.race == "faedrel":
+		_ai_tick_faedrel(p)
+		return
 	var mine := units.filter(func(u): return u.player_id == p.id)
 	var workers := mine.filter(func(u): return u.is_worker)
 	var army := mine.filter(func(u): return not u.is_worker)
@@ -801,7 +926,12 @@ func _ai_tick(p: Player) -> void:
 			if queue_unit(b, pick):
 				mix[pick] += 1
 
-	# Army: defend the base if it's attacked, otherwise attack in waves.
+	_ai_army(p, army, mine_b)
+
+
+## Army: defend the base if it's attacked, otherwise attack in waves. Casters cast, Mages
+## perform the Rite, Treefolk root themselves in a fight.
+func _ai_army(p: Player, army: Array, mine_b: Array) -> void:
 	var threat = null
 	for b in mine_b:
 		var e = find_enemy_target(b, 500.0)
@@ -810,6 +940,7 @@ func _ai_tick(p: Player) -> void:
 			break
 	_ai_cast(army)
 	_ai_rite(p, army, threat)
+	_ai_root(army)
 	if threat != null:
 		for u in army:
 			if u.order in [Unit.Order.CAST, Unit.Order.RITE]:
@@ -842,14 +973,17 @@ func _ai_rite(p: Player, army: Array, threat) -> void:
 			return
 
 
-## AI Mages cast Starfall on the thickest clump of enemies in reach (at least three in the circle).
+## AI Mages cast Starfall, and Dryads Entangle, on the thickest clump of enemies in reach (at
+## least three in the circle; Entangle only holds ground units).
 func _ai_cast(army: Array) -> void:
 	for u in army:
-		if not u.ability_ready() or u.ability != "starfall" or u.order == Unit.Order.RITE:
+		if not u.ability_ready() or not u.ability in ["starfall", "entangle"] or u.order == Unit.Order.RITE:
 			continue
-		var ab: Dictionary = UnitTypes.ABILITIES.starfall
+		var ab: Dictionary = UnitTypes.ABILITIES[u.ability]
+		var ground: bool = u.ability == "entangle"
 		var foes := units_near(u.position, ab.range + ab.radius).filter(
-				func(o): return o.player_id != u.player_id and not o.dead and u.position.distance_to(o.position) <= ab.range + ab.radius * 0.5)
+				func(o): return o.player_id != u.player_id and not o.dead and not (ground and o.flying) \
+				and u.position.distance_to(o.position) <= ab.range + ab.radius * 0.5)
 		var best_n := 2
 		var best_at = null
 		for f in foes:
@@ -862,6 +996,142 @@ func _ai_cast(army: Array) -> void:
 				best_at = mid / near.size()
 		if best_at != null:
 			u.command_cast(best_at)
+
+
+## Treefolk root themselves when a fight comes to them (several foes close), and pull up again
+## once it's over.
+func _ai_root(army: Array) -> void:
+	for u in army:
+		if u.ability != "root":
+			continue
+		var near := units_near(u.position, 160.0).filter(func(o): return o.player_id != u.player_id and not o.flying)
+		if not u.rooted and near.size() >= 3 and is_valid_target(u.target) and gap(u, u.target) <= u.attack_range + 4.0:
+			u.set_rooted(true)
+		elif u.rooted and units_near(u.position, 260.0).filter(func(o): return o.player_id != u.player_id).is_empty():
+			u.set_rooted(false)
+
+
+## The Faedrel AI: Mycolids all game, Spore Lanterns ahead of supply, Wildwood Hollows turning
+## out wolves, Dryads and Fae, a Moonwell and an Elder Ancient for Wisps and Treefolk, Thorn
+## Spires at each grove, research once a unit type is out in numbers, and the same attack waves.
+const AI_HOLLOWS_PER_BASE := 2
+const AI_MAX_HOLLOWS := 6
+
+func _ai_tick_faedrel(p: Player) -> void:
+	var r := race_info(p.id)
+	var mine := units.filter(func(u): return u.player_id == p.id)
+	var workers := mine.filter(func(u): return u.is_worker)
+	var army := mine.filter(func(u): return not u.is_worker)
+	var mine_b := buildings.filter(func(b): return b.player_id == p.id)
+	var groves := mine_b.filter(func(b): return b.type_id == r.hq and not b.constructing)
+	var hollows := mine_b.filter(func(b): return b.type_id == "hollow")
+	var growing := mine_b.filter(func(b): return b.constructing)
+	var has := func(id: String) -> bool: return mine_b.any(func(b): return b.type_id == id) \
+			or planned_builds(p.id).any(func(c): return c.type == id)
+
+	for w in workers:
+		if w.is_idle() and not groves.is_empty():
+			var g = _ai_mining_base(groves, workers)
+			var m = find_mineral_near(g.position, 600.0, w)
+			if m != null:
+				w.command_gather(m)
+
+	# Mycolids.
+	var queued := 0
+	for g in groves:
+		queued += g.queue.count(r.worker)
+	var target := mini(AI_WORKER_TARGET * groves.size(), AI_WORKER_MAX)
+	for g in groves:
+		if g.queue.is_empty() and workers.size() + queued < target:
+			if queue_unit(g, r.worker):
+				queued += 1
+
+	# Expand once the groves we have are busy.
+	var all_groves := mine_b.filter(func(b): return b.type_id == r.hq)
+	if all_groves.size() < AI_MAX_BASES and workers.size() >= AI_EXPAND_WORKERS * all_groves.size() \
+			and hollows.size() >= 2 and all_groves.size() == groves.size():
+		var site = _ai_expansion_site(p)
+		if site != null and p.minerals >= UnitTypes.get_building(r.hq).cost:
+			var w = _ai_pick_builder(workers, terrain.cell_center(site))
+			if w != null:
+				order_build(w, r.hq, site - Vector2i.ONE)
+
+	# Lanterns ahead of supply, then Hollows, then the tech.
+	var pending := 0
+	for b in growing:
+		pending += int(b.info().supply)
+	var spare := p.supply_cap + pending - p.supply_used
+	if p.supply_cap + pending < UnitTypes.SUPPLY_MAX and spare <= 3 + 2 * hollows.size() \
+			and growing.filter(func(b): return b.type_id == r.supply).size() < 1 + floori(hollows.size() / 3.0):
+		_ai_build(p, r.supply, workers)
+	elif hollows.size() < mini(AI_HOLLOWS_PER_BASE * groves.size(), AI_MAX_HOLLOWS) and p.supply_cap >= 23 \
+			and workers.size() >= 14 and not growing.any(func(b): return b.type_id == "hollow"):
+		_ai_build(p, "hollow", workers)
+	elif has_building(p.id, "hollow") and not has.call("moonwell"):
+		_ai_build(p, "moonwell", workers)
+	elif hollows.size() >= 2 and has_building(p.id, "moonwell") and not has.call("ancient"):
+		_ai_build(p, "ancient", workers)
+
+	# A Thorn Spire at each grove, toward the middle of the map.
+	if hollows.size() >= 2 and has_building(p.id, "hollow") and not growing.any(func(b): return b.type_id == "thornspire"):
+		for g in groves:
+			if mine_b.any(func(b): return b.type_id == "thornspire" and b.position.distance_to(g.position) < 360.0):
+				continue
+			if p.minerals < UnitTypes.get_building("thornspire").cost + 50:
+				break
+			var spot = _ai_tower_spot(g, "thornspire")
+			if spot != null:
+				var w = _ai_pick_builder(workers, terrain.cell_center(spot))
+				if w != null and order_build(w, "thornspire", spot):
+					break
+
+	# Research, once there are enough of the unit it's for.
+	var count := {}
+	for u in army:
+		count[u.type_id] = count.get(u.type_id, 0) + 1
+	var wants := {"bloodmoon": count.get("wolf", 0) >= 4, "briarthorn": count.get("dryad", 0) >= 3,
+			"moonwings": count.get("fae", 0) >= 4, "ironbark": count.get("treant", 0) >= 2}
+	for b in mine_b:
+		if not b.can_train() or not b.queue.is_empty():
+			continue
+		for id in b.info().get("researches", []):
+			if wants.get(id, false) and not p.upgrades.has(id) and not is_researching(p.id, id) \
+					and p.minerals >= UnitTypes.UPGRADES[id].cost + 100:
+				start_research(b, id)
+				break
+
+	# Units: wolves and Dryads (about two wolves to each Dryad), Fae once there's a Moonwell,
+	# a Wisp for every six others, and Treefolk from the Ancient. Queued ones count.
+	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "wisp": 0, "treant": 0}
+	for u in army:
+		mix[u.type_id] = mix.get(u.type_id, 0) + 1
+	for b in mine_b:
+		for q in b.queue:
+			if mix.has(q):
+				mix[q] += 1
+	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant
+	for b in mine_b:
+		if not b.can_train() or b.queue.size() >= 2:
+			continue
+		var pick := ""
+		match b.type_id:
+			"hollow":
+				pick = "wolf"
+				if has_building(p.id, "moonwell") and mix.fae * 4 < total - 2:
+					pick = "fae"
+				elif mix.dryad * 2 < mix.wolf:
+					pick = "dryad"
+			"moonwell":
+				if mix.wisp * 6 < total - 3 and b.queue.is_empty():
+					pick = "wisp"
+			"ancient":
+				if mix.treant * 5 < total and p.minerals >= 275 and b.queue.is_empty():
+					pick = "treant"
+		if pick != "" and queue_unit(b, pick):
+			mix[pick] += 1
+			total += 1
+
+	_ai_army(p, army, mine_b)
 
 
 ## Nearest enemy building to `from` (the AI knows where its opponents are, like an SC map preview).
@@ -927,7 +1197,7 @@ func _ai_expansion_site(p: Player):
 	for site in Terrain.base_sites():
 		var c: Vector2i = site.center
 		var pos := terrain.cell_center(c)
-		if not can_place("hq", c - Vector2i.ONE):
+		if not can_place(race_info(p.id).hq, c - Vector2i.ONE):
 			continue
 		if buildings.any(func(b): return b.position.distance_to(pos) < 320.0):
 			continue
@@ -941,7 +1211,7 @@ func _ai_expansion_site(p: Player):
 
 
 ## A free cell 3-5 cells out from a Command Center toward the middle of the map, on its level.
-func _ai_tower_spot(hq):
+func _ai_tower_spot(hq, type_id := "watchtower"):
 	var c: Vector2i = terrain.cell_of(hq.position)
 	var toward: Vector2 = (MAP_SIZE * 0.5 - hq.position).normalized()
 	var level := terrain.level_of(c)
@@ -954,7 +1224,7 @@ func _ai_tower_spot(hq):
 			if r < 3.0 or r > 5.5:
 				continue
 			var cell := c + Vector2i(dx, dy)
-			if terrain.level_of(cell) != level or not can_place("watchtower", cell, 1):
+			if terrain.level_of(cell) != level or not can_place(type_id, cell, 1, hq.player_id):
 				continue
 			var score := off.normalized().dot(toward) - absf(r - 4.0) * 0.1
 			if score > best_score:
@@ -988,7 +1258,7 @@ func _ai_find_spot_on(p: Player, type_id: String, same_level: bool):
 				var top_left := c + Vector2i(dx, dy) - Vector2i.ONE * floori(s / 2.0)
 				if same_level and terrain.level_of(top_left) != home:
 					continue
-				if can_place(type_id, top_left, 1):
+				if can_place(type_id, top_left, 1, p.id):
 					options.append(top_left)
 		if not options.is_empty():
 			return options.pick_random()
@@ -1158,11 +1428,12 @@ func on_unit_fired(u, _target) -> void:
 		return
 	var t: Dictionary = UnitTypes.get_type(u.type_id)
 	sfx.play(t.get("attack_sound", "clank"), u.position)
-	if t.get("shot_style", "") == "arrow":
+	if t.get("shot_style", "") in ["arrow", "thorn"]:
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
 		var flight: float = t.get("shot_time", 0.08)
 		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight,
-				"deadly": u.unarmored_bonus > 0.0, "color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
+				"deadly": u.unarmored_bonus > 0.0, "thorn": t.shot_style == "thorn", "briar": u.slow >= 0.45,
+				"color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
 	elif t.get("shot_style", "") == "fire":
 		var from: Vector2 = u.pick_point() + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + (Vector2(0, -0.2 * Unit.FLY_LIFT) if u.flying else Vector2.ZERO)
 		var flight: float = t.get("shot_time", 0.3)
@@ -1173,7 +1444,8 @@ func on_unit_fired(u, _target) -> void:
 		var flight: float = t.get("shot_time", 0.3)
 		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
 				"flight": flight, "bend": randf_range(-1.0, 1.0), "trail": [],
-				"color": Color.WHITE, "t": 0.0, "dur": flight + ORB_TRAIL_FADE})
+				"color": t.get("shot_color", UnitTypes.ABILITIES.starfall.color), "small": u.flying,
+				"t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
 
 ## A Baloth's blow lands at `at`: every other ground foe within its smash radius takes the
@@ -1193,6 +1465,84 @@ func smash(u, at: Vector2, struck) -> int:
 		_add_sparks(at, UnitTypes.RITE_COLOR, 12, 0.55, 70.0)
 		_add_debris(at, Color(0.35, 0.3, 0.25), 9.0)
 	return kills
+
+
+## A Fae's bolt leaps on from the foe it hit (`from`, at `at`) to the nearest other foe within
+## bounce_range, `n` times, each leap doing `bounce` of the damage. Returns the kills.
+func bounce(u, from, at: Vector2, n: int) -> int:
+	var info: Dictionary = UnitTypes.get_type(u.type_id)
+	var hit := [from]
+	var kills := 0
+	var pos := at
+	var path := PackedVector2Array([at])
+	for i in n:
+		var best = null
+		var best_d: float = info.bounce_range
+		for o in units_near(pos, info.bounce_range + 20.0):
+			if o.player_id == u.player_id or o.dead or hit.has(o) or not can_target(u, o):
+				continue
+			var d: float = o.pick_point().distance_to(pos)
+			if d < best_d:
+				best_d = d
+				best = o
+		if best == null:
+			break
+		hit.append(best)
+		pos = best.pick_point()
+		path.append(pos)
+		best.take_damage(u.damage * info.bounce, u.player_id)
+		if best.dead:
+			kills += 1
+	if path.size() > 1 and (u.player_id == HUMAN or is_visible_at(at)):
+		_effects.append({"kind": "zap", "pts": path, "pos": at, "color": info.get("shot_color", Color.WHITE), "t": 0.0, "dur": 0.3})
+		sfx.play("fae_hit", path[path.size() - 1], 1.25)
+	return kills
+
+
+## A Wisp reaches its target and bursts: every foe (ground or air) within burst_radius takes the
+## burst damage, the target too even if it's a building, and the Wisp is gone.
+func burst(u, target) -> void:
+	var info: Dictionary = UnitTypes.get_type(u.type_id)
+	var at: Vector2 = target.pick_point() if not target.is_building else u.position
+	if target.is_building:
+		target.take_damage(info.burst, u.player_id)
+	for o in units_near(at, info.burst_radius + 20.0):
+		if o.player_id == u.player_id or o.dead or o.pick_point().distance_to(at) > info.burst_radius + o.radius:
+			continue
+		o.take_damage(info.burst, u.player_id)
+	if u.player_id == HUMAN or is_visible_at(at):
+		_effects.append({"kind": "burst", "pos": at, "radius": info.burst_radius, "color": UnitTypes.BLOOM_COLOR, "t": 0.0, "dur": 0.45})
+		_add_sparks(at, UnitTypes.BLOOM_COLOR.lerp(Color(0.8, 0.6, 1.0), 0.4), 14, 0.55, info.burst_radius * 1.3)
+	u.die(-1)
+
+
+## Entangle's roots burst up: every enemy ground unit in the circle is held fast and hurt.
+func _entangle_lands(e: Dictionary) -> void:
+	var caster = e.caster if is_valid_target(e.caster) else null
+	for o in units_near(e.pos, e.radius + 20.0):
+		if o.player_id == e.owner or o.dead or o.flying or o.position.distance_to(e.pos) > e.radius + o.radius * 0.5:
+			continue
+		o.entangle(e.hold)
+		o.take_damage(e.damage, e.owner)
+		if o.dead and caster != null:
+			caster.kills += 1
+	if e.owner == HUMAN or is_visible_at(e.pos):
+		sfx.play("entangle", e.pos)
+		_add_debris(e.pos, Color(0.3, 0.22, 0.12), 6.0)
+
+
+## A Treefolk sinks its roots in or pulls them up.
+func on_rooted(u, on: bool) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		sfx.play("root", u.position, 1.0 if on else 1.3)
+		if on:
+			_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.3, 0.22, 0.12), 5.0)
+
+
+## A Moonwell's light mends a unit: now and then a mote of silver rises off it.
+func on_aura_healed(_b, u) -> void:
+	if randf() < 0.35 and (u.player_id == HUMAN or is_visible_at(u.position)):
+		_effects.append({"kind": "mend", "pos": u.position + Vector2(randf_range(-6, 6), -4), "color": Color(0.7, 0.85, 1.0), "t": 0.0, "dur": 0.7})
 
 
 # --- The Forbidden Rite -------------------------------------------------------------
@@ -1315,7 +1665,7 @@ func _draw_rites() -> void:
 func on_unit_working(u, at: Vector2) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
 		return
-	sfx.play("pick", u.position.lerp(at, 0.5))
+	sfx.play(UnitTypes.get_type(u.type_id).get("attack_sound", "pick"), u.position.lerp(at, 0.5))
 
 
 ## A watchtower looses an arrow from its platform at `at`.
@@ -1340,7 +1690,7 @@ func on_shot_landed(u, at: Vector2) -> void:
 	if sound != "" and (u.player_id == HUMAN or is_visible_at(at)):
 		sfx.play(sound, at)
 		if t.get("shot_style", "") == "orb":
-			_add_sparks(at, UnitTypes.ABILITIES.starfall.color, 7, 0.45, 40.0)
+			_add_sparks(at, t.get("shot_color", UnitTypes.ABILITIES.starfall.color), 7, 0.45, 40.0)
 		elif t.get("shot_style", "") == "fire":
 			_add_sparks(at, Color(1.0, 0.5, 0.1), 10, 0.5, 55.0)
 			_effects.append({"kind": "fire_burst", "pos": at, "radius": t.splash, "color": Color.WHITE, "t": 0.0, "dur": 0.45})
@@ -1349,13 +1699,19 @@ func on_shot_landed(u, at: Vector2) -> void:
 ## A caster begins its cast at `at` (the windup: a hum as power gathers).
 func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
-		sfx.play("starfall_charge", u.position)
+		sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
 ## The spell leaves the caster: for Starfall, a rune circle at `at` that the stars strike
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
+	if id == "entangle":
+		# A ring of glowing seeds lands where it's aimed; delay seconds later the roots burst up.
+		_effects.append({"kind": "entangle", "pos": at, "owner": u.player_id, "caster": u,
+				"radius": ab.radius, "damage": ab.damage, "hold": ab.root_time, "delay": ab.delay,
+				"sprung": false, "color": ab.color, "t": 0.0, "dur": ab.delay + ab.root_time})
+		return
 	var stars := []  # [offset, fall delay, wave]
 	for wave in ab.waves:
 		for i in 5:
@@ -1415,6 +1771,8 @@ const CONSOLE_COMMANDS := [
 	"power overwhelming  -  your units can't be hurt (again to turn off)",
 	"sw 1 / sw 2  -  a Swordsman at the cursor for you / the enemy",
 	"mage 1 / mage 2  -  a Mage at the cursor for you / the enemy",
+	"unit ID 1 / unit ID 2  -  any unit at the cursor for you / the enemy (unit wolf 2, unit treant 1...)",
+	"race 1 faedrel / race 2 human  -  start that player over as another race (human, faedrel)",
 	"cheats  -  this list (also help or ?)",
 ]
 const CONSOLE_LOG_LINES := 10
@@ -1454,6 +1812,22 @@ func _on_console_submitted(text: String) -> void:
 		return
 	if cmd == "mage" or cmd.begins_with("mage "):
 		_console_swordsman(cmd.substr(4).strip_edges(), "mage", "mage")
+		return
+	if cmd.begins_with("unit "):
+		var parts := cmd.substr(5).strip_edges().split(" ", false)
+		if parts.is_empty() or not UnitTypes.TYPES.has(parts[0]):
+			console_print("Usage: unit ID 1 or unit ID 2. Units: %s." % ", ".join(UnitTypes.TYPES.keys()))
+			return
+		_console_swordsman(parts[1] if parts.size() > 1 else "", parts[0], "unit " + parts[0])
+		return
+	if cmd == "race" or cmd.begins_with("race "):
+		var parts := cmd.substr(4).strip_edges().split(" ", false)
+		var who := parts[0].to_int() if parts.size() == 2 and parts[0].is_valid_int() else 0
+		if who < 1 or who > players.size() or not UnitTypes.RACES.has(parts[1] if parts.size() == 2 else ""):
+			console_print("Usage: race 1 faedrel (you) or race 2 human (the enemy). Races: %s." % ", ".join(UnitTypes.RACES.keys()))
+			return
+		set_race(who - 1, parts[1])
+		console_print("%s start over as the %s." % ["You" if who - 1 == HUMAN else players[who - 1].name, UnitTypes.RACES[parts[1]].name])
 		return
 	match cmd:
 		"money":
@@ -1604,10 +1978,12 @@ func card_buttons() -> Array:
 	var shadow_b := false  # true when B is taken by a contextual button
 	if not selection.is_empty():
 		if card_page == "build" and has_worker:
-			for i in UnitTypes.BUILD_ORDER.size():
-				var id: String = UnitTypes.BUILD_ORDER[i]
+			var menu: Array = race_info(HUMAN).build
+			var verb := "Plant " if me.race == "faedrel" else "Build "
+			for i in menu.size():
+				var id: String = menu[i]
 				var info := UnitTypes.get_building(id)
-				b[i] = _tech_btn("build_" + id, info, "Build " + info.name, "place:" + id)
+				b[i] = _tech_btn("build_" + id, info, verb + info.name, "place:" + id)
 			b[7] = _btn("back", "Esc", "Back")
 			shadow_b = true
 		else:
@@ -1623,6 +1999,20 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					sf.cool = casters.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = sf
+			var dryads := selection.filter(func(u): return is_instance_valid(u) and u.ability == "entangle")
+			if not dryads.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.entangle
+				var ready := dryads.filter(func(u): return u.ability_ready())
+				var en := _btn("entangle", ab.key, "Entangle: roots burst up and hold every enemy ground unit in the circle for %s s (%d damage, %d s cooldown)" % [_speed_text(ab.root_time), ab.damage, ab.cooldown], "entangle", not ready.is_empty())
+				if ready.is_empty():
+					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[6] = en
+			var trees := selection.filter(func(u): return is_instance_valid(u) and u.ability == "root")
+			if not trees.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.root
+				var all_rooted := trees.all(func(u): return u.rooted)
+				b[7] = _btn("root", ab.key, ("Uproot: pull the roots up and walk again" if all_rooted else \
+						"Root: sink the roots in. Can't move; +%d armor and regrows %d health a second" % [ab.armor, ab.regen]), "")
 			if me.upgrades.has("forbidden_rite"):
 				var mages := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage" and u.order != Unit.Order.RITE)
 				var rb := _btn("rite", "R", "Forbidden Rite: three Mages channel for %d s and give their lives to summon a Baloth" % UnitTypes.RITE_TIME, "", mages.size() >= 3)
@@ -1651,7 +2041,7 @@ func card_buttons() -> Array:
 			if not sb.queue.is_empty():
 				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
 	b[8] = _btn("army", "F2", "Select army")
-	b[9] = _btn("base", "Bksp" if shadow_b else "B", "Select Command Center")
+	b[9] = _btn("base", "Bksp" if shadow_b else "B", "Select " + UnitTypes.get_building(race_info(HUMAN).hq).name)
 	b[10] = _btn("fullscreen", "F11", "Fullscreen")
 	b[11] = _btn("help", "F1", "Controls")
 	return b
@@ -1678,11 +2068,18 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall":
-			if selection.any(func(u): return is_instance_valid(u) and u.ability_ready()):
+		"starfall", "entangle":
+			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
-				announce("Starfall is recharging.", Color(0.75, 0.6, 1.0))
+				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.6, 1.0))
+		"root":
+			var trees := selection.filter(func(u): return is_valid_target(u) and u.ability == "root")
+			var on := not trees.all(func(u): return u.rooted)
+			for u in trees:
+				if on:
+					u.command_stop()
+				u.set_rooted(on)
 		"rite":
 			start_rite(selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage"))
 		"stop":
@@ -1707,7 +2104,7 @@ func run_card_command(id: String) -> void:
 		"army":
 			_set_selection(units.filter(func(u): return u.player_id == HUMAN and not u.is_worker))
 		"base":
-			var hqs := _own_buildings().filter(func(o): return o.type_id == "hq")
+			var hqs := _own_buildings().filter(func(o): return UnitTypes.is_hq(o.type_id))
 			if not hqs.is_empty():
 				_set_selection([], hqs[0])
 				_center_on(hqs[0].position)
@@ -1756,9 +2153,8 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 		if workers.is_empty():
 			return
 		var s: int = UnitTypes.get_building(type_id).size
-		if not can_place(type_id, top_left) or _overlaps_plan(HUMAN, Rect2i(top_left, Vector2i.ONE * s)):
-			var near := type_id == "hq" and too_close_to_minerals(Rect2i(top_left, Vector2i.ONE * s))
-			announce("Too close to the minerals." if near else "Can't build there.", Color(1.0, 0.75, 0.4))
+		if not can_place(type_id, top_left, 0, HUMAN) or _overlaps_plan(HUMAN, Rect2i(top_left, Vector2i.ONE * s)):
+			announce(place_problem(type_id, top_left), Color(1.0, 0.75, 0.4))
 			target_mode = mode
 			return
 		var center: Vector2 = (Vector2(top_left) + Vector2.ONE * s * 0.5) * Terrain.CELL
@@ -1799,13 +2195,13 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_mark(m, CommandCard.MINERAL)
 			elif own != null and own.is_dropoff():
 				_mark(own, Color(0.4, 1.0, 0.4))
-		"starfall":
-			var caster = _pick_caster(world)
+		"starfall", "entangle":
+			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
-				_add_effect("move", world, UnitTypes.ABILITIES.starfall.color, 0.4)
-			if shift and _pick_caster(world) != null:
-				target_mode = mode  # Shift: line up more casts from the other Mages
+				_add_effect("move", world, UnitTypes.ABILITIES[mode].color, 0.4)
+			if shift and _pick_caster(world, mode) != null:
+				target_mode = mode  # Shift: line up more casts from the other casters
 		"protect":
 			var ward = _own_unit_at(world)
 			if ward == null:
@@ -1816,12 +2212,12 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			_mark(ward, CommandCard.BLUE)
 
 
-## The selected unit that should cast Starfall at `world`: of those with it ready, the nearest.
-func _pick_caster(world: Vector2):
+## The selected unit that should cast `ability` at `world`: of those with it ready, the nearest.
+func _pick_caster(world: Vector2, ability := "starfall"):
 	var best = null
 	var best_d := INF
 	for u in selection:
-		if is_instance_valid(u) and u.ability_ready():
+		if is_instance_valid(u) and u.ability == ability and u.ability_ready():
 			var d: float = u.position.distance_to(world)
 			if d < best_d:
 				best_d = d
@@ -2099,7 +2495,7 @@ func _set_rally(b, world: Vector2) -> void:
 		return
 	b.has_rally = true
 	b.rally_point = world
-	b.rally_mineral = _mineral_at(world) if b.type_id == "hq" else null
+	b.rally_mineral = _mineral_at(world) if b.info().get("dropoff", false) else null
 	if b.rally_mineral != null:
 		b.rally_point = b.rally_mineral.position
 	_add_effect("move", b.rally_point, Color(0.4, 1.0, 0.4), 0.4)
@@ -2125,7 +2521,7 @@ func _handle_key(event: InputEventKey) -> void:
 	if not event.ctrl_pressed and not event.alt_pressed:
 		for b in card_buttons():
 			if b != null and b.key.length() == 1 and OS.find_keycode_from_string(b.key) == key:
-				if b.enabled or b.id == "starfall" or b.has("need"):
+				if b.enabled or UnitTypes.ABILITIES.has(b.id) or b.has("need"):
 					run_card_command(b.id)  # (a recharging Starfall, or a missing building, says so)
 				elif b.cost > 0:
 					announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
@@ -2401,6 +2797,7 @@ func _process(delta: float) -> void:
 	_update_timer_hud(delta)
 	_update_console(delta)
 	overlay.queue_redraw()
+	bloom_layer.queue_redraw()
 	minimap.queue_redraw()
 
 
@@ -2444,7 +2841,7 @@ func _edge_push(dist_to_edge: float, margin: float) -> float:
 
 
 func _center_on_base() -> void:
-	var hqs := _own_buildings().filter(func(o): return o.type_id == "hq")
+	var hqs := _own_buildings().filter(func(o): return UnitTypes.is_hq(o.type_id))
 	if not hqs.is_empty():
 		_center_on(hqs[0].position)
 
@@ -2482,8 +2879,12 @@ func _draw_arrow(e: Dictionary) -> void:
 	var z := 1.0 / camera.zoom.x
 	# Deadly Shot arrows leave a crimson trail and are fletched in crimson.
 	var deadly: bool = e.get("deadly", false)
+	var thorn: bool = e.get("thorn", false)
 	var glow := Color(1.0, 0.18, 0.12) if deadly else Color(1.0, 0.82, 0.45)
 	var core := Color(1.0, 0.72, 0.66) if deadly else Color(1.0, 0.98, 0.88)
+	if thorn:  # a Dryad's thorn spear: a green streak (blood-red with Briarthorn)
+		glow = Color(0.95, 0.2, 0.3) if e.get("briar", false) else Color(0.35, 1.0, 0.55)
+		core = Color(0.9, 1.0, 0.85)
 	for i in ARROW_TRAIL_SEGMENTS:
 		var s0 := reach * i / ARROW_TRAIL_SEGMENTS
 		var s1 := reach * (i + 1) / ARROW_TRAIL_SEGMENTS
@@ -2500,6 +2901,9 @@ func _draw_arrow(e: Dictionary) -> void:
 		var at := from.lerp(to, reach)
 		var dir := (to - from).normalized()
 		overlay.draw_line(at - dir * 10.0, at, Color(0.35, 0.22, 0.1), 1.6)
+		if thorn:
+			overlay.draw_line(at - dir * 1.0, at + dir * 3.0, Color(glow.lightened(0.3)), 2.4)
+			return
 		overlay.draw_line(at - dir * 1.0, at + dir * 2.5, Color(0.85, 0.87, 0.9), 2.2)
 		overlay.draw_line(at - dir * 10.0, at - dir * 7.0, Color(0.85, 0.1, 0.08, 0.95) if deadly else Color(1, 1, 1, 0.9), 2.4)
 
@@ -2545,16 +2949,17 @@ func _draw_orb(e: Dictionary) -> void:
 	var now: float = e.t
 	if e.t < e.flight:
 		e.trail.append([at, now])
-	var c: Color = UnitTypes.ABILITIES.starfall.color
+	var c: Color = e.color
+	var k := 0.65 if e.get("small", false) else 1.0  # a Fae's bolt is a small bright mote
 	for pt in e.trail:
 		var a: float = 1.0 - (now - pt[1]) / ORB_TRAIL_FADE
 		if a > 0.0:
-			overlay.draw_circle(pt[0], 1.0 + 2.6 * a, Color(c, 0.35 * a))
+			overlay.draw_circle(pt[0], (1.0 + 2.6 * a) * k, Color(c, 0.35 * a))
 	if e.t < e.flight:
 		var pulse := 1.0 + 0.15 * sin(e.t * 50.0)
-		overlay.draw_circle(at, 6.5 * pulse, Color(c, 0.3))
-		overlay.draw_circle(at, 4.0 * pulse, Color(c.lightened(0.25), 0.85))
-		overlay.draw_circle(at, 2.0, Color(1, 1, 1, 0.95))
+		overlay.draw_circle(at, 6.5 * pulse * k, Color(c, 0.3))
+		overlay.draw_circle(at, 4.0 * pulse * k, Color(c.lightened(0.25), 0.85))
+		overlay.draw_circle(at, 2.0 * k, Color(1, 1, 1, 0.95))
 
 
 ## Starfall: a rune circle turns and brightens on the ground (the warning), then stars streak
@@ -2611,6 +3016,44 @@ func _draw_starfall(e: Dictionary) -> void:
 			if st[2] == wave:
 				overlay.draw_circle(st[0] / squash, 3.0 + 6.0 * (1.0 - k), Color(c.lightened(0.3), 0.6 * (1.0 - k)))
 		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Entangle: glowing seeds fall in a ring and pulse (the warning), then roots burst up out of
+## the ground, writhe while they hold, and sink back as they let go.
+func _draw_entangle(e: Dictionary) -> void:
+	var c: Color = e.color
+	var r: float = e.radius
+	var squash := Vector2(1.0, 0.8)
+	var z := 1.0 / camera.zoom.x
+	overlay.draw_set_transform(e.pos, 0.0, squash)
+	if e.t < e.delay:
+		var w: float = e.t / e.delay
+		overlay.draw_circle(Vector2.ZERO, r, Color(c, 0.06 + 0.1 * w))
+		overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(c, 0.4 + 0.5 * w), 1.5 + z)
+		for i in 10:
+			var p := Vector2.from_angle(i * TAU / 10.0 + e.t) * r * (0.35 + 0.55 * float(i % 3) / 2.0)
+			overlay.draw_circle(p, 1.5 + 1.5 * w, Color(c.lightened(0.4), 0.9))
+		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var age: float = e.t - e.delay
+	var hold: float = e.hold
+	var grow := clampf(age / 0.2, 0.0, 1.0)
+	var fade := clampf((hold - age) / 0.5, 0.0, 1.0)
+	overlay.draw_set_transform(e.pos, 0.0, squash)
+	overlay.draw_circle(Vector2.ZERO, r, Color(0.12, 0.28, 0.1, 0.3 * fade))
+	overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(c, 0.35 * fade), 1.5)
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for i in 14:  # roots: thick at the ground, curling up to a glowing tip
+		var h := float((i * 7919) % 100) / 100.0
+		var base: Vector2 = e.pos + Vector2.from_angle(i * 2.39996) * Vector2(1.0, 0.8) * r * sqrt(0.1 + 0.85 * h)
+		var height := (14.0 + 16.0 * h) * grow * fade
+		var sway := sin(e.t * 3.0 + i) * 3.0
+		var mid := base + Vector2(sway * 0.5 + (h - 0.5) * 6.0, -height * 0.55)
+		var tip := base + Vector2(sway, -height)
+		overlay.draw_polyline(PackedVector2Array([base, mid, tip]), Color(0.3, 0.2, 0.09, 0.95 * fade), 3.2)
+		overlay.draw_polyline(PackedVector2Array([mid, tip]), Color(0.45, 0.32, 0.15, 0.95 * fade), 1.6)
+		overlay.draw_circle(tip, 1.6, Color(c.lightened(0.3), 0.9 * fade))
 
 
 const MARK_TIME := 0.9
@@ -2676,6 +3119,31 @@ func _draw_overlay() -> void:
 			"starfall":
 				if e.owner == HUMAN or is_visible_at(e.pos):
 					_draw_starfall(e)
+			"entangle":
+				if e.owner == HUMAN or is_visible_at(e.pos):
+					_draw_entangle(e)
+			"zap":  # a Fae's bolt leaping from foe to foe
+				var pts: PackedVector2Array = e.pts
+				for i in pts.size() - 1:
+					var a: Vector2 = pts[i] - Vector2(0, 4)
+					var b: Vector2 = pts[i + 1] - Vector2(0, 4)
+					var mid := a.lerp(b, 0.5) + (b - a).orthogonal().normalized() * 6.0 * sin(i + 1.0)
+					var line := PackedVector2Array([a, mid, b])
+					overlay.draw_polyline(line, Color(e.color, 0.45 * (1.0 - k)), 4.0)
+					overlay.draw_polyline(line, Color(1, 1, 1, 0.9 * (1.0 - k)), 1.2)
+					overlay.draw_circle(b, 3.0 * (1.0 - k) + 1.0, Color(e.color.lightened(0.4), 1.0 - k))
+			"burst":  # a Wisp bursts: a ring of ghostlight and a white flash
+				var r: float = e.radius * lerpf(0.4, 1.1, sqrt(k))
+				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
+				overlay.draw_circle(Vector2.ZERO, r, Color(e.color, 0.3 * (1.0 - k)))
+				overlay.draw_circle(Vector2.ZERO, r * 0.45 * (1.0 - k), Color(1, 1, 1, 0.8 * (1.0 - k)))
+				overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, Color(e.color.lightened(0.3), 0.9 * (1.0 - k)), 2.5)
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"mend":  # a mote of moonlight rising off a unit the Moonwell heals
+				var p: Vector2 = e.pos - Vector2(0, 22.0 * k)
+				overlay.draw_circle(p, 2.6 * (1.0 - k) + 0.6, Color(e.color, 0.85 * sin(k * PI)))
+				overlay.draw_line(p - Vector2(3, 0), p + Vector2(3, 0), Color(1, 1, 1, 0.6 * sin(k * PI)), 1.0)
+				overlay.draw_line(p - Vector2(0, 3), p + Vector2(0, 3), Color(1, 1, 1, 0.6 * sin(k * PI)), 1.0)
 			"sparks":
 				var ease_k := 1.0 - (1.0 - k) * (1.0 - k)
 				for part in e.parts:
@@ -2715,7 +3183,9 @@ func _draw_overlay() -> void:
 			var type_id := target_mode.trim_prefix("place:")
 			var s: int = UnitTypes.get_building(type_id).size
 			var top_left := placement_cell(mouse, type_id)
-			var ok := can_place(type_id, top_left)
+			var ok := can_place(type_id, top_left, 0, HUMAN)
+			if needs_bloom(type_id):
+				_draw_bloom_edges()
 			for dy in s:
 				for dx in s:
 					var c := top_left + Vector2i(dx, dy)
@@ -2725,14 +3195,14 @@ func _draw_overlay() -> void:
 			overlay.draw_rect(Rect2(Vector2(top_left) * Terrain.CELL, Vector2.ONE * s * Terrain.CELL),
 				Color(0.4, 1.0, 0.4, 0.9) if ok else Color(1.0, 0.35, 0.3, 0.9), false, 2.0 * z)
 			return
-		if target_mode == "starfall":
-			# The area it will hit, and the range ring of the Mage that would cast it.
-			var ab: Dictionary = UnitTypes.ABILITIES.starfall
+		if UnitTypes.ABILITIES.has(target_mode):
+			# The area it will hit, and the range ring of the caster that would cast it.
+			var ab: Dictionary = UnitTypes.ABILITIES[target_mode]
 			overlay.draw_set_transform(mouse, 0.0, Vector2(1.0, 0.8))
 			overlay.draw_circle(Vector2.ZERO, ab.radius, Color(ab.color, 0.12))
 			overlay.draw_arc(Vector2.ZERO, ab.radius, 0.0, TAU, 48, Color(ab.color, 0.85), 2.0 * z)
 			overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			var caster = _pick_caster(mouse)
+			var caster = _pick_caster(mouse, target_mode)
 			if caster != null:
 				_draw_dotted(overlay, _circle_points(caster.position, ab.range, 64), Color(ab.color, 0.5), 8.0, 1.5)
 		if target_mode == "protect":
@@ -2743,11 +3213,36 @@ func _draw_overlay() -> void:
 		CommandCard.draw_icon(overlay, target_mode, mouse + Vector2(18, 18) * z, 10.0 * z, 1.0, 2.5 * z)
 
 
+## While a seed is being placed: the edge of the Bloom it must go on, brightly.
+func _draw_bloom_edges() -> void:
+	var z := 1.0 / camera.zoom.x
+	for b in buildings:
+		if b.player_id == HUMAN and b.grown:
+			_draw_dotted(overlay, _circle_points(b.position, b.bloom_radius(), 72), Color(UnitTypes.BLOOM_COLOR, 0.7), 10.0, 1.6 * z)
+
+
 func _circle_points(center: Vector2, r: float, n: int) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in n + 1:
 		pts.append(center + Vector2.from_angle(i * TAU / n) * r)
 	return pts
+
+
+## The F1 controls text, for the human player's race.
+func _help_text() -> String:
+	var common := "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n"
+	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
+	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
+		return common \
+			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient. Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
+			+ "Dryads: E Entangle, then click where the roots should burst up   Treefolk: R Root / Uproot   Faedrel units heal and run faster on the Bloom; buildings regrow\n" \
+			+ "Buildings: S train mycolid (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  W moonlit wings (Moonwell, heals units close by)   T treefolk  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
+			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
+	return common \
+		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
+		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   R forbidden rite (Wizard's Tower)   Units: R with 3 Mages selected performs the Rite   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" + tail
 
 
 func _build_hud() -> void:
@@ -2773,12 +3268,7 @@ func _build_hud() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 
 	help_label = Label.new()
-	help_label.text = "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n" \
-		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
-		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   R forbidden rite (Wizard's Tower)   Units: R with 3 Mages selected performs the Rite   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
-		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" \
-		+ "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
+	help_label.text = _help_text()
 	help_label.add_theme_font_size_override("font_size", 13)
 	help_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
 	help_label.add_theme_constant_override("outline_size", 4)

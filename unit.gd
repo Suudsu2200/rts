@@ -127,6 +127,18 @@ var _burn_time := 0.0      # seconds left burning
 var _burn_dps := 0.0
 var _burn_by := -1         # player who set it alight (gets the kill)
 
+# The Faedrel (docs/faedrel.md).
+var race := "human"
+var slow := 0.0             # our attacks slow what they hit by this fraction...
+var slow_time := 0.0        # ...for this long
+var bounces := 0            # Fae: how many more foes our bolt leaps to
+var _slowed := 0.0          # seconds left slowed, and by how much
+var _slowed_by := 0.0
+var _held := 0.0            # seconds left held fast by Entangle's roots (can't move)
+var rooted := false         # a Treefolk with its roots sunk in (Root): can't move, tougher
+var _on_bloom := false      # standing on our own Bloom (faster, regrowing); checked every so often
+var _bloom_check := 0.0
+
 
 ## Applies an Armory upgrade if it's for this unit's type (spawn_unit applies the ones already
 ## researched; on_research_done the new one to every unit out).
@@ -139,6 +151,12 @@ func apply_upgrade(id: String) -> void:
 	heal_targets = up.get("heal_targets", heal_targets)
 	heal_factor = up.get("heal_factor", heal_factor)
 	unarmored_bonus += up.get("unarmored_bonus", 0.0)
+	attack_cooldown *= up.get("cooldown_mult", 1.0)
+	damage += up.get("damage", 0)
+	armor += up.get("armor", 0)
+	attack_range += up.get("range", 0)
+	slow = up.get("slow", slow)
+	bounces += up.get("bounces", 0)
 	if up.get("flying", false):
 		flying = true
 		z_index = 2  # drawn over everything on the ground
@@ -149,6 +167,9 @@ func apply_upgrade(id: String) -> void:
 
 ## Damage one of our attacks does to t before armor (Deadly Shot hits unarmored units harder).
 func attack_damage(t) -> float:
+	var pack: float = UnitTypes.get_type(type_id).get("pack", 0.0)
+	if pack > 0.0:
+		return damage * (1.0 + pack_bonus(pack))
 	if building_bonus > 0.0 and t.is_building:
 		return damage * (1.0 + building_bonus)
 	if unarmored_bonus > 0.0 and not t.is_building and t.armor <= 0.0:
@@ -156,11 +177,75 @@ func attack_damage(t) -> float:
 	return damage
 
 
+## Pack Hunt: the damage bonus (fraction) from other units of our type close by.
+func pack_bonus(per := -1.0) -> float:
+	var t := UnitTypes.get_type(type_id)
+	if per < 0.0:
+		per = t.get("pack", 0.0)
+	if per <= 0.0 or game == null:
+		return 0.0
+	var n := 0
+	for o in game.units_near(position, t.pack_range):
+		if o != self and o.type_id == type_id and o.player_id == player_id:
+			n += 1
+	return minf(n * per, t.pack_max)
+
+
+## Slows us by `amount` (a fraction of our speed) for `time` seconds; a stronger slow wins.
+func apply_slow(amount: float, time: float) -> void:
+	if dead or flying:
+		return
+	if amount >= _slowed_by or _slowed <= 0.0:
+		_slowed_by = amount
+	_slowed = maxf(_slowed, time)
+
+
+## Entangle: roots hold us where we stand for `time` seconds (flyers are out of reach).
+func entangle(time: float) -> void:
+	if dead or flying:
+		return
+	_held = maxf(_held, time)
+
+
+func is_held() -> bool:
+	return _held > 0.0 or rooted
+
+
+## Treefolk: sink the roots in (or pull them up).
+func set_rooted(on: bool) -> void:
+	if ability != "root" or on == rooted:
+		return
+	var ab: Dictionary = UnitTypes.ABILITIES.root
+	rooted = on
+	armor += ab.armor if on else -ab.armor
+	if on:
+		_speed = 0.0
+		_path = PackedVector2Array()
+	game.on_rooted(self, on)
+
+
+## How fast we move now: slowed by thorns, quicker on our own Bloom.
+func speed_now() -> float:
+	var k := 1.0
+	if _slowed > 0.0:
+		k *= 1.0 - _slowed_by
+	if _on_bloom:
+		k *= 1.0 + UnitTypes.BLOOM_SPEED
+	return speed * k
+
+
 ## Call before adding to the tree.
 func set_type(id: String) -> void:
 	var t := UnitTypes.get_type(id)
 	type_id = id
-	is_worker = id == "worker"
+	is_worker = t.get("worker", false)
+	race = t.get("race", "human")
+	slow = t.get("slow", 0.0)
+	slow_time = t.get("slow_time", 0.0)
+	bounces = t.get("bounces", 0)
+	if t.get("flies", false):
+		flying = true
+		z_index = 2
 	max_hp = t.hp
 	hp = max_hp
 	armor = t.armor
@@ -190,7 +275,7 @@ func _ready() -> void:
 
 ## Whether this unit's attacks can hit flyers: anything that shoots (not melee units or workers).
 func can_hit_air() -> bool:
-	return attack_range >= 60.0
+	return attack_range >= 60.0 or UnitTypes.get_type(type_id).get("hits_air", false)
 
 
 ## Where the unit is drawn (a flyer floats above its position), for clicking on it.
@@ -298,6 +383,7 @@ static func cmd_point(cmd: Dictionary) -> Vector2:
 
 
 func command_move(point: Vector2) -> void:
+	set_rooted(false)
 	_stop_work()
 	order = Order.MOVE
 	goal = game.terrain.nearest_open(point)
@@ -306,6 +392,7 @@ func command_move(point: Vector2) -> void:
 
 
 func command_attack_move(point: Vector2) -> void:
+	set_rooted(false)
 	_stop_work()
 	order = Order.ATTACK_MOVE
 	goal = game.terrain.nearest_open(point)
@@ -333,6 +420,7 @@ func command_stop() -> void:
 
 ## Follow `ward` around, fighting anything that comes into aggro range near it.
 func command_protect(ward: Node2D) -> void:
+	set_rooted(false)
 	_stop_work()
 	order = Order.PROTECT
 	escort = ward
@@ -474,6 +562,16 @@ func _physics_process(delta: float) -> void:
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	_attack_age += delta
 	_cast_clock += delta
+	_slowed = maxf(_slowed - delta, 0.0)
+	_held = maxf(_held - delta, 0.0)
+	if race == "faedrel" or rooted:
+		_bloom_check -= delta
+		if _bloom_check <= 0.0:
+			_bloom_check = 0.25
+			_on_bloom = race == "faedrel" and game.on_bloom(player_id, position)
+		var regen := (UnitTypes.BLOOM_REGEN if _on_bloom else 0.0) + (UnitTypes.ABILITIES.root.regen if rooted else 0.0)
+		if regen > 0.0 and hp < max_hp:
+			hp = minf(hp + regen * delta, max_hp)
 	if _burn_time > 0.0:
 		_burn_time = maxf(_burn_time - delta, 0.0)
 		if not (game.invincible and player_id == game.HUMAN):
@@ -635,8 +733,26 @@ func _do_place(delta: float) -> void:
 		if cmd_queue.is_empty() and p.resume != null and game.is_valid_target(p.resume):
 			command_gather(p.resume)
 		return
+	if UnitTypes.is_grown(p.type):
+		# A seed: it grows by itself, so the Mycolid goes straight back to what it was doing.
+		_finish_place(p.resume)
+		return
 	command_build(b)
 	_resume_mineral = p.resume
+
+
+## After planting a seed: the next queued order, else back to the mineral field, else home.
+func _finish_place(resume) -> void:
+	order = Order.IDLE
+	if not cmd_queue.is_empty():
+		for cmd in cmd_queue:
+			if cmd.kind == "place" and cmd.get("resume") == null:
+				cmd.resume = resume
+		return
+	if resume != null and game.is_valid_target(resume):
+		command_gather(resume)
+	elif carrying > 0:
+		command_return()
 
 
 func _do_build(delta: float) -> void:
@@ -766,8 +882,13 @@ func _engage(delta: float) -> void:
 			game.on_unit_fired(self, target)
 			return
 		game.on_unit_fired(self, target)
+		if UnitTypes.get_type(type_id).has("burst"):
+			game.burst(self, target)  # a Wisp: it bursts on its target, and is gone
+			return
 		var smash_at: Vector2 = target.position
 		target.take_damage(attack_damage(target), player_id)
+		if slow > 0.0 and not target.is_building:
+			target.apply_slow(slow, slow_time)
 		if target.dead and not target.is_building:
 			kills += 1
 		if UnitTypes.get_type(type_id).has("smash"):
@@ -790,6 +911,8 @@ func _land_orb() -> void:
 	t.take_damage(attack_damage(t), player_id)
 	if t.dead and not t.is_building:
 		kills += 1
+	if info.has("bounce") and bounces > 0:
+		kills += game.bounce(self, t, _shot_to, bounces)
 
 
 ## Clerics: walk into reach of `target` and heal it until it's full.
@@ -871,12 +994,14 @@ func _anim_state() -> Array:
 # --- Movement ---------------------------------------------------------------------
 
 func _move(point: Vector2, delta: float) -> void:
+	if is_held():
+		return  # held by roots (Entangle), or rooted on purpose (Root)
 	var v := point - position
 	var dist := v.length()
 	if dist < 0.5:
 		return
 	_facing = v / dist
-	_speed = minf(_speed + ACCEL * delta, speed)
+	_speed = minf(_speed + ACCEL * delta, speed_now())
 	_moved = true
 	position += _facing * minf(_speed * delta, dist)
 
@@ -1003,6 +1128,39 @@ func _draw_burn(body: Vector2) -> void:
 		draw_circle(p, s, Color(1.0, 0.75 - age * 0.4, 0.2, 0.85 * fade * (1.0 - age)))
 
 
+## Roots holding the unit: tendrils curling up round its feet (a rooted Treefolk's sink into
+## the ground, glowing; Entangle's wrap tight and fade as they let go).
+func _draw_roots() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var fade := 1.0 if rooted else clampf(_held / 0.5, 0.0, 1.0)
+	var c := Color(0.32, 0.22, 0.1, 0.95 * fade)
+	var glow := Color(UnitTypes.BLOOM_COLOR, 0.7 * fade)
+	var feet := Vector2(0.0, radius * 0.5)
+	draw_set_transform(feet, 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, radius * 1.3, Color(0.1, 0.35, 0.15, 0.25 * fade))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var n := 7 if rooted else 5
+	for k in n:
+		var a := k * TAU / n + _hover_phase
+		var base := feet + Vector2(cos(a) * radius * 1.1, sin(a) * radius * 0.45)
+		var sway := sin(now * 2.0 + k) * 2.0
+		var h := radius * (0.5 if rooted else 1.1)
+		var tip := feet + Vector2(cos(a) * radius * 0.4 + sway, sin(a) * radius * 0.2 - h)
+		var mid := base.lerp(tip, 0.5) + Vector2(cos(a) * 3.0, -2.0)
+		draw_polyline(PackedVector2Array([base, mid, tip]), c, 2.2)
+		draw_circle(tip, 1.2, glow)
+
+
+## Slowed by thorns: a few barbs pricking about it (red ones from Briarthorn's harder slow).
+func _draw_thorns(body: Vector2) -> void:
+	var fade := clampf(_slowed / 0.4, 0.0, 1.0)
+	var c := Color(0.45, 0.9, 0.35, 0.8 * fade) if _slowed_by < 0.45 else Color(0.95, 0.25, 0.3, 0.85 * fade)
+	for k in 4:
+		var a := k * TAU / 4.0 + _hover_phase
+		var p := body + Vector2(cos(a) * radius * 0.8, sin(a) * radius * 0.5 - radius * 0.3)
+		draw_line(p, p + Vector2.from_angle(a - 0.8) * 4.0, c, 1.4)
+
+
 ## Healing beam: a pulsing line of light with a glow where it lands. Blessed Silver beams are
 ## whiter, with a silver sheen.
 func _draw_heal_beam(muzzle: Vector2, to: Vector2, phase: float) -> void:
@@ -1037,6 +1195,10 @@ func _draw() -> void:
 		_draw_aura(body)
 	if _burn_time > 0.0:
 		_draw_burn(body)
+	if is_held():
+		_draw_roots()
+	elif _slowed > 0.0:
+		_draw_thorns(body)
 	if carrying > 0:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)
@@ -1047,7 +1209,7 @@ func _draw() -> void:
 		_draw_heal_beam(muzzle, target.position - position, 0.0)
 	if _healing2 and game.is_valid_target(_heal2):
 		_draw_heal_beam(muzzle, _heal2.position - position, 1.7)  # out of step with the first
-	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") == "arrow"
+	var arrow: bool = UnitTypes.get_type(type_id).get("shot_style", "") in ["arrow", "thorn"]
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
 		if arrow or UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:

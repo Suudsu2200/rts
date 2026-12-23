@@ -573,6 +573,184 @@ def horn(rng, v):
     return reverb(m.buf, rng, 1.6, 0.3, bright=4000)
 
 
+# --- The Faedrel: wet, woody, breathy and glassy (fungus, bark, wings and ghostlight) ----------
+
+def squelch(rng, v):
+    """A Mycolid's cap-butt into a crystal (or a foe): a short wet squish with a soft thump."""
+    m = Mix(0.25)
+    n = n_of(0.12)
+    t = taxis(n)
+    m.add(drive(osc(glide(140 + 12 * v, 60, 0.02, n), n) * env(n, 0.035, 0.0), 2.0), 0.0, 0.8)
+    wet = biquad(noise(rng, n), "bp", 900 + 1600 * np.exp(-t / 0.03) + 60 * v, q=5.0)
+    m.add(wet * np.clip(t / 0.004, 0, 1) * np.exp(-t / 0.04), 0.0, 1.1)
+    nc = n_of(0.006)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.0015, 0.0), "hp", 2000), 0.0, 0.35)  # crystal tick
+    return reverb(m.buf, rng, 0.15, 0.04)
+
+
+def wolf_bite(rng, v):
+    """A Dire Wolf bites: a snarl's rasp, jaws snapping shut and a wet tearing thump."""
+    m = Mix(0.3)
+    nr = n_of(0.09)
+    tr = taxis(nr)
+    rasp = biquad(noise(rng, nr), "bp", 500 + 40 * v, q=2.0) * (0.5 + 0.5 * np.sin(2 * np.pi * 60 * tr) ** 2)
+    m.add(drive(rasp * np.clip(tr / 0.01, 0, 1) * np.exp(-tr / 0.05) * 3.0, 2.0), 0.0, 0.5)  # snarl
+    nc = n_of(0.01)
+    m.add(drive(biquad(noise(rng, nc) * env(nc, 0.002, 0.0), "bp", 2600, q=1.5), 2.0), 0.045, 1.0)  # snap
+    n = n_of(0.12)
+    m.add(drive(osc(glide(180, 70, 0.015, n), n) * env(n, 0.03, 0.0), 2.5), 0.045, 0.8)
+    nt = n_of(0.07)
+    m.add(biquad(noise(rng, nt), "bp", 1100, q=3) * env(nt, 0.02, 0.0), 0.05, 0.5)  # tear
+    return reverb(m.buf, rng, 0.15, 0.04)
+
+
+def thorn_throw(rng, v):
+    """A Dryad flings a thorn spear: a creak of green wood bending and a sharp hiss of air."""
+    m = Mix(0.28)
+    nk = n_of(0.05)
+    creak = biquad(noise(rng, nk), "bp", 320 + 30 * v, q=12) * (0.5 + 0.5 * np.sin(2 * np.pi * 90 * taxis(nk)))
+    m.add(creak * env(nk, 0.02, 0.003) * 3.0, 0.0, 0.5)
+    nw = n_of(0.16)
+    tw = taxis(nw)
+    hiss = biquad(noise(rng, nw), "bp", 1500 + 4000 * (tw / 0.16), q=3.0)
+    m.add(hiss * np.sin(np.pi * np.clip(tw / 0.12, 0, 1)) ** 2, 0.02, 0.6)
+    nt = n_of(0.06)
+    m.add(drive(osc(glide(260, 140, 0.01, nt), nt) * env(nt, 0.015, 0.0), 2.0), 0.02, 0.35)
+    return reverb(m.buf, rng, 0.2, 0.05)
+
+
+def thorn_hit(rng, v):
+    """The thorn lands: a woody thunk and a quick rustle of leaves."""
+    m = Mix(0.22)
+    n = n_of(0.1)
+    m.add(drive(osc(glide(200 + 10 * v, 85, 0.012, n), n) * env(n, 0.03, 0.0), 2.0), 0.0, 0.9)
+    m.add(biquad(noise(rng, n), "bp", 750 + 50 * v, q=7) * env(n, 0.02, 0.0), 0.0, 1.0)   # wood
+    nr = n_of(0.12)
+    rustle = biquad(noise(rng, nr), "hp", 3500) * (0.4 + 0.6 * (rng.random(nr) > 0.8))
+    m.add(rustle * env(nr, 0.04, 0.003), 0.01, 0.25)
+    return reverb(m.buf, rng, 0.18, 0.04)
+
+
+def fae_bolt(rng, v):
+    """A Fae looses a bolt: a quick high chirp of light over a flutter of wings."""
+    m = Mix(0.25)
+    n = n_of(0.14)
+    t = taxis(n)
+    f = 1500.0 * 2 ** (v / 12.0) * (1.0 + 0.8 * (1 - np.exp(-t / 0.03)))
+    m.add(fm(f, 2.0, 1.2, n, 0.03) * np.clip(t / 0.003, 0, 1) * np.exp(-t / 0.05), 0.0, 0.5)
+    nf = n_of(0.1)
+    flutter = biquad(noise(rng, nf), "bp", 1800, q=1.5) * (np.sin(2 * np.pi * 85 * taxis(nf)) > 0.3)
+    m.add(flutter * env(nf, 0.04, 0.005), 0.0, 0.25)
+    sparkle(rng, m, 3, 0.01, 0.08, 0.12, lo=5000, hi=9000)
+    return reverb(m.buf, rng, 0.25, 0.08, bright=8000)
+
+
+def fae_hit(rng, v):
+    """The bolt strikes: a bright glassy pop with a crackle of static."""
+    m = Mix(0.22)
+    n = n_of(0.1)
+    m.add(drive(osc(glide(500 + 30 * v, 160, 0.012, n), n) * env(n, 0.025, 0.0), 2.0), 0.0, 0.6)
+    nz = n_of(0.08)
+    m.add(fm(glide(3200 + 150 * v, 900, 0.02, nz), 1.5, 2.5, nz, 0.02) * env(nz, 0.025, 0.0), 0.0, 0.35)
+    crackle(rng, m, 5, 0.0, 0.06, 0.4)
+    return reverb(m.buf, rng, 0.2, 0.06, bright=8000)
+
+
+def wisp_burst(rng, v):
+    """A Wisp bursts: a hollow ghostly whump on the first sample, a glassy crack and a spray of
+    sparks. Kept short: a swarm of them going off mustn't smear."""
+    m = Mix(0.3)
+    n = n_of(0.25)
+    t = taxis(n)
+    m.add(drive(osc(glide(240 + 15 * v, 45, 0.035, n), n) * env(n, 0.06, 0.0), 3.0), 0.0, 1.0)  # whump
+    hollow = fm(glide(700 + 40 * v, 250, 0.04, n), 0.5, 2.0, n, 0.04) * np.exp(-t / 0.05)
+    m.add(hollow, 0.0, 0.3)
+    nc = n_of(0.01)
+    m.add(drive(biquad(noise(rng, nc) * env(nc, 0.002, 0.0), "hp", 2000), 2.0), 0.0, 0.5)  # crack
+    sparkle(rng, m, 7, 0.0, 0.1, 0.2, lo=2500, hi=7000)
+    return reverb(m.buf, rng, 0.25, 0.08, bright=5000)
+
+
+def treant_smash(rng, v):
+    """A Treefolk's branch-fist comes down: a deep wooden boom, a crack of splitting bark and
+    a creak of the great limbs."""
+    m = Mix(0.5)
+    n = n_of(0.3)
+    m.add(drive(osc(glide(110 - 6 * v, 38, 0.04, n), n) * env(n, 0.09, 0.0), 3.5), 0.0, 1.0)  # boom
+    m.add(biquad(noise(rng, n), "bp", 420 + 30 * v, q=6) * env(n, 0.04, 0.0), 0.0, 1.2)       # wood body
+    nc = n_of(0.015)
+    m.add(drive(biquad(noise(rng, nc) * env(nc, 0.003, 0.0), "bp", 1900, q=1.0), 2.5), 0.0, 0.8)  # crack
+    nk = n_of(0.18)
+    creak = biquad(noise(rng, nk), "bp", 220, q=14) * (0.5 + 0.5 * np.sin(2 * np.pi * 45 * taxis(nk)))
+    m.add(creak * env(nk, 0.08, 0.02) * 2.5, 0.05, 0.35)
+    return reverb(m.buf, rng, 0.35, 0.1, bright=2500)
+
+
+def entangle(rng, v):
+    """Entangle's roots burst up: earth tearing, a rush of creaking, snaking roots and a dull
+    thump as they clamp tight."""
+    m = Mix(0.8)
+    n = n_of(0.35)
+    t = taxis(n)
+    m.add(drive(osc(glide(80, 35, 0.06, n), n) * env(n, 0.1, 0.0), 3.0), 0.0, 0.9)          # heave
+    tear = biquad(noise(rng, n), "lp", 900 + 1500 * np.exp(-t / 0.05))
+    m.add(drive(tear * np.clip(t / 0.01, 0, 1) * np.exp(-t / 0.08) * 2.5, 2.0), 0.0, 0.6)   # earth
+    for k in range(5):  # roots creaking as they snake up
+        nk = n_of(0.12)
+        creak = biquad(noise(rng, nk), "bp", rng.uniform(180, 420), q=14) * (0.5 + 0.5 * np.sin(2 * np.pi * rng.uniform(40, 90) * taxis(nk)))
+        m.add(creak * env(nk, 0.05, 0.01) * 2.5, 0.03 + k * rng.uniform(0.025, 0.05), 0.4)
+    nb = n_of(0.12)
+    m.add(drive(osc(glide(150, 70, 0.02, nb), nb) * env(nb, 0.03, 0.0), 2.0), 0.22, 0.6)      # clamp
+    return reverb(m.buf, rng, 0.35, 0.1, bright=2500)
+
+
+def root(rng, v):
+    """A Treefolk sinks its roots in: a low groan of wood and soil crumbling."""
+    m = Mix(0.5)
+    n = n_of(0.4)
+    t = taxis(n)
+    groan = biquad(noise(rng, n), "bp", 160 + 20 * v + 60 * np.exp(-t / 0.15), q=10) * (0.5 + 0.5 * np.sin(2 * np.pi * 32 * t))
+    m.add(groan * np.clip(t / 0.03, 0, 1) * np.exp(-t / 0.15) * 3.0, 0.0, 0.7)
+    m.add(drive(osc(glide(90, 45, 0.05, n), n) * env(n, 0.1, 0.0), 2.0), 0.0, 0.6)
+    crumble = biquad(noise(rng, n), "bp", 1200, q=1.0) * (rng.random(n) > 0.93)
+    m.add(crumble * np.exp(-t / 0.12), 0.02, 0.35)
+    return reverb(m.buf, rng, 0.3, 0.08, bright=2500)
+
+
+def call(rng, v):
+    """A Faedrel unit or building is ready: a breathy two-note wooden flute call over a soft
+    chime (where the Humans blow a horn)."""
+    m = Mix(1.2)
+    notes = (((0.0, 0.16, 587.33), (0.14, 0.5, 880.0)),
+             ((0.0, 0.16, 440.0), (0.14, 0.5, 659.25)))[v]
+    for start, dur, f in notes:
+        n = n_of(dur + 0.1)
+        t = taxis(n)
+        vib = 1 + 0.008 * np.sin(2 * np.pi * 5.0 * t) * np.clip((t - 0.1) / 0.1, 0, 1)
+        phase = 2 * np.pi * np.cumsum(f * vib) / SR
+        tone = np.sin(phase) + 0.25 * np.sin(2 * phase) + 0.08 * np.sin(3 * phase)   # hollow flute
+        shape = np.clip(t / 0.04, 0, 1) * np.clip((dur + 0.08 - t) / 0.08, 0, 1)
+        m.add(tone * shape, start, 0.45)
+        m.add(biquad(noise(rng, n), "bp", f * 2, q=3) * shape * 0.25, start, 1.0)  # breath
+    sparkle(rng, m, 5, 0.15, 0.4, 0.08, lo=3000, hi=6000)
+    return reverb(m.buf, rng, 1.2, 0.3, bright=5000)
+
+
+def seed(rng, v):
+    """A seed is planted (or a Dryad gathers Entangle): a soft earthy pat and a rising shimmer
+    of green life."""
+    m = Mix(0.5)
+    n = n_of(0.1)
+    m.add(drive(osc(glide(130, 60, 0.02, n), n) * env(n, 0.03, 0.0), 2.0), 0.0, 0.7)
+    m.add(biquad(noise(rng, n), "lp", 700) * env(n, 0.025, 0.0), 0.0, 0.5)
+    ns = n_of(0.4)
+    ts = taxis(ns)
+    rise = fm(500 * 2 ** (v / 12.0) * (1 + 1.0 * ts / 0.4), 2.0, 0.5, ns) * np.sin(np.pi * ts / 0.4) ** 2
+    m.add(rise, 0.04, 0.25)
+    sparkle(rng, m, 5, 0.1, 0.3, 0.1, lo=2500, hi=6000)
+    return reverb(m.buf, rng, 0.4, 0.15, bright=5000)
+
+
 SOUNDS = {
     # name: (generator, variants, max length in seconds)
     "bow": (bow, 6, 0.3),
@@ -592,6 +770,18 @@ SOUNDS = {
     "fire_hit": (fire_hit, 6, 0.38),
     "baloth_smash": (baloth_smash, 5, 0.4),
     "rite_summon": (rite_summon, 2, 1.6),
+    "squelch": (squelch, 5, 0.2),
+    "wolf_bite": (wolf_bite, 6, 0.25),
+    "thorn_throw": (thorn_throw, 5, 0.25),
+    "thorn_hit": (thorn_hit, 5, 0.2),
+    "fae_bolt": (fae_bolt, 5, 0.22),
+    "fae_hit": (fae_hit, 5, 0.2),
+    "wisp_burst": (wisp_burst, 4, 0.3),
+    "treant_smash": (treant_smash, 5, 0.4),
+    "entangle": (entangle, 3, 0.6),
+    "root": (root, 2, 0.5),
+    "call": (call, 2, None),
+    "seed": (seed, 3, 0.5),
 }
 
 
