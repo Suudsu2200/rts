@@ -13,7 +13,8 @@ plays as a swarm: cheap units, units that fester and rot, and units given up for
 - **Swarm and spawn.** Gnawers come three to a litter, 1 supply each. Broodmothers' ichor makes
   the dead burst into Spiderlings, which live 12 s and use no supply.
 - **Souldrinkers.** Gaunt demons that heal whenever anything dies near them, friend or foe.
-- **Infernal Engines.** Catapults that anchor in place and shell the enemy from far off with
+- **Infernal Engines.** Catapults that anchor in place and shell the enemy from far off (but
+  not up close) with
   fireballs that blast an area and leave the ground burning.
 - **Sacrificial bloodlust.** Hellpriests sacrifice their own units to drive the rest into a
   Bloodlust. With Death Frenzy, every death in battle does the same on a smaller scale.
@@ -70,7 +71,7 @@ Goblin Warren ── Gnawer ×3
 | Gnawer | `gnawer` | 75 for 3 | 1 each | 35 | 6 / 0.8 s melee | Three per training, speed 125 |
 | Souldrinker | `souldrinker` | 125 | 2 | 230 | 15 / 1.0 s melee | Armor 1. Heals 14 whenever any unit dies within 150 px of it |
 | Hellpriest | `hellpriest` | 125 | 2 | 65 | 11 / 1.4 s, range 150 | Blood Offering; the Rite with the Infernal Pact |
-| Infernal Engine | `engine` | 250 | 4 | 280 | 60 / 4.5 s, range 460 | Armor 1, speed 46. Shoots only anchored (E: 1.5 s to dig in, +2 armor, can't move; 1.2 s to pack up). Its fireball flies 1.9 s and comes down where the target stood: 60 to 30 damage across 55 px, +50% to buildings, then hellfire for 4 s (radius 42) that burns foes 9 a second. Can't hit flyers; needs sight of a target up a cliff |
+| Infernal Engine | `engine` | 300 | 4 | 230 | 60 / 5.2 s, range 130 to 460 | Armor 1, speed 46. Can't shoot anything nearer than 130: unanchored and ordered onto a foe that close, it backs off first (a faint ember ring shows the dead zone when selected). Shoots only anchored (E: 1.5 s to dig in, +2 armor, can't move; 1.2 s to pack up). Its fireball flies 1.9 s and comes down where the target stood: 60 to 30 damage across 55 px, +50% to buildings, then hellfire for 4 s (radius 42) that burns foes 9 a second. Can't hit flyers; needs sight of a target up a cliff |
 | Broodmother | `broodmother` | 225 | 4 | 360 | 16 / 2.0 s, range 140 | Armor 1, slow. Its spit festers 4 s: anything dying festering (but a Spiderling) bursts into two Spiderlings |
 | Spiderling | `broodling` | n/a | 0 | 22 | 4 / 0.7 s melee | Lives 12 s |
 | Baloth | `baloth` | n/a | 6 | 800 | 32 AoE | From the Rite: three Hellpriests channel 5 s and die |
@@ -99,7 +100,7 @@ Goblin green hide, soot, rusted iron, bone and dried blood, lit by an angry red 
 cold violet for shadow magic. Team colour is on rags, hoods, banners and war paint. The models
 are in `art/blender/` (`abyssal.py` holds the shared palette and the goblin head;
 `abyssal_buildings.py` the buildings and their rift stages). The sounds are in
-`art/audio/make_sfx.py`: `cackle` (ready), `gnaw`, `soul_claw`, `soul_sip`, `engine_launch`, `engine_fall`, `engine_impact`, `anchor`,
+`art/audio/make_sfx.py`: `cackle` (ready), `gnaw`, `soul_claw`, `soul_sip`, `engine_launch`, `engine_fall`, `engine_impact`, `engine_setup`, `engine_pack`,
 `brood_spit`, `brood_hit`, `hellbolt`, `hellbolt_hit`, `offering_charge`, `offering` and
 `pit_summon`.
 

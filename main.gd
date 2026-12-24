@@ -1699,12 +1699,13 @@ func find_enemy_target(u, r: float):
 		var u_lv := terrain.level_at(upos)
 		var u_air: bool = u.can_hit_air()
 		var vision: PackedByteArray = _vision[pid]
+		var mn: float = u.min_reach()
 		for o in units_near(upos, reach):
 			if o.player_id == pid:
 				continue
 			var opos: Vector2 = o.position
 			var d: float = upos.distance_to(opos) - o.radius - urad
-			if d > r:
+			if d > r or d < mn:
 				continue
 			if o.flying:
 				if not u_air or not air_visible(pid, opos):
@@ -1732,12 +1733,13 @@ func find_enemy_target(u, r: float):
 
 ## find_enemy_target's buildings: whether one beats the best unit found so far.
 func _best_building_target(u, r: float, reach: float, best, best_score: float):
+	var mn: float = 0.0 if u.is_building else u.min_reach()
 	for b in buildings:
 		if b.player_id != u.player_id:
 			if absf(b.position.x - u.position.x) > reach + b.half or absf(b.position.y - u.position.y) > reach + b.half:
 				continue  # nowhere near
 			var d := gap(u, b)
-			if d > r or not can_target(u, b):
+			if d > r or d < mn or not can_target(u, b):
 				continue
 			var score := TIER_SPAN * target_tier(u, b) + d - (TARGETING_ME_BONUS if b.target == u else 0.0)
 			if score < best_score:
@@ -2070,7 +2072,7 @@ func _entangle_lands(e: Dictionary) -> void:
 func on_rooted(u, on: bool) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		if u.ability == "anchor":  # an Infernal Engine drives its stakes in (or wrenches them out)
-			sfx.play("anchor", u.position, 1.0 if on else 1.25)
+			sfx.play("engine_setup" if on else "engine_pack", u.position)
 			if on:
 				_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.25, 0.15, 0.08), 8.0)
 			return
