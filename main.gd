@@ -615,12 +615,12 @@ func queue_unit(b, type_id: String) -> bool:
 	if p.minerals < t.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
-	if p.supply_used + t.supply > p.supply_cap:
+	if p.supply_used + UnitTypes.train_supply(type_id) > p.supply_cap:
 		var more: String = UnitTypes.get_building(race_info(p.id).supply).name
 		_refuse(p, ("Not enough supply. Build more %ss." % more) if p.supply_cap < UnitTypes.SUPPLY_MAX else "Supply limit reached.")
 		return false
 	p.minerals -= t.cost
-	p.supply_used += t.supply
+	p.supply_used += UnitTypes.train_supply(type_id)
 	b.queue.append(type_id)
 	return true
 
@@ -676,7 +676,7 @@ func cancel_training(b, index: int) -> void:
 		return
 	var t := UnitTypes.get_type(b.queue[index])
 	p.minerals += t.cost
-	p.supply_used -= t.supply
+	p.supply_used -= UnitTypes.train_supply(b.queue[index])
 	b.queue.remove_at(index)
 	if index == 0:
 		b.train_progress = 0.0
@@ -699,7 +699,7 @@ func on_unit_trained(b, type_id: String) -> void:
 	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
 	var u = spawn_unit(p, type_id, pos, true)
 	for k in range(1, int(UnitTypes.get_type(type_id).get("batch", 1))):
-		# The rest of a litter (Gnawers): they take no supply, so none was reserved.
+		# The rest of a litter (Gnawers): their supply was reserved with the first's.
 		var side := dir.orthogonal() * (k - 1.5) * 14.0
 		var o = spawn_unit(p, type_id, terrain.nearest_open(pos + side - dir * 6.0), true)
 		if b.has_rally:
@@ -880,7 +880,7 @@ func on_building_destroyed(b, killer_id: int) -> void:
 		p.supply_used -= int(UnitTypes.get_type(b.info().becomes).supply)
 	for id in b.queue:  # refund supply held by units that will never come out
 		if not UnitTypes.is_upgrade(id):
-			p.supply_used -= UnitTypes.get_type(id).supply
+			p.supply_used -= UnitTypes.train_supply(id)
 	_update_supply()
 	if b.player_id == HUMAN or is_visible_at(b.position):
 		_add_effect("explosion", b.position, b.color, 0.8)
@@ -1058,16 +1058,19 @@ func _ai_tick(p: Player) -> void:
 	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
-	for b in rax:
+	var wizard_towers := mine_b.filter(func(b): return b.type_id == "tower")
+	for b in rax + wizard_towers:
 		for q in b.queue:
 			mix[q] = mix.get(q, 0) + 1
+	for b in wizard_towers:  # Mages come from the Wizard's Tower
+		if b.can_train() and b.queue.is_empty() and mix.mage * 6 < mix.archer + mix.swordsman - 3:
+			if queue_unit(b, "mage"):
+				mix.mage += 1
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
 			var pick := "archer"
 			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
 				pick = "cleric"
-			elif mix.mage * 6 < mix.archer + mix.swordsman - 3 and has_building(p.id, "tower"):
-				pick = "mage"
 			elif mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
 			if queue_unit(b, pick):
@@ -1416,7 +1419,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 
 	# Expand once the groves we have are busy.
 	# Faedrel fighters cost more than Human ones, so the bank seldom reaches a Heartgrove's price
-	# by itself: for a third base (with an army out to cover it) the AI holds back on fighters.
+	# by itself: once an army is out to cover it (6 for the second base, 10 for a third) the AI
+	# holds back on fighters, towers and research until the grove is paid for.
 	var all_groves := mine_b.filter(func(b): return b.type_id == r.hq)
 	var saving := false
 	if all_groves.size() < AI_MAX_BASES and workers.size() >= AI_EXPAND_WORKERS * all_groves.size() \
@@ -1427,7 +1431,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 			var w = _ai_pick_builder(workers, terrain.cell_center(site))
 			if w != null:
 				order_build(w, r.hq, site - Vector2i.ONE)
-		elif site != null and all_groves.size() >= 2 and army.size() >= 10:
+		elif site != null and army.size() >= (6 if all_groves.size() == 1 else 10):
 			saving = true
 
 	# Lanterns ahead of supply, then Hollows, then the tech.
@@ -1450,7 +1454,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 		_ai_build(p, "ancient", workers)
 
 	# A Thorn Spire at each grove, toward the middle of the map.
-	if hollows.size() >= 2 and has_building(p.id, "hollow") and not growing.any(func(b): return b.type_id == "thornspire"):
+	if hollows.size() >= 2 and not saving and has_building(p.id, "hollow") and not growing.any(func(b): return b.type_id == "thornspire"):
 		for g in groves:
 			if mine_b.any(func(b): return b.type_id == "thornspire" and b.position.distance_to(g.position) < 360.0):
 				continue
@@ -1471,7 +1475,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 			"verdant": army.size() >= 6, "mossguard": army.size() >= 10, "wildfervor": army.size() >= 14,
 			"swiftmoss": army.size() >= 18}
 	for b in mine_b:
-		if not b.can_train() or not b.queue.is_empty():
+		if saving or not b.can_train() or not b.queue.is_empty():
 			continue
 		for id in b.info().get("researches", []):
 			if wants.get(id, false) and not p.upgrades.has(id) and not is_researching(p.id, id) \
@@ -1720,12 +1724,13 @@ func find_enemy_target(u, r: float):
 		var u_lv := terrain.level_at(upos)
 		var u_air: bool = u.can_hit_air()
 		var vision: PackedByteArray = _vision[pid]
+		var mn: float = u.min_reach()
 		for o in units_near(upos, reach):
 			if o.player_id == pid:
 				continue
 			var opos: Vector2 = o.position
 			var d: float = upos.distance_to(opos) - o.radius - urad
-			if d > r:
+			if d > r or d < mn:
 				continue
 			if o.flying:
 				if not u_air or not air_visible(pid, opos):
@@ -1753,12 +1758,13 @@ func find_enemy_target(u, r: float):
 
 ## find_enemy_target's buildings: whether one beats the best unit found so far.
 func _best_building_target(u, r: float, reach: float, best, best_score: float):
+	var mn: float = 0.0 if u.is_building else u.min_reach()
 	for b in buildings:
 		if b.player_id != u.player_id:
 			if absf(b.position.x - u.position.x) > reach + b.half or absf(b.position.y - u.position.y) > reach + b.half:
 				continue  # nowhere near
 			var d := gap(u, b)
-			if d > r or not can_target(u, b):
+			if d > r or d < mn or not can_target(u, b):
 				continue
 			var score := TIER_SPAN * target_tier(u, b) + d - (TARGETING_ME_BONUS if b.target == u else 0.0)
 			if score < best_score:
@@ -2091,7 +2097,7 @@ func _entangle_lands(e: Dictionary) -> void:
 func on_rooted(u, on: bool) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		if u.ability == "anchor":  # an Infernal Engine drives its stakes in (or wrenches them out)
-			sfx.play("anchor", u.position, 1.0 if on else 1.25)
+			sfx.play("engine_setup" if on else "engine_pack", u.position)
 			if on:
 				_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.25, 0.15, 0.08), 8.0)
 			return
@@ -4527,7 +4533,7 @@ func _help_text() -> String:
 		return common \
 			+ "Drudges: G gather   C return cargo   B summon menu, then S skull totem, W goblin warren, H hellmaw, A blood altar, T bone spire, N brood nest, B blasted works. The Drudge is thrown into the pit and the building rises by itself\n" \
 			+ "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   R the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Infernal Engines: E Anchor (it can only shoot anchored; E again pulls the stakes up)\n" \
-			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three; a wound makes them rot)  R rabid fangs (Goblin Warren)   S souldrinker  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)   E infernal engine (Blasted Works)\n" \
+			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three)  R rabid fangs (Goblin Warren)   S souldrinker  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)   E infernal engine (Blasted Works)\n" \
 			+ "F2: select army   B / Backspace: select Hellmaw   Ctrl+1-9: set group   1-9: recall\n" + tail
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \
@@ -4538,7 +4544,7 @@ func _help_text() -> String:
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   D dimensional blink (Wizard's Tower)   Mages: D Blink, then click where to land   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric (Barracks)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   M mage  D dimensional blink (Wizard's Tower)   Mages: D Blink, then click where to land   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" + tail
 
 

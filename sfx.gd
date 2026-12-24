@@ -68,7 +68,8 @@ const SOUNDS := {
 	"engine_launch": [3, -6.0, 2200.0, 1.04],    # an Infernal Engine lets fly
 	"engine_fall": [4, -9.0, 2400.0, 1.05],      # the fireball howls down
 	"engine_impact": [4, -3.0, 3200.0, 1.05],    # and crashes
-	"anchor": [2, -10.0, 1500.0, 1.04],          # it drives its stakes in
+	"engine_setup": [3, -6.0, 1600.0, 1.03],     # it cranks down and drives its stakes in
+	"engine_pack": [3, -7.0, 1500.0, 1.03],      # and wrenches them out, chains rattling
 }
 
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]

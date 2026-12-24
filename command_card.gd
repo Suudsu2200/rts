@@ -86,7 +86,7 @@ func _draw_tooltip(b: Dictionary) -> void:
 	if b.get("time", 0.0) > 0.0:
 		facts.append("%d s" % roundi(b.time))
 	if b.get("supply", 0) > 0:
-		facts.append("%d supply" % b.supply)
+		facts.append("%d supply" % (b.supply * b.get("batch", 1)))
 	# Lines to draw: [text, size, colour, gap before]
 	var lines := [[title, 15, WHITE, 0.0]]
 	if not facts.is_empty():

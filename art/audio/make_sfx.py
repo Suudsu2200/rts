@@ -996,18 +996,73 @@ def engine_impact(rng, v):
     return reverb(m.buf, rng, 0.8, 0.2, bright=2200, predelay=0.03)
 
 
-def anchor(rng, v):
-    """An Infernal Engine drives its stakes in: iron hammered into the earth, clunk-clunk, a
-    chain rattling taut."""
-    m = Mix(0.6)
-    for k in range(2):
-        nh = n_of(0.1)
-        m.add(drive(osc(glide(180 - 15 * k + 5 * v, 70, 0.02, nh), nh) * env(nh, 0.04, 0.0), 3.0), 0.12 * k, 0.7)
-        nc = n_of(0.03)
-        m.add(biquad(noise(rng, nc) * env(nc, 0.008, 0.0), "bp", 2000 + 300 * k, q=2.0), 0.12 * k, 0.6)
-    for k in range(7):  # chain links
+def ratchet(rng, m, at, clicks, rate, pitch=1.0, gain=1.0):
+    """A winch ratchet: a run of hard pawl clicks, each a bright tick on a dull knock."""
+    t = at
+    for k in range(clicks):
+        nc = n_of(0.012)
+        m.add(biquad(noise(rng, nc) * env(nc, 0.003, 0.0), "bp", 3200 * pitch + rng.uniform(-300, 300), q=3.0) * 2.0, t, 0.5 * gain)
+        nk = n_of(0.04)
+        m.add(osc(glide(420 * pitch, 260 * pitch, 0.01, nk), nk) * env(nk, 0.008, 0.0), t, 0.3 * gain)
+        t += 1.0 / rate * rng.uniform(0.85, 1.15)
+    return t
+
+
+def chain(rng, m, at, links, spacing, gain=1.0):
+    """Chain links knocking together."""
+    for k in range(links):
         nl = n_of(0.02)
-        m.add(biquad(noise(rng, nl), "bp", 4200 + rng.uniform(-500, 500), q=8.0) * env(nl, 0.005, 0.0) * 2.0, 0.26 + 0.035 * k, 0.25)
+        m.add(biquad(noise(rng, nl), "bp", 4200 + rng.uniform(-700, 700), q=8.0) * env(nl, 0.005, 0.0) * 2.0,
+              at + spacing * k * rng.uniform(0.7, 1.3), 0.25 * gain)
+
+
+def creak(rng, m, at, dur, f0, f1, gain=1.0):
+    """Timber and iron under strain: a stick-slip groan sliding from f0 to f1."""
+    n = n_of(dur)
+    t = taxis(n)
+    f = f0 + (f1 - f0) * (t / dur) + 25 * np.sin(t * math.tau * 9)
+    rasp = biquad(noise(rng, n), "bp", f, q=9.0) * (1.0 + 0.8 * np.sign(np.sin(np.cumsum(f / 6.0) * math.tau / SR)))
+    m.add(drive(rasp * np.clip(t / 0.03, 0, 1) * np.clip((dur - t) / 0.06, 0, 1) * 3.0, 2.0), at, 0.35 * gain)
+
+
+def stake(rng, m, at, pitch, gain=1.0):
+    """An iron stake hammered into the earth: a heavy clunk with a ring and a thud of soil."""
+    nh = n_of(0.14)
+    m.add(drive(osc(glide(170 * pitch, 60, 0.025, nh), nh) * env(nh, 0.05, 0.0), 3.5), at, 0.8 * gain)
+    nc = n_of(0.03)
+    m.add(biquad(noise(rng, nc) * env(nc, 0.008, 0.0), "bp", 1900 * pitch, q=2.0), at, 0.7 * gain)
+    nr = n_of(0.3)
+    m.add(osc(1350 * pitch, nr) * env(nr, 0.08, 0.0) * 0.12, at, gain)  # the iron rings
+    nd = n_of(0.08)
+    m.add(biquad(noise(rng, nd), "lp", 500) * env(nd, 0.025, 0.0) * 1.5, at + 0.01, 0.4 * gain)
+
+
+def engine_setup(rng, v):
+    """An Infernal Engine sets up: the winch cranks the frame down, two stakes are hammered into
+    the ground, the chains pull taut and the whole frame settles with a groan."""
+    m = Mix(1.2)
+    p = 1.0 + 0.04 * v
+    t = ratchet(rng, m, 0.0, 6, 18.0, p)
+    stake(rng, m, t + 0.04, p)
+    stake(rng, m, t + 0.24, 0.92 * p)
+    chain(rng, m, t + 0.38, 7, 0.03)
+    creak(rng, m, t + 0.42, 0.32, 210 * p, 150 * p, 0.8)
+    return reverb(m.buf, rng, 0.35, 0.12, bright=3200)
+
+
+def engine_pack(rng, v):
+    """It packs up: the stakes wrenched out of the earth with a squeal and a pop, chains rattling
+    loose, and a quick spin of the winch hauling the frame back up."""
+    m = Mix(1.0)
+    p = 1.0 + 0.05 * v
+    creak(rng, m, 0.0, 0.22, 320 * p, 520 * p)
+    for k, at in enumerate((0.2, 0.34)):  # the stakes come free
+        ns = n_of(0.05)
+        m.add(biquad(noise(rng, ns), "lp", 900) * env(ns, 0.015, 0.0) * 1.6, at, 0.45)
+        nk = n_of(0.08)
+        m.add(drive(osc(glide(260 * p - 20 * k, 140, 0.02, nk), nk) * env(nk, 0.03, 0.0), 2.5), at, 0.45)
+    chain(rng, m, 0.38, 10, 0.028, 1.1)
+    ratchet(rng, m, 0.55, 7, 26.0, 1.12 * p, 0.8)
     return reverb(m.buf, rng, 0.3, 0.1, bright=3500)
 
 
@@ -1186,7 +1241,8 @@ SOUNDS = {
     "engine_launch": (engine_launch, 3, 0.9),
     "engine_fall": (engine_fall, 3, 0.75),
     "engine_impact": (engine_impact, 4, 1.3),
-    "anchor": (anchor, 2, 0.55),
+    "engine_setup": (engine_setup, 3, 1.1),
+    "engine_pack": (engine_pack, 3, 0.95),
 }
 
 

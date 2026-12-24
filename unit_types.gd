@@ -50,7 +50,6 @@ const TYPES := {
 	"mage": {"name": "Mage", "desc": "A floating wizard. Slow and frail, but his arcane orbs hit hard. Starfall (F): three waves of stars rain on every foe in an area.",
 		"hp": 40, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
 		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
-		"requires": "tower",
 		"sprite": "mage", "sprite_scale": 1.1, "muzzle": Vector3(1.1, 0.19, 0.85), "hover": true,
 		"walk": "mage_walk", "walk_frames": 8, "walk_stride": 4.2,
 		"attack": "mage_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.4,
@@ -91,8 +90,8 @@ const TYPES := {
 	## aura: drawn with arcane energy swirling around it. building_bonus: extra damage to
 	## structures, as a fraction (3.0 = +300%). phasing: walks through other units and they
 	## through it (terrain and buildings still block it).
-	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon summoned by the Forbidden Rite. Slow, all but unstoppable; every blow smashes the ground around its foe.",
-		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 50, "sight": 300,
+	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon, summoned when three Hellpriests sworn to the Infernal Pact give their lives. Slow, all but unstoppable; every blow smashes the ground around its foe.",
+		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 58, "sight": 300,
 		"smash": 48.0, "aura": true, "building_bonus": 3.0, "phasing": true,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
 		"sprite": "baloth", "sprite_scale": 1.2, "frame_px": 256,
@@ -218,17 +217,16 @@ const TYPES := {
 		"attack": "drudge_work", "attack_frames": 8, "attack_time": 1.07, "attack_hit": 0.45,
 		"attack_sound": "clank",
 		"cost": 40, "time": 10.0, "supply": 1, "key": "S"},
-	## batch: how many come out per training. decay: once it has been hurt it rots, losing this
-	## much health a second until it dies (no supply, so swarms of them don't block an army).
-	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail. Once wounded, the wound festers: it rots away, losing 2 health a second. Use no supply.",
-		"race": "abyssal", "batch": 3, "decay": 2.0,
+	## batch: how many come out per training. supply is each one's, so a litter takes supply * batch.
+	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail. 1 supply each.",
+		"race": "abyssal", "batch": 3,
 		"hp": 35, "armor": 0, "damage": 6, "cooldown": 0.8, "range": 4, "speed": 125, "sight": 200,
 		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
 		"sprite": "gnawer", "sprite_scale": 1.3,
 		"walk": "gnawer_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "gnawer_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
 		"attack_sound": "gnaw",
-		"cost": 75, "time": 20.0, "supply": 0, "key": "G"},
+		"cost": 75, "time": 20.0, "supply": 1, "key": "G"},
 	## soul_drink: heals this much whenever any unit, friend or foe, dies within soul_range px of
 	## it (main.gd _drink_souls).
 	"souldrinker": {"name": "Souldrinker", "desc": "A gaunt, long-clawed demon that feeds on the dying. Whenever a unit falls near it, friend or foe, it drinks the soul and heals 14 health.",
@@ -246,9 +244,9 @@ const TYPES := {
 	## (full damage at the centre, half at the edge; buildings take building_bonus more) and
 	## leaving hellfire there for hellfire_time s that burns foes in it for hellfire_dps.
 	## no_air: it can't shoot at flyers.
-	"engine": {"name": "Infernal Engine", "desc": "A demon-forged catapult on spiked wheels. Slow and clumsy, and it can only shoot once anchored (E), which pins it in place. Anchored, it hurls a huge fireball a long way that blasts everything where it lands and leaves the ground burning for 4 s. Can't hit flyers.",
+	"engine": {"name": "Infernal Engine", "desc": "A demon-forged catapult on spiked wheels. Slow, clumsy and fragile, and it can only shoot once anchored (E), which pins it in place. Anchored, it hurls a huge fireball a long way that blasts everything where it lands and leaves the ground burning for 4 s. It can't shoot anything right up close, nor flyers.",
 		"race": "abyssal", "ability": "anchor", "no_air": true,
-		"hp": 280, "armor": 1, "damage": 60, "cooldown": 4.5, "range": 460, "speed": 46, "sight": 300,
+		"hp": 230, "armor": 1, "damage": 60, "cooldown": 5.2, "range": 460, "min_range": 130, "speed": 46, "sight": 300,
 		"building_bonus": 0.5,
 		"radius": 16, "shape": "square", "barrel": [1.4, 0.5, 1],
 		"sprite": "engine", "sprite_scale": 1.25, "frame_px": 256, "portrait_scale": 0.7, "muzzle": Vector3(-0.35, 0.0, 1.05),
@@ -257,7 +255,7 @@ const TYPES := {
 		"shot_style": "fireball", "shot_time": 1.9, "splash": 55.0,
 		"hellfire_radius": 42.0, "hellfire_time": 4.0, "hellfire_dps": 9.0,
 		"attack_sound": "engine_launch", "impact_sound": "engine_impact",
-		"cost": 250, "time": 45.0, "supply": 4, "key": "E"},
+		"cost": 300, "time": 45.0, "supply": 4, "key": "E"},
 	## rush: when it would die (or on Immolate) it flares up instead: rush_hp health, rush_time
 	## seconds, rush_speed times as fast, charging the nearest enemy unit. Reaching it, it bursts
 	## for blast damage within blast_radius; killed on the way, it just gutters out.
@@ -413,9 +411,9 @@ const BUILDINGS := {
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
 		"hp": 360, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
-	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen, Clerics and Mages.",
+	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen and Clerics.",
 		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
-		"trains": ["archer", "swordsman", "cleric", "mage"], "key": "B"},
+		"trains": ["archer", "swordsman", "cleric"], "key": "B"},
 	"armory": {"name": "Armory", "desc": "Smiths and armorers. Researches upgrades for Swordsmen, Clerics and Archers.",
 		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": [], "researches": ["tower_shield", "blessed_silver", "deadly_shot"], "key": "A", "requires": "barracks"},
@@ -425,9 +423,9 @@ const BUILDINGS := {
 		"hp": 360, "armor": 1, "size": 1, "cost": 125, "time": 35.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T", "requires": "barracks",
 		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 40.0},
-	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Barracks can train Mages once one stands.",
+	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Trains Mages; researches Dimensional Blink.",
 		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
-		"trains": [], "researches": ["blink"], "key": "W", "requires": "barracks"},
+		"trains": ["mage"], "researches": ["blink"], "key": "W", "requires": "barracks"},
 	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["horseman", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
@@ -588,6 +586,12 @@ const SUPPLY_MAX := 200
 
 static func get_type(id: String) -> Dictionary:
 	return TYPES[id]
+
+
+## Supply one training takes: a litter (batch) takes every one of its units' supply.
+static func train_supply(id: String) -> int:
+	var t: Dictionary = TYPES[id]
+	return int(t.supply) * int(t.get("batch", 1))
 
 
 static func get_building(id: String) -> Dictionary:

@@ -151,9 +151,8 @@ var life := 0.0            # Abyssal timed units: seconds left before it drops d
 var life_max := 0.0
 var _hits_air := false     # the type's hits_air (melee that can strike flyers), cached
 var _no_air := false       # the type's no_air (a ranged unit that can't shoot flyers: the Infernal Engine)
+var min_range := 0.0       # the type's min_range: it can't shoot anything nearer (gap) than this
 var _deploy := 0.0         # Infernal Engine: seconds left driving its stakes in or pulling them up
-var decay := 0.0           # Gnawers: health lost a second once wounded (0: never rots)
-var _rotting := false      # wounded, so the decay has set in
 var rush_left := 0.0       # Wildfire: seconds left in its last flaming charge (> 0 while charging)
 var _rushed := false       # it has had its charge (the next death is the real one)
 var _spent := false        # dying on purpose (burst or burnt out): no charge
@@ -334,9 +333,9 @@ func set_type(id: String) -> void:
 	root_bloom = t.get("root_bloom", 0.0)
 	life = t.get("life", 0.0)
 	life_max = life
-	decay = t.get("decay", 0.0)
 	_hits_air = t.get("hits_air", false)
 	_no_air = t.get("no_air", false)
+	min_range = t.get("min_range", 0.0)
 	phasing = t.get("phasing", false)
 	scout = t.get("scout", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
@@ -630,8 +629,6 @@ func take_damage(amount: float, attacker_id: int) -> void:
 		return
 	var a: float = armor + (game.bloom_bonus(player_id, "bloom_armor") if _on_bloom else 0.0)
 	hp -= UnitTypes.hit_damage(amount, a)
-	if decay > 0.0:
-		_rotting = true  # the wound festers
 	_hit_flash = 1.0
 	_retarget = minf(_retarget, 0.05)  # hit: look round for who's doing it straight away
 	if hp <= 0.0:
@@ -782,11 +779,6 @@ func _physics_process(delta: float) -> void:
 		if life <= 0.0:
 			game.on_unit_expired(self)
 			die(-1)  # its time is up: it crumbles away
-			return
-	if _rotting and not (game.invincible and player_id == game.HUMAN):
-		hp -= decay * delta
-		if hp <= 0.0:
-			die(-1)  # rotted away
 			return
 	_infested = maxf(_infested - delta, 0.0)
 	_deploy = maxf(_deploy - delta, 0.0)
@@ -1104,6 +1096,12 @@ func _seek_range() -> float:
 	return attack_range if ability == "anchor" and (rooted or _deploy > 0.0) else aggro_range
 
 
+## The gap inside which this unit can't shoot (main.gd's target search skips foes that near): an
+## anchored Infernal Engine's min_range. Unanchored it still picks them out, to back off from them.
+func min_reach() -> float:
+	return min_range if ability == "anchor" and (rooted or _deploy > 0.0) else 0.0
+
+
 func _engage(delta: float) -> void:
 	_last_dist = INF
 	if heal_rate > 0.0:
@@ -1117,12 +1115,19 @@ func _engage(delta: float) -> void:
 	if ability == "anchor":
 		# The Infernal Engine shoots only anchored. Unanchored, it rolls into reach and digs in
 		# (unless it's been told to move); anchored, it can't follow a foe out of reach.
-		var in_range := gap_to(target) <= attack_range
+		var g := gap_to(target)
+		var in_range := g <= attack_range and g >= min_range
 		if rooted and (not in_range or not game.can_target(self, target)):
-			target = null  # out of reach, or up where it can't be seen: let it go (and maybe pack up)
+			target = null  # out of reach, too close, or up where it can't be seen: let it go
 			return
 		if not rooted:
-			if not in_range:
+			if g < min_range:
+				# Too close to shoot: back off till it's far enough to dig in.
+				var away := (position - target.position).normalized()
+				if away == Vector2.ZERO:
+					away = -_facing
+				_navigate(target.position + away * (min_range + target.radius + radius + 40.0), delta)
+			elif not in_range:
 				_navigate(target.position, delta)
 			elif _deploy <= 0.0 and order != Order.MOVE:
 				_facing = (target.position - position).normalized()
@@ -1402,10 +1407,6 @@ func _draw_abyssal(body: Vector2) -> void:
 			var ph := fposmod(now * 1.3 + k / 3.0 + _hover_phase, 1.0)
 			var p := body + Vector2(sin(k * 2.1 + _hover_phase) * radius * 0.8, radius * 0.3 - ph * radius * 2.0)
 			draw_circle(p, 1.6 * (1.0 - ph) + 0.5, Color(1.0, 0.1, 0.05, 0.9 * (1.0 - ph)))
-	if _rotting:  # festering: sickly green drips
-		for k in 2:
-			var ph := fposmod(now * 1.1 + k * 0.5 + _hover_phase, 1.0)
-			draw_circle(body + Vector2((k - 0.5) * radius * 0.8, -radius * 0.2 + ph * radius * 0.9), 1.4 * (1.0 - ph) + 0.4, Color(0.55, 0.75, 0.1, 0.85 * (1.0 - ph)))
 	if _infested > 0.0:  # webbed with green ichor: a pulsing ring and threads
 		var a := 0.45 + 0.25 * sin(now * 7.0 + _hover_phase)
 		draw_set_transform(Vector2(0, radius * 0.3), 0.0, Vector2(1.0, 0.6))
@@ -1626,6 +1627,12 @@ func _draw() -> void:
 	if ability == "anchor":
 		if rooted or _deploy > 0.0:
 			_draw_anchors()
+		if selected and min_range > 0.0:
+			# The ground it can't shoot: a faint, broken ring of embers at its minimum range.
+			var mr := min_range + radius
+			for k in 24:
+				var a := k * TAU / 24.0
+				draw_arc(Vector2.ZERO, mr, a, a + TAU / 48.0, 4, Color(1.0, 0.45, 0.15, 0.35), 1.5)
 	elif is_held():
 		_draw_roots()
 	elif _slowed > 0.0:
