@@ -348,6 +348,8 @@ DONE = {
 
 COMBAT = {
     # name: (variants, longest, layers)
+    "bow_draw": (4, 0.24, [L(["rpg:creak3", "rpg:creak1", "rpg:creak2", "rpg:creak3"], 0, 0.8, 1.2, 1900, 150, 0.09), L(["rpg:handleSmallLeather", "rpg:handleSmallLeather2", "rpg:handleSmallLeather", "rpg:dropLeather"], 0.02, 0.5, 1.1, 2600, decay=0.08)]),
+    "archer_fall": (3, 1.1, [L(["rpg:cloth1", "rpg:cloth2", "rpg:cloth3"], 0, 0.6, 0.8, 3000), L(k5("Soft_medium"), 0.3, 0.55, 0.85), L(k5("Soft_heavy"), 0.62, 0.9, 0.9, 2200), L(["rpg:cloth3", "rpg:cloth1", "rpg:cloth2"], 0.6, 0.45, 0.65, 2600), L(k5("Wood_light"), 0.7, 0.4, 0.95, 3200)]),
     "bow": (6, 0.32, [L(synth(S.bow), 0, 0.55, 1.0, 4000), L(k5("Wood_light"), 0, 0.6, 1.3), L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5", "air:Swish 6"], 0.01, 0.4, 1.3, 4500, 400, 0.07)]),
     "arrow_hit": (6, 0.24, [L(synth(S.arrow_hit), 0, 0.7), L(k5("Wood_medium", 1), 0, 0.6, 1.4, 3500, decay=0.05), L(k5("Soft_medium"), 0, 0.5, 1.1)]),
     "pick": (6, 0.25, [L(synth(S.pick), 0, 0.6), L(["item:item_stone_01", "item:item_stone_02", "item:item_stone_03", "item:item_stone_04"], 0, 0.5, 0.9, 2800, 200, 0.05), L(k5("Mining"), 0, 0.35, 1.7, 2500, 150, 0.05)]),

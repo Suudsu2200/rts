@@ -2,6 +2,7 @@ extends RefCounted
 ## How a unit feels to watch and hear: timing, body motion, footsteps, blows and death, each type
 ## leaning into its own fantasy.
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
+##   Archer       a ranger: she glides, draws all the way back, holds a breath, and looses
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
@@ -28,6 +29,9 @@ const TYPES := {
 	"souldrinker": {"foot": 1.6, "lead": 0.3, "run_lead": 0.3,
 		"before": [[0.3, 1], [1.0, 2]],
 		"after": [[0.14, 3], [0.24, 4], [0.34, 5]]},
+	"archer": {"foot": 1.15, "lead": 0.38, "run_lead": 0.26,
+		"before": [[0.24, 3], [0.46, 4], [0.76, 5], [1.0, 6]],
+		"after": [[0.07, 0], [0.15, 1], [0.24, 2]]},
 	"wolf": {"foot": 1.1, "lead": 0.26, "run_lead": 0.24,
 		"before": [[0.4, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.18, 5], [0.27, 6], [0.36, 7]]},
@@ -144,6 +148,8 @@ func tick(delta: float) -> void:
 		if _heard():
 			if u.type_id == "swordsman":
 				u.game.sfx.play("blade_swing", u.position, 0.8 if blows % 3 == 2 else 1.0)
+			elif u.type_id == "archer":
+				u.game.sfx.play("bow_draw", u.position)
 			elif u.type_id == "souldrinker" and u._moved:
 				u.game.sfx.play("claw_leap", u.position)
 
@@ -253,6 +259,18 @@ func motion() -> Array:
 			else:
 				size.y = 1.0 + 0.015 * sin(u._cast_clock * 2.4 + u._hover_phase)  # breathing
 			size *= 1.0 + 0.13 * sin(_swell * PI * 0.5) * _swell + 0.015 * fed
+		"archer":
+			if _p > 0.0:  # drawn up tall behind the bow
+				off = fwd * -1.8 * back
+				size = Vector2(1.0 - 0.015 * back, 1.0 + 0.025 * back)
+			elif hit > 0.02:  # and the shot goes through her
+				off = fwd * -2.4 * exp(-u._attack_age * 13.0)
+				lean = -0.03 * hit * side
+			elif u._walk >= 0.0:  # a slow float to each step
+				off = Vector2(0.0, -1.3 * (0.5 - 0.5 * cos(u._walk * 2.0 * TAU)))
+				lean = 0.018 * sin(u._walk * TAU)
+			else:
+				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
 		"wolf":
 			if back > 0.0:  # it sinks back, then springs
 				var go := smoothstep(0.4, 1.0, _p)
@@ -487,6 +505,12 @@ func fall() -> void:
 		"souldrinker":
 			game.sfx.play("soul_fall", u.position)
 			game._effects.append(unbound(u, 2 + ceili(fed)))
+		"archer":
+			game.sfx.play("archer_fall", u.position)
+			game._effects.append(fallen(u, spec.foot, 0.85, -u._facing * 5.0, 2.2))
+			var settle := plume(_feet(), -u._facing, 4, 14.0, 0.6)
+			settle.t = -0.62
+			game._effects.append(settle)
 		"wolf":
 			game.sfx.play("wolf_fall", u.position)
 			game._effects.append(fallen(u, spec.foot, 0.6, u._facing * (22.0 if run > 0.3 else 5.0), 2.0))
