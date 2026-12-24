@@ -1058,16 +1058,19 @@ func _ai_tick(p: Player) -> void:
 	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
-	for b in rax:
+	var wizard_towers := mine_b.filter(func(b): return b.type_id == "tower")
+	for b in rax + wizard_towers:
 		for q in b.queue:
 			mix[q] = mix.get(q, 0) + 1
+	for b in wizard_towers:  # Mages come from the Wizard's Tower
+		if b.can_train() and b.queue.is_empty() and mix.mage * 6 < mix.archer + mix.swordsman - 3:
+			if queue_unit(b, "mage"):
+				mix.mage += 1
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
 			var pick := "archer"
 			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
 				pick = "cleric"
-			elif mix.mage * 6 < mix.archer + mix.swordsman - 3 and has_building(p.id, "tower"):
-				pick = "mage"
 			elif mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
 			if queue_unit(b, pick):
@@ -4419,7 +4422,7 @@ func _help_text() -> String:
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
 		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric  M mage (Barracks, needs a Wizard's Tower)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   D dimensional blink (Wizard's Tower)   Mages: D Blink, then click where to land   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
+		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric (Barracks)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   M mage  D dimensional blink (Wizard's Tower)   Mages: D Blink, then click where to land   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
 		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" + tail
 
 
