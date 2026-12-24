@@ -8,7 +8,8 @@ whenever you like; it writes the same files.
 
 Needs numpy, Pillow and a C compiler (gcc):
     python art/soft/render.py centaur.py --only centaur_death --frame 256
---only takes sheet names; without it, everything the script renders is rendered.
+--only takes sheet names; without it, everything the script renders is rendered. Anything else
+(--upgraded, say) is passed on to the script.
 """
 import ctypes
 import math
@@ -191,6 +192,7 @@ class Builder:
         return _Scope(enter, lambda: setattr(self, "_group", None))
 
     def _add(self, kind, mat, m, r0=1.0, r1=1.0):
+        m = np.asarray(m)
         part = (kind, mat, affine(t=[-c for c in self._parent["at"]]) @ m, r0, r1, self._parent)
         self.parts.append(part)
         if self._group is not None:
@@ -204,10 +206,43 @@ class Builder:
         self._add(1, mat, affine(_along(d) @ np.diag([1.0, 1.0, d.length]), base), radius, radius2)
 
     def rod(self, mat, a, b, radius, verts=16, bevel=0.0):
+        if verts == 4:                                   # a square bar: sword blades
+            d = Vector(b) - Vector(a)
+            turn = _along(d) @ euler((0, 0, math.pi / 4))
+            self._add(2, mat, affine(turn @ np.diag([radius * 0.7071, radius * 0.7071, d.length / 2]), (Vector(a) + Vector(b)) / 2))
+            return
         self.cone(mat, a, b, radius, radius2=radius)
 
+    def ring(self, mat, center, major, minor, axis="X"):
+        turn = euler({"X": (0, math.pi / 2, 0), "Y": (math.pi / 2, 0, 0), "Z": (0, 0, 0)}[axis])
+        pts = [Vector(turn @ np.array([math.cos(k * math.tau / 20) * major, math.sin(k * math.tau / 20) * major, 0.0])) + Vector(center) for k in range(20)]
+        for k, p in enumerate(pts):
+            self.rod(mat, p, pts[(k + 1) % 20], minor)
+            self.blob(mat, p, (minor,) * 3)
+
     def box(self, mat, center, dims, bevel=0.03, rot=(0, 0, 0)):
-        self._add(2, mat, affine(euler(rot) @ np.diag([d / 2.0 for d in dims]), center))
+        turn, half = euler(rot), np.array([d / 2.0 for d in dims])
+        r = min(bevel, half.min() * 0.98)
+        if r < 0.012:
+            self._add(2, mat, affine(turn @ np.diag(half), center))
+            return
+        # A box with rounded edges: three slabs, a rod along each edge and a ball at each corner.
+        at, inner = np.array(tuple(Vector(center))), half - r
+        for i in range(3):
+            grow = inner.copy()
+            grow[i] = half[i]
+            self._add(2, mat, affine(turn @ np.diag(grow), center))
+            j, k = (i + 1) % 3, (i + 2) % 3
+            for sj in (-1, 1):
+                for sk in (-1, 1):
+                    a = np.zeros(3)
+                    a[i], a[j], a[k] = -inner[i], sj * inner[j], sk * inner[k]
+                    b = a.copy()
+                    b[i] = inner[i]
+                    if inner[i] > 1e-4:
+                        self.cone(mat, at + turn @ a, at + turn @ b, r, radius2=r)
+        for c in np.ndindex(2, 2, 2):
+            self.blob(mat, at + turn @ (inner * (np.array(c) * 2 - 1)), (r, r, r))
 
 
 class Prim(ctypes.Structure):
@@ -275,7 +310,7 @@ def _write(name, color, share, out_dir):
 def main():
     args = sys.argv[1:]
     script = args.pop(0)
-    frame, only, out = 128, None, None
+    frame, only, out, rest = 128, None, None, []
     while args:
         a = args.pop(0)
         if a == "--frame":
@@ -284,6 +319,8 @@ def main():
             only = args.pop(0).split(",")
         elif a == "--out":
             out = args.pop(0)
+        else:
+            rest.append(a)                               # the script's own, such as --upgraded
 
     def turn(b, i):
         b.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
@@ -324,7 +361,7 @@ def main():
     mathutils = types.ModuleType("mathutils")
     mathutils.Vector = Vector
     sys.modules.update(common=common, mathutils=mathutils)
-    sys.argv = [script]
+    sys.argv = [script] + rest
     sys.path.insert(0, UNITS)
     runpy.run_path(os.path.join(UNITS, script), run_name="__main__")
 

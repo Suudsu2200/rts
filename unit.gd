@@ -1268,9 +1268,9 @@ func _anim_state() -> Array:
 		if pose >= 0:
 			return ["attack", (pose + 0.5) / float(t.attack_frames)]
 	if _feel != null:
-		var pose: int = _feel.pose()
-		if pose >= 0:
-			return ["attack", (pose + 0.5) / float(t.attack_frames)]
+		var shown: Array = _feel.anim()
+		if not shown.is_empty():
+			return shown
 	if _walk >= 0.0:
 		return ["walk", _walk]
 	if t.has("attack"):

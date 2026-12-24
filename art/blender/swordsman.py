@@ -1,12 +1,14 @@
 """Swordsman: a knight in steel plate over mail, a team surcoat, a great helm with a team plume,
 a team heater shield with a gold boss, and a longsword raised ready.
 
-Renders the standing sprite plus two animations:
+Renders the standing sprite plus three animations:
   swordsman_walk    8 frames: the walk cycle (legs hinged at hip and knee)
   swordsman_attack  12 frames: from guard he winds up, sword cocked back over his right shoulder
                     and body turned away, whips it out to his right and cuts across his front
                     (landing at t = HIT), follows through past his left side, and comes back
                     up to guard. A wide flat arc reads best from the high camera.
+  swordsman_death   9 frames: he reels back a step, totters as his knees go, and crashes flat on
+                    his back in full plate (t = 0.6); his legs bounce, his sword is flung clear.
 
 With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall rectangular tower
 shield with a gold rim and a gold star, and his pauldrons are gilded, so the upgrade shows as
@@ -112,20 +114,34 @@ SHOULDER = Vector((0.0, -0.31, 1.36))
 READY_HAND, READY_DIR = Vector((0.34, -0.30, 1.10)), Vector((0.55, -0.05, 0.83))
 
 
-def sword_arm(hand, blade):
+def sword(hand, blade):
     blade = Vector(blade).normalized()
     side = blade.cross(Vector((0, 0, 1)))
     side = side.normalized() if side.length > 0.1 else Vector((0, 1, 0))
-    with b.rebuild("sword"), b.under(body):
-        b.blob(m.gold, hand - blade * 0.13, (0.04, 0.04, 0.04))                # pommel
-        b.rod(m.leather, hand - blade * 0.11, hand + blade * 0.05, 0.022)       # grip
-        guard = hand + blade * 0.07
-        b.rod(m.gold, guard - side * 0.12, guard + side * 0.12, 0.02)           # crossguard
-        b.rod(m.steel, hand + blade * 0.08, hand + blade * 0.80, 0.035, verts=4)  # blade
-        b.cone(m.steel, hand + blade * 0.80, hand + blade * 0.92, 0.035, verts=4)
-        elbow = P.ik(SHOULDER, hand, 0.31, 0.29, (-0.2, -1.0, -0.6))
-        P.limb(b, m.dark_steel, m.steel, SHOULDER, elbow, hand, r_up=0.08, r_fore=0.075, joint=m.steel)
-        b.box(m.steel, hand, (0.12, 0.11, 0.10), bevel=0.03)                   # gauntlet
+    b.blob(m.gold, hand - blade * 0.13, (0.04, 0.04, 0.04))                # pommel
+    b.rod(m.leather, hand - blade * 0.11, hand + blade * 0.05, 0.022)       # grip
+    guard = hand + blade * 0.07
+    b.rod(m.gold, guard - side * 0.12, guard + side * 0.12, 0.02)           # crossguard
+    b.rod(m.steel, hand + blade * 0.08, hand + blade * 0.80, 0.035, verts=4)  # blade
+    b.cone(m.steel, hand + blade * 0.80, hand + blade * 0.92, 0.035, verts=4)
+
+
+def sword_arm(hand, blade, dropped=None):
+    """His right arm, the hand at `hand`, the sword in it pointing along `blade`. With dropped
+    (where the grip is now, in the unit's space) the sword is out of his hand and on its own."""
+    with b.rebuild("sword"):
+        if dropped is not None:
+            sword(dropped, blade)
+        with b.under(body):
+            if dropped is None:
+                sword(hand, blade)
+            arm(hand)
+
+
+def arm(hand):
+    elbow = P.ik(SHOULDER, hand, 0.31, 0.29, (-0.2, -1.0, -0.6))
+    P.limb(b, m.dark_steel, m.steel, SHOULDER, elbow, hand, r_up=0.08, r_fore=0.075, joint=m.steel)
+    b.box(m.steel, hand, (0.12, 0.11, 0.10), bevel=0.03)                   # gauntlet
 
 
 # Attack keyframes: (t, sword hand, blade direction, body turn, forward lean).
@@ -150,6 +166,61 @@ def attack_pose(t):
     sword_arm(hand, blade)
 
 
+def death_pose(t, facing=0):
+    """He falls backwards, twisting as he goes so that he always ends up lying across the picture:
+    a man on his back with his head away from the camera, seen from this high up, looks like one
+    standing."""
+    P.stand(body, hips, knees)
+    x, z, pitch, l_hip, l_knee, r_hip, r_knee = P.keyframes([   # x, z: where his hips are
+        (0.0, 0.00, 0.90, -0.12, 0.00, 0.05, 0.00, 0.05),    # struck
+        (0.1, -0.06, 0.88, -0.24, 0.35, 0.20, -0.25, 0.30),  # a step back to save himself
+        (0.2, -0.13, 0.86, -0.26, -0.15, 0.45, 0.30, 0.45),  # and another
+        (0.3, -0.18, 0.80, -0.42, -0.35, 0.75, -0.10, 0.70),  # the knees go
+        (0.4, -0.20, 0.68, -0.78, -0.50, 0.90, -0.30, 0.85),
+        (0.5, -0.14, 0.42, -1.22, -0.75, 0.90, -0.50, 0.80),
+        (0.6, -0.04, 0.21, -1.57, -0.95, 0.60, -0.60, 0.45),  # flat on his back, legs flying up
+        (0.7, -0.04, 0.26, -1.48, -0.35, 0.25, -0.12, 0.25),  # he bounces
+        (0.8, -0.04, 0.21, -1.56, -0.22, 0.45, 0.02, 0.06),
+        (1.0, -0.04, 0.21, -1.56, -0.22, 0.45, 0.02, 0.06),
+    ], t)
+    step = math.tau / C.DIRECTIONS
+    lie = facing                                         # his head goes the opposite way to his facing
+    if 0 < facing < C.DIRECTIONS // 2:                   # facing us: turn him to the nearer side
+        lie = min(facing, 1) if facing <= C.DIRECTIONS // 4 else max(facing, C.DIRECTIONS // 2 - 1)
+    twist = min(max((t - 0.1) / 0.45, 0.0), 1.0)
+    yaw = (facing - lie) * step * twist * twist * (3 - 2 * twist)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+
+    def turned(v):
+        return Vector((v[0] * cy - v[1] * sy, v[0] * sy + v[1] * cy, v[2]))
+
+    body.rotation_euler = (0, pitch, yaw)
+    # Put his hips at (x, z) whatever the pitch: undo where the turn about his feet would take them.
+    body.location = turned((x - HIP_Z * math.sin(pitch), 0.0, z - HIP_Z * math.cos(pitch)))
+    for s, hip, knee in ((P.L, l_hip, l_knee), (P.R, r_hip, r_knee)):
+        hips[s].rotation_euler = (0.06 * s * twist, hip, 0)
+        knees[s].rotation_euler = (0, knee, 0)
+    hand, grip, blade = P.keyframes([                    # the hand is his; the sword goes its own way
+        (0.0, Vector((0.32, -0.36, 1.16)), Vector((0.32, -0.36, 1.18)), Vector((0.45, -0.15, 0.85))),
+        (0.1, Vector((0.22, -0.55, 1.34)), Vector((0.05, -0.58, 1.38)), Vector((0.20, -0.45, 0.85))),
+        (0.2, Vector((0.20, -0.66, 1.45)), Vector((-0.10, -0.72, 1.50)), Vector((-0.10, -0.60, 0.75))),
+        (0.3, Vector((0.18, -0.66, 1.55)), Vector((-0.28, -0.86, 1.55)), Vector((-0.50, -0.70, 0.45))),
+        (0.4, Vector((0.16, -0.70, 1.55)), Vector((-0.36, -0.90, 1.20)), Vector((-0.70, -0.70, 0.05))),
+        (0.5, Vector((0.10, -0.74, 1.50)), Vector((-0.38, -0.94, 0.72)), Vector((-0.25, -0.95, -0.15))),
+        (0.6, Vector((0.02, -0.78, 1.45)), Vector((-0.36, -0.96, 0.24)), Vector((0.45, -0.85, -0.12))),
+        (0.7, Vector((0.10, -0.80, 1.42)), Vector((-0.34, -0.97, 0.10)), Vector((0.85, -0.45, 0.06))),
+        (0.8, Vector((-0.08, -0.82, 1.40)), Vector((-0.33, -0.97, 0.03)), Vector((0.95, -0.20, 0.00))),
+        (1.0, Vector((-0.08, -0.82, 1.40)), Vector((-0.33, -0.97, 0.03)), Vector((0.95, -0.20, 0.00))),
+    ], t)
+    if t < 0.05:
+        sword_arm(hand, blade)
+    else:
+        sword_arm(hand, turned(blade), dropped=turned(grip))
+
+
+death_pose.per_facing = True
+
+
 def walk_pose(t):
     P.walk_legs(body, hips, knees, HIP_Z, t)
     sword_arm(READY_HAND, READY_DIR)
@@ -160,4 +231,5 @@ attack_pose(0.0)
 P.render(b, NAME)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 12, attack_pose)
+P.render_anim(b, NAME + "_death", 9, death_pose, span=0.9)
 print("DONE")

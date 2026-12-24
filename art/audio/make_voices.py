@@ -315,8 +315,9 @@ COMBAT = {
     "sword_heavy": (5, 0.7, [L(blade(0, 0.62, 0.2), 0, 0.8, 1.0, 3800), L(k5("Plate_heavy"), 0, 0.7, 0.85, 3500), L(k5("Punch_heavy"), 0, 0.9, 0.95, 2500), L(rumble(95, 45, 0.07), 0, 0.6)]),
     "plate_step": (5, 0.2, [L(k5("Soft_medium"), 0, 0.8, 0.9, 2000), L(k5("Plate_light"), 0.01, 0.5, 0.9, 3000, 200, 0.05), L("rpg:handleSmallLeather", 0.02, 0.2, 1.1, 2500)]),
     "shield_block": (5, 0.35, [L(k5("Plate_medium"), 0, 0.9, 0.95, 3500), L(blade(3, 1.1, 0.05), 0, 0.35), L(k5("Wood_medium"), 0, 0.6, 0.9)]),
-    "knight_fall": (4, 1.1, [L(k5("Plate_medium"), 0, 0.5, 0.9, 3200), L(k5("Soft_heavy"), 0.12, 0.7, 1.0), L(k5("Plate_heavy"), 0.33, 1.0, 0.75, 3200), L(k5("Punch_heavy"), 0.33, 0.8, 0.8, 2200),
-                             L(blade(2, 0.95, 0.12), 0.46, 0.4, 1.0, 3500), L(blade(5, 1.1, 0.09), 0.61, 0.26, 1.0, 3500), L(blade(1, 1.2, 0.07), 0.71, 0.16, 1.0, 3500)]),
+    "knight_fall": (4, 1.1, [L(k5("Plate_medium"), 0, 0.45, 0.9, 3200), L(k5("Soft_medium"), 0.13, 0.35, 0.8), L(k5("Soft_medium", 2), 0.26, 0.4, 0.75), L(k5("Plate_light"), 0.27, 0.25, 0.8, 3000),
+                             L(k5("Plate_heavy"), 0.53, 0.9, 0.7, 3200), L(k5("Punch_heavy"), 0.53, 1.0, 0.75, 2200), L(k5("Soft_heavy"), 0.54, 0.7, 0.8), L(rumble(85, 42, 0.07), 0.53, 0.5),
+                             L(point(0.9, 0.05), 0.6, 0.35, 1.0, 3800), L(k5("Plate_light", 3), 0.68, 0.22, 0.8, 2600)]),
     # The Centaur: hooves, then everything at once
     "gallop": (5, 0.45, [L(gallop, 0, 1.0, 1.0, 2800)]),
     # A thrust in two halves: the air before it (lance_whoosh, started so that it ends on the hit),

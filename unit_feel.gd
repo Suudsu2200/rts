@@ -55,8 +55,9 @@ static func make(unit):
 	var f = new()
 	f.u = unit
 	f.spec = TYPES[unit.type_id]
-	if unit._tdef.has("death"):
-		UnitTypes.sheet_textures(unit.type_id, "death", "")  # loaded now, not in the middle of a fight
+	for sheet in ["death", "leap"]:
+		if unit._tdef.has(sheet):
+			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	return f
 
 
@@ -133,7 +134,16 @@ func _drawn_back() -> float:
 	return 1.0 - wait / lead if wait < lead else -1.0
 
 
-## The attack frame to show now, or -1 for whatever it would show anyway.
+## The animation to show now and how far into it, [name, phase], or [] for whatever it would show
+## anyway.
+func anim() -> Array:
+	if u.type_id == "souldrinker" and u._moved and _p >= 0.0 and u._attack_age > spec.after[0][0]:
+		return ["leap", clampf(_p, 0.0, 0.999)]
+	var frame := pose()
+	return [] if frame < 0 else ["attack", (frame + 0.5) / float(u._tdef.attack_frames)]
+
+
+## The attack frame to show now, or -1 for none.
 func pose() -> int:
 	var age: float = u._attack_age
 	for step in spec.after:
@@ -307,12 +317,15 @@ func fall() -> void:
 	match u.type_id:
 		"swordsman":
 			game.sfx.play("knight_fall", u.position)
-			game._effects.append(fallen(u, spec.foot, 0.38, 1.45, -u._facing * 6.0, 1.5))
+			game._effects.append(fallen(u, spec.foot, FALL_TIME, -u._facing * 6.0, 2.2))
 			game._effects.append(spray(u.position, -u._facing, 5, STEEL, 60.0))
+			var thud := plume(_feet() - Vector2(0.0, 5.0), -u._facing, 7, 20.0, 0.7)  # as his back hits
+			thud.t = -0.53
+			game._effects.append(thud)
 		"centaur":
 			game.sfx.play("centaur_fall", u.position)
 			var slide: Vector2 = u._facing * (34.0 if run > 0.4 else 10.0)  # it goes down with all its speed on
-			game._effects.append(fallen(u, spec.foot, FALL_TIME, 0.0, slide, 2.4))
+			game._effects.append(fallen(u, spec.foot, FALL_TIME, slide, 2.4))
 			for crash in [[0.27, 6, 24.0], [0.53, 11, 38.0]]:  # his chest hits, then all of him
 				var dust := plume(_feet() + slide * 0.8 - Vector2(0.0, 10.0), u._facing, crash[1], crash[2], 0.9)
 				dust.t = -crash[0]
@@ -347,12 +360,12 @@ static func plume(at: Vector2, dir: Vector2, count: int, reach: float, dur: floa
 	return {"kind": "plume", "pos": at, "parts": parts, "t": 0.0, "dur": dur}
 
 
-## A body going down in `time` s, sliding by `slide`, that lies there and fades. A type with a drawn
-## death plays it; any other topples to `lean` radians.
-static func fallen(unit, foot: float, time: float, lean: float, slide: Vector2, dur: float) -> Dictionary:
+## A body going down: its drawn death, played over `time` s and sliding by `slide`; then it lies
+## there and fades.
+static func fallen(unit, foot: float, time: float, slide: Vector2, dur: float) -> Dictionary:
 	return {"kind": "fallen", "pos": unit.position, "type": unit.type_id, "r": unit.radius, "facing": unit._facing,
 			"color": unit.color, "variant": unit.variant, "foot": foot, "time": time, "slide": slide,
-			"lean": lean * (1.0 if slide.x >= 0.0 else -1.0), "t": 0.0, "dur": dur}
+			"t": 0.0, "dur": dur}
 
 
 ## A Souldrinker comes undone: it's drawn up thin into nothing and the souls in it get away.
@@ -386,14 +399,11 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 				c.draw_circle(e.pos + p[0] * out + Vector2(0.0, -p[2] * k), p[1] * (0.6 + 1.1 * k), Color(DUST, 0.26 * (1.0 - k)))
 		"fallen":
 			var f := clampf(t / e.time, 0.0, 1.0)
-			var lean: float = e.lean * f * f
-			if t > e.time:  # it settles with a bounce
-				lean -= e.lean * 0.06 * absf(sin((t - e.time) * 18.0)) * exp(-(t - e.time) * 9.0)
 			var slid: float = 1.0 - pow(1.0 - clampf(t / (e.time * 1.5), 0.0, 1.0), 2.0)
 			var foot := Vector2(0.0, e.r * e.foot)
-			c.draw_set_transform(e.pos + foot + e.slide * slid, lean, Vector2.ONE)
+			c.draw_set_transform(e.pos + foot + e.slide * slid, 0.0, Vector2.ONE)
 			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)), 0.0,
-					"death" if UnitTypes.TYPES[e.type].has("death") else "", minf(f, 0.999), e.variant)
+					"death", minf(f, 0.999), e.variant)
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"unbound":
 			_draw_unbound(c, e, t)

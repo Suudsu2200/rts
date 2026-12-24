@@ -3,9 +3,12 @@ ash-grey hide stretched over a jutting ribcage, a lantern of trapped souls glowi
 through the ribs, long arms ending in hooked black talons, back-swept horns, a lipless jaw full
 of needle teeth, pale soul-fire eyes, and a tattered team-colour loincloth and shoulder rag.
 
-Renders the standing sprite plus two animations:
+Renders the standing sprite plus three animations:
   souldrinker_walk    8 frames: a loping, hunched stalk, the long arms swinging low.
   souldrinker_attack  6 frames: it rears and rakes both talons down across its foe (t = HIT).
+  souldrinker_leap    5 frames: a pounce: it gathers, springs with its legs trailing, hangs with
+                      its arms flung up and comes down feet and talons first. (The game lifts it
+                      off the ground: unit_feel.gd.)
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/souldrinker.py -- --frame 256 [--still]
@@ -149,6 +152,25 @@ def attack_pose(t):
     arms(hand(P.L), hand(P.R), spread=up)
 
 
+def leap_pose(t):
+    P.stand(body, hips, knees)
+    z, pitch, l_hip, l_knee, r_hip, r_knee, jaw, spread, l_hand, r_hand = P.keyframes([
+        (0.0, -0.14, 0.48, -0.75, 1.10, -0.45, 0.95, 0.2, 0.0, Vector((-0.12, 0.40, 0.62)), Vector((-0.12, -0.40, 0.62))),   # gathered
+        (0.2, 0.00, 0.62, 0.35, 0.25, 0.75, 0.30, 0.6, 0.4, Vector((0.25, 0.52, 0.95)), Vector((0.25, -0.52, 0.95))),        # sprung
+        (0.4, 0.05, 0.42, -0.15, 0.90, 0.95, 0.60, 1.0, 1.0, Vector((0.22, 0.52, 1.50)), Vector((0.18, -0.50, 1.55))),       # arms flung up
+        (0.6, 0.05, 0.18, -0.90, 1.10, 0.20, 1.00, 1.0, 1.0, Vector((0.30, 0.44, 1.60)), Vector((0.26, -0.42, 1.62))),       # hanging, legs coming through
+        (0.8, 0.00, 0.12, -0.95, 0.45, -0.55, 0.55, 1.0, 0.8, Vector((0.52, 0.32, 1.35)), Vector((0.50, -0.30, 1.40))),      # down on it
+        (1.0, 0.00, 0.40, -0.50, 0.40, -0.10, 0.30, 1.0, 0.4, Vector((0.62, 0.22, 0.80)), Vector((0.62, -0.22, 0.80))),
+    ], t)
+    body.rotation_euler = (0, pitch, 0)
+    body.location = (-HIP_Z * math.sin(pitch) * 0.6, 0, z)
+    for s, hip, knee in ((P.L, l_hip, l_knee), (P.R, r_hip, r_knee)):
+        hips[s].rotation_euler = (0, hip, 0)
+        knees[s].rotation_euler = (0, knee, 0)
+    build_body(hunch=0.3, jaw=jaw)
+    arms(l_hand, r_hand, spread=spread)
+
+
 stand_pose()
 P.render(b, "souldrinker")
 if "--still" in sys.argv:
@@ -156,4 +178,5 @@ if "--still" in sys.argv:
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 P.render_anim(b, "souldrinker_walk", 8, walk_pose)
 P.render_anim(b, "souldrinker_attack", 6, attack_pose)
+P.render_anim(b, "souldrinker_leap", 5, leap_pose)
 print("DONE")
