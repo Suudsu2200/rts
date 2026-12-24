@@ -1398,7 +1398,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 
 	# Expand once the groves we have are busy.
 	# Faedrel fighters cost more than Human ones, so the bank seldom reaches a Heartgrove's price
-	# by itself: for a third base (with an army out to cover it) the AI holds back on fighters.
+	# by itself: once an army is out to cover it (6 for the second base, 10 for a third) the AI
+	# holds back on fighters, towers and research until the grove is paid for.
 	var all_groves := mine_b.filter(func(b): return b.type_id == r.hq)
 	var saving := false
 	if all_groves.size() < AI_MAX_BASES and workers.size() >= AI_EXPAND_WORKERS * all_groves.size() \
@@ -1409,7 +1410,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 			var w = _ai_pick_builder(workers, terrain.cell_center(site))
 			if w != null:
 				order_build(w, r.hq, site - Vector2i.ONE)
-		elif site != null and all_groves.size() >= 2 and army.size() >= 10:
+		elif site != null and army.size() >= (6 if all_groves.size() == 1 else 10):
 			saving = true
 
 	# Lanterns ahead of supply, then Hollows, then the tech.
@@ -1429,7 +1430,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 		_ai_build(p, "ancient", workers)
 
 	# A Thorn Spire at each grove, toward the middle of the map.
-	if hollows.size() >= 2 and has_building(p.id, "hollow") and not growing.any(func(b): return b.type_id == "thornspire"):
+	if hollows.size() >= 2 and not saving and has_building(p.id, "hollow") and not growing.any(func(b): return b.type_id == "thornspire"):
 		for g in groves:
 			if mine_b.any(func(b): return b.type_id == "thornspire" and b.position.distance_to(g.position) < 360.0):
 				continue
@@ -1450,7 +1451,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 			"verdant": army.size() >= 6, "mossguard": army.size() >= 10, "wildfervor": army.size() >= 14,
 			"swiftmoss": army.size() >= 18}
 	for b in mine_b:
-		if not b.can_train() or not b.queue.is_empty():
+		if saving or not b.can_train() or not b.queue.is_empty():
 			continue
 		for id in b.info().get("researches", []):
 			if wants.get(id, false) and not p.upgrades.has(id) and not is_researching(p.id, id) \
