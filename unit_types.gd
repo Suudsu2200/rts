@@ -230,7 +230,7 @@ const TYPES := {
 		"attack_sound": "clank",
 		"cost": 40, "time": 10.0, "supply": 1, "key": "S"},
 	## batch: how many come out per training. supply is each one's, so a litter takes supply * batch.
-	"gnawer": {"name": "Gnawer", "desc": "A plague rat, long dead, with something else living behind its ribs. Come three to a litter, fast and frail. 1 supply each.",
+	"gnawer": {"name": "Gnawer", "desc": "A plague rat that died and wasn't allowed to stop. Come three to a litter, fast and frail. 1 supply each.",
 		"race": "abyssal", "batch": 3,
 		"hp": 35, "armor": 0, "damage": 6, "cooldown": 0.8, "range": 4, "speed": 125, "sight": 200,
 		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
