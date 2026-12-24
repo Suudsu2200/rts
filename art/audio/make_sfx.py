@@ -852,6 +852,116 @@ def brood_hit(rng, v):
     return m.buf
 
 
+def soul_claw(rng, v):
+    """A Souldrinker rakes with its claws: a quick tearing swish, three nails scraping in a row,
+    and a dull wet hit. Short and dry."""
+    m = Mix(0.22)
+    n = n_of(0.08)
+    t = taxis(n)
+    swish = biquad(noise(rng, n), "bp", glide(1400, 3800 + 200 * v, 0.03, n), q=2.0)
+    m.add(swish * np.clip(t / 0.02, 0, 1) * np.exp(-t / 0.03), 0.0, 0.35)
+    for k in range(3):  # the three nails
+        ns = n_of(0.025)
+        scr = biquad(noise(rng, ns), "bp", 3000 + 400 * k + 120 * v, q=4.0) * env(ns, 0.008, 0.0)
+        m.add(drive(scr * 3.0, 2.0), 0.035 + 0.012 * k, 0.45)
+    nh = n_of(0.09)
+    m.add(drive(osc(glide(160 + 10 * v, 60, 0.03, nh), nh) * env(nh, 0.04, 0.0), 2.5), 0.04, 0.6)
+    m.add(biquad(noise(rng, nh), "lp", 900) * env(nh, 0.03, 0.0), 0.04, 0.5)
+    return m.buf
+
+
+def soul_sip(rng, v):
+    """A Souldrinker swallows a soul: a ghostly breath drawn in, rising, with a pale glassy
+    shimmer, closing in a low satisfied gulp."""
+    m = Mix(0.5)
+    n = n_of(0.35)
+    t = taxis(n)
+    breath = biquad(noise(rng, n), "bp", 500 + 2200 * (t / 0.35) ** 1.5 + 60 * v, q=3.0)
+    m.add(breath * np.clip(t / 0.15, 0, 1) * np.exp(-np.maximum(t - 0.25, 0) / 0.04), 0.0, 0.5)
+    shim = fm(glide(700 + 50 * v, 1500, 0.2, n), 2.01, 0.8, n, 0.1)
+    m.add(shim * np.clip(t / 0.2, 0, 1) * np.exp(-np.maximum(t - 0.25, 0) / 0.05), 0.0, 0.12)
+    ng = n_of(0.1)
+    m.add(drive(osc(glide(120, 70, 0.04, ng), ng) * env(ng, 0.04, 0.005), 2.0), 0.28, 0.5)
+    return reverb(m.buf, rng, 0.3, 0.2, bright=4000)
+
+
+def engine_launch(rng, v):
+    """An Infernal Engine lets fly: the creak of the winch letting go, a massive wooden THWACK as
+    the arm slams the crossbar, the whole frame groaning, and the roar of the fireball tearing
+    off into the sky."""
+    m = Mix(1.0)
+    nc = n_of(0.12)
+    tc = taxis(nc)
+    creak = biquad(noise(rng, nc), "bp", 600 + 300 * np.sin(tc * 90), q=6.0) * np.clip(tc / 0.03, 0, 1)
+    m.add(drive(creak * 2.0, 2.0), 0.0, 0.25)
+    nt = n_of(0.3)
+    m.add(drive(osc(glide(140 + 6 * v, 45, 0.05, nt), nt) * env(nt, 0.09, 0.0), 4.0), 0.1, 1.0)    # thwack
+    ns = n_of(0.02)
+    m.add(biquad(noise(rng, ns) * env(ns, 0.004, 0.0), "bp", 1500, q=0.8), 0.1, 1.0)
+    ng = n_of(0.35)
+    tg = taxis(ng)
+    groan = biquad(noise(rng, ng), "bp", 220 + 40 * np.sin(tg * 25), q=5.0) * np.clip(tg / 0.02, 0, 1) * np.exp(-tg / 0.12)
+    m.add(drive(groan * 3.0, 2.0), 0.13, 0.4)
+    nr = n_of(0.7)
+    tr = taxis(nr)
+    roar = biquad(noise(rng, nr), "bp", 900 - 500 * (tr / 0.7) + 40 * v, q=1.2)
+    m.add(roar * np.clip(tr / 0.05, 0, 1) * np.exp(-tr / 0.25) * 1.6, 0.12, 0.5)
+    crackle(rng, m, 8, 0.12, 0.4, 0.25)
+    return reverb(m.buf, rng, 0.5, 0.15, bright=2500)
+
+
+def engine_fall(rng, v):
+    """The fireball comes down: a rising, howling shriek of fire falling out of the sky."""
+    m = Mix(0.8)
+    n = n_of(0.75)
+    t = taxis(n)
+    k = t / 0.75
+    howl = biquad(noise(rng, n), "bp", 400 + 1800 * k ** 1.8 + 50 * v, q=4.0)
+    m.add(howl * (0.15 + 0.85 * k ** 1.5) * 1.6, 0.0, 0.6)
+    tone = osc(260 + 700 * k ** 2 + 20 * v, n) * (k ** 2) * 0.4
+    m.add(tone, 0.0, 0.25)
+    m.add(biquad(noise(rng, n), "lp", 500) * k ** 2, 0.0, 0.35)
+    return m.buf
+
+
+def engine_impact(rng, v):
+    """It crashes down: a huge, deep boom that hits in the chest, the snap of the blast, earth
+    torn up and thrown, then fire roaring up out of the crater and crackling."""
+    m = Mix(1.4)
+    n = n_of(0.8)
+    t = taxis(n)
+    m.add(drive(osc(glide(80 - 4 * v, 24, 0.12, n), n) * env(n, 0.3, 0.0), 5.0), 0.0, 1.0)        # boom
+    m.add(drive(osc(glide(240, 70, 0.02, n), n) * env(n, 0.05, 0.0), 3.0), 0.0, 0.6)             # punch
+    ns = n_of(0.02)
+    m.add(biquad(noise(rng, ns) * env(ns, 0.005, 0.0), "bp", 2400, q=0.7), 0.0, 1.0)              # snap
+    blast = biquad(noise(rng, n), "lp", 250 + 4000 * np.exp(-t / 0.05))
+    m.add(drive(blast * np.clip(t / 0.003, 0, 1) * np.exp(-t / 0.22) * 2.5, 2.5), 0.0, 0.8)
+    for k in range(6):  # clods of earth thudding down
+        nd = n_of(0.05)
+        m.add(biquad(noise(rng, nd), "lp", 600) * env(nd, 0.015, 0.0) * 1.5, 0.15 + 0.08 * k + rng.uniform(0, 0.05), 0.3)
+    nf = n_of(0.8)
+    tf = taxis(nf)
+    fire = biquad(noise(rng, nf), "bp", 700 + 500 * np.exp(-tf / 0.3), q=0.9)
+    m.add(fire * np.clip(tf / 0.08, 0, 1) * np.exp(-tf / 0.3) * 1.4, 0.05, 0.45)
+    crackle(rng, m, 16, 0.08, 0.9, 0.35)
+    return reverb(m.buf, rng, 0.8, 0.2, bright=2200, predelay=0.03)
+
+
+def anchor(rng, v):
+    """An Infernal Engine drives its stakes in: iron hammered into the earth, clunk-clunk, a
+    chain rattling taut."""
+    m = Mix(0.6)
+    for k in range(2):
+        nh = n_of(0.1)
+        m.add(drive(osc(glide(180 - 15 * k + 5 * v, 70, 0.02, nh), nh) * env(nh, 0.04, 0.0), 3.0), 0.12 * k, 0.7)
+        nc = n_of(0.03)
+        m.add(biquad(noise(rng, nc) * env(nc, 0.008, 0.0), "bp", 2000 + 300 * k, q=2.0), 0.12 * k, 0.6)
+    for k in range(7):  # chain links
+        nl = n_of(0.02)
+        m.add(biquad(noise(rng, nl), "bp", 4200 + rng.uniform(-500, 500), q=8.0) * env(nl, 0.005, 0.0) * 2.0, 0.26 + 0.035 * k, 0.25)
+    return reverb(m.buf, rng, 0.3, 0.1, bright=3500)
+
+
 def wildfire_throw(rng, v):
     """A Wildfire hurls a gout of flame: a quick bright 'fwip' of fire, a flutter of flame
     tearing through the air and a spit of sparks."""
@@ -1019,6 +1129,12 @@ SOUNDS = {
     "offering_charge": (offering_charge, 2, 0.8),
     "offering": (offering, 3, 0.8),
     "pit_summon": (pit_summon, 2, 1.2),
+    "soul_claw": (soul_claw, 6, 0.2),
+    "soul_sip": (soul_sip, 4, 0.45),
+    "engine_launch": (engine_launch, 3, 0.9),
+    "engine_fall": (engine_fall, 3, 0.75),
+    "engine_impact": (engine_impact, 4, 1.3),
+    "anchor": (anchor, 2, 0.55),
 }
 
 

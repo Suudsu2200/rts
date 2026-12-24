@@ -247,6 +247,14 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 				var pts := PackedVector2Array([at + Vector2(x, s * 0.6), at + Vector2(x + s * 0.25, 0.0), at + Vector2(x - s * 0.1, -s * 0.5), at + Vector2(x + s * 0.15, -s * 0.85)])
 				c.draw_polyline(pts, Color(0.62, 0.45, 0.25, alpha), width)
 				c.draw_circle(pts[3], s * 0.12, g)
+		"anchor":  # two iron stakes hammered into the ground, a burning ember between
+			var iron := Color(0.62, 0.58, 0.55, alpha)
+			c.draw_line(at + Vector2(-s, s * 0.45), at + Vector2(s, s * 0.45), Color(0.6, 0.35, 0.15, alpha), 2.0)
+			for k in [-1.0, 1.0]:
+				c.draw_line(at + Vector2(k * s * 0.45, -s * 0.8), at + Vector2(k * s * 0.6, s * 0.75), iron, width * 1.4)
+				c.draw_rect(Rect2(at + Vector2(k * s * 0.45 - s * 0.2, -s * 0.95), Vector2(s * 0.4, s * 0.2)), iron)
+			c.draw_circle(at + Vector2(0, -s * 0.05), s * 0.22, Color(1.0, 0.45, 0.1, alpha))
+			c.draw_circle(at + Vector2(0, -s * 0.05), s * 0.1, Color(1.0, 0.9, 0.5, alpha))
 		"root":  # a trunk sinking roots into the ground
 			var bark := Color(0.62, 0.45, 0.25, alpha)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.25, -s * 1.0), Vector2(s * 0.5, s * 1.2)), bark)
