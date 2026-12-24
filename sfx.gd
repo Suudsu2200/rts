@@ -1,5 +1,5 @@
 extends Node2D
-## Sound effects: WAVs in assets/sfx, made by art/audio/make_sfx.py.
+## Sound effects: WAVs in assets/sfx, made by art/audio/make_sfx.py and make_voices.py.
 ## play(name, pos) plays a sound at a world position; the camera is the listener, so off-screen
 ## fights are quieter.
 ##
@@ -10,6 +10,7 @@ extends Node2D
 ## own pitch and volume wobble, so no two hits in a row sound the same; a voice cap per sound
 ## keeps battles from turning to mush.
 
+const UnitTypes = preload("res://unit_types.gd")
 const DIR := "res://assets/sfx/"
 
 ## name: [voices, volume dB, hearing distance px, pitch wobble (1 = none, 1.08 = about +-8%)]
@@ -71,13 +72,36 @@ const SOUNDS := {
 	"engine_pack": [3, -7.0, 1500.0, 1.03],      # and wrenches them out, chains rattling
 }
 
+## Every unit and building has its own voice (recipes in art/audio/make_voices.py):
+## ready_<unit> when it's trained, done_<building> when it's finished, order_<unit> when it takes
+## an order other than a plain move. They answer the player, so they're heard wherever they are.
+## kind: [voices, volume dB, hearing distance px, pitch wobble]
+const VOICES := {
+	"ready": [2, -8.0, 99999.0, 1.0],
+	"done": [2, -7.0, 99999.0, 1.0],
+	"order": [2, -11.0, 99999.0, 1.03],
+}
+const ORDER_GAP := 350  # msec between order voices: rapid clicking gets one answer, not a stutter
+
+var _last_order := -1000  # msec
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]
 var _last_play := {}  # name -> msec, to thin out bursts of the same sound in one frame
 
 
 func _ready() -> void:
 	for name in SOUNDS:
-		var spec: Array = SOUNDS[name]
+		_add_pool(name, SOUNDS[name])
+	for id in UnitTypes.TYPES:
+		_add_pool("ready_" + id, VOICES.ready)
+		_add_pool("order_" + id, VOICES.order)
+	for id in UnitTypes.BUILDINGS:
+		_add_pool("done_" + id, VOICES.done)
+
+
+## Loads a sound's variants and its players. One with no files (a unit that has no voice yet) is
+## left out: see has().
+func _add_pool(name: String, spec: Array) -> void:
+	if ResourceLoader.exists("%s%s_1.wav" % [DIR, name]):
 		var random := AudioStreamRandomizer.new()
 		random.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
 		random.random_pitch = spec[3]
@@ -98,7 +122,22 @@ func _ready() -> void:
 		_pools[name] = pool
 
 
+func has(name: String) -> bool:
+	return _pools.has(name)
+
+
+## A unit answers an order.
+func play_order(type_id: String, pos: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_order < ORDER_GAP or not has("order_" + type_id):
+		return
+	_last_order = now
+	play("order_" + type_id, pos)
+
+
 func play(name: String, pos: Vector2, pitch := 1.0) -> void:
+	if not has(name):
+		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last_play.get(name, -1000)) < 25:
 		return  # same sound fired within 25 ms: one is enough

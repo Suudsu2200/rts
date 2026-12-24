@@ -318,7 +318,7 @@ func _hatch(b) -> void:
 	if p.id == HUMAN or is_visible_at(b.position):
 		_add_sparks(b.position, UnitTypes.BLOOM_COLOR, 16, 0.8, 60.0)
 		_add_debris(b.position, Color(0.2, 0.14, 0.07), 8.0)
-		sfx.play(race_info(p.id).ready, b.position)
+		_play_ready("ready_" + u.type_id, p.id, b.position)
 	if p.id == HUMAN:
 		announce("%s has grown." % UnitTypes.get_type(u.type_id).name, Color(0.7, 1.0, 0.7))
 		if was_selected and selected_buildings.is_empty() and selection.is_empty():
@@ -713,7 +713,12 @@ func on_unit_trained(b, type_id: String) -> void:
 		if m != null:
 			u.command_gather(m)
 	if p.id == HUMAN:
-		sfx.play(race_info(p.id).ready, b.position)
+		_play_ready("ready_" + type_id, p.id, b.position)
+
+
+## A finished unit's or building's own sound, or its race's call if it has none.
+func _play_ready(sound: String, pid: int, at: Vector2) -> void:
+	sfx.play(sound if sfx.has(sound) else race_info(pid).ready, at)
 
 
 # --- Construction -------------------------------------------------------------------
@@ -864,7 +869,7 @@ func on_building_complete(b) -> void:
 		return
 	_update_supply()
 	if b.player_id == HUMAN:
-		sfx.play(race_info(b.player_id).ready, b.position, 0.75)  # deeper call for a building
+		_play_ready("done_" + b.type_id, b.player_id, b.position)
 		announce("%s complete." % b.info().name, Color(0.7, 1.0, 0.7))
 
 
@@ -3159,6 +3164,20 @@ func card_buttons() -> Array:
 	return b
 
 
+## The units the player just gave an order other than a plain move answer it, with one voice: the
+## type there are most of.
+func _acknowledge(group: Array) -> void:
+	var count := {}
+	var speaker = null
+	for u in group:
+		if is_valid_target(u):
+			count[u.type_id] = int(count.get(u.type_id, 0)) + 1
+			if speaker == null or count[u.type_id] > count[speaker.type_id]:
+				speaker = u
+	if speaker != null:
+		sfx.play_order(speaker.type_id, speaker.position)
+
+
 func run_card_command(id: String) -> void:
 	if id.begins_with("build_"):
 		var type_id := id.trim_prefix("build_")
@@ -3186,11 +3205,14 @@ func run_card_command(id: String) -> void:
 			else:
 				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.6, 1.0))
 		"immolate":
-			for u in selection.filter(func(u): return is_valid_target(u) and u.ability == "immolate"):
+			var flames := selection.filter(func(u): return is_valid_target(u) and u.ability == "immolate")
+			_acknowledge(flames)
+			for u in flames:
 				u.start_rush()
 		"anchor":
 			var engines := selection.filter(func(u): return is_valid_target(u) and u.ability == "anchor")
 			var on := not engines.all(func(u): return u.rooted)
+			_acknowledge(engines)
 			for u in engines:
 				if on:
 					u.command_stop()
@@ -3198,6 +3220,7 @@ func run_card_command(id: String) -> void:
 		"root":
 			var trees := selection.filter(func(u): return is_valid_target(u) and u.ability == "root")
 			var on := not trees.all(func(u): return u.rooted)
+			_acknowledge(trees)
 			for u in trees:
 				if on:
 					u.command_stop()
@@ -3208,11 +3231,14 @@ func run_card_command(id: String) -> void:
 			else:
 				announce("Dimensional Blink is recharging.", Color(0.75, 0.6, 1.0))
 		"rite":
-			start_rite(selection.filter(func(u): return is_instance_valid(u) and can_rite(u)))
+			var casters := selection.filter(func(u): return is_instance_valid(u) and can_rite(u))
+			if start_rite(casters):
+				_acknowledge(casters)
 		"stop":
 			for u in selection:
 				u.command_stop()
 		"return":
+			_acknowledge(selection)
 			for u in selection:
 				u.command_return()
 		"build", "advanced":
@@ -3299,6 +3325,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			workers.sort_custom(func(a, b): return cost.call(a) < cost.call(b))
 			builder = workers[0]
 		if order_build(builder, type_id, top_left, shift):
+			_acknowledge([builder])
 			_add_effect("move", center, Color(0.4, 1.0, 0.4), 0.4)
 			if shift and players[HUMAN].minerals >= UnitTypes.get_building(type_id).cost:
 				target_mode = mode  # Shift: keep placing
@@ -3318,6 +3345,8 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 					u.order_cmd({"kind": "gather", "target": m}, shift)
 				elif own != null and own.is_dropoff():
 					u.order_cmd({"kind": "return"}, shift)
+			if m != null or (own != null and own.is_dropoff()):
+				_acknowledge(selection)
 			if m != null:
 				_mark(m, CommandCard.MINERAL)
 			elif own != null and own.is_dropoff():
@@ -3326,6 +3355,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			var mage = _pick_blinker(world)
 			if mage != null:
 				mage.command_blink(world)
+				_acknowledge([mage])
 				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
 			if shift and _pick_blinker(world) != null:
 				target_mode = mode
@@ -3333,6 +3363,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
+				_acknowledge([caster])
 				_add_effect("move", world, UnitTypes.ABILITIES[mode].color, 0.4)
 			if shift and _pick_caster(world, mode) != null:
 				target_mode = mode  # Shift: line up more casts from the other casters
@@ -3343,6 +3374,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			for u in selection:
 				if u != ward:
 					u.order_cmd({"kind": "protect", "target": ward}, shift)
+			_acknowledge(selection.filter(func(u): return u != ward))
 			_mark(ward, CommandCard.BLUE)
 
 
@@ -3871,6 +3903,7 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 			return
 		for u in attackers:
 			u.order_cmd({"kind": "attack", "target": victim}, queued)
+		_acknowledge(attackers)
 		var heal: bool = victim.player_id == HUMAN and attackers.all(func(u): return u.heal_rate > 0.0)
 		_mark(victim, CommandCard.BLUE if heal else Color(1, 0.3, 0.3))
 		return
@@ -3892,6 +3925,7 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 				u.order_cmd({"kind": "return"}, queued)
 				handled = true
 		if handled:
+			_acknowledge(selection.filter(func(u): return u.is_worker))
 			if m != null:
 				_mark(m, CommandCard.MINERAL)
 			else:
@@ -3902,6 +3936,8 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 			_formation_order(rest, world, false, queued)
 			return
 	_formation_order(selection, world, attack, queued)
+	if attack:
+		_acknowledge(selection)
 	_add_effect("attack" if attack else "move", world, Color(1, 0.3, 0.3) if attack else Color(0.4, 1.0, 0.4), 0.4)
 
 

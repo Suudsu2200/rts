@@ -1,0 +1,312 @@
+"""Builds the layered-recording sounds in assets/sfx: every unit's and building's own voice, and
+the combat sounds that need wood, stone, flesh or beasts rather than steel.
+
+    ready_<unit>     the unit is trained (one each)
+    done_<building>  the building is finished (one each)
+    order_<unit>     the unit takes an order other than a plain move (three variants each)
+
+Each sound is a short list of layers, mostly CC0 recordings (samples/cc0, see samples/CREDITS.md),
+cut to start on the hit, re-pitched and filtered to sit together. A race keeps a family sound:
+Humans steel, leather, bells and a horn; Faedrel wood, breath and glass; the Abyssal Horde growls,
+bone, slime and fire. Combat sounds keep the names and jobs they have in sfx.gd.
+
+Run with any Python 3 that has numpy:   python art/audio/make_voices.py [names...]
+To add a recording, put its path in the pack folder in a recipe and run once with
+--packs <folder holding the unpacked CC0 packs> (needs ffmpeg): it copies in what's missing.
+"""
+import os
+import subprocess
+import sys
+
+import numpy as np
+
+import make_sfx as S
+from make_sfx import SR, Mix, biquad, env, fm, n_of, noise, reverb, steel, stretch, taxis
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CC0 = os.path.join(HERE, "samples", "cc0")
+PACKS = {"imp": "kenney_impactsounds/Audio/impact", "foot": "kenney_impactsounds/Audio/footstep_",
+         "rpg": "kenney_rpgaudio/Audio/", "beast": "80-CC0-creature-SFX/", "beast2": "80-CC0-creature-sfx-2/",
+         "wood": "100-CC0-wood-metal-SFX/", "fall": "75-cc0-breaking-falling-hit-sfx/bfh1_",
+         "item": "80-CC0-RPG-SFX/", "slime": "40-cc0-water-splash-slime-sfx/", "mud": "25-CC0-mud-sfx/",
+         "air": "Micro Pack - Organic Wooshes/", "bang": "25-CC0-bang-sfx/"}
+pack_root = None
+used = set()
+
+
+def rec(key):
+    """A recording as mono floats, starting on its first real sound."""
+    used.add(key)
+    path = os.path.join(CC0, key.replace(":", "_").replace(" ", "_") + ".wav")
+    if not os.path.exists(path):
+        pack, name = key.split(":")
+        src = os.path.join(pack_root or "", PACKS[pack] + name)
+        src += ".wav" if os.path.exists(src + ".wav") else ".ogg"
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-f", "s16le", "-ac", "1", "-ar", str(SR), "-"],
+                             capture_output=True, check=True).stdout
+        x = np.frombuffer(raw, "<i2") / 32768.0
+        x = x / np.max(np.abs(x))
+        loud = np.nonzero(np.abs(x) > 0.04)[0]
+        x = x[max(loud[0] - 40, 0):loud[-1] + 400][:n_of(1.6)].copy()
+        k = min(400, len(x))
+        x[-k:] *= np.linspace(1, 0, k)
+        os.makedirs(CC0, exist_ok=True)
+        S.save(path, x * 0.95)
+    return S.sample(os.path.join("cc0", os.path.basename(path)[:-4]))
+
+
+def L(src, at=0.0, gain=1.0, speed=1.0, hi=5500.0, lo=50.0, decay=None):
+    """One layer. src: 'pack:name', a list of them (one per variant), or a function(rng, v)."""
+    return (src, at, gain, speed, hi, lo, decay)
+
+
+def render(rng, v, layers, room=0.3, wet=0.08):
+    parts = []
+    for src, at, gain, speed, hi, lo, decay in layers:
+        if isinstance(src, list):
+            src = src[v % len(src)]
+        x = src(rng, v) if callable(src) else rec(src)
+        speed = speed * (1.0 + 0.05 * ((v + 1) % 3 - 1))          # variants differ a little in pitch
+        x = stretch(x, speed)
+        x = biquad(biquad(biquad(x, "hp", lo), "lp", hi), "lp", hi)
+        if decay:
+            x = x * env(len(x), decay, 0.0003)
+        parts.append((x / max(np.max(np.abs(x)), 1e-9), at, gain))
+    m = Mix(max(len(x) / SR + at for x, at, _ in parts) + 0.02)
+    for x, at, gain in parts:
+        m.add(x, at, gain)
+    return reverb(m.buf, rng, room, wet, bright=3500)
+
+
+# --- Tones used alongside the recordings --------------------------------------------------
+
+def notes(freqs, gap=0.09, ring=0.25, kind="bell"):
+    """A little phrase: bell (soft, round), flute (breathy, wooden) or horn."""
+    def make(rng, v):
+        m = Mix(gap * len(freqs) + ring * 4)
+        for k, f in enumerate(freqs):
+            n = n_of(ring * 4)
+            t = taxis(n)
+            if kind == "bell":
+                x = fm(f, 2.0, 0.9, n, ring * 0.4) * np.clip(t / 0.003, 0, 1) * np.exp(-t / ring)
+            elif kind == "flute":
+                x = (np.sin(2 * np.pi * f * t) + 0.2 * np.sin(4 * np.pi * f * t)) \
+                    + 0.5 * biquad(noise(rng, n), "bp", f * 2, q=4)
+                x = x * np.clip(t / 0.03, 0, 1) * np.exp(-t / ring)
+            else:
+                p = 2 * np.pi * f * t
+                x = sum(np.sin(j * p) / j ** 1.3 for j in range(1, 8)) * np.clip(t / 0.03, 0, 1) * np.exp(-t / ring)
+            m.add(x, k * gap, 0.6)
+        return m.buf
+    return make
+
+
+def rumble(f0=70.0, f1=38.0, ring=0.25):
+    """Low weight under something big."""
+    def make(rng, v):
+        n = n_of(ring * 4)
+        return S.drive(S.osc(S.glide(f0, f1, ring * 0.4, n), n) * env(n, ring, 0.004), 2.0)
+    return make
+
+
+def flame(length=0.4, bright=1400.0):
+    """A breath of fire."""
+    def make(rng, v):
+        n = n_of(length)
+        t = taxis(n)
+        x = biquad(noise(rng, n), "bp", 350 + bright * np.exp(-t / (length * 0.3)), q=0.8)
+        m = Mix(length)
+        m.add(x * np.clip(t / 0.03, 0, 1) * np.exp(-t / (length * 0.35)), 0.0, 1.0)
+        S.crackle(rng, m, 6, 0.03, length * 0.7, 0.25)
+        return m.buf
+    return make
+
+
+def blade(k, speed=1.0, decay=0.12):
+    return lambda rng, v: steel(k + v, speed, 200, 4500, decay)
+
+
+def synth(fn):
+    return lambda rng, v: fn(rng, v)
+
+
+def clops(key, count, gap, speed=1.0):
+    """Hooves."""
+    def make(rng, v):
+        m = Mix(count * gap + 0.3)
+        for k in range(count):
+            m.add(stretch(rec("%s_00%d" % (key, (k + v) % 5)), speed * rng.uniform(0.95, 1.05)),
+                  k * gap * (1.0 if k % 2 == 0 else 0.86), 0.9 if k % 2 == 0 else 0.65)
+        return m.buf
+    return make
+
+
+def flaps(count, gap, speed=1.0):
+    """Wingbeats."""
+    def make(rng, v):
+        m = Mix(count * gap + 0.4)
+        for k in range(count):
+            m.add(stretch(rec("rpg:cloth%d" % (1 + (k + v) % 3)), speed), k * gap, 1.0 - 0.2 * k)
+        return m.buf
+    return make
+
+
+def k5(name, first=0):
+    """The five takes of one of Kenney's impacts."""
+    return ["imp:%s_00%d" % (name, (first + i) % 5) for i in range(5)]
+
+
+# --- Orders: short, dry, close. Heard hundreds of times a game, so nothing shrill or long --------
+
+ORDER = {
+    # Humans
+    "worker": [L(k5("Wood_light"), 0, 0.7, 1.1), L(["rpg:handleSmallLeather", "rpg:handleSmallLeather2", "rpg:dropLeather"], 0.05, 0.7, 1.0, 3500)],
+    "archer": [L(["rpg:creak3", "rpg:creak1", "rpg:creak2"], 0, 0.7, 1.25, 3000, decay=0.12), L(k5("Wood_light"), 0.16, 0.5, 1.4)],
+    "swordsman": [L(["rpg:drawKnife3", "rpg:drawKnife2", "rpg:drawKnife1"], 0, 0.6, 0.9, 4000), L(blade(1, 1.0, 0.09), 0.14, 0.7), L(k5("Plate_light"), 0.14, 0.4)],
+    "cleric": [L(["rpg:bookOpen", "rpg:bookPlace1", "rpg:bookPlace2"], 0, 0.5, 1.0, 3000), L(notes([659.3, 880.0], 0.08, 0.14), 0.05, 0.6)],
+    "mage": [L(notes([392.0, 587.3, 554.4], 0.055, 0.12), 0, 0.6), L("air:Gentle Swish", 0.0, 0.5, 0.9, 3000)],
+    "salamander": [L(["beast:roar_01", "beast:troll_01", "beast2:monster_09"], 0, 1.0, 0.85, 2200), L(flame(0.3, 900), 0.12, 0.45)],
+    "horseman": [L(clops("foot:concrete", 3, 0.1, 0.85), 0, 0.9, 1.0, 3500), L(["rpg:drawKnife3", "rpg:drawKnife2", "rpg:drawKnife1"], 0.1, 0.35, 1.1, 4000)],
+    "baloth": [L(["beast2:roar_06", "beast2:roar_04", "item:creature_roar_03"], 0, 1.0, 0.7, 1800, decay=0.3), L(rumble(60, 34, 0.15), 0, 0.5)],
+    # Faedrel
+    "mycolid": [L(["slime:bubble_01", "slime:bubble_02", "slime:bubble_03"], 0, 0.8, 1.0, 3000), L(k5("Soft_medium"), 0.02, 0.5, 1.3)],
+    "wolf": [L(["beast:barking_01", "beast2:monster_15", "beast2:misc_12"], 0, 1.0, 0.8, 2600)],
+    "dryad": [L(["rpg:creak3", "rpg:creak2", "rpg:creak1"], 0, 0.35, 1.1, 2600, decay=0.12), L(notes([587.3, 740.0], 0.07, 0.11, "flute"), 0.03, 0.7)],
+    "fae": [L(notes([1174.7, 1480.0, 1318.5], 0.045, 0.07), 0, 0.5, 1.0, 4000), L(flaps(2, 0.05, 2.2), 0, 0.45)],
+    "wisp": [L(notes([880.0, 1108.7], 0.06, 0.16, "flute"), 0, 0.6), L(["beast:breath", "beast2:breath_02", "beast:breath"], 0, 0.3, 1.2, 2500)],
+    "treant": [L(["wood:wood_misc_07", "wood:wood_misc_06", "wood:wood_misc_03"], 0, 0.8, 0.55, 1800), L(["beast2:grunt_07", "beast2:grunt_08", "beast:grunt_02"], 0.02, 0.6, 0.65, 1400)],
+    "centaur": [L(clops("foot:grass", 2, 0.13, 0.7), 0, 0.8, 1.0, 3000), L(["beast2:grunt_08", "beast:hurt_04", "beast:troll_03"], 0.05, 0.6, 0.8, 1900)],
+    "tender": [L(k5("Wood_medium"), 0, 0.7, 0.9, 2500), L(notes([440.0, 587.3], 0.09, 0.14, "flute"), 0.06, 0.5)],
+    "gryphon": [L(lambda rng, v: S.soften(S.screech(rng, v), 2300)[:n_of(0.32)], 0, 0.55, 1.05, 2600), L(flaps(2, 0.13, 0.9), 0, 0.7, 1.0, 2500)],
+    # The Abyssal Horde
+    "drudge": [L(["beast:cute_02", "beast:cute_08", "beast:cute_06"], 0, 0.9, 0.85, 2800), L("item:chain_02", 0.05, 0.12, 0.7, 4000)],
+    "gnawer": [L(["beast:misc_03", "beast2:misc_19", "beast2:misc_21"], 0, 0.8, 1.05, 2800), L(["beast:eat_02", "beast:eat_01", "beast:eat_02"], 0.08, 0.35, 1.3, 2600)],
+    "souldrinker": [L(["beast2:snore_02", "beast2:weird_06", "beast2:misc_11"], 0, 0.8, 0.75, 1900, decay=0.22), L(["beast:breath", "beast2:breath_02", "beast:breath"], 0.05, 0.4, 0.75, 2500)],
+    "engine": [L(["wood:tools_01", "wood:tools_05", "wood:tools_09"], 0, 0.5, 0.75, 3000), L(k5("Metal_heavy"), 0.1, 0.8, 0.7, 2500), L(["rpg:creak2", "rpg:creak1", "rpg:creak2"], 0.08, 0.35, 0.6, 2000, decay=0.2)],
+    "wildfire": [L(flame(0.35, 1500), 0, 0.9), L(["beast2:weird_07", "beast2:weird_08", "beast2:weird_09"], 0.02, 0.35, 0.8, 1800)],
+    "broodmother": [L(["beast:burble_02", "beast:burp_02", "beast:burble_01"], 0, 0.8, 0.7, 2000, decay=0.25), L(["slime:slime_03", "slime:slime_06", "slime:slime_09"], 0.06, 0.4, 0.8, 2500)],
+    "broodling": [L(["beast:bug_01", "beast:bug_04", "beast2:bug_10"], 0, 0.6, 0.75, 2800)],
+    "hellpriest": [L(["beast:troll_02", "beast:troll_03", "beast2:weird_08"], 0, 0.8, 0.85, 2300), L(k5("Bell_heavy"), 0.06, 0.3, 0.6, 1800, decay=0.2)],
+}
+
+# --- Units trained: the unit's own sound at more length, over a hint of its race's call ----------
+
+HORN = lambda f: L(notes([f, f * 1.5], 0.13, 0.22, "horn"), 0, 0.42, 1.0, 1800)
+FLUTE = lambda f: L(notes([f, f * 1.5], 0.12, 0.25, "flute"), 0, 0.42, 1.0, 3000)
+DRUM = lambda f: L(rumble(f, f * 0.55, 0.2), 0, 0.55, 1.0, 900)
+
+READY = {
+    "worker": [HORN(220.0), L("wood:wood_hammer_01", 0.02, 0.6), L("wood:wood_hammer_02", 0.2, 0.7), L("rpg:dropLeather", 0.3, 0.5)],
+    "archer": [HORN(261.6), L("rpg:creak1", 0, 0.6, 1.0, 3000), L(synth(S.bow), 0.38, 0.6), L("air:Swish 2", 0.38, 0.4, 1.1, 4000)],
+    "swordsman": [HORN(196.0), L("rpg:drawKnife3", 0, 0.7, 0.75, 4500), L(blade(0, 0.9, 0.22), 0.26, 0.85), L("imp:Plate_heavy_001", 0.27, 0.5)],
+    "cleric": [L("imp:Bell_heavy_000", 0, 0.7, 1.3, 3000), L(notes([523.3, 659.3, 784.0], 0.11, 0.3), 0.12, 0.45), L("rpg:bookClose", 0.05, 0.4)],
+    "mage": [L(notes([293.7, 440.0, 587.3, 830.6], 0.08, 0.28), 0, 0.6), L("air:Twirl 2", 0, 0.45, 0.8, 3000), L(rumble(110, 60, 0.15), 0.3, 0.35)],
+    "salamander": [DRUM(80), L("beast2:roar_04", 0, 1.0, 0.75, 2200), L(flame(0.7, 1500), 0.3, 0.6)],
+    "horseman": [HORN(293.7), L(clops("foot:concrete", 6, 0.11, 0.85), 0.05, 0.8, 1.0, 3500), L("rpg:drawKnife3", 0.35, 0.5, 1.0, 4500)],
+    "baloth": [L("beast2:roar_05", 0, 1.0, 0.65, 1800), L(rumble(60, 28, 0.35), 0, 0.7)],
+    "mycolid": [FLUTE(392.0), L("slime:bubble_02", 0.05, 0.7), L("slime:bubble_01", 0.25, 0.6, 1.2), L("imp:Soft_medium_002", 0.02, 0.5)],
+    "wolf": [L("beast:howl", 0, 1.0, 0.72, 2600), L("beast:barking_01", 0.62, 0.4, 0.85, 2400)],
+    "dryad": [FLUTE(587.3), L("rpg:creak2", 0.05, 0.4, 0.9, 2600), L("foot:grass_002", 0.3, 0.6)],
+    "fae": [L(notes([1046.5, 1318.5, 1568.0, 1318.5], 0.07, 0.14), 0, 0.5, 1.0, 4500), L(flaps(5, 0.05, 2.2), 0, 0.5)],
+    "wisp": [L(notes([659.3, 880.0, 1108.7], 0.1, 0.3, "flute"), 0, 0.6), L("beast:breath", 0.1, 0.35, 0.8, 2500), L("imp:Glass_light_001", 0.28, 0.25, 0.9, 4000)],
+    "treant": [L("wood:wood_misc_09", 0, 0.8, 0.5, 1800), L("beast2:monster_20", 0.1, 0.5, 0.6, 1300), L("fall:wood_falling_01", 0.35, 0.4, 0.8, 3000), L("imp:Wood_heavy_001", 0.6, 0.9, 0.7)],
+    "centaur": [FLUTE(293.7), L(clops("foot:grass", 5, 0.14, 0.7), 0, 0.8, 1.0, 3000), L("beast2:grunt_08", 0.35, 0.5, 0.75, 1800), L(blade(3, 0.85, 0.1), 0.7, 0.4)],
+    "tender": [FLUTE(440.0), L("imp:Wood_medium_001", 0, 0.7, 0.8), L("imp:Wood_medium_003", 0.3, 0.8, 0.8), L("foot:grass_001", 0.38, 0.5)],
+    "gryphon": [L(lambda rng, v: S.soften(S.screech(rng, v), 2600), 0.12, 0.6, 0.95, 2800), L(flaps(4, 0.17, 0.8), 0, 0.85, 1.0, 2500)],
+    "drudge": [DRUM(90), L("beast:cute_04", 0.02, 0.8, 0.75, 2600), L("item:chain_03", 0.2, 0.18, 0.7, 4000)],
+    "gnawer": [DRUM(110), L("beast2:misc_19", 0, 0.7, 1.0, 2800), L("beast2:misc_21", 0.14, 0.6, 1.15, 2800), L("beast:misc_03", 0.27, 0.7, 1.1, 2800)],
+    "souldrinker": [DRUM(65), L("beast:breath", 0, 0.5, 0.5, 2300), L("beast2:snore_02", 0.12, 0.9, 0.6, 1800), L("beast2:weird_06", 0.35, 0.35, 0.7, 2000)],
+    "engine": [DRUM(70), L("wood:tools_01", 0, 0.5, 0.8, 3500), L("wood:tools_05", 0.14, 0.5, 0.75, 3500), L("rpg:creak2", 0.2, 0.45, 0.55, 2000), L("imp:Metal_heavy_002", 0.55, 0.9, 0.6), L(flame(0.6, 1200), 0.58, 0.6)],
+    "wildfire": [DRUM(100), L(flame(0.8, 2000), 0, 0.9), L("beast2:weird_07", 0.15, 0.4, 0.7, 1800)],
+    "broodmother": [DRUM(60), L("beast:burble_01", 0, 0.8, 0.6, 2000), L("slime:slime_06", 0.25, 0.5, 0.7, 2600), L("beast:bug_04", 0.5, 0.22, 0.6, 2500)],
+    "broodling": [L("beast:bug_01", 0, 0.6, 0.7, 2800), L("slime:slime_03", 0.02, 0.4, 1.1, 2800)],
+    "hellpriest": [DRUM(75), L("imp:Bell_heavy_003", 0, 0.6, 0.55, 1800), L("beast:troll_02", 0.15, 0.8, 0.75, 2200), L(flame(0.4, 1000), 0.45, 0.4)],
+}
+
+# --- Buildings finished: a last blow of work, then what the place is for --------------------------
+
+DONE = {
+    # Humans: the last nail, then the building's trade
+    "hq": [L("imp:Plank_medium_000", 0, 0.8, 0.8), L(notes([196.0, 293.7, 392.0], 0.16, 0.4, "horn"), 0.12, 0.7, 1.0, 2000), L("imp:Bell_heavy_001", 0.45, 0.5, 0.8, 2500)],
+    "depot": [L("wood:wood_hammer_01", 0, 0.7), L("wood:wood_hammer_02", 0.16, 0.8), L("imp:Wood_heavy_002", 0.36, 1.0, 0.85), L("rpg:handleCoins", 0.42, 0.25, 0.9, 4500)],
+    "barracks": [L("wood:wood_hammer_02", 0, 0.7), L("rpg:doorClose_4", 0.15, 0.8, 0.8), L(blade(2, 0.9, 0.15), 0.42, 0.6), L(blade(5, 1.0, 0.2), 0.58, 0.6), HORN(174.6)],
+    "armory": [L("imp:Metal_medium_000", 0, 0.8, 0.9, 4000), L("imp:Metal_medium_002", 0.2, 0.7, 0.95, 4000), L(blade(4, 0.7, 0.3), 0.42, 0.9), L(flame(0.5, 1800), 0.5, 0.35)],
+    "watchtower": [L("wood:wood_hammer_01", 0, 0.7, 1.1), L("rpg:creak1", 0.12, 0.45, 0.8, 2600), L("imp:Bell_heavy_002", 0.36, 0.6, 1.6, 3000), L("imp:Bell_heavy_004", 0.54, 0.5, 1.6, 3000)],
+    "tower": [L("fall:rock_hit_01", 0, 0.7, 0.8), L(notes([220.0, 329.6, 466.2, 659.3], 0.1, 0.4), 0.1, 0.6), L("air:Twirl 1", 0.1, 0.4, 0.6, 2600)],
+    "bestiary": [L("wood:wood_slam_02", 0, 0.8, 0.8), L("item:chain_03", 0.1, 0.15, 0.7, 4000), L("beast2:grunt_07", 0.25, 0.6, 0.8, 1900), L(clops("foot:concrete", 4, 0.12, 0.8), 0.5, 0.5, 1.0, 3000)],
+    # Faedrel: it grows, creaks and settles, then its own note
+    "grove": [L("wood:wood_misc_09", 0, 0.7, 0.5, 1800), L("foot:grass_003", 0.15, 0.5, 0.6), L(notes([293.7, 440.0, 587.3, 740.0], 0.14, 0.45, "flute"), 0.2, 0.6)],
+    "lantern": [L("slime:bubble_03", 0, 0.6, 0.8), L(notes([784.0, 1174.7], 0.1, 0.35), 0.12, 0.6, 1.0, 3500), L("beast:breath", 0.05, 0.3, 0.7, 2300)],
+    "hollow": [L("wood:wood_misc_07", 0, 0.8, 0.6, 2000), L("beast:howl", 0.25, 0.55, 0.6, 1600), L("mud:mud_05", 0.05, 0.4, 0.8, 2500)],
+    "enchanted": [L("rpg:creak2", 0, 0.4, 0.7, 2300), L(notes([587.3, 740.0, 880.0, 1174.7, 880.0], 0.09, 0.3), 0.08, 0.55, 1.0, 3800), L(notes([293.7], 0.1, 0.5, "flute"), 0.1, 0.4)],
+    "thornspire": [L("fall:wood_breaking_01", 0, 0.6, 0.7, 3200), L("wood:wood_cracking_04", 0.2, 0.5, 0.6, 3500), L("imp:Wood_heavy_003", 0.32, 1.0, 0.8), L(notes([220.0], 0.1, 0.3, "flute"), 0.3, 0.35)],
+    "moonwell": [L("slime:splash_03", 0, 0.6, 0.7, 2800), L("slime:bubble_01", 0.25, 0.35, 0.8), L(notes([440.0, 659.3, 987.8], 0.17, 0.5), 0.15, 0.55, 1.0, 3200)],
+    "ancient": [L("wood:wood_misc_09", 0, 0.8, 0.4, 1500), L("beast2:monster_20", 0.2, 0.7, 0.5, 1100), L("fall:wood_falling_01", 0.5, 0.35, 0.7, 2600), L(rumble(60, 32, 0.4), 0.75, 0.8)],
+    # The Abyssal Horde: it claws up out of the pit
+    "hellmaw": [L("beast2:roar_05", 0.05, 1.0, 0.55, 1500), L(rumble(55, 26, 0.5), 0, 0.9), L(flame(1.0, 1500), 0.4, 0.6)],
+    "totem": [L("imp:Wood_medium_002", 0, 0.8, 0.6), L("imp:Wood_medium_004", 0.13, 0.8, 0.7), L("imp:Wood_light_001", 0.24, 0.7, 0.7), DRUM(80), L("beast:breath", 0.25, 0.4, 0.55, 2000)],
+    "warren": [L("mud:mud_10", 0, 0.7, 0.7, 2600), L("mud:mud_14", 0.18, 0.6, 0.8, 2600), L("beast2:misc_21", 0.35, 0.45, 0.95, 2600), L("beast:cute_08", 0.52, 0.6, 0.8, 2600)],
+    "bonespire": [L("fall:wood_breaking_03", 0, 0.7, 0.9, 3200), L("imp:Plank_medium_002", 0.2, 0.9, 1.1), L("air:Slash", 0.3, 0.4, 0.7, 3000), DRUM(85)],
+    "altar": [L("imp:Bell_heavy_000", 0, 0.8, 0.45, 1500), L("slime:slime_08", 0.2, 0.4, 0.7, 2300), L("beast2:snore_02", 0.3, 0.45, 0.55, 1500)],
+    "works": [L("imp:Metal_heavy_000", 0, 0.9, 0.6), L("imp:Metal_heavy_003", 0.25, 0.9, 0.55), L("item:chain_03", 0.3, 0.2, 0.6, 4000), L("rpg:creak2", 0.35, 0.35, 0.5, 1800), L(flame(0.8, 1700), 0.45, 0.7)],
+    "nest": [L("slime:slime_09", 0, 0.7, 0.6, 2400), L("beast:burble_01", 0.15, 0.6, 0.6, 1900), L("beast:bug_04", 0.4, 0.25, 0.6, 2500), L("beast:bug_01", 0.62, 0.2, 0.7, 2600)],
+}
+
+# --- Combat: replaces the synthetic versions in make_sfx.py ----------------------------------------
+
+COMBAT = {
+    # name: (variants, longest, layers)
+    "bow": (6, 0.32, [L(synth(S.bow), 0, 0.55, 1.0, 4000), L(k5("Wood_light"), 0, 0.6, 1.3), L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5", "air:Swish 6"], 0.01, 0.4, 1.3, 4500, 400, 0.07)]),
+    "arrow_hit": (6, 0.24, [L(synth(S.arrow_hit), 0, 0.7), L(k5("Wood_medium", 1), 0, 0.6, 1.4, 3500, decay=0.05), L(k5("Soft_medium"), 0, 0.5, 1.1)]),
+    "pick": (6, 0.25, [L(synth(S.pick), 0, 0.6), L(["item:item_stone_01", "item:item_stone_02", "item:item_stone_03", "item:item_stone_04"], 0, 0.5, 0.9, 2800, 200, 0.05), L(k5("Mining"), 0, 0.35, 1.7, 2500, 150, 0.05)]),
+    "death": (4, 0.7, [L(k5("Soft_heavy"), 0, 0.9, 0.95), L(synth(S.death), 0, 0.7), L(k5("Plate_medium"), 0.14, 0.4, 0.9, 3500)]),
+    "wolf_bite": (6, 0.3, [L(["beast:barking_01", "beast2:monster_15", "beast2:misc_12", "beast2:misc_15", "beast2:monster_15", "beast:barking_01"], 0, 0.6, 1.0, 2800, 120, 0.09), L(k5("Punch_medium"), 0.03, 0.8, 1.1, 3500, decay=0.06)]),
+    "squelch": (5, 0.22, [L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0, 0.6, 1.1, 2800, 100, 0.07), L(k5("Soft_medium"), 0, 0.8, 1.1)]),
+    "thorn_hit": (5, 0.22, [L(k5("Wood_light", 2), 0, 0.8, 0.9, 3500), L(k5("Soft_medium"), 0, 0.6), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.01, 0.3, 1.2, 3500, decay=0.05)]),
+    "thorn_throw": (5, 0.26, [L(["air:Swish 6", "air:Swish 5", "air:Swish 4", "air:Swish 3", "air:Swish 2"], 0, 0.8, 1.15, 3800, 200, 0.1), L("rpg:creak3", 0, 0.3, 1.5, 3000, decay=0.05)]),
+    "treant_smash": (5, 0.5, [L(k5("Wood_heavy"), 0, 1.0, 0.7, 3000), L(k5("Plank_medium"), 0, 0.6, 0.6, 3000), L(["fall:wood_breaking_01", "fall:wood_breaking_02", "fall:wood_breaking_03", "fall:wood_breaking_04", "wood:wood_breaking_01"], 0.01, 0.3, 0.8, 2800, 150, 0.12), L(rumble(85, 40, 0.09), 0, 0.6)]),
+    "baloth_smash": (5, 0.55, [L(k5("Punch_heavy"), 0, 1.0, 0.7, 2500), L(k5("Mining"), 0, 0.5, 0.7, 2500), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03", "fall:rock_falling_04", "fall:rock_falling_05"], 0.03, 0.35, 0.8, 2800, 150, 0.15), L(rumble(75, 32, 0.12), 0, 0.8)]),
+    "entangle": (3, 0.8, [L(["mud:mud_10", "mud:mud_14", "mud:mud_05"], 0, 0.7, 0.6, 2500), L(["wood:wood_misc_07", "wood:wood_misc_06", "wood:wood_misc_03"], 0.06, 0.8, 0.7, 2300), L(["wood:wood_misc_03", "wood:wood_misc_07", "wood:wood_misc_06"], 0.2, 0.6, 0.85, 2500), L(k5("Wood_heavy"), 0.32, 0.8, 0.8)]),
+    "root": (2, 0.7, [L(["wood:wood_misc_06", "wood:wood_misc_07"], 0, 0.8, 0.5, 1700), L(["mud:mud_14", "mud:mud_10"], 0.12, 0.6, 0.6, 2300), L(rumble(70, 40, 0.12), 0.05, 0.4)]),
+    "brood_spit": (4, 0.32, [L(["beast:spit_02", "beast:spit_01", "beast:spit_03", "beast:spit_02"], 0, 0.7, 0.75, 2600, decay=0.14), L(k5("Soft_medium"), 0, 0.5)]),
+    "brood_hit": (4, 0.28, [L(["slime:slime_03", "slime:slime_06", "slime:slime_09", "slime:slime_08"], 0, 0.8, 0.9, 3000, decay=0.09), L(k5("Soft_medium"), 0, 0.6, 1.1)]),
+    "collapse": (2, 2.2, [L(synth(S.collapse), 0, 0.7, 1.0, 2500), L(["bang:cannon_01", "bang:cannon_03"], 0, 0.5, 0.6, 1500), L(["fall:rock_falling_06", "fall:rock_falling_08"], 0.1, 0.6, 0.6, 3000), L(["fall:wood_breaking_02", "fall:wood_breaking_04"], 0.05, 0.6, 0.6, 3200), L(["fall:rock_falling_07", "fall:rock_falling_09"], 0.6, 0.45, 0.65, 3000), L(["fall:wood_falling_01", "fall:wood_falling_02"], 0.8, 0.35, 0.7, 3000)]),
+}
+
+
+def table():
+    t = {}
+    for name, (count, longest, layers) in COMBAT.items():
+        t[name] = (count, longest, layers, None)
+    for prefix, rows, count, longest, loud in (("order_", ORDER, 3, 0.55, 0.2), ("ready_", READY, 1, 1.3, 0.24), ("done_", DONE, 1, 1.6, 0.26)):
+        for name, layers in rows.items():
+            t[prefix + name] = (count, longest, layers, loud)
+    return t
+
+
+def level(x, loud):
+    """Sets the loudest 50 ms to the same level for every voice, so none jumps out; peaks that
+    would clip are rounded off."""
+    x = x / max(np.sqrt(np.convolve(np.pad(x, 2205) ** 2, np.ones(2205) / 2205, "valid").max()), 1e-9) * loud
+    return np.where(np.abs(x) > 0.6, np.sign(x) * (0.6 + 0.3 * np.tanh((np.abs(x) - 0.6) / 0.3)), x)
+
+
+def main():
+    global pack_root
+    args = sys.argv[1:]
+    if "--packs" in args:
+        i = args.index("--packs")
+        pack_root = args[i + 1]
+        del args[i:i + 2]
+    for name, (count, longest, layers, loud) in table().items():
+        if args and name not in args:
+            continue
+        for v in range(count):
+            rng = np.random.default_rng(1000 * v + sum(map(ord, name)))
+            x = S.finish(render(rng, v, layers), longest)
+            S.save(os.path.join(S.OUT, "%s_%d.wav" % (name, v + 1)), level(x, loud) if loud else x)
+        print(name)
+
+
+if __name__ == "__main__":
+    main()

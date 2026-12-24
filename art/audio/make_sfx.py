@@ -1219,11 +1219,17 @@ def save(path, x):
         w.writeframes(pcm.tobytes())
 
 
+# These are layered up from recordings by make_voices.py, which uses the versions here as one
+# ingredient. A full run here leaves them alone.
+LAYERED = {"bow", "arrow_hit", "pick", "death", "wolf_bite", "squelch", "thorn_hit", "thorn_throw", "treant_smash",
+           "baloth_smash", "entangle", "root", "brood_spit", "brood_hit", "collapse"}
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     only = sys.argv[1:]  # names to make (default: all)
     for name, (gen, count, max_len) in SOUNDS.items():
-        if only and name not in only:
+        if (only and name not in only) or (not only and name in LAYERED):
             continue
         for v in range(count):
             rng = np.random.default_rng(1000 * v + sum(map(ord, name)))  # fixed seeds: same sounds every run

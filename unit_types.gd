@@ -310,7 +310,7 @@ const TYPES := {
 ## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
 ## expansions); worker; supply: the supply building; build: every building the worker can raise;
 ## basic / advanced: the two pages of the worker's build menu, in order;
-## ready: the sound a finished unit or building makes. A player's race is Player.race in main.gd.
+## ready: the race's call, for finished research (units and buildings have their own: sfx.gd VOICES). A player's race is Player.race in main.gd.
 const RACES := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
 		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"],
