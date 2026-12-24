@@ -66,7 +66,7 @@ const TYPES := {
 	"salamander": {"name": "Salamander", "desc": "A great fire lizard. Slow, huge and hard to kill; spits fire that sets foes alight.",
 		"hp": 300, "armor": 2, "damage": 17, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
 		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1], "requires": "tower",
-		"sprite": "salamander", "sprite_scale": 1.0, "muzzle": Vector3(0.95, 0.0, 0.42),
+		"sprite": "salamander", "sprite_scale": 1.0, "frame_px": 256, "muzzle": Vector3(0.95, 0.0, 0.42),
 		"walk": "salamander_walk", "walk_frames": 8, "walk_stride": 1.5,
 		"attack": "salamander_attack", "attack_frames": 6, "attack_time": 0.75, "attack_hit": 0.5,
 		"shot_style": "fire", "shot_time": 0.32, "splash": 28.0, "burn_dps": 5.0, "burn_time": 4.0,
@@ -79,7 +79,7 @@ const TYPES := {
 		"hp": 120, "armor": 1, "damage": 10, "cooldown": 1.0, "range": 6, "speed": 150, "sight": 260,
 		"unarmored_bonus": 1.0,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.4, 1],
-		"sprite": "horseman", "sprite_scale": 1.05,
+		"sprite": "horseman", "sprite_scale": 1.05, "frame_px": 256,
 		"walk": "horseman_walk", "walk_frames": 8, "walk_stride": 2.6,
 		"attack": "horseman_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.4,
 		"attack_sound": "sword",
@@ -95,7 +95,7 @@ const TYPES := {
 		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 50, "sight": 300,
 		"smash": 48.0, "aura": true, "building_bonus": 3.0, "phasing": true,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
-		"sprite": "baloth", "sprite_scale": 1.2,
+		"sprite": "baloth", "sprite_scale": 1.2, "frame_px": 256,
 		"walk": "baloth_walk", "walk_frames": 8, "walk_stride": 1.15,
 		"attack": "baloth_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "baloth_smash",
@@ -167,7 +167,7 @@ const TYPES := {
 		"hp": 420, "armor": 2, "damage": 26, "cooldown": 1.9, "range": 10, "speed": 55, "sight": 260,
 		"building_bonus": 1.0,
 		"radius": 15, "shape": "round", "barrel": [1.3, 0.5, 1], "requires": "ancient",
-		"sprite": "treant", "sprite_scale": 1.15,
+		"sprite": "treant", "sprite_scale": 1.15, "frame_px": 256,
 		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "treant_smash", "ability": "root",
@@ -186,11 +186,11 @@ const TYPES := {
 		"cost": 150, "time": 30.0, "supply": 2, "key": "T"},
 	## A great eagle-lion. Flies from birth, big and tough, rakes ground and air alike; Battle
 	## Screech stuns every foe in a cone in front of it.
-	"gryphon": {"name": "Gryphon", "desc": "A great eagle-lion. Flies, big and hard to bring down, and rakes foes on the ground or in the air. Battle Screech (C): a deafening cry that stuns every foe in a cone in front of it.",
+	"gryphon": {"name": "Gryphon", "desc": "An eagle-lion. Flies, hard to bring down, and rakes foes on the ground or in the air. Battle Screech (C): a deafening cry that stuns every foe in a cone in front of it.",
 		"race": "faedrel", "flies": true, "hits_air": true,
 		"hp": 400, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 14, "speed": 100, "sight": 300,
-		"radius": 17, "shape": "round", "barrel": [1.3, 0.5, 1],
-		"sprite": "gryphon", "sprite_scale": 1.25, "portrait_scale": 0.62,
+		"radius": 8.5, "shape": "round", "barrel": [1.3, 0.5, 1],
+		"sprite": "gryphon", "sprite_scale": 1.25, "frame_px": 256, "portrait_scale": 0.62,
 		"walk": "gryphon_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "gryphon_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.45,
 		"cast": "gryphon_cast", "cast_frames": 8, "cast_time": 0.7, "cast_hit": 0.45,
@@ -224,7 +224,7 @@ const TYPES := {
 		"race": "abyssal", "ability": "immolate",
 		"hp": 140, "armor": 0, "damage": 12, "cooldown": 1.3, "range": 130, "speed": 88, "sight": 250,
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.4, 1],
-		"sprite": "wildfire", "sprite_scale": 1.55, "portrait_scale": 0.8, "muzzle": Vector3(0.5, -0.3, 1.2), "hover": true,
+		"sprite": "wildfire", "sprite_scale": 1.55, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.5, -0.3, 1.2), "hover": true,
 		"walk": "wildfire_walk", "walk_frames": 8, "walk_stride": 0.0,
 		"attack": "wildfire_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.5,
 		"shot_style": "orb", "shot_time": 0.25, "shot_color": Color(1.0, 0.5, 0.1),
@@ -237,7 +237,7 @@ const TYPES := {
 		"race": "abyssal", "infest": 4.0, "infest_spawn": "broodling", "infest_count": 2,
 		"hp": 360, "armor": 1, "damage": 16, "cooldown": 2.0, "range": 140, "speed": 62, "sight": 280,
 		"radius": 15, "shape": "round", "barrel": [1.5, 0.6, 1],
-		"sprite": "broodmother", "sprite_scale": 0.8, "muzzle": Vector3(0.75, 0.0, 0.5), "portrait_scale": 0.8,
+		"sprite": "broodmother", "sprite_scale": 0.8, "frame_px": 256, "muzzle": Vector3(0.75, 0.0, 0.5), "portrait_scale": 0.8,
 		"walk": "broodmother_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "broodmother_attack", "attack_frames": 6, "attack_time": 0.9, "attack_hit": 0.55,
 		"shot_style": "orb", "shot_time": 0.45, "shot_color": Color(0.4, 0.95, 0.1),
@@ -454,7 +454,7 @@ const BUILDINGS := {
 ## Vector3(forward, to the right, height above the frame centre).
 const SPRITE_DIRS := 16
 const SPRITE_COLS := 4
-const SPRITE_FRAME := 128
+const SPRITE_FRAME := 128  # (a type's frame_px overrides it: big units are rendered at 256)
 const SPRITE_WORLD := 3.2
 const SPRITE_ELEVATION := 55.0
 const _SQUASH := 0.8191520  # sin(SPRITE_ELEVATION): ground distances toward the camera look shorter
@@ -567,26 +567,27 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 	if t.has("sprite"):
 		var size: float = r * t.get("sprite_scale", 1.0)
 		var sprite: String = t.sprite
+		var fp: int = t.get("frame_px", SPRITE_FRAME)  # big units' sheets are rendered finer
 		if not tex.is_empty():
 			var dir := sprite_frame(facing)
 			var src: Rect2
 			if anim != "" and t.has(anim):
 				var frames: int = t[anim + "_frames"]
-				src = Rect2(clampi(int(phase * frames), 0, frames - 1) * SPRITE_FRAME, dir * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+				src = Rect2(clampi(int(phase * frames), 0, frames - 1) * fp, dir * fp, fp, fp)
 			else:
-				src = Rect2((dir % SPRITE_COLS) * SPRITE_FRAME, (dir / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+				src = Rect2((dir % SPRITE_COLS) * fp, (dir / SPRITE_COLS) * fp, fp, fp)
 			_draw_textures(c, tex, at, size, src, color, flash)
 			return
 		if anim != "" and t.has(anim):
 			var frames: int = t[anim + "_frames"]
 			var f := clampi(int(phase * frames), 0, frames - 1)
 			var dir := sprite_frame(facing)
-			var src := Rect2(f * SPRITE_FRAME, dir * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+			var src := Rect2(f * fp, dir * fp, fp, fp)
 			var sheet: String = t[anim]
 			_draw_sprite(c, sheet if variant == "" else sprite + variant + sheet.substr(sprite.length()), at, size, src, color, flash)
 		else:
 			var i := sprite_frame(facing)
-			var src := Rect2((i % SPRITE_COLS) * SPRITE_FRAME, (i / SPRITE_COLS) * SPRITE_FRAME, SPRITE_FRAME, SPRITE_FRAME)
+			var src := Rect2((i % SPRITE_COLS) * fp, (i / SPRITE_COLS) * fp, fp, fp)
 			_draw_sprite(c, sprite + variant, at, size, src, color, flash)
 		return
 	color = color.lerp(Color(Color.WHITE, color.a), flash)

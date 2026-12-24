@@ -21,6 +21,11 @@ from mathutils import Matrix, Vector
 DIRECTIONS = 16
 COLS = 4
 FRAME = 128          # pixels per frame in the sheets
+# Big units are drawn larger on screen than a 128 px frame, so they're rendered finer:
+# `-- --frame 256` (the unit's type then needs "frame_px": 256 in unit_types.gd).
+import sys as _sys
+if "--frame" in _sys.argv:
+    FRAME = int(_sys.argv[_sys.argv.index("--frame") + 1])
 ELEVATION = 55.0     # camera angle above the ground, in degrees
 TEAM_GREY = (0.62, 0.62, 0.62)
 
