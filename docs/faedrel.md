@@ -80,6 +80,11 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
 
 ### Revisions
 
+- **Seeds need the Bloom to grow.** A growing Faedrel building (Treefolk seeds too) cut off from
+  the Bloom of finished buildings and rooted Treefolk stops growing until the Bloom is back; its
+  growth bar turns brown. A Grove, which can be planted anywhere to start a base, is exempt.
+- **Treefolk redesign:** a slender walking tree with branch arms ending in twig claws and a
+  forking crown; it attacks by raking its claws back and forth.
 - **Treefolk are grown, not trained.** A Mycolid plants one (`treantseed`, key E in the plant
   menu) anywhere on its Bloom once there's an Elder Ancient. It grows like a building, the
   creature rising out of a ring of roots, then walks off as a Treefolk. Its 4 supply is held from

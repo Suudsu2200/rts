@@ -179,9 +179,12 @@ func _draw_building(b) -> void:
 		_text(Vector2(x + 330, PAD + 60), "%d every %.1f s   range %d   kills %d" % [info.damage, info.cooldown, info.range, b.kills], 13, Color.WHITE)
 
 	if b.constructing:
-		_text(Vector2(x, PAD + 82), "Under construction  %d%%" % floori(b.build_progress * 100.0), 13, Color(0.95, 0.8, 0.3))
-		_draw_progress(Rect2(x, PAD + 90, 220, 8), b.build_progress, Color(0.95, 0.8, 0.3))
-		if not b._builder_working():
+		var bc: Color = b.WITHER_COLOR if b.withering else Color(0.95, 0.8, 0.3)
+		_text(Vector2(x, PAD + 82), "%s  %d%%" % ["Growing" if b.grown else "Under construction", floori(b.build_progress * 100.0)], 13, bc)
+		_draw_progress(Rect2(x, PAD + 90, 220, 8), b.build_progress, bc)
+		if b.withering:
+			_text(Vector2(x, PAD + 116), "Paused: off the Bloom (it grows again once the Bloom is back)", 12, Color(1, 0.5, 0.4))
+		elif not b.grown and not b._builder_working():
 			_text(Vector2(x, PAD + 116), "Paused: no worker (right-click it with a worker)", 12, Color(1, 0.5, 0.4))
 		return
 

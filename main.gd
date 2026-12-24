@@ -273,6 +273,23 @@ func on_bloom(pid: int, pos: Vector2) -> bool:
 	return false
 
 
+## Whether a growing Faedrel building has the Bloom under it from something else: a finished
+## Faedrel building or a rooted Treefolk. (Seeds' own young Bloom doesn't count, or two seeds side
+## by side would keep each other going.) Off it, a seed stops growing till the Bloom is back.
+func bloom_feeds(site) -> bool:
+	var pos: Vector2 = site.position
+	for b in buildings:
+		if b != site and b.player_id == site.player_id and b.grown and not b.constructing and not b.dead:
+			var r: float = b.bloom_radius()
+			if b.position.distance_squared_to(pos) <= r * r:
+				return true
+	for u in units:
+		var reach: float = u.bloom_reach()
+		if reach > 0.0 and u.player_id == site.player_id and not u.dead and u.position.distance_squared_to(pos) <= reach * reach:
+			return true
+	return false
+
+
 ## The sum of a key (bloom_regen, bloom_haste, bloom_armor, bloom_speed) over the player's Moonwell blessings.
 func bloom_bonus(pid: int, key: String) -> float:
 	var total := 0.0

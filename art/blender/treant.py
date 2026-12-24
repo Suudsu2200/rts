@@ -1,20 +1,19 @@
-"""Treefolk: a walking oak, huge and top-heavy. Two short trunk legs ending in splayed root feet,
-a great barrel of a body of dark furrowed bark leaning forward, moss heaped on its shoulders,
-long arms of twisted branch ending in gnarled root-fists, a knotted head sunk between the
-shoulders with two glowing teal eyes deep in hollows and a crooked mouth, and over it all a
-canopy of team-coloured leaves with branches poking through.
+"""Treefolk: a walking tree, tall and slender. Long rooty legs ending in splayed root toes, a
+thin, slightly crooked trunk of furrowed bark, a knot of a face where the trunk forks with two
+glowing teal eyes, branch arms that fork at the ends into long clawed twig fingers, and a crown
+that splits into branches with clumps of team-coloured leaves at the tips.
 
 Renders the standing sprite plus two animations:
-  treant_walk    8 frames: a slow, heavy stomp; the body rolls from side to side, the arms
-                 swing low, the canopy sways after.
-  treant_attack  8 frames: it raises both fists high and clubs them down in front (the blow
-                 lands at t = 0.55), splinters of bark and moss flying.
+  treant_walk    8 frames: long creaking strides; the trunk sways, the arms swing, the crown
+                 lags behind.
+  treant_attack  8 frames: claws raking back and forth: the right arm swipes across, then the
+                 left (the blow lands at t = 0.55), the trunk twisting into each swipe.
 
-With --upgraded (the Elder Ancient's Ironbark) it is plated in silvery iron-grey bark over the
-chest, shoulders and forearms, carved with glowing blue runes; the sheets are named treant_up*.
+With --upgraded (the Elder Ancient's Ironbark) iron-grey bark bands wrap the trunk and forearms,
+carved with glowing blue runes; the sheets are named treant_up*.
 
 Render from the repo root (Blender 3.0+):
-    blender -b --python art/blender/treant.py [-- --upgraded]
+    blender -b --python art/blender/treant.py [-- --upgraded] [-- --frame 256]
 """
 import math
 import os
@@ -32,98 +31,115 @@ NAME = "treant_up" if UPGRADED else "treant"
 C.reset_scene()
 m = F.Mats()
 b = C.Builder("treant")
-HIP_Z = 0.62
+HIP_Z = 0.8
+L_REST = Vector((0.25, 0.52, 0.78))
+R_REST = Vector((0.25, -0.52, 0.78))
 
 
-def build(lean=0.25, roll=0.0, l_hand=None, r_hand=None, feet=(0.0, 0.0), sway=0.0, splinters=0.0):
-    """The whole tree, rebuilt for each pose. lean tips it forward, roll sways it side to side;
-    hands are where the fists are; feet are each foot's forward offset; sway swings the canopy."""
+def claw_hand(hand, elbow, s):
+    """Long twig fingers forking from the end of a branch arm, curling at the tips."""
+    d = (hand - elbow).normalized()
+    side = d.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 1e-3 else Vector((0, 1, 0))
+    up = side.cross(d).normalized()
+    b.blob(m.bark, hand, (0.06, 0.06, 0.06))
+    for k in range(4):
+        spread = (k - 1.5) * 0.32
+        tip_dir = (d + side * spread - up * 0.12).normalized()
+        tip = hand + tip_dir * (0.3 if k in (1, 2) else 0.24)
+        F.root(b, m.bark, F.curve(hand, tip, -up * 0.05, n=3), 0.034, 0.008, verts=6)
+    # a short thumb twig the other way
+    F.root(b, m.bark_light, [hand, hand + (d * 0.4 - up * 0.6 + side * 0.3 * s).normalized() * 0.14], 0.028, 0.008, verts=6)
+
+
+def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 0.0), (0.0, 0.0)), sway=0.0):
+    """The whole tree, rebuilt for each pose. lean tips it forward, roll sways it side to side,
+    twist turns the trunk (positive: toward its left); hands are where the claws are; feet are
+    each foot's (forward offset, lift); sway swings the crown."""
     with b.rebuild("all"):
-        rot = Euler((roll, lean, 0.0)).to_quaternion()
+        rot = Euler((roll, lean, twist)).to_quaternion()
 
-        def at(x, y, z):  # a point on the body, leaned and rolled about the hips
+        def at(x, y, z):  # a point on the body, leaned, rolled and twisted about the hips
             p = Vector((x, y, z - HIP_Z))
             p.rotate(rot)
             return p + Vector((0.0, 0.0, HIP_Z))
 
-        # Legs: short trunks down to splayed root feet.
-        for s, f in ((1, feet[0]), (-1, feet[1])):
-            y = 0.27 * s
-            hip = at(0.0, y, HIP_Z)
-            foot = Vector((f, y * 1.1, 0.05 + 0.06 * max(0.0, math.sin(f * 6))))
-            b.cone(m.bark, foot, hip, 0.2, verts=14, radius2=0.15, smooth=True)
-            for k in range(5):
-                a = (k - 2) * 0.55
-                d = Vector((math.cos(a), math.sin(a) * 0.9 + 0.15 * s, 0))
-                F.root(b, m.bark, F.curve(foot + Vector((0, 0, 0.05)), foot + d * 0.32 - Vector((0, 0, 0.05)), (0, 0, 0.06), n=2), 0.07, 0.02)
-        # The trunk: a barrel of furrowed bark, a mossy hump over the shoulders.
-        b.cone(m.bark, at(0.0, 0.0, HIP_Z - 0.05), at(0.02, 0.0, 1.55), 0.38, verts=16, radius2=0.45, smooth=True)
-        for k in range(8):  # furrows of lighter bark running up it
-            a = k / 8 * math.tau
-            p0, p1 = at(math.cos(a) * 0.38, math.sin(a) * 0.38, 0.65), at(math.cos(a) * 0.45, math.sin(a) * 0.45, 1.5)
-            b.rod(m.bark_light, p0, p1, 0.035, verts=6)
-        b.blob(m.moss, at(-0.02, 0.0, 1.6), (0.48, 0.58, 0.22))
-        b.blob(m.moss_light, at(0.05, 0.3, 1.66), (0.2, 0.2, 0.1))
-        if UPGRADED:  # iron-grey bark plates with glowing runes over chest and shoulders
-            b.blob(m.iron_bark, at(0.3, 0.0, 1.15), (0.18, 0.38, 0.32))
-            for s in (-1, 1):
-                b.blob(m.iron_bark, at(0.0, 0.5 * s, 1.58), (0.26, 0.2, 0.16))
-            for k in range(3):
-                b.box(m.rune, at(0.47, -0.12 + 0.12 * k, 1.12 + 0.06 * (k % 2)), (0.02, 0.03, 0.22), bevel=0.0, rot=(0, -lean, 0.3 * (k - 1)))
-            b.box(m.rune, at(0.47, 0.0, 1.32), (0.02, 0.26, 0.03), bevel=0.0, rot=(0, -lean, 0))
-        # Head: a knot of bark sunk between the shoulders, glowing eyes in hollows, a crooked mouth.
-        hd = at(0.32, 0.0, 1.62)
-        b.blob(m.bark, hd, (0.24, 0.26, 0.24))
-        b.blob(m.bark_light, hd + Vector((0.18, 0.0, 0.1)), (0.08, 0.22, 0.05))  # heavy brow
-        for s in (-1, 1):
-            b.blob(m.bark_light.copy() if False else m.fur_dark, hd + Vector((0.19, 0.1 * s, 0.03)), (0.05, 0.06, 0.05))
-            b.blob(m.glow, hd + Vector((0.21, 0.1 * s, 0.03)), (0.03, 0.035, 0.03))
-        b.box(m.fur_dark, hd + Vector((0.22, 0.0, -0.1)), (0.04, 0.16, 0.03), bevel=0.0, rot=(0.2, 0, 0))
-        # Arms of twisted branch, gnarled fists.
-        l_hand = Vector(l_hand) if l_hand is not None else Vector((0.45, 0.7, 0.55))
-        r_hand = Vector(r_hand) if r_hand is not None else Vector((0.45, -0.7, 0.55))
-        for s, hand in ((1, l_hand), (-1, r_hand)):
-            sh = at(0.02, 0.55 * s, 1.5)
-            elbow = P.ik(sh, hand, 0.55, 0.55, (-0.5, 0.9 * s, -0.1))
-            b.blob(m.bark, sh, (0.2, 0.2, 0.2))
-            F.root(b, m.bark, [sh, elbow], 0.15, 0.12, verts=12)
-            b.blob(m.bark, elbow, (0.12,) * 3)
-            F.root(b, m.bark, F.curve(elbow, hand, (0, 0.05 * s, 0.03), n=2), 0.12, 0.1, verts=12)
-            if UPGRADED:
-                b.rod(m.iron_bark, elbow.lerp(hand, 0.2), elbow.lerp(hand, 0.75), 0.13, verts=12)
-                b.blob(m.rune, elbow.lerp(hand, 0.5) + Vector((0, 0, 0.12)), (0.03, 0.03, 0.03))
-            b.blob(m.bark, hand, (0.17, 0.16, 0.15))
-            d = (hand - elbow).normalized()
-            side = d.cross(Vector((0, 0, 1))).normalized()
-            for k in (-1, 0, 1):  # knuckles of root
-                F.root(b, m.bark, [hand + d * 0.08 + side * 0.08 * k, hand + d * 0.22 + side * 0.1 * k - Vector((0, 0, 0.05))], 0.05, 0.02)
-            for k in range(2):  # a twig or two sprouting from the forearm
-                p = elbow.lerp(hand, 0.3 + 0.3 * k)
-                F.root(b, m.bark_light, [p, p + Vector((-0.05, 0.12 * s, 0.22))], 0.025, 0.01, verts=6)
-                b.blob(m.leaf, p + Vector((-0.05, 0.12 * s, 0.25)), (0.06, 0.06, 0.04))
-        # Canopy of team leaves on the head and shoulders, branches through it.
-        cs = Vector((-0.05 + 0.05 * sway, 0.04 * sway, 0.0))
-        F.leaf_cluster(b, m.leaf, at(-0.08, 0.0, 1.86) + cs * 0.8, 0.4, count=7, seed=9)
-        F.leaf_cluster(b, m.team, at(-0.05, 0.0, 2.04) + cs, 0.38, count=10, seed=3)
-        for s in (-1, 1):
-            F.leaf_cluster(b, m.team if s > 0 else m.leaf, at(-0.08, 0.42 * s, 1.8) + cs * 0.6, 0.24, count=5, seed=5 + s)
+        # Legs: long and rooty, bending forward at the knee, splayed root toes.
+        for s, (f, lift) in ((1, feet[0]), (-1, feet[1])):
+            hip = Vector((0.0, 0.16 * s, HIP_Z))
+            foot = Vector((f, 0.22 * s, 0.05 + lift))
+            knee = hip.lerp(foot, 0.5) + Vector((0.1, 0.03 * s, 0.0))
+            F.root(b, m.bark, [hip, knee, foot], 0.11, 0.07, verts=10)
+            for k in range(4):
+                a = (k - 1.5) * 0.6
+                d = Vector((math.cos(a), math.sin(a) * 0.9 + 0.2 * s, 0))
+                F.root(b, m.bark, F.curve(foot, foot + d * 0.26 - Vector((0, 0, 0.05)), (0, 0, 0.05), n=2), 0.045, 0.012, verts=6)
+        b.blob(m.bark, Vector((0.0, 0.0, HIP_Z)), (0.17, 0.22, 0.13))
+        # The trunk: thin, a little crooked, ridged with lighter bark.
+        zs = (HIP_Z, 1.05, 1.32, 1.58, 1.82)
+        xs = (0.0, 0.04, 0.0, 0.05, 0.03)
+        F.root(b, m.bark, [at(x, 0.0, z) for x, z in zip(xs, zs)], 0.19, 0.11, verts=12)
         for k in range(4):
-            a = k / 4 * math.tau + 0.5
-            base = at(-0.05, 0.0, 1.7)
-            tip = at(-0.05 + math.cos(a) * 0.55, math.sin(a) * 0.6, 2.25) + cs
-            F.root(b, m.bark, F.curve(base, tip, (0, 0, 0.1), n=2), 0.06, 0.02, verts=8)
-        for k in range(5):  # a few glowing spores in the leaves
+            a = k / 4 * math.tau + 0.4
+            pts = []
+            for i, (x, z) in enumerate(zip(xs, zs)):
+                r = 0.19 - 0.08 * i / 4 + 0.006
+                pts.append(at(x + math.cos(a) * r, math.sin(a) * r, z))
+            F.root(b, m.bark_light, pts, 0.022, 0.012, verts=5)
+        b.blob(m.moss, at(-0.12, 0.06, 1.18), (0.08, 0.12, 0.1))
+        b.blob(m.moss_light, at(-0.1, -0.08, 1.45), (0.06, 0.08, 0.07))
+        for z, s in ((1.12, 1), (1.38, -1)):  # a twig or two off the trunk, a leaf on each
+            base = at(-0.06, 0.12 * s, z)
+            tip = at(-0.2, 0.38 * s, z + 0.22)
+            F.root(b, m.bark_light, [base, tip], 0.025, 0.008, verts=6)
+            b.blob(m.leaf, tip, (0.06, 0.06, 0.04))
+        if UPGRADED:  # iron-grey bark bands round the trunk, runes glowing on them
+            for z, r in ((1.0, 0.2), (1.34, 0.18)):
+                b.rod(m.iron_bark, at(0.03, 0.0, z - 0.06), at(0.03, 0.0, z + 0.06), r, verts=14)
+                b.blob(m.rune, at(0.03 + r, 0.0, z), (0.02, 0.045, 0.03))
+                for s in (-1, 1):
+                    b.blob(m.rune, at(0.03 + r * 0.8, r * 0.6 * s, z), (0.02, 0.025, 0.02))
+        # Head: a knot where the trunk forks, glowing eyes under a heavy brow, a crooked slit mouth.
+        hd = at(0.13, 0.0, 1.7)
+        b.blob(m.bark, hd, (0.12, 0.13, 0.16))
+        b.blob(m.bark_light, hd + Vector((0.09, 0.0, 0.06)), (0.045, 0.12, 0.03))
+        for s in (-1, 1):
+            b.blob(m.fur_dark, hd + Vector((0.1, 0.055 * s, 0.01)), (0.035, 0.04, 0.035))
+            b.blob(m.glow, hd + Vector((0.115, 0.055 * s, 0.01)), (0.022, 0.026, 0.022))
+        b.box(m.fur_dark, hd + Vector((0.11, 0.0, -0.07)), (0.03, 0.09, 0.018), bevel=0.0, rot=(0.25, 0, 0))
+        # Arms: branches out of the trunk, forking into claws.
+        l_hand = Vector(l_hand) if l_hand is not None else L_REST
+        r_hand = Vector(r_hand) if r_hand is not None else R_REST
+        for s, hand in ((1, l_hand), (-1, r_hand)):
+            sh = at(0.0, 0.17 * s, 1.52)
+            elbow = P.ik(sh, hand, 0.55, 0.55, (-0.3, 1.0 * s, 0.2))
+            b.blob(m.bark, sh, (0.09, 0.09, 0.09))
+            F.root(b, m.bark, F.curve(sh, elbow, (0, 0.03 * s, 0.04), n=2), 0.085, 0.062, verts=10)
+            b.blob(m.bark, elbow, (0.065,) * 3)
+            F.root(b, m.bark, F.curve(elbow, hand, (0, 0.03 * s, 0.03), n=2), 0.062, 0.045, verts=10)
+            if UPGRADED:
+                b.rod(m.iron_bark, elbow.lerp(hand, 0.25), elbow.lerp(hand, 0.7), 0.072, verts=10)
+                b.blob(m.rune, elbow.lerp(hand, 0.48) + Vector((0, 0, 0.07)), (0.022,) * 3)
+            p = elbow.lerp(hand, 0.4)  # a leafy twig off the forearm
+            F.root(b, m.bark_light, [p, p + Vector((-0.06, 0.1 * s, 0.18))], 0.02, 0.008, verts=5)
+            b.blob(m.leaf, p + Vector((-0.06, 0.1 * s, 0.2)), (0.05, 0.05, 0.035))
+            claw_hand(hand, elbow, s)
+        # Crown: the trunk splits into branches, clumps of leaves at their tips.
+        cs = Vector((-0.04 + 0.06 * sway, 0.05 * sway, 0.0))
+        top = at(0.03, 0.0, 1.82)
+        for k in range(5):
+            a = k / 5 * math.tau + math.pi / 5  # no branch straight out front, over the face
+            out = Vector((math.cos(a), math.sin(a), 0.0))
+            tip = at(0.0 + out.x * 0.46, out.y * 0.5, 2.22 + 0.1 * (k % 2)) + cs
+            pts = F.curve(top, tip, (0, 0, 0.1), n=3)
+            F.root(b, m.bark, pts, 0.055, 0.018, verts=8)
+            twig = pts[1] + out * 0.26 + Vector((0, 0, 0.2)) + cs * 0.5
+            F.root(b, m.bark, [pts[1], twig], 0.028, 0.01, verts=6)
+            F.leaf_cluster(b, m.team if k % 2 == 0 else m.leaf, tip, 0.19, count=5, seed=11 + k)
+            F.leaf_cluster(b, m.leaf if k % 2 == 0 else m.team, twig, 0.11, count=3, seed=31 + k)
+        for k in range(5):  # a few glowing spores among the leaves
             a = k * 2.3
-            b.blob(m.glow, at(-0.05 + math.cos(a) * 0.35, math.sin(a) * 0.4, 2.0 + 0.15 * math.sin(a * 3)) + cs, (0.025,) * 3)
-        if splinters > 0.0:  # splinters and moss flung up by the blow
-            for k in range(8):
-                a = k / 8 * math.tau
-                p = Vector((1.05 + math.cos(a) * 0.3 * splinters, math.sin(a) * 0.3 * splinters, 0.1 + 0.25 * splinters * (1 + math.sin(a * 3)) / 2))
-                b.box(m.bark_light if k % 2 else m.moss_light, p, (0.06, 0.03, 0.03), bevel=0.0, rot=(a, a * 2, a))
-
-
-L_REST = Vector((0.45, 0.7, 0.55))
-R_REST = Vector((0.45, -0.7, 0.55))
+            b.blob(m.glow, at(math.cos(a) * 0.38, math.sin(a) * 0.42, 2.15 + 0.12 * math.sin(a * 3)) + cs, (0.022,) * 3)
 
 
 def stand_pose():
@@ -132,26 +148,27 @@ def stand_pose():
 
 def walk_pose(t):
     a = t * math.tau
-    swing = 0.22 * math.sin(a)
-    build(lean=0.27 + 0.03 * math.sin(2 * a), roll=0.06 * math.sin(a),
+    swing = 0.2 * math.sin(a)
+    build(lean=0.14 + 0.02 * math.sin(2 * a), roll=0.04 * math.sin(a), twist=0.08 * math.sin(a),
           l_hand=L_REST + Vector((-swing, 0, 0.04 * math.cos(a))),
           r_hand=R_REST + Vector((swing, 0, -0.04 * math.cos(a))),
-          feet=(0.25 * math.sin(a), -0.25 * math.sin(a)), sway=math.sin(a - 0.8))
+          feet=((0.28 * math.sin(a), 0.09 * max(0.0, math.cos(a))), (-0.28 * math.sin(a), 0.09 * max(0.0, -math.cos(a)))),
+          sway=math.sin(a - 0.8))
 
 
 def attack_pose(t):
-    lift, lean, spl = P.keyframes([
-        (0.0, 0.0, 0.25, 0.0),
-        (0.35, 1.0, -0.1, 0.0),   # fists raised high
-        (0.55, -1.0, 0.55, 0.3),  # clubbed down in front
-        (0.75, -0.8, 0.5, 1.0),
-        (1.0, 0.0, 0.25, 0.0),
+    """Claws raking back and forth: the right arm winds back and swipes across, then the left
+    (landing at t = 0.55), the trunk twisting into each swipe."""
+    twist, lean, rh, lh = P.keyframes([
+        (0.0, 0.0, 0.12, R_REST, L_REST),
+        (0.15, -0.4, 0.05, Vector((-0.15, -0.8, 1.45)), Vector((0.35, 0.38, 0.95))),   # right wound back
+        (0.3, 0.35, 0.3, Vector((0.82, 0.22, 0.8)), Vector((-0.05, 0.75, 1.4))),       # right raked across
+        (0.42, 0.45, 0.15, Vector((0.55, 0.42, 0.75)), Vector((-0.18, 0.82, 1.5))),    # left wound back
+        (0.55, -0.4, 0.35, Vector((0.05, -0.6, 1.0)), Vector((0.8, -0.18, 0.8))),      # left raked across
+        (0.7, -0.45, 0.3, Vector((0.12, -0.55, 0.95)), Vector((0.55, -0.42, 0.7))),
+        (1.0, 0.0, 0.12, R_REST, L_REST),
     ], t)
-    up, down = max(lift, 0.0), max(-lift, 0.0)
-    hi, low = Vector((0.15, 0.0, 2.5)), Vector((1.1, 0.0, 0.15))
-    l = L_REST.lerp(hi + Vector((0, 0.25, 0)), up).lerp(low + Vector((0, 0.22, 0)), down)
-    r = R_REST.lerp(hi + Vector((0, -0.25, 0)), up).lerp(low + Vector((0, -0.22, 0)), down)
-    build(lean=lean, l_hand=l, r_hand=r, sway=-lift, splinters=spl if t > 0.5 else 0.0)
+    build(lean=lean, twist=twist, l_hand=lh, r_hand=rh, sway=-twist * 0.8)
 
 
 stand_pose()

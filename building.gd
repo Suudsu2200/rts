@@ -55,6 +55,7 @@ var _retarget := 0.0
 var _land := -1.0          # seconds until the arrow in flight lands (for its sound)
 var _land_at := Vector2.ZERO
 var grown := false         # a Faedrel building: it grows by itself (faster while tended)
+var withering := false     # a growing one off the Bloom: it stops growing till the Bloom is back
 var _aura_tick := 0.0      # a Moonwell's next healing pulse
 
 var selected := false:
@@ -184,6 +185,9 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	queue_redraw()
 
 
+const WITHER_COLOR := Color(0.55, 0.45, 0.3)  # the growth bar of a seed off the Bloom
+
+
 func _builder_working() -> bool:
 	return builder != null and is_instance_valid(builder) and not builder.dead \
 		and builder.build_site == self and builder.gap_to(self) <= BUILDER_REACH
@@ -195,7 +199,11 @@ func _physics_process(delta: float) -> void:
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	if constructing:
 		var tended := _builder_working()
-		if tended or grown:
+		# (A Grove can go up anywhere, to start a new base: it grows off the Bloom too.)
+		withering = grown and game.needs_bloom(type_id) and not game.bloom_feeds(self)
+		if withering:
+			pass  # cut off from the Bloom: it waits, neither growing nor dying
+		elif tended or grown:
 			# A seed grows on its own; a Mycolid tending it makes it grow faster.
 			var t: float = info().time / ((1.0 + UnitTypes.TEND_BONUS) if grown and tended else 1.0)
 			build_progress = minf(build_progress + delta / t, 1.0)
@@ -244,7 +252,7 @@ func _draw() -> void:
 		sprite += "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
 	var top := _draw_sprite(sprite)
 	if constructing:
-		_draw_bar(Vector2(0, h + 8), build_progress, Color(0.95, 0.8, 0.3))
+		_draw_bar(Vector2(0, h + 8), build_progress, WITHER_COLOR if withering else Color(0.95, 0.8, 0.3))
 	elif not queue.is_empty():
 		_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.item(queue[0]).time, Color(0.6, 0.85, 1.0))
 
@@ -270,7 +278,7 @@ func _draw_seedling(h: float) -> void:
 	var tint := color.lerp(Color(0.35, 0.5, 0.3), 0.6 * (1.0 - k))
 	UnitTypes.draw_body(self, unit_id, Vector2(0, h * 0.2 - r * 0.2), r, Vector2(1, 1).normalized(), tint, _hit_flash)
 	if constructing:
-		_draw_bar(Vector2(0, h + 8), build_progress, Color(0.45, 1.0, 0.6))
+		_draw_bar(Vector2(0, h + 8), build_progress, WITHER_COLOR if withering else Color(0.45, 1.0, 0.6))
 	if hp < max_hp or selected:
 		_draw_bar(Vector2(0, -r * 2.6 - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
 
