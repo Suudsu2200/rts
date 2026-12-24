@@ -117,6 +117,12 @@ Wildwood Hollow ── Dire Wolf, Fae
 - **Seeds need the Bloom to grow.** A growing Faedrel building (Treefolk seeds too) cut off from
   the Bloom of other buildings and rooted Treefolk stops growing until the Bloom is back; its
   growth bar turns brown. A Grove, which can be planted anywhere to start a base, is exempt.
+- **Treefolk feel.** It should feel like an oak walking to war. It rears back for 0.45 s before
+  every blow (so the first of a fight lands that much later, but a blow already wound up still
+  lands if its target steps up to 30 px out of reach), slams down and holds there a beat; roots
+  punch up across the arc it sweeps, what it hits is visibly knocked back, its steps thud, and it
+  dies like a felled tree. `windup` in its unit type turns this on (`unit.gd` `_heavy_motion`,
+  `treefolk_fx.gd`); the damage, cooldown and sweep are unchanged.
 - **Treefolk redesign:** a slender walking tree with branch arms ending in twig claws and a
   forking crown; it attacks by raking its claws back and forth.
 - **Treefolk are grown, not trained.** A Mycolid plants one (`treantseed`, key E in the plant

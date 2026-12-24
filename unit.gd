@@ -111,6 +111,9 @@ var _moved := false
 var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
 var _attack_age := 99.0 # seconds since the last attack (plays the attack animation)
+var _wound := false      # wound up for a heavy blow (types with a windup): it's coming
+var _winding := false    # still at it this tick; if it isn't (new order, target gone), it's called off
+var _jolt := Vector2.ZERO  # knocked back by a heavy blow: drawn only, settles in a moment
 var _cast_clock := 0.0  # runs the healing cast loop
 var _heal_sound := 0.0  # seconds until the healing chime plays again
 
@@ -708,6 +711,7 @@ func _physics_process(delta: float) -> void:
 	_shot_time = maxf(_shot_time - delta, 0.0)
 	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
+	_jolt *= maxf(1.0 - delta * 12.0, 0.0)
 	_attack_age += delta
 	_cast_clock += delta
 	_slowed = maxf(_slowed - delta, 0.0)
@@ -749,6 +753,7 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return  # reeling: no moving, attacking or casting
 	_moved = false
+	_winding = false
 	_healing = false
 	_healing2 = false
 	_was_working = _working
@@ -1086,7 +1091,8 @@ func _engage(delta: float) -> void:
 	if not game.can_target(self, target):
 		_navigate(target.position, delta)  # it's up on higher ground we can't see: go up after it
 		return
-	if gap_to(target) > attack_range:
+	if gap_to(target) > attack_range + (WOUND_REACH if _wound else 0.0):
+		_wound = false
 		_navigate(target.position, delta)
 		return
 	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and _tdef.get("shot_style", "") != "fireball" \
@@ -1095,7 +1101,17 @@ func _engage(delta: float) -> void:
 		return
 	var to_t := target.position - position
 	_facing = to_t.normalized()
+	var windup: float = _tdef.get("windup", 0.0)
+	if windup > 0.0 and not _wound and _cooldown <= windup:
+		# A heavy blow is always wound up first: the last part of the cooldown between blows, or a
+		# moment's wait for the first blow of a fight.
+		_wound = true
+		if _attack_age > attack_cooldown + windup:
+			_cooldown = windup
+		game.on_windup(self)
+	_winding = _wound
 	if _cooldown <= 0.0:
+		_wound = false
 		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste)
 		_attack_age = 0.0
 		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
@@ -1185,12 +1201,18 @@ func _heal(delta: float) -> void:
 
 ## Plays the walk cycle by distance covered, so the feet keep pace with the ground.
 func _advance_walk(delta: float) -> void:
+	if not _winding:
+		_wound = false
 	var stride := UnitTypes.walk_stride_px(type_id, radius)
 	if stride <= 0.0:
 		return
 	if _moved:
 		_walk_hold = 0.12
-		_walk = fposmod(maxf(_walk, 0.0) + _speed * delta / stride, 1.0)
+		var before := maxf(_walk, 0.0)
+		var after := before + _speed * delta / stride
+		_walk = fposmod(after, 1.0)
+		if _tdef.has("windup") and floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
+			game.on_footfall(self, 1.0 if before < 0.5 else -1.0)  # feet land at 0.25 and 0.75
 	else:
 		_walk_hold -= delta
 		if _walk_hold <= 0.0:
@@ -1208,6 +1230,10 @@ func _anim_state() -> Array:
 	if flying and not (t.has("attack") and _attack_age < float(t.attack_time) * (1.0 - float(t.get("attack_hit", 0.0)))):
 		# Flyers beat their wings all the time, a little faster on the move.
 		return ["walk", fposmod(_cast_clock * (1.6 if _moved else 1.2) + _hover_phase, 1.0)]
+	if t.has("windup"):
+		var pose := _heavy_pose()
+		if pose >= 0:
+			return ["attack", (pose + 0.5) / float(t.attack_frames)]
 	if _walk >= 0.0:
 		return ["walk", _walk]
 	if t.has("attack"):
@@ -1225,6 +1251,48 @@ func _anim_state() -> Array:
 			if hit > 0.0 and _cooldown < hit * time and is_instance_valid(target) and gap_to(target) <= attack_range:
 				return ["attack", hit - _cooldown / time]
 	return ["", 0.0]
+
+
+const WOUND_REACH := 30.0  # px past its reach a blow already wound up still lands
+const HEAVY_FOOT := 1.6    # a heavy unit's feet are this many radii below its centre as drawn
+
+
+## The attack frame a heavy unit (a type with a windup) shows, or -1 for none. The drawn swing is
+## played by feel, not evenly: the claw goes back and hangs there, comes down in an instant, stays
+## buried where it hit, then drags free.
+func _heavy_pose() -> int:
+	if _wound:
+		var p: float = 1.0 - _cooldown / float(_tdef.windup)
+		return 0 if p < 0.15 else (3 if p < 0.88 else 4)
+	if _attack_age < 0.24:
+		return 5
+	if _walk < 0.0 and _attack_age < 0.5:
+		return 6 if _attack_age < 0.38 else 7
+	return -1
+
+
+## How a heavy unit's whole body moves with its blows and its steps: [push along its facing (px),
+## lean (radians), stretch]. It rears back and up as it winds up, crashes forward and squashes as
+## the blow lands, and sinks a little onto each foot.
+func _heavy_motion() -> Array:
+	var side := clampf(_facing.x * 1.6, -1.0, 1.0)  # seen from in front or behind, it can't lean sideways
+	if _wound:
+		var p: float = 1.0 - _cooldown / float(_tdef.windup)
+		var back := smoothstep(0.0, 0.7, p)
+		return [-4.0 * back, -0.1 * back * side, Vector2(1.0 - 0.03 * back, 1.0 + 0.05 * back)]
+	var hit := exp(-_attack_age * 8.0)
+	if hit > 0.02:
+		return [9.0 * hit, 0.15 * hit * side, Vector2(1.0 + 0.07 * hit, 1.0 - 0.1 * hit)]
+	if _walk >= 0.0:
+		var sink := exp(-fposmod(_walk * 2.0 + 0.5, 1.0) * 5.0)
+		return [0.0, 0.0, Vector2(1.0 + 0.015 * sink, 1.0 - 0.035 * sink)]
+	return [0.0, 0.0, Vector2.ONE]
+
+
+## Hit by something heavy: knocked back `by` px on screen, for a moment. Where it really stands
+## doesn't change.
+func jolt(by: Vector2) -> void:
+	_jolt = by
 
 
 # --- Movement ---------------------------------------------------------------------
@@ -1547,7 +1615,10 @@ func _draw() -> void:
 	var kick := _fire_anim * _fire_anim
 	if not melee and _tdef.has("attack"):
 		kick = 0.0
-	var body := _facing * (kick * 6.0 if melee else -kick * 3.5)
+	var heavy: bool = _tdef.has("windup")
+	if heavy:
+		kick = 0.0  # _heavy_motion moves it instead
+	var body := _facing * (kick * 6.0 if melee else -kick * 3.5) + _jolt
 	var r := radius * (1.0 + kick * 0.08)
 	if _tdef.get("hover", false):
 		body += _draw_hover()
@@ -1560,7 +1631,14 @@ func _draw() -> void:
 		if tex.is_empty():
 			tex = UnitTypes.sheet_textures(type_id, anim[0], variant)
 			_sheets[anim[0]] = tex
-	UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
+	if heavy:
+		var motion := _heavy_motion()
+		var foot := Vector2(0.0, r * HEAVY_FOOT)
+		draw_set_transform(body + foot + _facing * motion[0], motion[1], motion[2])
+		UnitTypes.draw_body(self, type_id, -foot, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
 	if _tdef.get("aura", false):
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
@@ -1607,7 +1685,9 @@ func _draw() -> void:
 			draw_line(muzzle, to, Color(1.0, 1.0, 1.0, 0.6), 0.8)
 	if _fire_anim > 0.4:
 		var f := (_fire_anim - 0.4) / 0.6
-		if melee:  # swipe arc in front
+		if heavy:
+			pass  # its blow shows in the ground (treefolk_fx.gd)
+		elif melee:  # swipe arc in front
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
 		elif not arrow and not _tdef.has("ability"):  # muzzle flash

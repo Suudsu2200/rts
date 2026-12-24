@@ -12,6 +12,7 @@ const SelectionBar = preload("res://selection_bar.gd")
 const CommandCard = preload("res://command_card.gd")
 const UnitTypes = preload("res://unit_types.gd")
 const Sfx = preload("res://sfx.gd")
+const TreefolkFx = preload("res://treefolk_fx.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -402,6 +403,7 @@ func _physics_process(delta: float) -> void:
 		_run_ai(delta)
 	_run_rites(delta)
 	var landed := []
+	var felled := []
 	for e in _effects:
 		e.t += delta
 		if e.kind == "fireball":
@@ -423,9 +425,14 @@ func _physics_process(delta: float) -> void:
 		elif e.kind == "entangle" and not e.sprung and e.t >= e.delay:
 			e.sprung = true
 			_entangle_lands(e)
+		elif e.kind == "timber" and not e.landed and e.t >= TreefolkFx.FALL_TIME:
+			e.landed = true
+			felled.append(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
 	for e in landed:
 		_fireball_lands(e)
+	for e in felled:
+		_tree_lands(e)
 
 	if _autotest_time > 0.0:
 		_autotest_time -= delta
@@ -1996,7 +2003,11 @@ func on_unit_killed(u, killer_id: int) -> void:
 			for o in units_near(u.position, up.frenzy_range):
 				if o != u and o.player_id == u.player_id and not o.dead and not o.is_worker:
 					o.bloodlust(up.frenzy, ab.haste, ab.speed)
-	if u.player_id == HUMAN or is_visible_at(u.position):
+	if UnitTypes.get_type(u.type_id).has("windup"):
+		if u.player_id == HUMAN or is_visible_at(u.position):
+			_effects.append(TreefolkFx.timber(u))
+			sfx.play("treant_fall", u.position)
+	elif u.player_id == HUMAN or is_visible_at(u.position):
 		_add_effect("death", u.position, u.color, 0.4)
 		_add_debris(u.position, u.color, u.radius)
 		sfx.play("death", u.position, 10.0 / u.radius)
@@ -2121,8 +2132,9 @@ func on_rooted(u, on: bool) -> void:
 				_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.25, 0.15, 0.08), 8.0)
 			return
 		sfx.play("root", u.position, 1.0 if on else 1.3)
-		if on:
-			_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.3, 0.22, 0.12), 5.0)
+		_effects.append(TreefolkFx.quake(u.position + Vector2(0, u.radius), u._facing, PI, u.radius * 0.5, u.radius * 1.7))
+		_effects.append(TreefolkFx.leaves(u.position, 6, 24.0, 62.0, u.color))
+		_shake_at(u.position, 0.4)
 
 
 ## A Moonwell's light mends a unit: now and then a mote of silver rises off it.
@@ -2723,13 +2735,47 @@ func sweep(u, struck) -> int:
 			continue
 		if d.length() > u.radius + o.radius + 2.0 and absf(dir.angle_to(d)) > info.sweep_angle:
 			continue  # behind it (anyone pressed right up against it is caught regardless)
+		o.jolt(d.normalized() * 9.0)
 		o.take_damage(u.attack_damage(o), u.player_id)
 		if o.dead:
 			kills += 1
+	if is_instance_valid(struck) and not struck.is_building:
+		struck.jolt(dir * 9.0)
 	if u.player_id == HUMAN or is_visible_at(u.position):
-		_effects.append({"kind": "sweep", "pos": u.position, "dir": dir, "angle": info.sweep_angle,
-				"inner": u.radius * 0.6, "outer": u.radius + reach, "color": UnitTypes.BLOOM_COLOR, "t": 0.0, "dur": 0.4})
+		_effects.append(TreefolkFx.quake(u.position + Vector2(0.0, u.radius * 0.9), dir, info.sweep_angle, u.radius * 0.8, u.radius + reach))
+		_effects.append(TreefolkFx.leaves(u.position + dir * 6.0, 7, 26.0, 62.0, u.color))
+		_shake_at(u.position, 0.5)
+		if is_instance_valid(struck) and struck.is_building:  # it tears a wall down: timber and stone fly
+			var at: Vector2 = u.position + dir * (u.radius + 10.0)
+			sfx.play("treant_crush", at)
+			_add_debris(at, Color(0.5, 0.47, 0.42), 13.0)
+			_add_debris(at, Color(0.4, 0.28, 0.16), 11.0)
+			_shake_at(at, 0.65)
 	return kills
+
+
+## A Treefolk draws back for a blow: the creak of the great limbs, just before it lands.
+func on_windup(u) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		sfx.play("treant_windup", u.position)
+
+
+## A Treefolk's foot comes down (side: 1 its left, -1 its right).
+func on_footfall(u, side: float) -> void:
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		var foot: Vector2 = u.position + Vector2(0.0, u.radius * 1.4) + u._facing.orthogonal() * side * 6.0
+		_effects.append(TreefolkFx.footfall(foot))
+		sfx.play("treant_step", u.position)
+
+
+## A felled Treefolk crashes down: its crown bursts where it hits the ground.
+func _tree_lands(e: Dictionary) -> void:
+	var crown: Vector2 = e.pos + Vector2(e.side * 60.0, e.r * 1.4)
+	_effects.append(TreefolkFx.leaves(crown, 22, 34.0, 26.0, e.color))
+	_add_debris(crown, TreefolkFx.BARK_LIGHT, 11.0)
+	for k in 4:
+		_effects.append(TreefolkFx.footfall(e.pos + Vector2(e.side * (10.0 + 16.0 * k), e.r * 1.5)))
+	_shake_at(e.pos, 0.7)
 
 
 ## Battle Screech: every foe (ground or air) in the cone from the Gryphon toward `at` is stunned
@@ -4361,28 +4407,8 @@ func _draw_overlay_now() -> void:
 				var tail: Vector2 = e.pos.lerp(e.to, maxf((k - 0.3) / 0.7, 0.0))
 				overlay.draw_line(tail, tip, Color(e.color, 0.35 * (1.0 - k)), 7.0)
 				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
-			"sweep":  # the Treefolk's claws rake across the arc, right to left: a crescent of torn
-				# earth and leaves following the sweep, fading behind it
-				var a0: float = e.dir.angle() + e.angle
-				var span: float = e.angle * 2.0
-				var head: float = a0 - span * minf(k / 0.55, 1.0)
-				var tail_a: float = a0 - span * maxf((k - 0.25) / 0.75, 0.0)
-				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))
-				var fade := 1.0 - maxf(k - 0.5, 0.0) * 2.0
-				var steps := 14
-				for i in steps:
-					var a1: float = lerpf(tail_a, head, float(i) / steps)
-					var a2: float = lerpf(tail_a, head, float(i + 1) / steps)
-					var w: float = float(i + 1) / steps
-					var pts := PackedVector2Array([Vector2.from_angle(a1) * e.inner, Vector2.from_angle(a1) * e.outer * (0.9 + 0.1 * w),
-							Vector2.from_angle(a2) * e.outer * (0.9 + 0.1 * w), Vector2.from_angle(a2) * e.inner])
-					overlay.draw_colored_polygon(pts, Color(0.35, 0.27, 0.15, 0.3 * w * fade))
-				overlay.draw_arc(Vector2.ZERO, e.outer, minf(head, tail_a), maxf(head, tail_a), 20, Color(e.color, 0.85 * fade), 2.5)
-				for i in 6:  # leaves flung off the claws
-					var a: float = lerpf(tail_a, head, randf())
-					var r: float = randf_range(e.inner, e.outer * 1.15)
-					overlay.draw_circle(Vector2.from_angle(a) * r, 2.0, Color(e.color.darkened(0.3), 0.8 * fade))
-				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"quake", "leaves", "footfall", "timber":
+				TreefolkFx.draw(overlay, e)
 			"smash":  # the ground splits: a dark ring bursting outward with cracks of arcane fire
 				var r: float = e.radius * lerpf(0.3, 1.15, sqrt(k))
 				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))

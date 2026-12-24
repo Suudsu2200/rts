@@ -44,7 +44,11 @@ const SOUNDS := {
 	"fae_bolt": [6, -16.0, 1400.0, 1.07],        # a Fae looses a bolt of light
 	"fae_hit": [6, -14.0, 1300.0, 1.08],         # it strikes (or leaps on)
 	"wisp_burst": [4, -8.0, 1700.0, 1.07],       # a Wisp bursts
-	"treant_smash": [3, -7.0, 1700.0, 1.06],     # a Treefolk's blow
+	"treant_smash": [3, -4.0, 1900.0, 1.05],     # a Treefolk's blow: roots, earth and a falling trunk
+	"treant_windup": [3, -11.0, 1300.0, 1.06],   # it rears back, creaking
+	"treant_crush": [2, -6.0, 1900.0, 1.06],     # and brings it down on a building
+	"treant_step": [4, -17.0, 1000.0, 1.08],     # its footfall
+	"treant_fall": [2, -4.0, 2200.0, 1.03],      # it's felled: a long creak, then the crash
 	"entangle": [3, -7.0, 1800.0, 1.05],         # Entangle's roots burst up
 	"root": [2, -9.0, 1500.0, 1.03],             # a Treefolk roots or uproots
 	"call": [2, -9.0, 99999.0, 1.0],             # a Faedrel unit or building is ready (always heard)

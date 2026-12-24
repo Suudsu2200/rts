@@ -160,6 +160,8 @@ const TYPES := {
 		"cost": 25, "time": 12.0, "supply": 1, "key": "W"},
 	## sweep: each blow sweeps an arc in front of it, hitting every ground foe within sweep px of
 	## its edge and sweep_angle radians either side of its target (past its flanks), full damage.
+	## windup: seconds it rears back before each blow lands. A type with one is heavy: it moves,
+	## strikes, walks and falls with weight (unit.gd _heavy_motion, treefolk_fx.gd).
 	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. Each blow sweeps a wide arc, hitting every foe in front of it and at its sides. Root (F): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
 		"race": "faedrel", "root_bloom": 110.0,
 		"hp": 420, "armor": 2, "damage": 34, "cooldown": 1.9, "range": 10, "speed": 66, "sight": 260,
@@ -167,9 +169,9 @@ const TYPES := {
 		"building_bonus": 1.0,
 		"radius": 15, "shape": "round", "barrel": [1.3, 0.5, 1], "requires": "ancient",
 		"sprite": "treant", "sprite_scale": 1.15, "frame_px": 256,
-		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.12,
+		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.4,
 		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
-		"attack_sound": "treant_smash", "ability": "root",
+		"attack_sound": "treant_smash", "windup": 0.45, "ability": "root",
 		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
 	## A forest centaur with a long spear. armored_bonus: extra damage (fraction) to units with
 	## armor 1 or more. impale / impale_max: each thrust also hits up to impale_max ground foes
