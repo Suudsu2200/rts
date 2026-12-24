@@ -112,6 +112,10 @@ var _moved := false
 var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
 var _attack_age := 99.0 # seconds since the last attack (plays the attack animation)
+var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charge...
+var charge_time := 0.0     # ...of at least this many seconds at a run
+var _charge := 0.0         # seconds of running behind it now
+var _charge_from := Vector2.ZERO  # where it was last tick
 var _feel = null         # how it looks and sounds in motion (unit_feel.gd), for the types that have one
 var _wound := false      # wound up for a heavy blow (types with a windup): it's coming
 var _winding := false    # still at it this tick; if it isn't (new order, target gone), it's called off
@@ -212,6 +216,11 @@ func attack_damage(t) -> float:
 	if armored > 0.0 and not t.is_building and t.armor >= 1.0:
 		return damage * (1.0 + armored)
 	return damage
+
+
+## Running flat out for long enough that its next blow lands with the charge behind it.
+func is_charging() -> bool:
+	return charge_bonus > 0.0 and _charge >= charge_time
 
 
 ## Pack Hunt: the damage bonus (fraction) from other units of our type close by.
@@ -317,6 +326,8 @@ func set_type(id: String) -> void:
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
+	charge_bonus = t.get("charge_bonus", 0.0)
+	charge_time = t.get("charge_time", 0.0)
 	slow = t.get("slow", 0.0)
 	slow_time = t.get("slow_time", 0.0)
 	bounces = t.get("bounces", 0)
@@ -719,6 +730,14 @@ func _physics_process(delta: float) -> void:
 	_jolt *= maxf(1.0 - delta * 12.0, 0.0)
 	_attack_age += delta
 	_cast_clock += delta
+	if charge_bonus > 0.0:
+		# Ground really covered counts, not effort: slowed, or stuck in a crowd, it can't build a
+		# charge. Pulled up, it keeps one for a moment, long enough to strike.
+		if position.distance_to(_charge_from) >= speed * 0.7 * delta:
+			_charge = minf(_charge + delta, charge_time + 0.5)
+		else:
+			_charge = maxf(_charge - delta * 2.0, 0.0)
+		_charge_from = position
 	if _feel != null:
 		_feel.tick(delta)
 	_slowed = maxf(_slowed - delta, 0.0)
@@ -1141,6 +1160,9 @@ func _engage(delta: float) -> void:
 			_feel.struck(target)
 		var smash_at: Vector2 = target.position
 		var dealt: float = attack_damage(target)
+		if is_charging():
+			dealt += damage * charge_bonus
+			_charge = 0.0  # spent: it has to pull back and run in again
 		target.take_damage(dealt, player_id)
 		if slow > 0.0 and not target.is_building:
 			target.apply_slow(slow, slow_time)

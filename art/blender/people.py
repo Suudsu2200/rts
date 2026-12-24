@@ -123,9 +123,13 @@ def render(b, name):
     )
 
 
-def render_anim(b, name, frames, pose):
+def render_anim(b, name, frames, pose, span=1.0):
+    """span: how much of the pose's 0..1 the frames cover (below 1 to leave off a still ending)."""
+    def spanned(t, *facing):
+        pose(t * span, *facing)
+    spanned.per_facing = getattr(pose, "per_facing", False)
     C.render_animation(
-        b, name, frames, pose,
+        b, name, frames, spanned,
         out_dir=os.path.join(ROOT, "assets", "units"),
         preview_dir=os.path.join(ROOT, "art", "previews"),
         tmp_dir=os.path.join(ROOT, "art", ".frames"),

@@ -124,7 +124,9 @@ Wildwood Hollow ── Dire Wolf, Fae
   dies like a felled tree. `windup` in its unit type turns this on (`unit.gd` `_heavy_motion`,
   `treefolk_fx.gd`); the damage, cooldown and sweep are unchanged.
 - **Centaur feel.** A cavalry charge: hooves and dust build as it gallops, and a blow after 0.8 s of
-  running arrives with a crash. Seen and heard only (`unit_feel.gd`): the damage is the same.
+  running arrives with a crash (`unit_feel.gd`). That first blow also does double base damage to its
+  target: 32 instead of 16, or 40 instead of 24 against armor (`charge_bonus`). A slowed or jammed
+  Centaur can't build a charge. Killed, he goes down in a drawn fall (`centaur_death`).
 - **Treefolk redesign:** a slender walking tree with branch arms ending in twig claws and a
   forking crown; it attacks by raking its claws back and forth.
 - **Treefolk are grown, not trained.** A Mycolid plants one (`treantseed`, key E in the plant
@@ -217,6 +219,7 @@ spear with a silver leaf blade held in both hands. Gallops; thrusts the spear do
   past the front rank (22).
 - **+50% damage to armored units** (armor 1 or more): Swordsmen, Clerics, Horsemen, Souldrinkers.
   Wolves are the answer to the lightly armored; Centaurs to the heavy.
+- **Charge**: after 0.8 s at a full gallop, its next blow does +100% base damage to its target.
 - **Impale**: every thrust drives on through its target and strikes up to 2 more ground foes in
   line within 60 px behind it, for full damage. A bright thrust line shows the spear running on,
   with a tearing knock for each foe it goes through. Best into a packed line or a choke.

@@ -176,13 +176,17 @@ const TYPES := {
 	## A forest centaur with a long spear. armored_bonus: extra damage (fraction) to units with
 	## armor 1 or more. impale / impale_max: each thrust also hits up to impale_max ground foes
 	## in line behind its target, within impale px of it (main.gd impale).
-	"centaur": {"name": "Centaur", "desc": "A wild forest centaur with a long leaf-bladed spear: the Faedrel's heavy line-breaker. Where Dire Wolves are a fast, frail pack that tears into the lightly armored, the Centaur is a slow-hitting wall of muscle that breaks armored lines. Its spear reaches past the front rank, does +50% damage to armored units, and each thrust Impales: it drives on through its target to strike up to two foes in line behind it.",
+	## charge_bonus: extra damage (fraction of its base damage) its first blow does to its target if
+	## it has been running flat out for charge_time s (unit.gd is_charging).
+	## death: a drawn fall, played once when it dies (unit_feel.gd).
+	"centaur": {"name": "Centaur", "desc": "A wild forest centaur with a long leaf-bladed spear: the Faedrel's heavy line-breaker. Where Dire Wolves are a fast, frail pack that tears into the lightly armored, the Centaur is a slow-hitting wall of muscle that breaks armored lines. Its spear reaches past the front rank, does +50% damage to armored units, a blow struck at the end of a gallop does double damage, and each thrust Impales: it drives on through its target to strike up to two foes in line behind it.",
 		"race": "faedrel",
 		"hp": 240, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 22, "speed": 110, "sight": 270,
-		"armored_bonus": 0.5, "impale": 60.0, "impale_max": 2,
+		"armored_bonus": 0.5, "impale": 60.0, "impale_max": 2, "charge_bonus": 1.0, "charge_time": 0.8,
 		"radius": 13, "shape": "round", "barrel": [1.4, 0.4, 1],
 		"sprite": "centaur", "sprite_scale": 1.1, "frame_px": 256,
 		"walk": "centaur_walk", "walk_frames": 8, "walk_stride": 2.6,
+		"death": "centaur_death", "death_frames": 9,
 		"attack": "centaur_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
 		"attack_sound": "spear",
 		"cost": 175, "time": 32.0, "supply": 3, "key": "C"},

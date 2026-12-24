@@ -3,11 +3,14 @@ moss-grey horse body girded with a band of team leaves, a weathered man's torso 
 pauldron and a sash of team leaves, a mane of team leaves down his back, short branching antlers,
 and a long ash-wood spear with a silver leaf blade, held in both hands.
 
-Renders the standing sprite plus two animations:
+Renders the standing sprite plus three animations:
   centaur_walk    8 frames: the gallop (the horse legs strike in turn, the body rocks), the man's
                   torso riding steady over it, the spear held low and forward, mane streaming.
   centaur_attack  6 frames: he rears a little and draws the spear back, then drives it down and
                   forward in a hard two-handed thrust (it lands at t = 0.45) and recovers.
+  centaur_death  9 frames : struck, he throws up his arms and the spear flies loose; the forelegs
+                 buckle, the chest goes in (t = 0.3), the hindquarters come down after it and he
+                 crashes onto his side (t = 0.6), legs kicking once, and lies still.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/centaur.py -- --frame 256
@@ -114,23 +117,37 @@ with b.under(torso):
         F.root(b, m.team, F.curve(top, low, (-0.08, 0, 0.0), n=3), 0.045, 0.025)
 
 
-def pose_arms(grip, spear_dir, lean=0.0):
+def pose_arms(grip, spear_dir, hands=None):
     """Both hands on the spear: the back hand at `grip`, the front a little further along it;
-    the spear points along spear_dir."""
+    the spear points along spear_dir. With hands (right, left) he has let go: the arms reach for
+    those, and the spear flies free (grip and spear_dir are then in the unit's space, not his
+    torso's)."""
     d = Vector(spear_dir).normalized()
-    front = grip + d * 0.32
-    with b.rebuild("arms"), b.under(torso):
-        e1 = P.ik(R_SHOULDER, grip, 0.27, 0.26, (-0.6, -1.0, -0.4))
-        P.limb(b, skin, skin, R_SHOULDER, e1, grip, r_up=0.055, r_fore=0.048, hand_mat=skin, hand_r=0.045)
-        b.rod(m.bark, e1.lerp(grip, 0.4), e1.lerp(grip, 0.85), 0.055, verts=10)   # bracer
-        e2 = P.ik(L_SHOULDER, front, 0.27, 0.26, (-0.4, 1.0, -0.6))
-        P.limb(b, skin, skin, L_SHOULDER, e2, front, r_up=0.055, r_fore=0.048, hand_mat=skin, hand_r=0.045)
-        butt = grip - d * 0.3
-        head = grip + d * 0.95
-        b.rod(ash, butt, head, 0.022, verts=8)
-        b.blob(m.silver, head + d * 0.13, (0.05, 0.05, 0.17), rot=d.to_track_quat("Z", "Y").to_euler())
-        b.blob(m.team, head - d * 0.04, (0.04, 0.04, 0.04))                # a tuft of leaves tied on
-        b.rod(m.leaf, head - d * 0.04, head - d * 0.04 + Vector((0, 0, -0.18)), 0.008, verts=5)
+    right, left = hands or (grip, grip + d * 0.32)
+    with b.rebuild("arms"):
+        with b.under(torso):
+            e1 = P.ik(R_SHOULDER, right, 0.27, 0.26, (-0.6, -1.0, -0.4))
+            if hands:  # an arm is only so long
+                right = e1 + (right - e1).normalized() * min((right - e1).length, 0.27)
+            P.limb(b, skin, skin, R_SHOULDER, e1, right, r_up=0.055, r_fore=0.048, hand_mat=skin, hand_r=0.045)
+            b.rod(m.bark, e1.lerp(right, 0.4), e1.lerp(right, 0.85), 0.055, verts=10)   # bracer
+            e2 = P.ik(L_SHOULDER, left, 0.27, 0.26, (-0.4, 1.0, -0.6))
+            if hands:
+                left = e2 + (left - e2).normalized() * min((left - e2).length, 0.27)
+            P.limb(b, skin, skin, L_SHOULDER, e2, left, r_up=0.055, r_fore=0.048, hand_mat=skin, hand_r=0.045)
+            if not hands:
+                spear(grip, d)
+        if hands:
+            spear(grip, d)
+
+
+def spear(grip, d):
+    butt = grip - d * 0.3
+    head = grip + d * 0.95
+    b.rod(ash, butt, head, 0.022, verts=8)
+    b.blob(m.silver, head + d * 0.13, (0.05, 0.05, 0.17), rot=d.to_track_quat("Z", "Y").to_euler())
+    b.blob(m.team, head - d * 0.04, (0.04, 0.04, 0.04))                # a tuft of leaves tied on
+    b.rod(m.leaf, head - d * 0.04, head - d * 0.04 + Vector((0, 0, -0.18)), 0.008, verts=5)
 
 
 REST_GRIP = Vector((0.6, -0.2, 1.42))
@@ -190,6 +207,80 @@ def attack_pose(t):
     pose_arms(grip, sdir)
 
 
+def put_body(center, roll, pitch):
+    """Turns the horse (roll onto its side, pitch nose-down) with the middle of its barrel at
+    `center`, so a fall can be posed by where the body is, not where its feet would be."""
+    x, y, z = -0.05, -math.sin(roll), math.cos(roll)         # the barrel's middle, rolled...
+    x, z = x * math.cos(pitch) + z * math.sin(pitch), -x * math.sin(pitch) + z * math.cos(pitch)  # ...and pitched
+    body.rotation_euler = (roll, pitch, 0)
+    body.location = Vector(center) - Vector((x, y, z))
+
+
+def death_pose(t, facing=0):
+    """He rolls whichever way leaves his legs pointing away from the camera: with them toward it, a
+    horse on its side seen from this high up looks like one standing."""
+    side = -1 if C.DIRECTIONS // 4 < facing < C.DIRECTIONS * 3 // 4 else 1
+    stand_pose()
+    center, roll, pitch, t_pitch, t_roll, tail_a = P.keyframes([
+        (0.0, Vector((0.0, 0.0, 1.03)), 0.0, -0.12, -0.35, 0.0, -0.3),    # the blow: thrown back
+        (0.1, Vector((0.04, 0.0, 0.98)), 0.0, 0.06, -0.45, 0.05, -0.6),
+        (0.2, Vector((0.12, 0.0, 0.80)), 0.06, 0.34, 0.05, 0.05, -0.9),   # the forelegs go
+        (0.3, Vector((0.16, 0.0, 0.62)), 0.22, 0.50, 0.50, 0.0, -1.0),    # chest in the dirt
+        (0.4, Vector((0.18, 0.03, 0.54)), 0.55, 0.38, 0.35, -0.1, -0.6),
+        (0.5, Vector((0.18, 0.08, 0.42)), 1.05, 0.18, -0.10, -0.1, -0.2),  # over it goes
+        (0.6, Vector((0.16, 0.12, 0.26)), 1.52, 0.02, -0.35, 0.0, 0.1),    # onto its side
+        (0.7, Vector((0.16, 0.12, 0.32)), 1.44, 0.0, -0.10, 0.12, 0.3),    # it bounces
+        (0.8, Vector((0.16, 0.12, 0.25)), 1.55, 0.0, 0.12, 0.0, 0.1),
+        (0.9, Vector((0.16, 0.12, 0.25)), 1.55, 0.0, 0.16, 0.0, 0.05),
+        (1.0, Vector((0.16, 0.12, 0.25)), 1.55, 0.0, 0.16, 0.0, 0.05),
+    ], t)
+    put_body((center[0], center[1] * side, center[2]), roll * side, pitch)
+    torso.rotation_euler = (t_roll * side, t_pitch, 0)
+    tail.rotation_euler = (0, tail_a, 0)
+    f_hip, f_knee, h_hip, h_knee = P.keyframes([   # hips: negative swings the leg forward
+        (0.0, -0.25, 0.5, 0.1, -0.1),
+        (0.1, -0.60, 1.5, 0.2, -0.2),
+        (0.2, -0.95, 2.3, 0.35, -0.3),             # folded right under
+        (0.3, -1.05, 2.4, 0.5, -0.5),
+        (0.4, -0.95, 2.0, 0.2, -1.0),
+        (0.5, -0.75, 1.3, -0.4, -1.1),
+        (0.6, -0.85, 0.7, -0.7, -0.6),
+        (0.7, -1.05, 0.25, 0.35, -0.15),           # a last kick
+        (0.8, -0.60, 0.8, -0.15, -0.6),
+        (0.9, -0.45, 0.6, -0.1, -0.5),
+        (1.0, -0.45, 0.6, -0.1, -0.5),
+    ], t)
+    for (s, end), (hip, knee) in legs.items():
+        off = 0.16 * s * min(1.0, 0.4 + t)          # the pairs never move quite together
+        if end == "front":
+            hip.rotation_euler = (0, f_hip + off, 0)
+            knee.rotation_euler = (0, max(f_knee - off, 0.0), 0)
+        else:
+            hip.rotation_euler = (0, h_hip - off, 0)
+            knee.rotation_euler = (0, min(h_knee - off, 0.0), 0)
+    r_hand, l_hand, grip, sdir = P.keyframes([       # hands ride with his torso; the spear is on its own
+        (0.0, Vector((0.62, -0.38, 1.60)), Vector((0.72, 0.36, 1.62)), Vector((0.62, -0.30, 1.62)), Vector((0.9, 0.05, 0.05))),
+        (0.1, Vector((0.35, -0.62, 1.88)), Vector((0.42, 0.62, 1.92)), Vector((0.80, -0.35, 1.75)), Vector((0.75, 0.25, 0.65))),
+        (0.2, Vector((0.55, -0.60, 1.90)), Vector((0.60, 0.60, 1.90)), Vector((0.95, -0.45, 1.65)), Vector((0.35, 0.5, 0.8))),
+        (0.3, Vector((0.90, -0.40, 1.60)), Vector((0.92, 0.38, 1.60)), Vector((1.00, -0.55, 1.35)), Vector((0.1, 0.8, 0.6))),
+        (0.4, Vector((0.88, -0.32, 1.50)), Vector((0.80, 0.50, 1.70)), Vector((0.94, -0.60, 0.90)), Vector((0.1, 0.95, 0.2))),
+        (0.5, Vector((0.80, -0.20, 1.55)), Vector((0.60, 0.62, 1.80)), Vector((0.94, -0.62, 0.35)), Vector((0.12, 1.0, -0.15))),
+        (0.6, Vector((0.80, -0.16, 1.72)), Vector((0.72, 0.45, 1.75)), Vector((0.94, -0.62, 0.10)), Vector((0.14, 1.0, 0.1))),
+        (0.7, Vector((0.84, -0.14, 1.78)), Vector((0.86, 0.10, 1.62)), Vector((0.94, -0.62, 0.12)), Vector((0.16, 1.0, -0.05))),
+        (0.8, Vector((0.84, -0.16, 1.80)), Vector((0.84, -0.04, 1.50)), Vector((0.94, -0.62, 0.04)), Vector((0.17, 1.0, 0.0))),
+        (1.0, Vector((0.84, -0.16, 1.80)), Vector((0.84, -0.06, 1.48)), Vector((0.94, -0.62, 0.04)), Vector((0.17, 1.0, 0.0))),
+    ], t)
+    if side < 0:
+        flip = min(t / 0.3, 1.0)                    # the spear leaves the same hand, then goes the other way
+        r_hand, l_hand = Vector((l_hand.x, -l_hand.y, l_hand.z)), Vector((r_hand.x, -r_hand.y, r_hand.z))
+        grip = Vector((grip.x, grip.y * (1.0 - 2.0 * flip), grip.z))
+        sdir = Vector((sdir.x, sdir.y * (1.0 - 2.0 * flip), sdir.z))
+    pose_arms(grip, sdir, hands=(r_hand, l_hand))
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 pose_arms(REST_GRIP, REST_DIR)
 P.render(b, "centaur")
@@ -197,4 +288,5 @@ if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "centaur_walk", 8, gallop_pose)
 P.render_anim(b, "centaur_attack", 6, attack_pose)
+P.render_anim(b, "centaur_death", 9, death_pose, span=0.9)
 print("DONE")

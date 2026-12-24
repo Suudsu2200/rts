@@ -25,7 +25,8 @@ const TYPES := {
 		"before": [[0.3, 1], [1.0, 2]],
 		"after": [[0.14, 3], [0.24, 4], [0.34, 5]]},
 }
-const CHARGE_TIME := 0.8   # s of galloping that make a charge
+const CHARGE_TIME := 0.8   # s of galloping to look like a charge (unit.gd is_charging decides one)
+const FALL_TIME := 0.8     # s a drawn death takes
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
 const STEEL := Color(0.92, 0.96, 1.0)
@@ -53,6 +54,8 @@ static func make(unit):
 	var f = new()
 	f.u = unit
 	f.spec = TYPES[unit.type_id]
+	if unit._tdef.has("death"):
+		UnitTypes.sheet_textures(unit.type_id, "death", "")  # loaded now, not in the middle of a fight
 	return f
 
 
@@ -195,8 +198,15 @@ func draw_under() -> void:
 		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Drawn over its body: the souls it has drunk, still circling.
+## Drawn over its body: the air streaming off a charge that's ready to land; the souls a
+## Souldrinker has drunk, still circling.
 func draw_over(body: Vector2) -> void:
+	if u.is_charging() and u._moved:
+		for i in 5:
+			var ph := fposmod(u._cast_clock * 3.2 + i * 0.37, 1.0)
+			var across: Vector2 = u._facing.orthogonal() * (i - 2) * 7.0 + Vector2(0.0, -4.0)
+			var from: Vector2 = body + across + u._facing * (18.0 - 52.0 * ph)
+			u.draw_line(from, from - u._facing * (10.0 + 8.0 * ph), Color(STEEL, 0.5 * sin(ph * PI)), 1.2)
 	for i in ceili(fed):
 		var strength := clampf(fed - i, 0.0, 1.0)
 		for j in 4:
@@ -225,7 +235,7 @@ func stepped(before: float, after: float) -> void:
 ## Its blow lands on `target` (called before the damage, so the target is still there).
 func struck(target) -> void:
 	blows += 1
-	heavy = run >= CHARGE_TIME if u.type_id == "centaur" else blows % 3 == 0
+	heavy = u.is_charging() if u.type_id == "centaur" else blows % 3 == 0
 	var dir: Vector2 = (target.position - u.position).normalized()
 	var armoured: bool = target.is_building or target.armor >= 1.0
 	var at: Vector2 = u.position + dir * (u.radius + 7.0) + Vector2(0.0, -3.0)
@@ -281,14 +291,17 @@ func fall() -> void:
 	match u.type_id:
 		"swordsman":
 			game.sfx.play("knight_fall", u.position)
-			game._effects.append(fallen(u, spec.foot, 0.38, 1.45, 0.0, -u._facing * 6.0, 1.5))
+			game._effects.append(fallen(u, spec.foot, 0.38, 1.45, -u._facing * 6.0, 1.5))
 			game._effects.append(spray(u.position, -u._facing, 5, STEEL, 60.0))
 		"centaur":
 			game.sfx.play("centaur_fall", u.position)
 			var slide: Vector2 = u._facing * (34.0 if run > 0.4 else 10.0)  # it goes down with all its speed on
-			game._effects.append(fallen(u, spec.foot, 0.42, 0.2, 0.42, slide, 1.6))
-			game._effects.append(plume(_feet() + slide * 0.5, u._facing, 10, 34.0, 0.9))
-			game._shake_at(u.position, 0.35)
+			game._effects.append(fallen(u, spec.foot, FALL_TIME, 0.0, slide, 2.4))
+			for crash in [[0.27, 6, 24.0], [0.53, 11, 38.0]]:  # his chest hits, then all of him
+				var dust := plume(_feet() + slide * 0.8 - Vector2(0.0, 10.0), u._facing, crash[1], crash[2], 0.9)
+				dust.t = -crash[0]
+				game._effects.append(dust)
+			game.get_tree().create_timer(0.53, false).timeout.connect(game._shake_at.bind(u.position, 0.4))
 		"souldrinker":
 			game.sfx.play("soul_fall", u.position)
 			game._effects.append(unbound(u, 2 + ceili(fed)))
@@ -318,11 +331,11 @@ static func plume(at: Vector2, dir: Vector2, count: int, reach: float, dur: floa
 	return {"kind": "plume", "pos": at, "parts": parts, "t": 0.0, "dur": dur}
 
 
-## A body going down: it topples to `lean` radians in `time` s, its legs folding under it by `fold`
-## (0..1), sliding by `slide`, lies there and fades.
-static func fallen(unit, foot: float, time: float, lean: float, fold: float, slide: Vector2, dur: float) -> Dictionary:
+## A body going down in `time` s, sliding by `slide`, that lies there and fades. A type with a drawn
+## death plays it; any other topples to `lean` radians.
+static func fallen(unit, foot: float, time: float, lean: float, slide: Vector2, dur: float) -> Dictionary:
 	return {"kind": "fallen", "pos": unit.position, "type": unit.type_id, "r": unit.radius, "facing": unit._facing,
-			"color": unit.color, "variant": unit.variant, "foot": foot, "time": time, "fold": fold, "slide": slide,
+			"color": unit.color, "variant": unit.variant, "foot": foot, "time": time, "slide": slide,
 			"lean": lean * (1.0 if slide.x >= 0.0 else -1.0), "t": 0.0, "dur": dur}
 
 
@@ -337,6 +350,8 @@ static func unbound(unit, souls: int) -> Dictionary:
 
 static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 	var t: float = e.t
+	if t < 0.0:
+		return  # not yet
 	var k: float = t / e.dur
 	match e.kind:
 		"slash":
@@ -360,8 +375,9 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 				lean -= e.lean * 0.06 * absf(sin((t - e.time) * 18.0)) * exp(-(t - e.time) * 9.0)
 			var slid: float = 1.0 - pow(1.0 - clampf(t / (e.time * 1.5), 0.0, 1.0), 2.0)
 			var foot := Vector2(0.0, e.r * e.foot)
-			c.draw_set_transform(e.pos + foot + e.slide * slid, lean, Vector2(1.0 + 0.25 * e.fold * f * f, 1.0 - e.fold * f * f))
-			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - clampf((k - 0.6) / 0.4, 0.0, 1.0)), 0.0, "", 0.0, e.variant)
+			c.draw_set_transform(e.pos + foot + e.slide * slid, lean, Vector2.ONE)
+			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)), 0.0,
+					"death" if UnitTypes.TYPES[e.type].has("death") else "", minf(f, 0.999), e.variant)
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"unbound":
 			_draw_unbound(c, e, t)

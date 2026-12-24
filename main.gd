@@ -3063,6 +3063,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("smashes all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
+	if t.has("charge_bonus"):
+		extra.append("+%d%% on the first blow of a charge" % roundi(t.charge_bonus * 100.0))
 	if t.has("impale"):
 		extra.append("each thrust runs on through %d foes behind its target" % t.impale_max)
 	if t.has("sweep"):

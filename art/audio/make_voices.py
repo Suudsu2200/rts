@@ -295,8 +295,9 @@ COMBAT = {
     "gallop": (5, 0.45, [L(gallop, 0, 1.0, 1.0, 2800)]),
     "lance_charge": (4, 0.9, [L(k5("Punch_heavy"), 0, 1.0, 0.7, 2800), L(k5("Wood_heavy"), 0, 0.8, 0.8, 3500), L(blade(3, 0.7, 0.14), 0, 0.6, 1.0, 3800), L(["fall:wood_breaking_01", "fall:wood_breaking_03", "fall:wood_breaking_04", "wood:wood_breaking_01"], 0.01, 0.4, 0.9, 3600, 150, 0.12),
                               L(rumble(88, 36, 0.13), 0, 0.9), L(["beast2:grunt_08", "beast:hurt_04", "beast:troll_03", "beast2:grunt_08"], 0.03, 0.35, 0.8, 1900), L(gallop, 0.2, 0.35, 0.95, 2300)]),
-    "centaur_fall": (3, 1.3, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.05, 0.6, 1.1, 2600), L(k5("Soft_heavy"), 0.36, 1.0, 0.65), L(k5("Punch_heavy"), 0.38, 0.9, 0.7, 2200), L(rumble(75, 36, 0.12), 0.37, 0.7),
-                              L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.44, 0.2, 0.7, 2300), L(k5("Wood_light"), 0.62, 0.35, 0.9), L(k5("Wood_light", 2), 0.74, 0.22, 1.0)]),
+    "centaur_fall": (3, 1.5, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.0, 0.45, 1.15, 2600), L(k5("Soft_heavy"), 0.27, 0.8, 0.75), L(k5("Wood_medium"), 0.28, 0.35, 0.8),
+                              L(k5("Punch_heavy"), 0.53, 1.0, 0.62, 2200), L(k5("Soft_heavy", 2), 0.54, 0.9, 0.6), L(rumble(72, 34, 0.14), 0.53, 0.8), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.58, 0.2, 0.7, 2300),
+                              L(k5("Wood_light"), 0.62, 0.4, 0.8), L(blade(3, 1.2, 0.06), 0.63, 0.2, 1.0, 3500), L(k5("Wood_light", 2), 0.74, 0.28, 0.9), L(k5("Wood_light", 3), 0.82, 0.18, 1.0), L(k5("Soft_medium"), 0.86, 0.25, 0.9)]),
     # The Souldrinker: breath, claws and something swallowed
     "soul_claw": (6, 0.3, [L(synth(S.soul_claw), 0, 0.6), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.35, 0.8, 3000, 300, 0.07), L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0.015, 0.45, 1.1, 2500, 100, 0.06), L(k5("Punch_medium"), 0, 0.8, 1.0, 3000, decay=0.07)]),
     "claw_leap": (4, 0.4, [L(["air:Swish 6", "air:Swish 3", "air:Swish 5", "air:Swish 1"], 0.02, 0.7, 0.6, 2600), L(["beast:breath", "beast2:breath_02", "beast:breath", "beast2:breath_02"], 0, 0.7, 0.7, 2300)]),
