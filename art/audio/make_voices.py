@@ -29,7 +29,7 @@ PACKS = {"imp": "kenney_impactsounds/Audio/impact", "foot": "kenney_impactsounds
          "rpg": "kenney_rpgaudio/Audio/", "beast": "80-CC0-creature-SFX/", "beast2": "80-CC0-creature-sfx-2/",
          "wood": "100-CC0-wood-metal-SFX/", "fall": "75-cc0-breaking-falling-hit-sfx/bfh1_",
          "item": "80-CC0-RPG-SFX/", "slime": "40-cc0-water-splash-slime-sfx/", "mud": "25-CC0-mud-sfx/",
-         "air": "Micro Pack - Organic Wooshes/", "bang": "25-CC0-bang-sfx/"}
+         "air": "Micro Pack - Organic Wooshes/", "bang": "25-CC0-bang-sfx/", "knife": "Micro Pack - Kitchen Knives/"}
 pack_root = None
 used = set()
 
@@ -129,22 +129,25 @@ def blade(k, speed=1.0, decay=0.12):
 CLEAN = (0, 5, 1)  # the sword recordings that are one clean strike, with no second contact after it
 
 
-def clang(speed=1.0, ring=0.25, bright=6000.0, sing=0.5):
-    """Metal on metal: one hard strike that rings. The first instant is recorded steel, cut off
-    before the blades can chatter against each other; the ring after it (`ring` s, `sing` loud) is a
-    handful of steel's own uneven overtones, spaced well apart so they don't beat against each other
-    and warble: it dies away smoothly, as one note."""
+def point(speed=1.0, decay=0.014):
+    """A steel point biting: the first instant of a strike and no ring at all. A blade that rings
+    has bounced off; one that stops short has gone in."""
+    return lambda rng, v: steel(CLEAN[v % len(CLEAN)], speed * (1.0 + 0.04 * (v // len(CLEAN))), 350, 5500, decay)
+
+
+
+def lunge(length=0.2, top=2600.0):
+    """The air torn open by a thrust: it swells and climbs all the way to the end and stops dead,
+    because the end is where the point goes in. `length` is how long before the hit it starts."""
     def make(rng, v):
-        x = steel(CLEAN[v % len(CLEAN)], speed * (1.0 + 0.04 * (v // len(CLEAN))), 250, bright, 0.032)
-        n = n_of(ring * 3.5)
-        t = taxis(n)
-        f0 = 640.0 * speed * (1.0 + 0.035 * (v - 2))
-        tail = sum(a * np.sin(2 * np.pi * f0 * k * t + rng.uniform(0, 6.28)) * np.exp(-t / (ring / (1.0 + 0.45 * j)))
-                   for j, (k, a) in enumerate(((1.0, 0.8), (2.32, 1.0), (3.87, 0.8), (5.63, 0.5), (7.71, 0.3))))
-        tail = biquad(tail, "lp", bright) * np.clip(t / 0.0015, 0, 1)
-        m = Mix(len(tail) / SR)
-        m.add(x, 0.0, 1.0)
-        m.add(tail / np.max(np.abs(tail)), 0.0, sing)
+        n = n_of(length)
+        k = taxis(n) / length
+        x = biquad(noise(rng, n), "bp", 450.0 + (top + 120.0 * v - 450.0) * k ** 1.6, q=1.3)
+        x = x / np.max(np.abs(x)) * k ** 2.2 * np.clip((1.0 - k) / 0.07, 0, 1)
+        m = Mix(length + 0.12)
+        m.buf[:n] += x
+        swish = stretch(rec("air:Swish %d" % (1 + v % 6)), 0.8)   # a real one, cresting with it
+        m.add(swish / np.max(np.abs(swish)), max(length - 0.07, 0.0), 0.6)
         return m.buf
     return make
 
@@ -316,10 +319,19 @@ COMBAT = {
                              L(blade(2, 0.95, 0.12), 0.46, 0.4, 1.0, 3500), L(blade(5, 1.1, 0.09), 0.61, 0.26, 1.0, 3500), L(blade(1, 1.2, 0.07), 0.71, 0.16, 1.0, 3500)]),
     # The Centaur: hooves, then everything at once
     "gallop": (5, 0.45, [L(gallop, 0, 1.0, 1.0, 2800)]),
-    # its attacks are steel on steel, one strike each: nothing wooden, nothing that rattles
-    "spear": (6, 0.5, [L(clang(1.0, 0.13, 6000, 0.42), 0, 1.0, 1.0, 6500), L(k5("Metal_medium"), 0, 0.35, 0.9, 5000, 200, 0.025), L(rumble(125, 62, 0.03), 0, 0.4)]),
-    "impale": (5, 0.45, [L(clang(0.8, 0.12, 4800, 0.38), 0, 1.0, 1.0, 5500), L(k5("Punch_medium"), 0, 0.4, 0.85, 2000, decay=0.05), L(rumble(105, 52, 0.035), 0, 0.4)]),
-    "lance_charge": (4, 1.0, [L(clang(0.72, 0.24, 5500, 0.6), 0, 1.0, 1.0, 6500), L(k5("Plate_heavy"), 0, 0.4, 0.7, 4000, 120, 0.09), L(k5("Punch_heavy"), 0, 0.45, 0.75, 1800, decay=0.08), L(rumble(92, 40, 0.07), 0, 0.5)]),
+    # A thrust in two halves: the air before it (lance_whoosh, started so that it ends on the hit),
+    # then purchase. The point bites, punches through plate, and grates as it drives in and is
+    # held there by the weight behind it. Everything is damped short: nothing may ring.
+    "lance_whoosh": (6, 0.34, [L(lunge(0.2, 2600), 0, 1.0, 1.0, 5000, 250)]),
+    "spear": (6, 0.36, [L(point(1.0), 0, 0.6, 1.0, 5500), L("rpg:chop", 0, 0.7, 0.8, 4200, 120, 0.05), L(k5("Punch_heavy"), 0, 0.9, 1.0, 2400, decay=0.08), L(k5("Tin_medium"), 0.004, 0.45, 0.75, 3500, 150, 0.04),
+                        L(["knife:Big Knife - Scrape 1", "knife:Big Knife - Scrape 4", "knife:Big Knife - Scrape 6", "knife:Big Knife - Scrape 7", "knife:Big Knife - Scrape 8", "knife:Big Knife - Scrape 5"], 0.012, 0.34, 0.5, 3400, 400, 0.06),
+                        L(["mud:mud_03", "mud:mud_05", "mud:mud_06", "mud:mud_08"], 0.02, 0.3, 0.9, 2200, 100, 0.05)]),
+    "impale": (5, 0.36, [L(point(0.85), 0, 0.35, 1.0, 4500), L("rpg:chop", 0, 0.6, 0.65, 3400, 100, 0.05), L(k5("Punch_medium"), 0, 0.9, 0.85, 2200, decay=0.08),
+                         L(["knife:Big Knife - Scrape 7", "knife:Big Knife - Scrape 1", "knife:Big Knife - Scrape 8", "knife:Big Knife - Scrape 4", "knife:Big Knife - Scrape 6"], 0.005, 0.38, 0.42, 2800, 300, 0.07),
+                         L(["mud:mud_08", "mud:mud_03", "mud:mud_05", "mud:mud_06"], 0.01, 0.45, 0.8, 2200, 100, 0.06)]),
+    "lance_charge": (4, 0.7, [L(point(0.8, 0.02), 0, 1.0, 1.0, 5000), L("rpg:chop", 0, 0.9, 0.7, 4500, 90, 0.07), L(k5("Punch_heavy"), 0, 0.85, 0.75, 2600), L(k5("Plate_heavy"), 0.003, 0.5, 0.7, 3200, 120, 0.05), L(rumble(92, 38, 0.09), 0, 0.5),
+                              L(["knife:Big Knife - Scrape 4", "knife:Big Knife - Scrape 7", "knife:Big Knife - Scrape 8", "knife:Big Knife - Scrape 1"], 0.02, 0.65, 0.45, 3600, 350, 0.11),
+                              L(["mud:mud_05", "mud:mud_03", "mud:mud_08", "mud:mud_06"], 0.03, 0.35, 0.7, 2000, 80, 0.08)]),
     "centaur_fall": (3, 1.5, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.0, 0.45, 1.15, 2600), L(k5("Soft_heavy"), 0.27, 0.8, 0.75), L(k5("Wood_medium"), 0.28, 0.35, 0.8),
                               L(k5("Punch_heavy"), 0.53, 1.0, 0.62, 2200), L(k5("Soft_heavy", 2), 0.54, 0.9, 0.6), L(rumble(72, 34, 0.14), 0.53, 0.8), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.58, 0.2, 0.7, 2300),
                               L(k5("Wood_light"), 0.62, 0.4, 0.8), L(blade(3, 1.2, 0.06), 0.63, 0.2, 1.0, 3500), L(k5("Wood_light", 2), 0.74, 0.28, 0.9), L(k5("Wood_light", 3), 0.82, 0.18, 1.0), L(k5("Soft_medium"), 0.86, 0.25, 0.9)]),

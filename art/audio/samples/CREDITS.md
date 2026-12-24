@@ -19,3 +19,4 @@ https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds:
 - `mud`: "25 CC0 mud sfx", from OpenGameArt
 - `bang`: "25 CC0 bang / firework SFX", from OpenGameArt
 - `air`: "Micro Pack - Organic Wooshes" by Ben Burnes (abstractionmusic.com)
+- `knife`: "Micro Pack - Kitchen Knives" by Ben Burnes (abstractionmusic.com)

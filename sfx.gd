@@ -56,7 +56,8 @@ const SOUNDS := {
 	"shield_block": [4, -14.0, 1200.0, 1.08],    # a blow caught on his shield
 	"knight_fall": [4, -8.0, 1600.0, 1.05],      # he goes down, plate and all
 	"gallop": [4, -14.0, 1300.0, 1.06],          # one stride of a Centaur's hooves
-	"lance_charge": [3, -2.0, 1900.0, 1.05],     # a charge going home
+	"lance_whoosh": [4, -9.0, 1400.0, 1.05],     # the air before a Centaur's thrust
+	"lance_charge": [3, -3.0, 1900.0, 1.05],     # a charge going home
 	"centaur_fall": [3, -7.0, 1700.0, 1.05],
 	"claw_leap": [4, -14.0, 1200.0, 1.08],       # a Souldrinker springs
 	"soul_feed": [3, -9.0, 1400.0, 1.03],        # a soul goes down

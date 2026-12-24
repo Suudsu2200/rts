@@ -27,6 +27,7 @@ const TYPES := {
 }
 const CHARGE_TIME := 0.8   # s of galloping to look like a charge (unit.gd is_charging decides one)
 const FALL_TIME := 0.8     # s a drawn death takes
+const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
 const STEEL := Color(0.92, 0.96, 1.0)
@@ -91,7 +92,15 @@ func tick(delta: float) -> void:
 		if _heard():
 			u.game.sfx.play("soul_feed", u.position, 1.0 - 0.06 * fed)  # deeper the fuller it is
 	_p = _drawn_back()
-	if _p < 0.0:
+	if u.type_id == "centaur":  # timed to the hit itself, galloping in or standing
+		var wait := _until_blow()
+		if wait > WHOOSH_TIME * 1.5:
+			_swung = false
+		elif wait <= WHOOSH_TIME and not _swung:
+			_swung = true
+			if _heard():
+				u.game.sfx.play("lance_whoosh", u.position, 0.88 if u.is_charging() else 1.0)
+	elif _p < 0.0:
 		_swung = false
 	elif _p > 0.55 and not _swung:
 		_swung = true
@@ -102,18 +111,25 @@ func tick(delta: float) -> void:
 				u.game.sfx.play("claw_leap", u.position)
 
 
+## Seconds until its next blow could land: the rest of its cooldown, or the ground still to cover if
+## that takes longer. INF if it isn't on its way to one.
+func _until_blow() -> float:
+	if not u.game.is_valid_target(u.target):
+		return INF
+	var gap: float = u.gap_to(u.target) - u.attack_range
+	if gap <= 0.0:
+		return u._cooldown
+	if not u._moved or u._facing.dot(u.target.position - u.position) <= 0.0:
+		return INF
+	return maxf(u._cooldown, gap / maxf(u._speed, 1.0))
+
+
 ## How far it has drawn back for the blow that's coming, 0..1, or -1 if none is.
 func _drawn_back() -> float:
-	if not u.game.is_valid_target(u.target):
+	var wait := _until_blow()
+	if wait == INF:
 		return -1.0
-	var gap: float = u.gap_to(u.target) - u.attack_range
-	var wait: float = u._cooldown
-	var lead: float = spec.lead
-	if gap > 0.0:
-		lead = spec.run_lead
-		if not u._moved or u._facing.dot(u.target.position - u.position) <= 0.0:
-			return -1.0
-		wait = maxf(wait, gap / maxf(u._speed, 1.0))
+	var lead: float = spec.run_lead if u.gap_to(u.target) > u.attack_range else spec.lead
 	return 1.0 - wait / lead if wait < lead else -1.0
 
 
