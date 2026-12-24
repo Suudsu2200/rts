@@ -90,7 +90,7 @@ const TYPES := {
 	## aura: drawn with arcane energy swirling around it. building_bonus: extra damage to
 	## structures, as a fraction (3.0 = +300%). phasing: walks through other units and they
 	## through it (terrain and buildings still block it).
-	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon summoned by the Forbidden Rite. Slow, all but unstoppable; every blow smashes the ground around its foe.",
+	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon, summoned when three Hellpriests sworn to the Infernal Pact give their lives. Slow, all but unstoppable; every blow smashes the ground around its foe.",
 		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 58, "sight": 300,
 		"smash": 48.0, "aura": true, "building_bonus": 3.0, "phasing": true,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
