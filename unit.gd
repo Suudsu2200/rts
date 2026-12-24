@@ -1566,22 +1566,20 @@ func _draw_blessings(body: Vector2) -> void:
 			draw_circle(body + Vector2(x, radius * 0.4 - age * radius * 2.4), 1.4 * (1.0 - age) + 0.5, Color(kind[1], 0.85 * sin(age * PI)))
 
 
-## The Baloth's aura: bands of arcane fire wheeling round it at different heights and tilts,
-## sparks streaming up off them, and a dark glow on the ground beneath.
+## The Baloth's aura: a band of arcane fire wheeling round its feet, sparks streaming up off it,
+## and a dark glow on the ground beneath.
 func _draw_aura(body: Vector2) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	var c := UnitTypes.RITE_COLOR
 	draw_set_transform(Vector2(0.0, radius * 0.4), 0.0, Vector2(1.0, 0.42))
 	draw_circle(Vector2.ZERO, radius * 1.6, Color(0.25, 0.0, 0.35, 0.22))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for k in 3:
-		var spin := now * (1.3 + 0.4 * k) * (1.0 if k % 2 == 0 else -1.0) + k * 2.1
-		var h := body + Vector2(0.0, -radius * (0.6 + 0.75 * k))
-		draw_set_transform(h, 0.15 * sin(now * 0.7 + k), Vector2(1.0, 0.35))
-		var r := radius * (1.25 - 0.18 * k)
-		draw_arc(Vector2.ZERO, r, spin, spin + 2.2, 18, Color(c, 0.75), 2.2)
-		draw_arc(Vector2.ZERO, r, spin + PI, spin + PI + 1.2, 12, Color(c.lightened(0.4), 0.55), 1.4)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(body + Vector2(0.0, radius * 0.9), 0.0, Vector2(1.0, 0.42))
+	for k in 2:
+		var spin := now * 1.3 + k * PI
+		draw_arc(Vector2.ZERO, radius * 1.9, spin, spin + 1.7, 18, Color(c, 0.55), 1.8)
+		draw_arc(Vector2.ZERO, radius * 1.55, -spin, -spin + 1.0, 12, Color(c.lightened(0.4), 0.35), 1.2)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for k in 6:
 		var age := fposmod(now * 0.6 + k / 6.0 + _hover_phase, 1.0)
 		var ang := k * 1.9 + _hover_phase + now * 0.8

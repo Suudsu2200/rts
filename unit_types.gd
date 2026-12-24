@@ -86,19 +86,22 @@ const TYPES := {
 		"cost": 125, "time": 26.0, "supply": 2, "key": "H"},
 	## The most powerful thing on the field, and the only unit nobody trains: three Mages who
 	## know the Forbidden Rite give their lives to call it up (main.gd start_rite). A towering
-	## cloaked demon wreathed in arcane fire. Slow, but each blow is a smash: the strike lands
-	## on its target and every ground foe within smash px of it takes the full damage too.
+	## horned demon in black iron, fire in its eyes and the void behind its ribs. Slow, but its
+	## claws tear the air itself open: every ground foe within smash px of the one it strikes takes
+	## the full damage too. attack2: the same blow with its other claw. How it moves and sounds is
+	## in unit_feel.gd, the rips it leaves in baloth_fx.gd.
 	## aura: drawn with arcane energy swirling around it. building_bonus: extra damage to
 	## structures, as a fraction (3.0 = +300%). phasing: walks through other units and they
 	## through it (terrain and buildings still block it).
-	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon, summoned when three Hellpriests sworn to the Infernal Pact give their lives. Slow, all but unstoppable; every blow smashes the ground around its foe.",
+	"baloth": {"race": "abyssal", "name": "Baloth", "desc": "A towering demon, summoned when three Hellpriests sworn to the Infernal Pact give their lives. Slow, all but unstoppable; its claws rip open the void itself, rending every foe around the one it strikes.",
 		"hp": 800, "armor": 3, "damage": 32, "cooldown": 2.0, "range": 26, "speed": 58, "sight": 300,
 		"smash": 48.0, "aura": true, "building_bonus": 3.0, "phasing": true,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.5, 1],
 		"sprite": "baloth", "sprite_scale": 1.2, "frame_px": 256,
 		"walk": "baloth_walk", "walk_frames": 8, "walk_stride": 1.15,
-		"attack": "baloth_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
-		"attack_sound": "baloth_smash",
+		"attack": "baloth_attack", "attack_frames": 9, "attack_time": 1.0, "attack_hit": 0.45,
+		"attack2": "baloth_attack2", "attack2_frames": 9, "death": "baloth_death", "death_frames": 9,
+		"attack_sound": "baloth_rend",
 		"cost": 375, "time": 5.0, "supply": 6, "key": ""},
 
 	# --- The Faedrel (docs/faedrel.md) ------------------------------------------------------

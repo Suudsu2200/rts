@@ -152,6 +152,39 @@ def lunge(length=0.2, top=2600.0):
     return make
 
 
+def rip(length=0.2):
+    """Something tough torn along its length: a run of tiny snaps, quick at first and slower as it
+    parts, over real cloth and a dragged knife."""
+    def make(rng, v):
+        m = Mix(length + 0.2)
+        at = 0.0
+        while at < length:
+            k = at / length
+            n = n_of(0.012)
+            snap = biquad(noise(rng, n), "bp", rng.uniform(900, 2600) * (1.0 - 0.45 * k), q=1.2) * env(n, 0.003, 0.0003)
+            m.add(snap / np.max(np.abs(snap)), at, rng.uniform(0.35, 1.0) * (1.0 - 0.6 * k))
+            at += rng.uniform(0.003, 0.007) * (1.0 + 1.6 * k)
+        cloth = stretch(rec("rpg:cloth%d" % (1 + v % 3)), 1.3)
+        m.add(cloth / np.max(np.abs(cloth)), 0.0, 0.6)
+        scrape = stretch(rec("knife:Big Knife - Scrape %d" % (4 + v % 5)), 0.6)
+        m.add(scrape * env(len(scrape), 0.09, 0.0003) / np.max(np.abs(scrape)), 0.0, 0.5)
+        return m.buf
+    return make
+
+
+def indraw(length=0.6):
+    """Air pulled into a hole: a breath run backwards, swelling until it's cut off."""
+    def make(rng, v):
+        n = n_of(length)
+        k = taxis(n) / length
+        gust = stretch(rec(("beast:breath", "beast2:breath_02")[v % 2]), 0.5)[::-1]
+        gust = np.resize(gust[-n:] if len(gust) >= n else np.pad(gust, (n - len(gust), 0)), n)
+        air = biquad(noise(rng, n), "bp", 260.0 + 500.0 * k ** 2, q=2.0)
+        x = 0.7 * gust / np.max(np.abs(gust)) + air / np.max(np.abs(air))
+        return x * k ** 1.8 * np.clip((1.0 - k) / 0.04, 0, 1)
+    return make
+
+
 def synth(fn):
     return lambda rng, v: fn(rng, v)
 
@@ -313,7 +346,17 @@ COMBAT = {
     "treant_fall": (2, 2.0, [L(["rpg:creak2", "rpg:creak1"], 0, 0.45, 0.42, 1800), L(["wood:wood_misc_09", "wood:wood_misc_07"], 0.05, 0.4, 0.5, 1400), L(["fall:wood_breaking_03", "fall:wood_breaking_01"], 0.4, 0.55, 0.75, 3500, 200, 0.08),
                              L(["wood:wood_slam_02", "wood:wood_close_01"], 0.75, 0.9, 0.6, 3800, 80, 0.1), L(["imp:Wood_heavy_001", "imp:Wood_heavy_003"], 0.75, 1.0, 0.6, 3000, decay=0.16), L(["imp:Punch_heavy_001", "imp:Punch_heavy_003"], 0.75, 0.8, 0.6, 2500), L(rumble(76, 28, 0.24), 0.75, 1.0),
                              L(["foot:grass_001", "foot:grass_003"], 0.78, 0.4, 0.4, 3000, 250), L(["foot:grass_002", "foot:grass_004"], 0.98, 0.22, 0.4, 2800, 250)]),
-    "baloth_smash": (5, 0.55, [L(k5("Punch_heavy"), 0, 1.0, 0.7, 2500), L(k5("Mining"), 0, 0.5, 0.7, 2500), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03", "fall:rock_falling_04", "fall:rock_falling_05"], 0.03, 0.35, 0.8, 2800, 150, 0.15), L(rumble(75, 32, 0.12), 0, 0.8)]),
+    # The Baloth. The air goes first (baloth_swipe, started so that it ends on the hit), then claws
+    # through meat and mail, and behind that the ripping of something that isn't cloth. The rips
+    # draw breath while they hang open and shut with a thump (at baloth_fx.gd SHUT).
+    "baloth_swipe": (4, 0.4, [L(lunge(0.28, 1500), 0, 1.0, 1.0, 3200, 90), L(["air:Swish 6", "air:Swish 3", "air:Swish 5", "air:Swish 1"], 0.1, 0.45, 0.5, 1800)]),
+    "baloth_rend": (5, 0.9, [L(k5("Punch_heavy"), 0, 1.0, 0.72, 2600, decay=0.12), L("rpg:chop", 0, 0.65, 0.62, 3800, 90, 0.06), L(["mud:mud_05", "mud:mud_08", "mud:mud_03", "mud:mud_10", "mud:mud_06"], 0.004, 0.55, 0.7, 2400, 90, 0.09),
+                             L(rip(0.22), 0.0, 0.95, 1.0, 4800, 300), L(rumble(84, 36, 0.1), 0, 0.5),
+                             L(indraw(0.48), 0.12, 0.5, 1.0, 1900, 90), L(k5("Soft_heavy"), 0.6, 0.42, 0.6, 1500, decay=0.1), L(rumble(62, 36, 0.06), 0.6, 0.4)]),
+    "baloth_step": (5, 0.4, [L(k5("Soft_heavy"), 0, 0.8, 0.75, 2000, 70), L(k5("Punch_medium"), 0, 0.4, 0.6, 2000, 90, 0.08), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.01, 0.5, 0.55, 2600, 200, 0.12)]),
+    # Its death: one roar, dragged down and in as the rift takes it, then the clap of air after it.
+    "baloth_fall": (2, 2.1, [L(["beast2:roar_05", "beast2:roar_06"], 0, 0.95, 0.55, 2400), L(k5("Punch_heavy"), 0, 0.5, 0.65, 2200), L(["imp:Soft_heavy_001", "imp:Soft_heavy_003"], 0.42, 0.8, 0.55, 1800),
+                             L(indraw(0.85), 0.34, 0.75, 1.0, 2300, 60), L(["imp:Punch_heavy_002", "imp:Punch_heavy_004"], 1.19, 1.0, 0.5, 2200), L(["bang:cannon_01", "bang:cannon_03"], 1.19, 0.6, 0.6, 1500), L(rumble(70, 26, 0.26), 1.19, 1.0)]),
     # The Swordsman: weight under the steel, and armour that never stops talking
     "blade_swing": (5, 0.24, [L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5"], 0, 1.0, 0.95, 3800, 250, 0.12)]),
     "sword_heavy": (5, 0.7, [L(blade(0, 0.62, 0.2), 0, 0.8, 1.0, 3800), L(k5("Plate_heavy"), 0, 0.7, 0.85, 3500), L(k5("Punch_heavy"), 0, 0.9, 0.95, 2500), L(rumble(95, 45, 0.07), 0, 0.6)]),

@@ -311,6 +311,7 @@ def shoot(b, size):
 
 
 def _write(name, color, share, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
     team, flash = color.copy(), color.copy()
     team[..., 3] *= share
     flash[..., :3] = 1.0

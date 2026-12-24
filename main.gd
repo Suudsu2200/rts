@@ -14,6 +14,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const Sfx = preload("res://sfx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
+const BalothFx = preload("res://baloth_fx.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -2044,8 +2045,8 @@ func on_unit_fired(u, _target) -> void:
 				"t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
 
-## A Baloth's blow lands at `at`: every other ground foe within its smash radius takes the
-## full damage too, and the ground splits in a ring of arcane fire. Returns the kills.
+## A Baloth's claws tear through `at`: every other ground foe within its smash radius takes the
+## full damage too. (unit_feel.gd draws the rips they leave in the air.) Returns the kills.
 func smash(u, at: Vector2, struck) -> int:
 	var info: Dictionary = UnitTypes.get_type(u.type_id)
 	var kills := 0
@@ -2053,13 +2054,12 @@ func smash(u, at: Vector2, struck) -> int:
 		if o == struck or o.player_id == u.player_id or o.dead or o.flying:
 			continue
 		if o.position.distance_to(at) <= info.smash + o.radius:
+			o.hitstop((o.position - u.position).normalized() * 11.0)
 			o.take_damage(u.attack_damage(o), u.player_id)
 			if o.dead:
 				kills += 1
-	if u.player_id == HUMAN or is_visible_at(at):
-		_effects.append({"kind": "smash", "pos": at, "radius": info.smash, "color": UnitTypes.RITE_COLOR, "t": 0.0, "dur": 0.6})
-		_add_sparks(at, UnitTypes.RITE_COLOR, 12, 0.55, 70.0)
-		_add_debris(at, Color(0.35, 0.3, 0.25), 9.0)
+	if is_instance_valid(struck) and not struck.is_building:
+		struck.hitstop((at - u.position).normalized() * 13.0)
 	return kills
 
 
@@ -3065,7 +3065,7 @@ func _unit_stats_text(t: Dictionary) -> String:
 	if t.get("building_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs structures" % roundi(t.building_bonus * 100.0))
 	if t.has("smash"):
-		extra.append("smashes all foes within %d" % int(t.smash))
+		extra.append("rends all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
 	if t.has("charge_bonus"):
@@ -4423,15 +4423,8 @@ func _draw_overlay_now() -> void:
 				TreefolkFx.draw(overlay, e)
 			"slash", "spray", "plume", "fallen", "unbound":
 				UnitFeel.draw_fx(overlay, e)
-			"smash":  # the ground splits: a dark ring bursting outward with cracks of arcane fire
-				var r: float = e.radius * lerpf(0.3, 1.15, sqrt(k))
-				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))
-				overlay.draw_circle(Vector2.ZERO, r, Color(0.1, 0.0, 0.15, 0.35 * (1.0 - k)))
-				overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(e.color, 0.9 * (1.0 - k)), 3.0)
-				for i in 7:
-					var a := i * TAU / 7.0 + 0.4
-					overlay.draw_line(Vector2.from_angle(a) * 6.0, Vector2.from_angle(a + 0.15) * e.radius * 0.9, Color(e.color.lightened(0.4), 0.8 * (1.0 - k)), 2.0)
-				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"tears", "devoured":
+				BalothFx.draw(overlay, e)
 			"summon":  # the Baloth rises: a blinding column and a shockwave
 				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
 				overlay.draw_arc(Vector2.ZERO, lerpf(10.0, 140.0, sqrt(k)), 0.0, TAU, 48, Color(e.color, 1.0 - k), 4.0)

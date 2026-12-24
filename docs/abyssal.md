@@ -74,7 +74,7 @@ Goblin Warren ── Gnawer ×3
 | Infernal Engine | `engine` | 300 | 4 | 230 | 60 / 5.2 s, range 130 to 460 | Armor 1, speed 46. Can't shoot anything nearer than 130: unanchored and ordered onto a foe that close, it backs off first (a faint ember ring shows the dead zone when selected). Shoots only anchored (E: 1.5 s to dig in, +2 armor, can't move; 1.2 s to pack up). Its fireball flies 1.9 s and comes down where the target stood: 60 to 30 damage across 55 px, +50% to buildings, then hellfire for 4 s (radius 42) that burns foes 9 a second. Can't hit flyers; needs sight of a target up a cliff |
 | Broodmother | `broodmother` | 225 | 4 | 360 | 16 / 2.0 s, range 140 | Armor 1, slow. Its spit festers 4 s: anything dying festering (but a Spiderling) bursts into two Spiderlings |
 | Spiderling | `broodling` | n/a | 0 | 22 | 4 / 0.7 s melee | Lives 12 s |
-| Baloth | `baloth` | n/a | 6 | 800 | 32 AoE | From the Rite: three Hellpriests channel 5 s and die |
+| Baloth | `baloth` | n/a | 6 | 800 | 32 AoE | From the Rite: three Hellpriests channel 5 s and die. Rakes with one claw, then the other, leaving rips in the air that gape on the void for half a second; every ground foe within 48 px of its target takes the full 32. (The rips are only drawn: the damage is all in the blow.) Killed, it is dragged into the rift in its own chest |
 
 **Timed life** (Spiderlings) shows as a violet ring at the unit's feet that drains away and flickers in its
 last 3 s. A unit festering with ichor wears a pulsing green web. When it runs out, the unit crumbles to dust. That doesn't count as a kill.

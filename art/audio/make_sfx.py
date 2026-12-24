@@ -528,26 +528,6 @@ def fire_hit(rng, v):
     return reverb(m.buf, rng, 0.25, 0.06, bright=5000)
 
 
-def baloth_smash(rng, v):
-    """The Baloth's fists hit the ground: a huge low thud with a cracking snap on top, stone
-    grinding apart, and an arcane crackle running out through the cracks. Short tail."""
-    m = Mix(0.6)
-    n = n_of(0.35)
-    m.add(drive(osc(glide(95 - 6 * v, 32, 0.05, n), n) * env(n, 0.12, 0.0), 4.0), 0.0, 1.0)   # thud
-    m.add(drive(osc(glide(210, 80, 0.015, n), n) * env(n, 0.03, 0.0), 2.5), 0.0, 0.5)         # punch
-    nc = n_of(0.012)
-    m.add(biquad(noise(rng, nc) * env(nc, 0.003, 0.0), "bp", 2200, q=1.0), 0.0, 0.9)        # snap
-    ng = n_of(0.3)
-    tg = taxis(ng)
-    grind = biquad(noise(rng, ng), "bp", 300 + 500 * np.exp(-tg / 0.1), q=1.5) * np.clip(tg / 0.01, 0, 1) * np.exp(-tg / 0.1)
-    m.add(drive(grind * 3.0, 2.0), 0.01, 0.45)
-    nz = n_of(0.2)
-    zap = fm(glide(900 + 60 * v, 200, 0.05, nz), 1.41, 4.0, nz, 0.05) * env(nz, 0.06, 0.005)
-    m.add(zap, 0.03, 0.18)
-    crackle(rng, m, 6, 0.03, 0.25, 0.3)
-    return reverb(m.buf, rng, 0.45, 0.12, bright=2500)
-
-
 def rite_summon(rng, v):
     """The Rite completes and the Baloth rises: a deep boom under a dissonant swell of voices
     (a tritone, beating), falling into a growl, with glassy shards scattering."""
@@ -1170,7 +1150,6 @@ SOUNDS = {
     "fire_hit": (fire_hit, 6, 0.38),
     "screech": (screech, 4, 0.6),
     "blink": (blink, 3, 0.55),
-    "baloth_smash": (baloth_smash, 5, 0.4),
     "rite_summon": (rite_summon, 2, 1.6),
     "squelch": (squelch, 5, 0.2),
     "wolf_bite": (wolf_bite, 6, 0.25),
@@ -1222,7 +1201,7 @@ def save(path, x):
 # These are layered up from recordings by make_voices.py, which uses the versions here as one
 # ingredient. A full run here leaves them alone.
 LAYERED = {"bow", "arrow_hit", "pick", "death", "wolf_bite", "squelch", "thorn_hit", "thorn_throw", "treant_smash",
-           "baloth_smash", "entangle", "root", "brood_spit", "brood_hit", "collapse", "soul_claw", "spear", "impale"}
+           "entangle", "root", "brood_spit", "brood_hit", "collapse", "soul_claw", "spear", "impale"}
 
 
 def main():

@@ -32,7 +32,10 @@ const SOUNDS := {
 	"fire_hit": [5, -11.0, 1300.0, 1.08],        # the fire gob bursts on its target
 	"screech": [3, -9.0, 2600.0, 1.05],
 	"blink": [3, -9.0, 2400.0, 1.04],             # a Dimensional Blink lands          # a Gryphon's Battle Screech
-	"baloth_smash": [3, -6.0, 1800.0, 1.06],     # the Baloth's fists hit the ground
+	"baloth_swipe": [3, -10.0, 1500.0, 1.05],    # the air before a Baloth's claws
+	"baloth_rend": [3, -5.0, 1900.0, 1.05],      # they tear through, and the rips they leave snap shut
+	"baloth_step": [4, -16.0, 1200.0, 1.06],     # its tread
+	"baloth_fall": [2, -4.0, 2400.0, 1.02],      # it dies: a roar, dragged into the rift in its chest
 	"rite_summon": [2, -4.0, 2400.0, 1.0],       # a Baloth rises from the Forbidden Rite
 	# The Faedrel
 	"squelch": [5, -15.0, 1100.0, 1.08],         # a Mycolid's cap-butt (mining or fighting)
