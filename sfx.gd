@@ -37,7 +37,7 @@ const SOUNDS := {
 	# The Faedrel
 	"squelch": [5, -15.0, 1100.0, 1.08],         # a Mycolid's cap-butt (mining or fighting)
 	"wolf_bite": [6, -10.0, 1500.0, 1.08],       # a Dire Wolf bites
-	"spear": [6, -7.0, 1400.0, 1.07],           # a Centaur's spear thrust
+	"spear": [6, -6.0, 1400.0, 1.07],           # a Centaur's spear thrust
 	"impale": [5, -7.5, 1500.0, 1.08],           # a Centaur's spear runs on through
 	"thorn_throw": [5, -11.0, 1400.0, 1.07],     # a Dryad flings a thorn spear
 	"thorn_hit": [5, -13.0, 1300.0, 1.08],       # the thorn lands
@@ -56,7 +56,7 @@ const SOUNDS := {
 	"shield_block": [4, -14.0, 1200.0, 1.08],    # a blow caught on his shield
 	"knight_fall": [4, -8.0, 1600.0, 1.05],      # he goes down, plate and all
 	"gallop": [4, -14.0, 1300.0, 1.06],          # one stride of a Centaur's hooves
-	"lance_charge": [3, -4.0, 1900.0, 1.05],     # a charge going home
+	"lance_charge": [3, -2.0, 1900.0, 1.05],     # a charge going home
 	"centaur_fall": [3, -7.0, 1700.0, 1.05],
 	"claw_leap": [4, -14.0, 1200.0, 1.08],       # a Souldrinker springs
 	"soul_feed": [3, -9.0, 1400.0, 1.03],        # a soul goes down

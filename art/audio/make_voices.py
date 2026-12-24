@@ -126,6 +126,29 @@ def blade(k, speed=1.0, decay=0.12):
     return lambda rng, v: steel(k + v, speed, 200, 4500, decay)
 
 
+CLEAN = (0, 5, 1)  # the sword recordings that are one clean strike, with no second contact after it
+
+
+def clang(speed=1.0, ring=0.25, bright=6000.0, sing=0.5):
+    """Metal on metal: one hard strike that rings. The first instant is recorded steel, cut off
+    before the blades can chatter against each other; the ring after it (`ring` s, `sing` loud) is a
+    handful of steel's own uneven overtones, spaced well apart so they don't beat against each other
+    and warble: it dies away smoothly, as one note."""
+    def make(rng, v):
+        x = steel(CLEAN[v % len(CLEAN)], speed * (1.0 + 0.04 * (v // len(CLEAN))), 250, bright, 0.032)
+        n = n_of(ring * 3.5)
+        t = taxis(n)
+        f0 = 640.0 * speed * (1.0 + 0.035 * (v - 2))
+        tail = sum(a * np.sin(2 * np.pi * f0 * k * t + rng.uniform(0, 6.28)) * np.exp(-t / (ring / (1.0 + 0.45 * j)))
+                   for j, (k, a) in enumerate(((1.0, 0.8), (2.32, 1.0), (3.87, 0.8), (5.63, 0.5), (7.71, 0.3))))
+        tail = biquad(tail, "lp", bright) * np.clip(t / 0.0015, 0, 1)
+        m = Mix(len(tail) / SR)
+        m.add(x, 0.0, 1.0)
+        m.add(tail / np.max(np.abs(tail)), 0.0, sing)
+        return m.buf
+    return make
+
+
 def synth(fn):
     return lambda rng, v: fn(rng, v)
 
@@ -293,8 +316,10 @@ COMBAT = {
                              L(blade(2, 0.95, 0.12), 0.46, 0.4, 1.0, 3500), L(blade(5, 1.1, 0.09), 0.61, 0.26, 1.0, 3500), L(blade(1, 1.2, 0.07), 0.71, 0.16, 1.0, 3500)]),
     # The Centaur: hooves, then everything at once
     "gallop": (5, 0.45, [L(gallop, 0, 1.0, 1.0, 2800)]),
-    "lance_charge": (4, 0.9, [L(k5("Punch_heavy"), 0, 1.0, 0.7, 2800), L(k5("Wood_heavy"), 0, 0.8, 0.8, 3500), L(blade(3, 0.7, 0.14), 0, 0.6, 1.0, 3800), L(["fall:wood_breaking_01", "fall:wood_breaking_03", "fall:wood_breaking_04", "wood:wood_breaking_01"], 0.01, 0.4, 0.9, 3600, 150, 0.12),
-                              L(rumble(88, 36, 0.13), 0, 0.9), L(["beast2:grunt_08", "beast:hurt_04", "beast:troll_03", "beast2:grunt_08"], 0.03, 0.35, 0.8, 1900), L(gallop, 0.2, 0.35, 0.95, 2300)]),
+    # its attacks are steel on steel, one strike each: nothing wooden, nothing that rattles
+    "spear": (6, 0.5, [L(clang(1.0, 0.13, 6000, 0.42), 0, 1.0, 1.0, 6500), L(k5("Metal_medium"), 0, 0.35, 0.9, 5000, 200, 0.025), L(rumble(125, 62, 0.03), 0, 0.4)]),
+    "impale": (5, 0.45, [L(clang(0.8, 0.12, 4800, 0.38), 0, 1.0, 1.0, 5500), L(k5("Punch_medium"), 0, 0.4, 0.85, 2000, decay=0.05), L(rumble(105, 52, 0.035), 0, 0.4)]),
+    "lance_charge": (4, 1.0, [L(clang(0.72, 0.24, 5500, 0.6), 0, 1.0, 1.0, 6500), L(k5("Plate_heavy"), 0, 0.4, 0.7, 4000, 120, 0.09), L(k5("Punch_heavy"), 0, 0.45, 0.75, 1800, decay=0.08), L(rumble(92, 40, 0.07), 0, 0.5)]),
     "centaur_fall": (3, 1.5, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.0, 0.45, 1.15, 2600), L(k5("Soft_heavy"), 0.27, 0.8, 0.75), L(k5("Wood_medium"), 0.28, 0.35, 0.8),
                               L(k5("Punch_heavy"), 0.53, 1.0, 0.62, 2200), L(k5("Soft_heavy", 2), 0.54, 0.9, 0.6), L(rumble(72, 34, 0.14), 0.53, 0.8), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.58, 0.2, 0.7, 2300),
                               L(k5("Wood_light"), 0.62, 0.4, 0.8), L(blade(3, 1.2, 0.06), 0.63, 0.2, 1.0, 3500), L(k5("Wood_light", 2), 0.74, 0.28, 0.9), L(k5("Wood_light", 3), 0.82, 0.18, 1.0), L(k5("Soft_medium"), 0.86, 0.25, 0.9)]),
