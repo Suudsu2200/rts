@@ -130,6 +130,15 @@ def synth(fn):
     return lambda rng, v: fn(rng, v)
 
 
+def gallop(rng, v):
+    """One stride at the gallop: two quick beats and a heavy one."""
+    m = Mix(0.5)
+    for k, (at, g) in enumerate(((0.0, 0.6), (0.095, 0.75), (0.19, 1.0))):
+        m.add(stretch(rec("foot:grass_00%d" % ((k + v) % 5)), 0.6), at + rng.uniform(0, 0.008), 0.5 * g)
+        m.add(stretch(rec("imp:Soft_heavy_00%d" % ((k + 2 * v) % 5)), 1.15), at, g)
+    return m.buf
+
+
 def clops(key, count, gap, speed=1.0):
     """Hooves."""
     def make(rng, v):
@@ -275,6 +284,25 @@ COMBAT = {
     "treant_fall": (2, 2.2, [L(["rpg:creak2", "rpg:creak1"], 0, 0.55, 0.4, 2000), L(["wood:wood_misc_09", "wood:wood_misc_07"], 0.1, 0.5, 0.45, 1600), L(["wood:wood_cracking_04", "wood:wood_cracking_02"], 0.3, 0.35, 0.7, 3500), L(["wood:wood_cracking_02", "wood:wood_cracking_04"], 0.5, 0.4, 0.6, 3500),
                              L(["imp:Wood_heavy_001", "imp:Wood_heavy_003"], 0.75, 1.0, 0.5, 3000), L(["imp:Punch_heavy_001", "imp:Punch_heavy_003"], 0.75, 0.8, 0.6, 2500), L(rumble(70, 28, 0.25), 0.75, 1.0), L(["fall:wood_falling_01", "fall:wood_falling_02"], 0.77, 0.55, 0.65, 3500), L(["foot:grass_001", "foot:grass_003"], 1.0, 0.3, 0.45, 3500, 250)]),
     "baloth_smash": (5, 0.55, [L(k5("Punch_heavy"), 0, 1.0, 0.7, 2500), L(k5("Mining"), 0, 0.5, 0.7, 2500), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03", "fall:rock_falling_04", "fall:rock_falling_05"], 0.03, 0.35, 0.8, 2800, 150, 0.15), L(rumble(75, 32, 0.12), 0, 0.8)]),
+    # The Swordsman: weight under the steel, and armour that never stops talking
+    "blade_swing": (5, 0.24, [L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5"], 0, 1.0, 0.95, 3800, 250, 0.12)]),
+    "sword_heavy": (5, 0.7, [L(blade(0, 0.62, 0.2), 0, 0.8, 1.0, 3800), L(k5("Plate_heavy"), 0, 0.7, 0.85, 3500), L(k5("Punch_heavy"), 0, 0.9, 0.95, 2500), L(rumble(95, 45, 0.07), 0, 0.6)]),
+    "plate_step": (5, 0.2, [L(k5("Soft_medium"), 0, 0.8, 0.9, 2000), L(k5("Plate_light"), 0.01, 0.5, 0.9, 3000, 200, 0.05), L("rpg:handleSmallLeather", 0.02, 0.2, 1.1, 2500)]),
+    "shield_block": (5, 0.35, [L(k5("Plate_medium"), 0, 0.9, 0.95, 3500), L(blade(3, 1.1, 0.05), 0, 0.35), L(k5("Wood_medium"), 0, 0.6, 0.9)]),
+    "knight_fall": (4, 1.1, [L(k5("Plate_medium"), 0, 0.5, 0.9, 3200), L(k5("Soft_heavy"), 0.12, 0.7, 1.0), L(k5("Plate_heavy"), 0.33, 1.0, 0.75, 3200), L(k5("Punch_heavy"), 0.33, 0.8, 0.8, 2200),
+                             L(blade(2, 0.95, 0.12), 0.46, 0.4, 1.0, 3500), L(blade(5, 1.1, 0.09), 0.61, 0.26, 1.0, 3500), L(blade(1, 1.2, 0.07), 0.71, 0.16, 1.0, 3500)]),
+    # The Centaur: hooves, then everything at once
+    "gallop": (5, 0.45, [L(gallop, 0, 1.0, 1.0, 2800)]),
+    "lance_charge": (4, 0.9, [L(k5("Punch_heavy"), 0, 1.0, 0.7, 2800), L(k5("Wood_heavy"), 0, 0.8, 0.8, 3500), L(blade(3, 0.7, 0.14), 0, 0.6, 1.0, 3800), L(["fall:wood_breaking_01", "fall:wood_breaking_03", "fall:wood_breaking_04", "wood:wood_breaking_01"], 0.01, 0.4, 0.9, 3600, 150, 0.12),
+                              L(rumble(88, 36, 0.13), 0, 0.9), L(["beast2:grunt_08", "beast:hurt_04", "beast:troll_03", "beast2:grunt_08"], 0.03, 0.35, 0.8, 1900), L(gallop, 0.2, 0.35, 0.95, 2300)]),
+    "centaur_fall": (3, 1.3, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.05, 0.6, 1.1, 2600), L(k5("Soft_heavy"), 0.36, 1.0, 0.65), L(k5("Punch_heavy"), 0.38, 0.9, 0.7, 2200), L(rumble(75, 36, 0.12), 0.37, 0.7),
+                              L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.44, 0.2, 0.7, 2300), L(k5("Wood_light"), 0.62, 0.35, 0.9), L(k5("Wood_light", 2), 0.74, 0.22, 1.0)]),
+    # The Souldrinker: breath, claws and something swallowed
+    "soul_claw": (6, 0.3, [L(synth(S.soul_claw), 0, 0.6), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.35, 0.8, 3000, 300, 0.07), L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0.015, 0.45, 1.1, 2500, 100, 0.06), L(k5("Punch_medium"), 0, 0.8, 1.0, 3000, decay=0.07)]),
+    "claw_leap": (4, 0.4, [L(["air:Swish 6", "air:Swish 3", "air:Swish 5", "air:Swish 1"], 0.02, 0.7, 0.6, 2600), L(["beast:breath", "beast2:breath_02", "beast:breath", "beast2:breath_02"], 0, 0.7, 0.7, 2300)]),
+    "soul_feed": (3, 0.9, [L(["beast2:snore_02", "beast2:weird_06", "beast2:misc_11"], 0, 0.55, 0.6, 1600), L(rumble(82, 50, 0.07), 0, 0.9), L(rumble(76, 46, 0.09), 0.2, 0.7), L(notes([220.0, 261.6, 329.6], 0.07, 0.2, "flute"), 0.02, 0.4, 1.0, 2500)]),
+    "soul_fall": (3, 1.5, [L(["beast:breath", "beast2:breath_02", "beast:breath"], 0, 0.8, 0.45, 2300), L(["beast2:weird_06", "beast2:snore_02", "beast2:misc_11"], 0.03, 0.45, 0.65, 1700), L(k5("Soft_heavy"), 0.02, 0.6, 0.8),
+                           L(notes([329.6, 392.0, 493.9, 659.3], 0.13, 0.28, "flute"), 0.18, 0.55, 1.0, 3000), L(k5("Glass_light"), 0.3, 0.12, 0.8, 3500)]),
     "entangle": (3, 0.8, [L(["mud:mud_10", "mud:mud_14", "mud:mud_05"], 0, 0.7, 0.6, 2500), L(["wood:wood_misc_07", "wood:wood_misc_06", "wood:wood_misc_03"], 0.06, 0.8, 0.7, 2300), L(["wood:wood_misc_03", "wood:wood_misc_07", "wood:wood_misc_06"], 0.2, 0.6, 0.85, 2500), L(k5("Wood_heavy"), 0.32, 0.8, 0.8)]),
     "root": (2, 0.7, [L(["wood:wood_misc_06", "wood:wood_misc_07"], 0, 0.8, 0.5, 1700), L(["mud:mud_14", "mud:mud_10"], 0.12, 0.6, 0.6, 2300), L(rumble(70, 40, 0.12), 0.05, 0.4)]),
     "brood_spit": (4, 0.32, [L(["beast:spit_02", "beast:spit_01", "beast:spit_03", "beast:spit_02"], 0, 0.7, 0.75, 2600, decay=0.14), L(k5("Soft_medium"), 0, 0.5)]),

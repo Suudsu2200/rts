@@ -49,6 +49,18 @@ const SOUNDS := {
 	"treant_crush": [2, -6.0, 1900.0, 1.06],     # and brings it down on a building
 	"treant_step": [4, -17.0, 1000.0, 1.08],     # its footfall
 	"treant_fall": [2, -4.0, 2200.0, 1.03],      # it's felled: a long creak, then the crash
+	# The Swordsman, the Centaur and the Souldrinker in motion (unit_feel.gd)
+	"blade_swing": [4, -18.0, 1100.0, 1.08],     # a Swordsman's sword coming round
+	"sword_heavy": [4, -7.0, 1600.0, 1.05],      # his third blow, laid under the clash
+	"plate_step": [4, -23.0, 800.0, 1.1],        # his armoured tread
+	"shield_block": [4, -14.0, 1200.0, 1.08],    # a blow caught on his shield
+	"knight_fall": [4, -8.0, 1600.0, 1.05],      # he goes down, plate and all
+	"gallop": [4, -14.0, 1300.0, 1.06],          # one stride of a Centaur's hooves
+	"lance_charge": [3, -4.0, 1900.0, 1.05],     # a charge going home
+	"centaur_fall": [3, -7.0, 1700.0, 1.05],
+	"claw_leap": [4, -14.0, 1200.0, 1.08],       # a Souldrinker springs
+	"soul_feed": [3, -9.0, 1400.0, 1.03],        # a soul goes down
+	"soul_fall": [3, -8.0, 1700.0, 1.04],        # it comes undone, and they get away
 	"entangle": [3, -7.0, 1800.0, 1.05],         # Entangle's roots burst up
 	"root": [2, -9.0, 1500.0, 1.03],             # a Treefolk roots or uproots
 	"call": [2, -9.0, 99999.0, 1.0],             # a Faedrel unit or building is ready (always heard)

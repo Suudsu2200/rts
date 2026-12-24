@@ -3,6 +3,7 @@ extends Node2D
 ## enemies when idle or attack-moving. Workers also gather minerals and construct buildings.
 
 const UnitTypes = preload("res://unit_types.gd")
+const UnitFeel = preload("res://unit_feel.gd")
 
 enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
 
@@ -111,6 +112,7 @@ var _moved := false
 var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
 var _attack_age := 99.0 # seconds since the last attack (plays the attack animation)
+var _feel = null         # how it looks and sounds in motion (unit_feel.gd), for the types that have one
 var _wound := false      # wound up for a heavy blow (types with a windup): it's coming
 var _winding := false    # still at it this tick; if it isn't (new order, target gone), it's called off
 var _jolt := Vector2.ZERO  # knocked back by a heavy blow: drawn only, settles in a moment
@@ -311,6 +313,7 @@ func set_type(id: String) -> void:
 	var t := UnitTypes.get_type(id)
 	type_id = id
 	_tdef = t
+	_feel = UnitFeel.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -639,6 +642,8 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	hp -= UnitTypes.hit_damage(amount, a)
 	_hit_flash = 1.0
 	_retarget = minf(_retarget, 0.05)  # hit: look round for who's doing it straight away
+	if _feel != null:
+		_feel.hurt()
 	if hp <= 0.0:
 		die(attacker_id)
 
@@ -714,6 +719,8 @@ func _physics_process(delta: float) -> void:
 	_jolt *= maxf(1.0 - delta * 12.0, 0.0)
 	_attack_age += delta
 	_cast_clock += delta
+	if _feel != null:
+		_feel.tick(delta)
 	_slowed = maxf(_slowed - delta, 0.0)
 	_held = maxf(_held - delta, 0.0)
 	if race == "faedrel" or rooted:
@@ -1130,6 +1137,8 @@ func _engage(delta: float) -> void:
 		if UnitTypes.get_type(type_id).has("burst"):
 			game.burst(self, target)  # a Wisp: it bursts on its target, and is gone
 			return
+		if _feel != null:
+			_feel.struck(target)
 		var smash_at: Vector2 = target.position
 		var dealt: float = attack_damage(target)
 		target.take_damage(dealt, player_id)
@@ -1213,6 +1222,8 @@ func _advance_walk(delta: float) -> void:
 		_walk = fposmod(after, 1.0)
 		if _tdef.has("windup") and floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 			game.on_footfall(self, 1.0 if before < 0.5 else -1.0)  # feet land at 0.25 and 0.75
+		if _feel != null:
+			_feel.stepped(before, after)
 	else:
 		_walk_hold -= delta
 		if _walk_hold <= 0.0:
@@ -1232,6 +1243,10 @@ func _anim_state() -> Array:
 		return ["walk", fposmod(_cast_clock * (1.6 if _moved else 1.2) + _hover_phase, 1.0)]
 	if t.has("windup"):
 		var pose := _heavy_pose()
+		if pose >= 0:
+			return ["attack", (pose + 0.5) / float(t.attack_frames)]
+	if _feel != null:
+		var pose: int = _feel.pose()
 		if pose >= 0:
 			return ["attack", (pose + 0.5) / float(t.attack_frames)]
 	if _walk >= 0.0:
@@ -1616,8 +1631,8 @@ func _draw() -> void:
 	if not melee and _tdef.has("attack"):
 		kick = 0.0
 	var heavy: bool = _tdef.has("windup")
-	if heavy:
-		kick = 0.0  # _heavy_motion moves it instead
+	if heavy or _feel != null:
+		kick = 0.0  # _heavy_motion or unit_feel.gd moves it instead
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5) + _jolt
 	var r := radius * (1.0 + kick * 0.08)
 	if _tdef.get("hover", false):
@@ -1637,6 +1652,14 @@ func _draw() -> void:
 		draw_set_transform(body + foot + _facing * motion[0], motion[1], motion[2])
 		UnitTypes.draw_body(self, type_id, -foot, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif _feel != null:
+		var motion: Array = _feel.motion()
+		var foot := Vector2(0.0, r * _feel.spec.foot)
+		_feel.draw_under()
+		draw_set_transform(body + foot + motion[0], motion[1], motion[2])
+		UnitTypes.draw_body(self, type_id, -foot, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_feel.draw_over(body + motion[0])
 	else:
 		UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
 	if _tdef.get("aura", false):
@@ -1685,8 +1708,8 @@ func _draw() -> void:
 			draw_line(muzzle, to, Color(1.0, 1.0, 1.0, 0.6), 0.8)
 	if _fire_anim > 0.4:
 		var f := (_fire_anim - 0.4) / 0.6
-		if heavy:
-			pass  # its blow shows in the ground (treefolk_fx.gd)
+		if heavy or _feel != null:
+			pass  # treefolk_fx.gd and unit_feel.gd draw their own blows
 		elif melee:  # swipe arc in front
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)

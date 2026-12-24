@@ -123,6 +123,8 @@ Wildwood Hollow ── Dire Wolf, Fae
   punch up across the arc it sweeps, what it hits is visibly knocked back, its steps thud, and it
   dies like a felled tree. `windup` in its unit type turns this on (`unit.gd` `_heavy_motion`,
   `treefolk_fx.gd`); the damage, cooldown and sweep are unchanged.
+- **Centaur feel.** A cavalry charge: hooves and dust build as it gallops, and a blow after 0.8 s of
+  running arrives with a crash. Seen and heard only (`unit_feel.gd`): the damage is the same.
 - **Treefolk redesign:** a slender walking tree with branch arms ending in twig claws and a
   forking crown; it attacks by raking its claws back and forth.
 - **Treefolk are grown, not trained.** A Mycolid plants one (`treantseed`, key E in the plant

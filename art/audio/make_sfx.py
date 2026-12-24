@@ -1222,7 +1222,7 @@ def save(path, x):
 # These are layered up from recordings by make_voices.py, which uses the versions here as one
 # ingredient. A full run here leaves them alone.
 LAYERED = {"bow", "arrow_hit", "pick", "death", "wolf_bite", "squelch", "thorn_hit", "thorn_throw", "treant_smash",
-           "baloth_smash", "entangle", "root", "brood_spit", "brood_hit", "collapse"}
+           "baloth_smash", "entangle", "root", "brood_spit", "brood_hit", "collapse", "soul_claw"}
 
 
 def main():

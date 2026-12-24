@@ -13,6 +13,7 @@ const CommandCard = preload("res://command_card.gd")
 const UnitTypes = preload("res://unit_types.gd")
 const Sfx = preload("res://sfx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
+const UnitFeel = preload("res://unit_feel.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -2007,6 +2008,8 @@ func on_unit_killed(u, killer_id: int) -> void:
 		if u.player_id == HUMAN or is_visible_at(u.position):
 			_effects.append(TreefolkFx.timber(u))
 			sfx.play("treant_fall", u.position)
+	elif u._feel != null:
+		u._feel.fall()
 	elif u.player_id == HUMAN or is_visible_at(u.position):
 		_add_effect("death", u.position, u.color, 0.4)
 		_add_debris(u.position, u.color, u.radius)
@@ -2354,6 +2357,8 @@ func _drink_souls(dead_u) -> void:
 		if heal <= 0.0 or o.position.distance_to(dead_u.position) > o._tdef.soul_range:
 			continue
 		o.hp = minf(o.hp + heal, o.max_hp)
+		if o._feel != null:
+			o._feel.soul_coming()
 		if o.player_id == HUMAN or is_visible_at(o.position):
 			_effects.append({"kind": "soul", "pos": dead_u.position, "target": o, "to": o.position,
 					"bend": randf_range(-1.0, 1.0), "t": 0.0, "dur": 0.65})
@@ -4409,6 +4414,8 @@ func _draw_overlay_now() -> void:
 				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
 			"quake", "leaves", "footfall", "timber":
 				TreefolkFx.draw(overlay, e)
+			"slash", "spray", "plume", "fallen", "unbound":
+				UnitFeel.draw_fx(overlay, e)
 			"smash":  # the ground splits: a dark ring bursting outward with cracks of arcane fire
 				var r: float = e.radius * lerpf(0.3, 1.15, sqrt(k))
 				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))
