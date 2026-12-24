@@ -185,8 +185,10 @@ than a Human Worker.
 
 ### Dire Wolf [`wolf`]: pack skirmisher
 
-Fast, cheap melee. A shaggy grey-black wolf the size of a pony, with a team-coloured braided
-collar and glowing teal eyes.
+Fast, cheap melee. A great silver-black wolf in a bristling coat, with a team-coloured mane and
+braided collar and a rune burning on each flank. It runs in long, floating bounds, light streaming
+from its eyes. Its bite leaves glowing fang marks in the air for half a second. Eyes, rune and bite
+are teal, and blood-red with Blood Moon.
 
 - **Pack Hunt** (passive): +15% damage for each other Dire Wolf within 90 px, up to +45%.
   Alone a wolf is weak. In a pack of four it out-damages a Swordsman for its cost.

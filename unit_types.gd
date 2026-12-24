@@ -123,9 +123,10 @@ const TYPES := {
 		"pack": 0.15, "pack_range": 90.0, "pack_max": 0.45,
 		"radius": 11, "shape": "round", "barrel": [1.3, 0.4, 1],
 		"sprite": "wolf", "sprite_scale": 1.0,
-		"walk": "wolf_walk", "walk_frames": 8, "walk_stride": 1.2,
-		"attack": "wolf_attack", "attack_frames": 6, "attack_time": 0.55, "attack_hit": 0.45,
-		"attack_sound": "wolf_bite",
+		"walk": "wolf_walk", "walk_frames": 12, "walk_stride": 2.86,
+		"attack": "wolf_attack", "attack_frames": 8, "attack_time": 0.55, "attack_hit": 0.45,
+		"death": "wolf_death", "death_frames": 8,
+		"attack_sound": "wolf_maul",
 		"cost": 75, "time": 20.0, "supply": 1, "key": "W"},
 	## slow / slow_time: each hit slows the target by this fraction for slow_time seconds.
 	"dryad": {"name": "Dryad", "desc": "A willowy spirit of living wood. Her thorn spears slow what they hit. Entangle (D): roots burst up and hold every foe in an area.",

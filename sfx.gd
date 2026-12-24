@@ -39,7 +39,10 @@ const SOUNDS := {
 	"rite_summon": [2, -4.0, 2400.0, 1.0],       # a Baloth rises from the Forbidden Rite
 	# The Faedrel
 	"squelch": [5, -15.0, 1100.0, 1.08],         # a Mycolid's cap-butt (mining or fighting)
-	"wolf_bite": [6, -10.0, 1500.0, 1.08],       # a Dire Wolf bites
+	"wolf_bite": [6, -10.0, 1500.0, 1.08],       # a Gryphon's beak
+	"wolf_maul": [6, -9.0, 1500.0, 1.08],        # a Dire Wolf's jaws snap shut, and it snarls as it shakes
+	"wolf_run": [4, -21.0, 900.0, 1.08],         # one bound of its gallop
+	"wolf_fall": [3, -9.0, 1500.0, 1.05],        # it goes down
 	"spear": [6, -6.0, 1400.0, 1.07],           # a Centaur's spear thrust
 	"impale": [5, -7.5, 1500.0, 1.08],           # a Centaur's spear runs on through
 	"thorn_throw": [5, -11.0, 1400.0, 1.07],     # a Dryad flings a thorn spear

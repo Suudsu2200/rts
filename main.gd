@@ -15,6 +15,7 @@ const Sfx = preload("res://sfx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
+const WolfFx = preload("res://wolf_fx.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -4425,6 +4426,8 @@ func _draw_overlay_now() -> void:
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
+			"bite":
+				WolfFx.draw(overlay, e)
 			"summon":  # the Baloth rises: a blinding column and a shockwave
 				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
 				overlay.draw_arc(Vector2.ZERO, lerpf(10.0, 140.0, sqrt(k)), 0.0, TAU, 48, Color(e.color, 1.0 - k), 4.0)

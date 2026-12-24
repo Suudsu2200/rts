@@ -198,6 +198,30 @@ def gallop(rng, v):
     return m.buf
 
 
+def snarl(rng, v):
+    """A wolf worrying at something: throaty growls run together, rising and tearing off."""
+    growls = (("beast2:snore_02", 1.7), ("beast:grunt_05", 1.0), ("beast:monster_03", 1.5), ("beast2:monster_08", 1.0), ("beast:grunt_01", 1.6), ("beast2:roar_06", 2.0))
+    m = Mix(0.6)
+    for key, speed, gain in ((*growls[v % 6], 1.0), (*growls[(v + 2) % 6], 0.55)):
+        x = stretch(rec(key), speed)
+        x = biquad(x, "hp", 180)[:n_of(0.46)]
+        m.add(x / np.max(np.abs(x)), 0.0, gain)
+    n = len(m.buf)
+    t = taxis(n)
+    shake = 0.7 + 0.3 * np.cos(2 * np.pi * (8.5 + 0.5 * (v % 3)) * t)      # its head going from side to side
+    y = S.drive(m.buf / np.max(np.abs(m.buf)) * 1.6, 1.6)
+    return y * shake * np.clip(t / 0.012, 0, 1) * np.clip((0.44 - t) / 0.2, 0, 1)
+
+
+def bound(rng, v):
+    """Paws: two together, and two more."""
+    m = Mix(0.4)
+    for k, (at, g) in enumerate(((0.0, 0.8), (0.028, 0.6), (0.2, 1.0), (0.238, 0.7))):
+        m.add(stretch(rec("imp:Soft_medium_00%d" % ((k + 2 * v) % 5)), 1.1), at + rng.uniform(0, 0.006), g)
+        m.add(stretch(rec("foot:grass_00%d" % ((k + v) % 5)), 0.8), at, 0.45 * g)
+    return m.buf
+
+
 def clops(key, count, gap, speed=1.0):
     """Hooves."""
     def make(rng, v):
@@ -328,6 +352,12 @@ COMBAT = {
     "arrow_hit": (6, 0.24, [L(synth(S.arrow_hit), 0, 0.7), L(k5("Wood_medium", 1), 0, 0.6, 1.4, 3500, decay=0.05), L(k5("Soft_medium"), 0, 0.5, 1.1)]),
     "pick": (6, 0.25, [L(synth(S.pick), 0, 0.6), L(["item:item_stone_01", "item:item_stone_02", "item:item_stone_03", "item:item_stone_04"], 0, 0.5, 0.9, 2800, 200, 0.05), L(k5("Mining"), 0, 0.35, 1.7, 2500, 150, 0.05)]),
     "death": (4, 0.7, [L(k5("Soft_heavy"), 0, 0.9, 0.95), L(synth(S.death), 0, 0.7), L(k5("Plate_medium"), 0.14, 0.4, 0.9, 3500)]),
+    # The Dire Wolf: teeth meet and flesh gives on the first sample, and a snarl tears on behind them
+    # as it shakes. Each growl is a rough, throaty recording (a hum would sound like a dog's toy).
+    "wolf_maul": (6, 0.5, [L(k5("Wood_light"), 0, 0.5, 1.15, 5000, 500, 0.018), L(k5("Punch_medium"), 0, 0.8, 1.0, 3200, decay=0.07), L(["mud:mud_05", "mud:mud_02", "mud:mud_08", "mud:mud_03", "mud:mud_10", "mud:mud_06"], 0.004, 0.4, 1.0, 3000, 150, 0.06),
+                           L(snarl, 0.012, 0.95, 1.0, 4200, 110)]),
+    "wolf_run": (5, 0.34, [L(bound, 0, 1.0, 1.0, 2600)]),
+    "wolf_fall": (3, 1.0, [L(["beast:hurt_02", "beast:hurt_04", "beast:hurt_01"], 0, 0.7, 0.85, 2600, decay=0.2), L(k5("Soft_medium"), 0.16, 0.4, 0.8), L(k5("Soft_heavy"), 0.38, 1.0, 0.8, 2200), L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0.39, 0.35, 0.5, 2600, 200)]),
     "wolf_bite": (6, 0.3, [L(["beast:barking_01", "beast2:monster_15", "beast2:misc_12", "beast2:misc_15", "beast2:monster_15", "beast:barking_01"], 0, 0.6, 1.0, 2800, 120, 0.09), L(k5("Punch_medium"), 0.03, 0.8, 1.1, 3500, decay=0.06)]),
     "squelch": (5, 0.22, [L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0, 0.6, 1.1, 2800, 100, 0.07), L(k5("Soft_medium"), 0, 0.8, 1.1)]),
     "thorn_hit": (5, 0.22, [L(k5("Wood_light", 2), 0, 0.8, 0.9, 3500), L(k5("Soft_medium"), 0, 0.6), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.01, 0.3, 1.2, 3500, decay=0.05)]),

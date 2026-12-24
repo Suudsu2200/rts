@@ -4,6 +4,7 @@ extends RefCounted
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
+##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
 ##   Baloth       a calamity: one claw drawn far back, then the other, and the air itself torn open
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -11,6 +12,7 @@ extends RefCounted
 
 const UnitTypes = preload("res://unit_types.gd")
 const BalothFx = preload("res://baloth_fx.gd")
+const WolfFx = preload("res://wolf_fx.gd")
 
 ## foot: how far below the centre its feet are drawn, in radii. lead: seconds before a blow lands
 ## that it starts to draw back; run_lead: the same while it's still running in (0: it just runs).
@@ -26,6 +28,9 @@ const TYPES := {
 	"souldrinker": {"foot": 1.6, "lead": 0.3, "run_lead": 0.3,
 		"before": [[0.3, 1], [1.0, 2]],
 		"after": [[0.14, 3], [0.24, 4], [0.34, 5]]},
+	"wolf": {"foot": 1.1, "lead": 0.26, "run_lead": 0.24,
+		"before": [[0.4, 1], [0.7, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.18, 5], [0.27, 6], [0.36, 7]]},
 	"baloth": {"foot": 1.45, "lead": 0.62, "run_lead": 0.62,
 		"before": [[0.3, 1], [0.9, 2], [1.0, 3]],
 		"after": [[0.13, 4], [0.34, 5], [0.48, 6], [0.58, 7], [0.68, 8]]},
@@ -36,8 +41,9 @@ const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
-## Where a Baloth's eyes are in each frame of its sheets, in radii: ahead, to its left, up.
-const EYES := {
+const TRAIL := 11          # ticks of light behind a running wolf's eyes
+## Where a unit's eyes are in each frame of its sheets, in radii: ahead, to its right, up.
+const EYES := {"baloth": {
 	"": [Vector3(1.74, 0.0, 1.29)],
 	"walk": [Vector3(1.99, -0.1, 1.21), Vector3(2.02, 0.4, 1.15), Vector3(1.94, 0.41, 1.12), Vector3(1.93, 0.17, 1.2),
 			Vector3(1.99, -0.1, 1.21), Vector3(2.02, -0.4, 1.17), Vector3(1.93, -0.41, 1.1), Vector3(1.92, -0.17, 1.19)],
@@ -45,7 +51,14 @@ const EYES := {
 			Vector3(2.0, -1.66, 0.75), Vector3(1.78, -1.8, 0.8), Vector3(1.95, -0.92, 1.05), Vector3(1.89, -0.19, 1.22)],
 	"attack2": [Vector3(1.75, 0.0, 1.28), Vector3(1.3, -0.62, 1.27), Vector3(0.84, -0.86, 1.29), Vector3(2.22, -0.2, 0.96), Vector3(2.39, 1.12, 0.82),
 			Vector3(2.0, 1.66, 0.75), Vector3(1.78, 1.8, 0.8), Vector3(1.95, 0.92, 1.05), Vector3(1.89, 0.19, 1.22)],
-}
+}, "wolf": {
+	"": [Vector3(1.48, 0.00, -0.05)],
+	"walk": [Vector3(1.34, 0.00, -0.21), Vector3(1.49, 0.00, -0.15), Vector3(1.50, 0.00, -0.16), Vector3(1.63, 0.00, -0.02),
+			Vector3(1.71, 0.00, 0.03), Vector3(1.83, 0.00, -0.22), Vector3(1.79, -0.16, -0.19), Vector3(1.69, -0.07, -0.20),
+			Vector3(1.60, 0.00, -0.31), Vector3(1.48, 0.00, -0.32), Vector3(1.39, 0.00, -0.31), Vector3(1.37, -0.07, -0.23)],
+	"attack": [Vector3(1.46, 0.00, -0.10), Vector3(1.28, 0.00, -0.57), Vector3(1.45, 0.00, 0.00), Vector3(1.82, 0.00, 0.04),
+			Vector3(1.95, 0.00, -0.31), Vector3(1.68, -0.13, -0.46), Vector3(1.60, 0.19, -0.34), Vector3(1.50, 0.00, -0.25)],
+}}
 const STEEL := Color(0.92, 0.96, 1.0)
 const HOT := Color(1.0, 0.8, 0.45)
 const DUST := Color(0.5, 0.42, 0.3)
@@ -63,6 +76,7 @@ var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
 var _swung := false       # this blow's whoosh has been heard
+var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
@@ -109,6 +123,8 @@ func tick(delta: float) -> void:
 		if _heard():
 			u.game.sfx.play("soul_feed", u.position, 1.0 - 0.06 * fed)  # deeper the fuller it is
 	_p = _drawn_back()
+	if u.type_id == "wolf":
+		_leave_trail()
 	if u.type_id in ["centaur", "baloth"]:  # timed to the hit itself, coming in or standing
 		var before := WHOOSH_TIME if u.type_id == "centaur" else SWIPE_TIME
 		var wait := _until_blow()
@@ -237,6 +253,17 @@ func motion() -> Array:
 			else:
 				size.y = 1.0 + 0.015 * sin(u._cast_clock * 2.4 + u._hover_phase)  # breathing
 			size *= 1.0 + 0.13 * sin(_swell * PI * 0.5) * _swell + 0.015 * fed
+		"wolf":
+			if back > 0.0:  # it sinks back, then springs
+				var go := smoothstep(0.4, 1.0, _p)
+				off = fwd * (-4.0 * back * (1.0 - go) + 9.0 * go) + Vector2(0.0, -7.0 * sin(go * PI))
+				lean = (-0.05 * back * (1.0 - go) + 0.09 * go) * side
+			elif hit > 0.02:
+				off = fwd * 9.0 * hit
+				lean = 0.07 * hit * side
+				size = Vector2(1.0 + 0.05 * hit, 1.0 - 0.05 * hit)
+			elif u._walk < 0.0:
+				size.y = 1.0 + 0.018 * sin(u._cast_clock * 2.6 + u._hover_phase)  # breathing
 		"baloth":
 			if back > 0.0:  # it coils away from the blow, then goes with it
 				var go := smoothstep(0.9, 1.0, _p)
@@ -277,6 +304,10 @@ func draw_over(body: Vector2) -> void:
 			u.draw_line(from, from - u._facing * (10.0 + 8.0 * ph), Color(STEEL, 0.5 * sin(ph * PI)), 1.2)
 	if u.type_id == "baloth":
 		_draw_eyes(body)
+	elif u.type_id == "wolf":
+		if _trail.size() > 1:
+			WolfFx.streak(u, _trail, u.position, WolfFx.light(u.variant), clampf(run * 3.0, 0.0, 1.0))
+		_draw_wolf_eyes(body)
 	for i in ceili(fed):
 		var strength := clampf(fed - i, 0.0, 1.0)
 		for j in 4:
@@ -288,15 +319,10 @@ func draw_over(body: Vector2) -> void:
 ## The fire in a Baloth's eyes: a glow over its face, and tongues of it streaming up and away, held
 ## to the eyes in its sprite through every pose (EYES).
 func _draw_eyes(body: Vector2) -> void:
-	var shown: Array = u._anim_state()
-	var track: Array = EYES[shown[0]] if EYES.has(shown[0]) else EYES[""]
-	var eye: Vector3 = track[clampi(int(shown[1] * track.size()), 0, track.size() - 1)]
 	var way := UnitTypes.sprite_frame(u._facing) * TAU / UnitTypes.SPRITE_DIRS
 	var fwd := Vector2(cos(way), sin(way) * 0.82)
 	var across := Vector2(-sin(way), cos(way) * 0.82)
-	var move := motion()
-	var foot := Vector2(0.0, u.radius * spec.foot)
-	var face: Vector2 = body + foot + ((fwd * eye.x + across * eye.y - Vector2(0.0, eye.z)) * u.radius - foot).rotated(move[1]) * move[2]
+	var face := body + _face(motion())
 	var toward := clampf(sin(way) + 0.8, 0.0, 1.0)  # from behind there's only the light of it
 	var rage := 1.0 + 0.7 * exp(-u._attack_age * 3.0) + (0.5 * _p if _p > 0.0 else 0.0)
 	var flicker := 1.0 + 0.14 * sin(u._cast_clock * 19.0 + u._hover_phase) + 0.1 * sin(u._cast_clock * 31.0)
@@ -306,6 +332,39 @@ func _draw_eyes(body: Vector2) -> void:
 		var p: Vector2 = face + across * (2.6 if i % 2 == 0 else -2.6) - fwd * ph * 7.0 + Vector2(sin(ph * 7.0 + i * 2.0) * 1.3, -2.0 - ph * 11.0 * rage)
 		var heat := Color(1.0, 0.75, 0.25).lerp(Color(1.0, 0.18, 0.02), ph)
 		u.draw_circle(p, 1.25 * (1.0 - ph) + 0.25, Color(heat, 0.8 * (1.0 - ph) * (0.25 + 0.75 * toward)))
+
+
+## Between its eyes, from the middle of its body (which `move` has shifted, leant and stretched).
+func _face(move: Array) -> Vector2:
+	var tracks: Dictionary = EYES[u.type_id]
+	var shown: Array = u._anim_state()
+	var track: Array = tracks[shown[0]] if tracks.has(shown[0]) else tracks[""]
+	var eye: Vector3 = track[clampi(int(shown[1] * track.size()), 0, track.size() - 1)]
+	var way := UnitTypes.sprite_frame(u._facing) * TAU / UnitTypes.SPRITE_DIRS
+	var fwd := Vector2(cos(way), sin(way) * 0.82)
+	var across := Vector2(-sin(way), cos(way) * 0.82)
+	var foot := Vector2(0.0, u.radius * spec.foot)
+	return foot + ((fwd * eye.x + across * eye.y - Vector2(0.0, eye.z)) * u.radius - foot).rotated(move[1]) * move[2]
+
+
+## A Dire Wolf's eyes shine: a soft light over its face, brighter as it bites. Its colour is that of
+## its eyes and rune, so Blood Moon turns it red.
+func _draw_wolf_eyes(body: Vector2) -> void:
+	var keen := 1.0 + 0.8 * exp(-u._attack_age * 6.0) + (0.5 * _p if _p > 0.0 else 0.0)
+	var breath := 1.0 + 0.15 * sin(u._cast_clock * 3.1 + u._hover_phase)
+	_glow(body + _face(motion()), 2.8 * keen * breath, Color(WolfFx.light(u.variant), 0.09))
+
+
+## Remembers where a running wolf's eyes have been, for the light that streams from them.
+func _leave_trail() -> void:
+	if run < 0.15 or not u._moved or not _seen():
+		if not _trail.is_empty():
+			_trail.pop_back()
+		return
+	var move := motion()
+	_trail.push_front(u.position + move[0] + _face(move))
+	if _trail.size() > TRAIL:
+		_trail.pop_back()
 
 
 func _glow(at: Vector2, r: float, color: Color) -> void:
@@ -328,6 +387,10 @@ func stepped(before: float, after: float) -> void:
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)
 			if run > CHARGE_TIME * 0.5 and floori(before * 3.0) != floori(after * 3.0):
 				u.game._effects.append(plume(_feet() - u._facing * 14.0, -u._facing, 3, 16.0, 0.55))
+		"wolf":  # two soft beats a bound: back feet, then front
+			if floori(before) != floori(after):
+				u.game.sfx.play("wolf_run", u.position)
+				u.game._effects.append(plume(_feet() - u._facing * 10.0, -u._facing, 2, 12.0, 0.45))
 		"baloth":
 			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 				u.game.sfx.play("baloth_step", u.position)
@@ -369,6 +432,10 @@ func struck(target) -> void:
 			game._effects.append(slash(u.position + Vector2(0.0, -4.0), dir, 1.0 if blows % 2 == 0 else -1.0, 3, 24.0, 1.7, CLAW))
 			if not target.is_building:
 				target.jolt((dir + dir.orthogonal() * (0.6 if blows % 2 == 0 else -0.6)) * 5.0)
+		"wolf":
+			game._effects.append(WolfFx.bite(target.position + Vector2(0.0, -5.0) - dir * (minf(target.radius, 40.0) * 0.4), dir, WolfFx.light(u.variant)))
+			if not target.is_building:
+				target.jolt((dir + dir.orthogonal() * (0.7 if blows % 2 == 0 else -0.7)) * 5.0)
 		"baloth":  # (whoever is caught in it hangs there a moment: main.gd smash)
 			var spin := 1.0 if blows % 2 == 0 else -1.0
 			game._effects.append(BalothFx.tears(target.position, dir, spin, u._tdef.smash))
@@ -420,6 +487,12 @@ func fall() -> void:
 		"souldrinker":
 			game.sfx.play("soul_fall", u.position)
 			game._effects.append(unbound(u, 2 + ceili(fed)))
+		"wolf":
+			game.sfx.play("wolf_fall", u.position)
+			game._effects.append(fallen(u, spec.foot, 0.6, u._facing * (22.0 if run > 0.3 else 5.0), 2.0))
+			var thud := plume(_feet(), u._facing, 5, 18.0, 0.6)
+			thud.t = -0.38
+			game._effects.append(thud)
 		"baloth":
 			game.sfx.play("baloth_fall", u.position)
 			game._effects.append(BalothFx.devoured(u, spec.foot))
