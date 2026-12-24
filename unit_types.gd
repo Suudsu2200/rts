@@ -19,29 +19,29 @@ const TYPES := {
 		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
 	## shot_style "arrow" draws a flying arrow for shot_time seconds instead of an instant tracer.
 	"archer": {"name": "Archer", "desc": "Ranged infantry. Looses arrows from afar.",
-		"hp": 45, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
+		"hp": 60, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
 		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
 		"walk": "archer_walk", "walk_frames": 8, "walk_stride": 1.386,
 		"attack": "archer_attack", "attack_frames": 6, "attack_time": 0.61,
 		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
-		"cost": 60, "time": 20.0, "supply": 1, "key": "A"},
+		"cost": 75, "time": 26.0, "supply": 1, "key": "A"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
-		"hp": 110, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
+		"hp": 135, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
 		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
 		"walk": "swordsman_walk", "walk_frames": 8, "walk_stride": 1.468,
 		"attack": "swordsman_attack", "attack_frames": 12, "attack_time": 0.8, "attack_hit": 0.4167,
 		"attack_sound": "sword",
-		"cost": 100, "time": 24.0, "supply": 2, "key": "S"},
+		"cost": 120, "time": 30.0, "supply": 2, "key": "S"},
 	## heal is hp per second; heal_range is edge to edge, like range.
 	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
-		"hp": 60, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
+		"hp": 75, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
 		"heal": 9.0, "heal_range": 60, "heal_color": Color(1.0, 0.85, 0.4),
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
 		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.52, -0.15, 0.45),
 		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
 		"attack": "cleric_cast", "attack_frames": 6, "attack_time": 1.2,
-		"cost": 75, "time": 20.0, "supply": 1, "key": "C"},
+		"cost": 90, "time": 25.0, "supply": 1, "key": "C"},
 	## The glass cannon: slow and frail, but his orbs hit hard and Starfall wrecks clumps.
 	## hover: floats above the ground (drawn lifted and bobbing over a shadow).
 	## shot_style "orb": a slow homing orb; its damage lands when the orb does.
@@ -124,7 +124,7 @@ const TYPES := {
 		"attack_sound": "wolf_bite",
 		"cost": 75, "time": 20.0, "supply": 1, "key": "W"},
 	## slow / slow_time: each hit slows the target by this fraction for slow_time seconds.
-	"dryad": {"name": "Dryad", "desc": "A willowy spirit of living wood. Her thorn spears slow what they hit. Entangle (E): roots burst up and hold every foe in an area.",
+	"dryad": {"name": "Dryad", "desc": "A willowy spirit of living wood. Her thorn spears slow what they hit. Entangle (D): roots burst up and hold every foe in an area.",
 		"race": "faedrel",
 		"hp": 80, "armor": 0, "damage": 10, "cooldown": 1.1, "range": 140, "speed": 86, "sight": 260,
 		"slow": 0.3, "slow_time": 1.2,
@@ -160,7 +160,7 @@ const TYPES := {
 		"cost": 25, "time": 12.0, "supply": 1, "key": "W"},
 	## sweep: each blow sweeps an arc in front of it, hitting every ground foe within sweep px of
 	## its edge and sweep_angle radians either side of its target (past its flanks), full damage.
-	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. Each blow sweeps a wide arc, hitting every foe in front of it and at its sides. Root (R): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
+	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. Each blow sweeps a wide arc, hitting every foe in front of it and at its sides. Root (F): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
 		"race": "faedrel", "root_bloom": 110.0,
 		"hp": 420, "armor": 2, "damage": 34, "cooldown": 1.9, "range": 10, "speed": 66, "sight": 260,
 		"sweep": 32.0, "sweep_angle": 1.95,
@@ -171,16 +171,17 @@ const TYPES := {
 		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "treant_smash", "ability": "root",
 		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
-	## A forest centaur with a long spear. Trample (T): it charges, running through everything in
-	## its way, and every enemy ground unit it runs through takes the ability's damage.
-	"centaur": {"name": "Centaur", "desc": "A wild forest centaur with a long leaf-bladed spear. Fast and hardy. Trample (T): it charges, galloping straight through anything in its path, and every foe it runs through takes 30 damage.",
-		"race": "faedrel", "ability": "trample",
-		"hp": 220, "armor": 1, "damage": 16, "cooldown": 1.2, "range": 14, "speed": 120, "sight": 270,
+	## A forest centaur with a long spear. armored_bonus: extra damage (fraction) to units with
+	## armor 1 or more. impale / impale_max: each thrust also hits up to impale_max ground foes
+	## in line behind its target, within impale px of it (main.gd impale).
+	"centaur": {"name": "Centaur", "desc": "A wild forest centaur with a long leaf-bladed spear: the Faedrel's heavy line-breaker. Where Dire Wolves are a fast, frail pack that tears into the lightly armored, the Centaur is a slow-hitting wall of muscle that breaks armored lines. Its spear reaches past the front rank, does +50% damage to armored units, and each thrust Impales: it drives on through its target to strike up to two foes in line behind it.",
+		"race": "faedrel",
+		"hp": 240, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 22, "speed": 110, "sight": 270,
+		"armored_bonus": 0.5, "impale": 60.0, "impale_max": 2,
 		"radius": 13, "shape": "round", "barrel": [1.4, 0.4, 1],
 		"sprite": "centaur", "sprite_scale": 1.1, "frame_px": 256,
 		"walk": "centaur_walk", "walk_frames": 8, "walk_stride": 2.6,
 		"attack": "centaur_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
-		"cast_time": 0.25, "cast_hit": 1.0,
 		"attack_sound": "spear",
 		"cost": 175, "time": 32.0, "supply": 3, "key": "C"},
 	## bloom_aura: carries the Bloom with it, this many px round it (main.gd on_bloom): its
@@ -197,7 +198,7 @@ const TYPES := {
 		"cost": 150, "time": 30.0, "supply": 2, "key": "T"},
 	## A great eagle-lion. Flies from birth, big and tough, rakes ground and air alike; Battle
 	## Screech stuns every foe in a cone in front of it.
-	"gryphon": {"name": "Gryphon", "desc": "An eagle-lion. Flies, hard to bring down, and rakes foes on the ground or in the air. Battle Screech (C): a deafening cry that stuns every foe in a cone in front of it.",
+	"gryphon": {"name": "Gryphon", "desc": "An eagle-lion. Flies, hard to bring down, and rakes foes on the ground or in the air. Battle Screech (S): a deafening cry that stuns every foe in a cone in front of it.",
 		"race": "faedrel", "flies": true, "hits_air": true,
 		"hp": 400, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 14, "speed": 100, "sight": 300,
 		"radius": 8.5, "shape": "round", "barrel": [1.3, 0.5, 1],
@@ -244,7 +245,7 @@ const TYPES := {
 	## (full damage at the centre, half at the edge; buildings take building_bonus more) and
 	## leaving hellfire there for hellfire_time s that burns foes in it for hellfire_dps.
 	## no_air: it can't shoot at flyers.
-	"engine": {"name": "Infernal Engine", "desc": "A demon-forged catapult on spiked wheels. Slow, clumsy and fragile, and it can only shoot once anchored (E), which pins it in place. Anchored, it hurls a huge fireball a long way that blasts everything where it lands and leaves the ground burning for 4 s. It can't shoot anything right up close, nor flyers.",
+	"engine": {"name": "Infernal Engine", "desc": "A demon-forged catapult on spiked wheels. Slow, clumsy and fragile, and it can only shoot once anchored (F), which pins it in place. Anchored, it hurls a huge fireball a long way that blasts everything where it lands and leaves the ground burning for 4 s. It can't shoot anything right up close, nor flyers.",
 		"race": "abyssal", "ability": "anchor", "no_air": true,
 		"hp": 230, "armor": 1, "damage": 60, "cooldown": 5.2, "range": 460, "min_range": 130, "speed": 46, "sight": 300,
 		"building_bonus": 0.5,
@@ -259,7 +260,7 @@ const TYPES := {
 	## rush: when it would die (or on Immolate) it flares up instead: rush_hp health, rush_time
 	## seconds, rush_speed times as fast, charging the nearest enemy unit. Reaching it, it bursts
 	## for blast damage within blast_radius; killed on the way, it just gutters out.
-	"wildfire": {"name": "Wildfire", "desc": "A flame elemental called up from the pit. Hurls fire. When it falls, or on Immolate (E), it flares up and charges the nearest foe for 2 s, bursting in a blast of fire if it gets there; killed before then, it gutters out.",
+	"wildfire": {"name": "Wildfire", "desc": "A flame elemental called up from the pit. Hurls fire. When it falls, or on Immolate (D), it flares up and charges the nearest foe for 2 s, bursting in a blast of fire if it gets there; killed before then, it gutters out.",
 		"race": "abyssal", "ability": "immolate",
 		"hp": 140, "armor": 0, "damage": 12, "cooldown": 1.3, "range": 130, "speed": 88, "sight": 250,
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.4, 1],
@@ -307,15 +308,19 @@ const TYPES := {
 }
 
 ## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
-## expansions); worker; supply: the supply building; build: the worker's build menu in order;
+## expansions); worker; supply: the supply building; build: every building the worker can raise;
+## basic / advanced: the two pages of the worker's build menu, in order;
 ## ready: the sound a finished unit or building makes. A player's race is Player.race in main.gd.
 const RACES := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
-		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]},
+		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"],
+		"basic": ["depot", "barracks", "hq", "watchtower"], "advanced": ["tower", "armory", "bestiary"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
-		"build": ["lantern", "hollow", "grove", "enchanted", "moonwell", "thornspire", "ancient", "treantseed"]},
+		"build": ["lantern", "hollow", "grove", "enchanted", "moonwell", "thornspire", "ancient", "treantseed"],
+		"basic": ["lantern", "hollow", "grove", "thornspire"], "advanced": ["enchanted", "moonwell", "ancient", "treantseed"]},
 	"abyssal": {"name": "Abyssal", "hq": "hellmaw", "worker": "drudge", "supply": "totem", "ready": "cackle",
-		"build": ["totem", "warren", "hellmaw", "altar", "bonespire", "nest", "works"]},
+		"build": ["totem", "warren", "hellmaw", "altar", "bonespire", "nest", "works"],
+		"basic": ["totem", "warren", "hellmaw", "bonespire"], "advanced": ["altar", "nest", "works"]},
 }
 
 ## The Bloom (Faedrel): glowing moss around every Faedrel building (its "bloom" radius in px,
@@ -368,35 +373,30 @@ const ABILITIES := {
 		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
 	## every enemy ground unit in it for root_time seconds (they can still fight), doing damage.
-	"entangle": {"name": "Entangle", "key": "E", "range": 180.0, "radius": 60.0, "damage": 10.0,
+	"entangle": {"name": "Entangle", "key": "D", "range": 180.0, "radius": 60.0, "damage": 10.0,
 		"root_time": 2.5, "delay": 0.45, "cooldown": 22.0, "color": Color(0.35, 1.0, 0.55)},
 	## The Treefolk's Root: no target (instant: "self"). It toggles; rooted, the Treefolk can't move
 	## but gains `armor` and regrows `regen` health a second. Any move order pulls it up.
 	## The Gryphon's Battle Screech: aimed at a point, a cone `length` px long and `angle` radians
 	## either side, from the Gryphon toward it. Every foe inside (ground or air) is stunned for
 	## `stun` seconds (can't move, attack or cast) and takes `damage`.
-	"screech": {"name": "Battle Screech", "key": "C", "range": 120.0, "radius": 40.0, "length": 170.0, "angle": 0.62,
+	"screech": {"name": "Battle Screech", "key": "S", "range": 120.0, "radius": 40.0, "length": 170.0, "angle": 0.62,
 		"stun": 1.6, "damage": 8.0, "cooldown": 24.0, "color": Color(1.0, 0.85, 0.45)},
 	## Dimensional Blink (Mages, after the upgrade): a second ability beside Starfall with its own
 	## cooldown (Unit.blink_cd). Channel `channel` s, then the Mage and every friendly unit within
 	## `radius` px jump to the point picked, at most `range` px away.
-	"blink": {"name": "Dimensional Blink", "key": "D", "range": 320.0, "radius": 110.0, "channel": 2.0,
+	"blink": {"name": "Dimensional Blink", "key": "S", "range": 320.0, "radius": 110.0, "channel": 2.0,
 		"cooldown": 45.0, "color": Color(0.55, 0.45, 1.0)},
-	## The Centaur's Trample: aimed at a point (within range px, or it closes in first), it
-	## charges `length` px that way at `speed` px a second, through units (it stops at forest,
-	## cliffs and buildings). Each enemy ground unit it runs through takes `damage`, once.
-	"trample": {"name": "Trample", "key": "T", "range": 240.0, "length": 240.0, "speed": 560.0, "width": 6.0,
-		"damage": 30.0, "cooldown": 14.0, "color": Color(0.85, 0.65, 0.3)},
-	"root": {"name": "Root", "key": "R", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
+	"root": {"name": "Root", "key": "F", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
 		"color": Color(0.55, 0.8, 0.3)},
 	## The Hellpriest's Blood Offering: aimed at one of your own units (within pick px of the
 	## point). It dies, and every one of your units within radius px of it flies into a Bloodlust
 	## for `time` seconds: haste faster attacks, speed faster movement.
 	## The Wildfire's Immolate: it flares up and charges at once (see "rush" on the Wildfire).
-	"immolate": {"name": "Immolate", "key": "E", "cooldown": 0.0, "color": Color(1.0, 0.5, 0.1)},
+	"immolate": {"name": "Immolate", "key": "D", "cooldown": 0.0, "color": Color(1.0, 0.5, 0.1)},
 	## The Infernal Engine's Anchor: stakes driven in (deploy s before it can shoot; pack s to pull
 	## them up again before it can move), +armor while anchored.
-	"anchor": {"name": "Anchor", "key": "E", "self": true, "armor": 2.0, "regen": 0.0, "deploy": 1.5, "pack": 1.2,
+	"anchor": {"name": "Anchor", "key": "F", "self": true, "armor": 2.0, "regen": 0.0, "deploy": 1.5, "pack": 1.2,
 		"cooldown": 0.0, "color": Color(1.0, 0.4, 0.1)},
 	"offering": {"name": "Blood Offering", "key": "F", "range": 170.0, "radius": 130.0, "pick": 40.0,
 		"time": 10.0, "haste": 0.5, "speed": 0.3, "cooldown": 15.0, "color": Color(1.0, 0.12, 0.08)},
@@ -434,15 +434,15 @@ const BUILDINGS := {
 	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",
 		"race": "faedrel", "hq": true, "dropoff": true, "bloom": 288.0,
 		"hp": 1260, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
-		"trains": ["mycolid"], "researches": ["moonwings"], "key": "G"},
+		"trains": ["mycolid"], "key": "G"},
 	"lantern": {"name": "Spore Lantern", "desc": "Provides 8 supply and spreads a wide Bloom: plant Lanterns to make room for more buildings.",
 		"race": "faedrel", "bloom": 200.0,
 		"hp": 270, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "L"},
-	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves and Fae; researches Blood Moon.",
+	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves and Fae; researches Blood Moon and Moonlit Wings.",
 		"race": "faedrel", "bloom": 128.0,
 		"hp": 810, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
-		"trains": ["wolf", "fae"], "researches": ["bloodmoon"], "key": "H"},
+		"trains": ["wolf", "fae"], "researches": ["bloodmoon", "moonwings"], "key": "H"},
 	"enchanted": {"name": "Enchanted Grove", "desc": "A ring of silver trees round a fairy ring. Trains Dryads and Centaurs; researches Briarthorn. Needs a Wildwood Hollow.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
 		"hp": 810, "armor": 1, "size": 2, "cost": 175, "time": 50.0, "supply": 0, "sight": 260,
@@ -540,12 +540,12 @@ const UPGRADES := {
 	"deadly_shot": {"name": "Deadly Shot", "effect": "Archers' arrows do 25% more damage to unarmored units.",
 		"unit": "archer", "unarmored_bonus": 0.25, "cost": 125, "time": 60.0, "key": "D"},
 	## visual false: no new look for the unit (the Mage stays as he is).
-	"forbidden_rite": {"name": "Forbidden Rite", "effect": "Three Mages together can perform the Rite (R): they channel for 5 s and give their lives to summon a Baloth.",
+	"forbidden_rite": {"name": "Forbidden Rite", "effect": "Three Mages together can perform the Rite (D): they channel for 5 s and give their lives to summon a Baloth.",
 		"unit": "mage", "visual": false, "cost": 250, "time": 90.0, "key": "R"},
 	## Dimensional Blink: a Mage channels for BLINK channel s, then it and every friendly unit
 	## within its radius jump by the same offset to the spot picked (at most `range` px away).
 	## The Mage's motes of violet light orbiting it are the upgrade's look.
-	"blink": {"name": "Dimensional Blink", "effect": "Mages can Blink (D): channel for 2 s, then the Mage and every friendly unit near it vanish and reappear a short way off.",
+	"blink": {"name": "Dimensional Blink", "effect": "Mages can Blink (S): channel for 2 s, then the Mage and every friendly unit near it vanish and reappear a short way off.",
 		"unit": "mage", "visual": false, "cost": 175, "time": 75.0, "key": "D"},
 	"draconic_aspect": {"name": "Draconic Aspect", "effect": "Salamanders grow wings and fly: over cliffs, forest and armies, out of reach of swords.",
 		"unit": "salamander", "flying": true, "cost": 200, "time": 80.0, "key": "D"},
@@ -577,7 +577,7 @@ const UPGRADES := {
 	## it fly into a Bloodlust for frenzy seconds.
 	"deathfrenzy": {"name": "Death Frenzy", "effect": "Whenever one of your units is slain, your units close by fly into a Bloodlust for 3 s.",
 		"race": "abyssal", "unit": "", "visual": false, "frenzy": 3.0, "frenzy_range": 100.0, "cost": 150, "time": 60.0, "key": "D"},
-	"infernal_pact": {"name": "Infernal Pact", "effect": "Three Hellpriests together can perform the Rite (R): they channel for 5 s and give their lives to summon a Baloth.",
+	"infernal_pact": {"name": "Infernal Pact", "effect": "Three Hellpriests together can perform the Rite (D): they channel for 5 s and give their lives to summon a Baloth.",
 		"race": "abyssal", "unit": "hellpriest", "visual": false, "cost": 250, "time": 90.0, "key": "I"},
 }
 const UPGRADE_VARIANT := "_up"

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://mycggv5lp3md"
-path="res://.godot/imported/trample_2.wav-f3f0d3c83a4c5ebefa23e5ae1f7b5a48.sample"
+uid="uid://wcirwleg8li4"
+path="res://.godot/imported/impale_3.wav-ddd27bb25591108a9ed10fbb9e0ed368.sample"
 
 [deps]
 
-source_file="res://assets/sfx/trample_2.wav"
-dest_files=["res://.godot/imported/trample_2.wav-f3f0d3c83a4c5ebefa23e5ae1f7b5a48.sample"]
+source_file="res://assets/sfx/impale_3.wav"
+dest_files=["res://.godot/imported/impale_3.wav-ddd27bb25591108a9ed10fbb9e0ed368.sample"]
 
 [params]
 

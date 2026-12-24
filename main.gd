@@ -64,7 +64,7 @@ var selected_buildings: Array = []
 var rites: Array = []  # Forbidden Rites under way: {owner, members, center, t}  # every selected building (double-click selects all of a type)
 var control_groups := {}
 var target_mode := ""  # "", "move", "attack", "protect", "gather" or "place:<building>": what the next left-click does
-var card_page := ""    # "" or "build" (a worker's build menu)
+var card_page := ""    # "", "build" or "advanced" (the two pages of a worker's build menu)
 var game_over := false
 var match_time := 0.0
 var hud_timer: Label
@@ -1207,23 +1207,6 @@ func _ai_cast(army: Array) -> void:
 					best_v = v
 			if best_v != null:
 				u.command_cast(best_v.position)
-			continue
-		if u.ability == "trample" and u.ability_ready() and u.order != Unit.Order.CAST and u._trample_left <= 0.0:
-			# Charge the way that runs down the most foes (three or more).
-			var tab: Dictionary = UnitTypes.ABILITIES.trample
-			var near := units_near(u.position, tab.length).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
-			var best_n := 2
-			var best_at = null
-			for f in near:
-				var dir: Vector2 = (f.position - u.position).normalized()
-				var n := near.filter(func(o):
-					var along: float = (o.position - u.position).dot(dir)
-					return along > 0.0 and along < tab.length and absf((o.position - u.position).dot(dir.orthogonal())) <= u.radius + o.radius + tab.width).size()
-				if n > best_n:
-					best_n = n
-					best_at = u.position + dir * 120.0
-			if best_at != null:
-				u.command_cast(best_at)
 			continue
 		if u.ability == "screech" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Screech where the cone catches the most foes (three or more).
@@ -2684,22 +2667,39 @@ func on_unit_expired(u) -> void:
 		_add_sparks(u.position, Color(0.5, 0.2, 0.7), 6, 0.6, u.radius * 2.0)
 
 
-## A Centaur's Trample carries it another step: dust kicked up behind it, and a streak of the
-## charge (drawn as a "trample" effect that follows it).
-func on_trample_step(u, from: Vector2) -> void:
-	if not (u.player_id == HUMAN or is_visible_at(u.position)):
-		return
-	_effects.append({"kind": "trample", "pos": from, "to": u.position, "color": UnitTypes.ABILITIES.trample.color, "t": 0.0, "dur": 0.45})
-	if randf() < 0.6:
-		_add_debris(from + Vector2(randf_range(-6, 6), u.radius * 0.5), Color(0.32, 0.26, 0.17), 5.0)
-
-
-## It runs someone down: a heavy thud and a spray of dust and leaves.
-func on_trampled(u, o) -> void:
-	if u.player_id == HUMAN or o.player_id == HUMAN or is_visible_at(o.position):
-		sfx.play("trample_hit", o.position)
-		_add_sparks(o.position, UnitTypes.ABILITIES.trample.color, 8, 0.4, 30.0)
-		_add_debris(o.position, Color(0.3, 0.25, 0.16), 6.0)
+## Impale: a Centaur's thrust drives on through `struck` and hits up to impale_max more ground
+## foes standing in line behind it (within impale px), for the same damage.
+func impale(u, struck) -> int:
+	if not is_instance_valid(struck) or struck.is_building:
+		return 0
+	var info: Dictionary = UnitTypes.get_type(u.type_id)
+	var dir: Vector2 = (struck.position - u.position).normalized() if struck.position.distance_to(u.position) > 1.0 else u._facing
+	var from: Vector2 = struck.position
+	var to: Vector2 = from + dir * (struck.radius + info.impale)
+	var hit := []
+	for o in units_near(from, info.impale + 40.0):
+		if o == struck or o.player_id == u.player_id or o.dead or o.flying or o.is_building:
+			continue
+		var along: float = (o.position - from).dot(dir)
+		if along <= 0.0:
+			continue  # beside or in front of the target: the spear doesn't reach back
+		var seg := Geometry2D.get_closest_point_to_segment(o.position, from, to)
+		if seg.distance_to(o.position) <= o.radius + 6.0:
+			hit.append(o)
+	hit.sort_custom(func(a, b): return (a.position - from).dot(dir) < (b.position - from).dot(dir))
+	var kills := 0
+	var seen: bool = u.player_id == HUMAN or is_visible_at(from)
+	for o in hit.slice(0, info.impale_max):
+		o.take_damage(u.attack_damage(o), u.player_id)
+		if seen:
+			_add_sparks(o.position, Color(0.85, 0.9, 1.0), 5, 0.3, 20.0)
+		if o.dead:
+			kills += 1
+	if seen:
+		_effects.append({"kind": "impale", "pos": u.position + dir * u.radius, "to": to, "color": Color(0.85, 0.65, 0.3), "t": 0.0, "dur": 0.3})
+		if not hit.is_empty():
+			sfx.play("impale", hit[0].position)
+	return kills
 
 
 ## A Treefolk's blow sweeps an arc in front of it: every other ground foe within its sweep of its
@@ -2749,7 +2749,7 @@ func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
 		if u.ability == "offering":
 			sfx.play("offering_charge", u.position)
-		elif not u.ability in ["screech", "trample"]:
+		elif u.ability != "screech":
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
@@ -2757,11 +2757,6 @@ func on_cast_started(u, at: Vector2) -> void:
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
-	if id == "trample":
-		u.start_trample(at)
-		if u.player_id == HUMAN or is_visible_at(u.position):
-			sfx.play("trample", u.position)
-		return
 	if id == "screech":
 		_screech(u, at, ab)
 		return
@@ -3010,6 +3005,10 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("+%d%% vs structures" % roundi(t.building_bonus * 100.0))
 	if t.has("smash"):
 		extra.append("smashes all foes within %d" % int(t.smash))
+	if t.get("armored_bonus", 0.0) > 0.0:
+		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
+	if t.has("impale"):
+		extra.append("each thrust runs on through %d foes behind its target" % t.impale_max)
 	if t.has("sweep"):
 		extra.append("each blow sweeps every foe in front and to its sides")
 	if t.get("scout", false):
@@ -3040,6 +3039,8 @@ func _research_btn(id: String) -> Dictionary:
 	return b
 
 
+const GRID_KEYS := ["Q", "W", "E", "R", "A", "S", "D", "F"]
+
 ## The command card's 12 slots (null = empty) for the current selection.
 ## Row 1: unit commands, row 2: worker / building actions, row 3: always there.
 func card_buttons() -> Array:
@@ -3047,22 +3048,20 @@ func card_buttons() -> Array:
 	b.resize(12)
 	var me := players[HUMAN]
 	var has_worker := selection.any(func(u): return is_instance_valid(u) and u.is_worker)
-	var shadow_b := false  # true when B is taken by a contextual button
 	if not selection.is_empty():
-		if card_page == "build" and has_worker:
-			var menu: Array = race_info(HUMAN).build
+		if card_page in ["build", "advanced"] and has_worker:
+			var menu: Array = race_info(HUMAN).basic if card_page == "build" else race_info(HUMAN).advanced
 			var verb: String = {"faedrel": "Plant ", "abyssal": "Summon "}.get(me.race, "Build ")
 			for i in menu.size():
 				var id: String = menu[i]
 				var info := UnitTypes.get_building(id)
 				b[i] = _tech_btn("build_" + id, info, verb + info.name, "place:" + id)
 			b[7] = _btn("back", "Esc", "Back")
-			shadow_b = true
 		else:
-			b[0] = _btn("move", "M", "Move", "move")
-			b[1] = _btn("attack", "A", "Attack-move", "attack")
-			b[2] = _btn("stop", "S", "Stop")
-			b[3] = _btn("protect", "Q", "Protect", "protect")
+			b[0] = _btn("move", "Q", "Move", "move")
+			b[1] = _btn("stop", "W", "Stop")
+			b[2] = _btn("protect", "E", "Protect", "protect")
+			b[4] = _btn("attack", "A", "Attack-move", "attack")
 			var casters := selection.filter(func(u): return is_instance_valid(u) and u.ability == "starfall")
 			if not casters.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.starfall
@@ -3091,14 +3090,6 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = en
-			var centaurs := selection.filter(func(u): return is_instance_valid(u) and u.ability == "trample")
-			if not centaurs.is_empty():
-				var ab: Dictionary = UnitTypes.ABILITIES.trample
-				var ready := centaurs.filter(func(u): return u.ability_ready())
-				var tr := _btn("trample", ab.key, "Trample: the Centaur charges %d px, galloping straight through anything in its path; every enemy ground unit it runs through takes %d damage (%d s cooldown)" % [ab.length, ab.damage, ab.cooldown], "trample", not ready.is_empty())
-				if ready.is_empty():
-					tr.cool = centaurs.map(func(u): return u.ability_cd).min() / ab.cooldown
-				b[5] = tr
 			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
 			if not gryphons.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -3136,33 +3127,33 @@ func card_buttons() -> Array:
 					rb.need = "needs 3 %ss selected" % kind
 				b[6] = rb
 			if has_worker:
-				b[4] = _btn("gather", "G", "Gather", "gather")
-				b[5] = _btn("return", "C", "Return cargo", "", selection.any(func(u): return is_instance_valid(u) and u.carrying > 0))
-				b[6] = _btn("build", "B", "Build")
-				shadow_b = true
+				b[3] = _btn("return", "R", "Return cargo", "", selection.any(func(u): return is_instance_valid(u) and u.carrying > 0))
+				b[5] = _btn("gather", "S", "Gather", "gather")
+				var verb: String = {"faedrel": "Plant", "abyssal": "Summon"}.get(me.race, "Build")
+				b[6] = _btn("build", "D", verb + " basic structure")
+				b[7] = _btn("advanced", "F", verb + " advanced structure")
 	elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
 		var sb = card_building()
 		if not sb.constructing:
 			var trains: Array = sb.info().trains
 			var res: Array = sb.info().get("researches", [])
-			# Up to three entries in all share the middle row; more, and what it trains takes the top
-			# row with researches below (slot 7 stays free for Cancel), or straight after the units
-			# if there are four researches.
-			var first := 4 if trains.size() + res.size() <= 3 else 0
+			# What it trains takes the top row (Q W E R) and researches the middle row (A S D),
+			# slot 7 (F) staying free for Cancel; four researches follow straight after the units.
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
-				b[first + i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
-			var rfirst := first + trains.size()
-			if first == 0 and res.size() <= 3:
-				rfirst = 4
+				b[i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
+			var rfirst := trains.size() if res.size() > 3 else 4
 			for i in res.size():
 				b[rfirst + i] = _research_btn(res[i])
-			if not res.is_empty():
-				shadow_b = true  # Blessed Silver has B
 			if not sb.queue.is_empty():
 				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
+	# SC2-style grid hotkeys: every button takes the key of its slot, so the whole card sits
+	# under the left hand (Q W E R over A S D F), whatever it holds.
+	for i in GRID_KEYS.size():
+		if b[i] != null:
+			b[i].key = GRID_KEYS[i]
 	b[8] = _btn("army", "F2", "Select army")
-	b[9] = _btn("base", "Bksp" if shadow_b else "B", "Select " + UnitTypes.get_building(race_info(HUMAN).hq).name)
+	b[9] = _btn("base", "B", "Select " + UnitTypes.get_building(race_info(HUMAN).hq).name)
 	b[10] = _btn("fullscreen", "F11", "Fullscreen")
 	b[11] = _btn("help", "F1", "Controls")
 	return b
@@ -3189,7 +3180,7 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall", "entangle", "screech", "offering", "trample":
+		"starfall", "entangle", "screech", "offering":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -3224,8 +3215,8 @@ func run_card_command(id: String) -> void:
 		"return":
 			for u in selection:
 				u.command_return()
-		"build":
-			card_page = "build"
+		"build", "advanced":
+			card_page = id
 		"back":
 			card_page = ""
 			target_mode = ""
@@ -3338,7 +3329,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
 			if shift and _pick_blinker(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering", "trample":
+		"starfall", "entangle", "screech", "offering":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -3723,7 +3714,7 @@ func _handle_key(event: InputEventKey) -> void:
 				_set_building_selection(alive_b)
 		return
 	# Contextual buttons on the command card take their hotkeys first.
-	if not event.ctrl_pressed and not event.alt_pressed:
+	if not event.ctrl_pressed and not event.alt_pressed and not (game_over and key == KEY_R):
 		for b in card_buttons():
 			if b != null and b.key.length() == 1 and OS.find_keycode_from_string(b.key) == key:
 				if b.enabled or UnitTypes.ABILITIES.has(b.id) or b.has("need"):
@@ -4329,9 +4320,11 @@ func _draw_overlay_now() -> void:
 				_draw_orb(e)
 			"fire":
 				_draw_fire(e)
-			"trample":  # the charge's wake: a streak of churned dust fading behind the Centaur
-				overlay.draw_line(e.pos, e.to, Color(0.45, 0.36, 0.22, 0.5 * (1.0 - k)), 10.0 * (1.0 - k) + 2.0)
-				overlay.draw_line(e.pos, e.to, Color(e.color, 0.6 * (1.0 - k)), 2.0)
+			"impale":  # the spear drives on through: a bright thrust line fading out past the target
+				var tip: Vector2 = e.pos.lerp(e.to, minf(k / 0.35, 1.0))
+				var tail: Vector2 = e.pos.lerp(e.to, maxf((k - 0.3) / 0.7, 0.0))
+				overlay.draw_line(tail, tip, Color(e.color, 0.35 * (1.0 - k)), 7.0)
+				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
 			"sweep":  # the Treefolk's claws rake across the arc, right to left: a crescent of torn
 				# earth and leaves following the sweep, fading behind it
 				var a0: float = e.dir.angle() + e.angle
@@ -4489,21 +4482,6 @@ func _draw_overlay_now() -> void:
 				overlay.draw_arc(mage.position, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.8), 2.0 * z)
 				overlay.draw_circle(dest, ab.radius, Color(ab.color, 0.14))
 				overlay.draw_arc(dest, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.85), 2.0 * z)
-		elif target_mode == "trample":
-			# The charge's path from the Centaur that would trample, toward the mouse.
-			var ab: Dictionary = UnitTypes.ABILITIES.trample
-			var caster = _pick_caster(mouse, "trample")
-			if caster != null:
-				var from: Vector2 = caster.position
-				var dir: Vector2 = (mouse - from).normalized()
-				if mouse.distance_to(from) > ab.range:
-					from = mouse - dir * ab.range  # it closes in until the point is this near
-				var to: Vector2 = from + dir * ab.length
-				var side: Vector2 = dir.orthogonal() * (caster.radius + ab.width + 6.0)
-				var lane := PackedVector2Array([from + side, to + side, to + dir * 14.0, to - side, from - side])
-				overlay.draw_colored_polygon(lane, Color(ab.color, 0.14))
-				lane.append(from + side)
-				overlay.draw_polyline(lane, Color(ab.color, 0.85), 2.0 * z)
 		elif target_mode == "screech":
 			# The cone from the Gryphon that would screech, toward the mouse.
 			var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -4556,27 +4534,47 @@ func _circle_points(center: Vector2, r: float, n: int) -> PackedVector2Array:
 	return pts
 
 
-## The F1 controls text, for the human player's race.
+## The F1 controls text, for the human player's race. The card's keys follow its grid (Q W E R
+## over A S D F), so the building lines are built from the same layout card_buttons uses.
 func _help_text() -> String:
-	var common := "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\nM: move   A: attack-move (A, then click any unit or building to attack it, even your own)   S: stop   Q: protect a unit\n"
+	var r: Dictionary = race_info(HUMAN) if players.size() > HUMAN else UnitTypes.RACES[GameSettings.race]
+	var worker: String = UnitTypes.get_type(r.worker).name
+	var verb: String = {"faedrel": "plant", "abyssal": "summon"}.get(players[HUMAN].race if players.size() > HUMAN else "human", "build")
+	var common := "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\n" \
+		+ "The command card's hotkeys sit under your left hand, one per slot: Q W E R on the top row, A S D F below.   Units: Q move   W stop   E protect a unit   A attack-move (A, then click any unit or building to attack it, even your own)   S / D / F abilities\n"
 	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
-	if players.size() > HUMAN and players[HUMAN].race == "abyssal":
-		return common \
-			+ "Drudges: G gather   C return cargo   B summon menu, then S skull totem, W goblin warren, H hellmaw, A blood altar, T bone spire, N brood nest, B blasted works. The Drudge is thrown into the pit and the building rises by itself\n" \
-			+ "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   R the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Infernal Engines: E Anchor (it can only shoot anchored; E again pulls the stakes up)\n" \
-			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three)  R rabid fangs (Goblin Warren)   S souldrinker  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)   E infernal engine (Blasted Works)\n" \
-			+ "F2: select army   B / Backspace: select Hellmaw   Ctrl+1-9: set group   1-9: recall\n" + tail
-	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
-		return common \
-			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, N enchanted grove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
-			+ "Dryads: E Entangle, then click where the roots should burst up   Centaurs: T Trample, then click the way to charge   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
-			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  F fae  B blood moon (Wildwood Hollow)   D dryad  C centaur  R briarthorn (Enchanted Grove)   W wisp (a scout)  V verdant embrace  F wild fervor  G mossguard  S swiftmoss (Moonwell)   G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
-			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
-	return common \
-		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \
-		+ "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)\n" \
-		+ "Buildings: S train worker (Command Center)   A archer  S swordsman  C cleric (Barracks)   T tower shield  B blessed silver  D deadly shot (Armory)   H horseman  S salamander (needs a Wizard's Tower)  D draconic aspect (Bestiary)   M mage  D dimensional blink (Wizard's Tower)   Mages: D Blink, then click where to land   Esc cancel last   right-click sets rally (on minerals: workers mine)\n" \
-		+ "F2: select army   B / Backspace: select Command Center   Ctrl+1-9: set group   1-9: recall\n" + tail
+	var builds := "%ss: R return cargo   S gather   D %s basic: %s   F %s advanced: %s   Esc back" % [worker, verb, _keys_text(r.basic), verb, _keys_text(r.advanced)]
+	var shops := []
+	for id in r.build:
+		var info := UnitTypes.get_building(id)
+		var trains: Array = info.get("trains", [])
+		var res: Array = info.get("researches", [])
+		if trains.is_empty() and res.is_empty():
+			continue
+		var parts := []
+		for i in trains.size():
+			parts.append("%s %s" % [GRID_KEYS[i], UnitTypes.get_type(trains[i]).name.to_lower()])
+		var rfirst := trains.size() if res.size() > 3 else 4
+		for i in res.size():
+			parts.append("%s %s" % [GRID_KEYS[rfirst + i], UnitTypes.UPGRADES[res[i]].name.to_lower()])
+		shops.append("%s (%s)" % ["  ".join(parts), info.name])
+	var abilities := {
+		"human": "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)   S Dimensional Blink, then click where to land   D the Forbidden Rite (three Mages summon a Baloth)\n",
+		"faedrel": "Dryads: D Entangle, then click where the roots should burst up   Gryphons: S Battle Screech, then click the way to screech   Treefolk: F Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow. Seeds grow by themselves on the Bloom; right-click a growing seed to tend it (50% faster)\n",
+		"abyssal": "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   D the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Infernal Engines: F Anchor (it can only shoot anchored; F again pulls the stakes up). The Drudge is thrown into the pit and the building rises by itself\n",
+	}
+	return common + builds + "\n" \
+		+ abilities.get(players[HUMAN].race if players.size() > HUMAN else "human", "") \
+		+ "Buildings: " + "   ".join(shops) + "   Esc / F cancel last   right-click sets rally\n" \
+		+ "F2: select army   B / Backspace: select %s   Ctrl+1-9: set group   1-9: recall\n" % UnitTypes.get_building(r.hq).name + tail
+
+
+## "Q depot, W barracks, ..." for one page of the build menu.
+func _keys_text(menu: Array) -> String:
+	var parts := []
+	for i in menu.size():
+		parts.append("%s %s" % [GRID_KEYS[i], UnitTypes.get_building(menu[i]).name.to_lower()])
+	return ", ".join(parts)
 
 
 func _build_hud() -> void:

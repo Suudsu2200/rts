@@ -16,7 +16,7 @@ second playable race that plays differently:
   the Moonwell blesses it. The Faedrel win by wearing the enemy down, not by trading evenly.
 - **Pack, swarm and root.** Dire Wolves get stronger in packs. Fae fly from the start (Humans
   only fly after a late upgrade), and Wisps scout from the air. Dryads root enemies in place,
-  Centaurs charge straight through them, and Treefolk root themselves and become fortresses.
+  Centaurs break armored lines, and Treefolk root themselves and become fortresses.
 
 Ids are listed in brackets. Building ids have no underscores. Numbers use the same scale as the
 Humans in `unit_types.gd`.
@@ -66,10 +66,9 @@ The supply cap is 200, as for the Humans.
 
 ```
 Heartgrove ── Mycolid
- │            researches Moonlit Wings
 Spore Lantern                (supply, spreads the Bloom)
 Wildwood Hollow ── Dire Wolf, Fae
- │                 researches Blood Moon
+ │                 researches Blood Moon, Moonlit Wings
  ├── Thorn Spire             (defence: thorns that slow)
  ├── Enchanted Grove ── Dryad, Centaur
  │                      researches Briarthorn
@@ -98,6 +97,19 @@ Wildwood Hollow ── Dire Wolf, Fae
 - **Treefolk sweep.** Each blow sweeps a wide arc (32 px past its edge, about 110 degrees either
   side of its target), hitting every ground foe in front of it and at its sides for full damage;
   damage 26 -> 34. A crescent of torn earth and leaves rakes across the arc.
+- **The Centaur, reworked: a line-breaker, not a second wolf.** Trample is gone. Dire Wolves
+  are the fast, frail, cheap pack that shreds the lightly armored; the Centaur is now the slow,
+  heavy answer to armored lines. Health 220 -> 240, armor 1 -> 2, speed 120 -> 110, cooldown
+  1.2 -> 1.3, reach 14 -> 22 (it strikes past the front rank). Its spear does **+50% to armored
+  units** (armor 1 or more), and every thrust **Impales**: it runs on through its target and hits
+  up to 2 more ground foes standing in line within 60 px behind it, for full damage.
+- **Moonlit Wings** moved from the Heartgrove to the Wildwood Hollow, beside the Fae it's for.
+- **Hotkeys and the build menu.** Every command card now uses SC2-style grid hotkeys: each slot
+  has a fixed left-hand key, Q W E R over A S D F. Units: Q move, W stop, E protect, A attack,
+  S / D / F abilities (Battle Screech S, Entangle D, Root F). A building trains on Q W E R and
+  researches on A S D, with F cancelling. The worker's build menu is split in two: D basic
+  (Lantern, Hollow, Heartgrove, Thorn Spire) and F advanced (Enchanted Grove, Moonwell, Elder
+  Ancient, Treefolk), which brings the Treefolk back on the card (it had dropped off the end).
 - **A growing building's Bloom counts again.** A seed grows on the Bloom of any of your Faedrel
   buildings, finished or still growing (as far as that young Bloom has spread), or of a rooted
   Treefolk. Its own Bloom still doesn't count.
@@ -149,7 +161,7 @@ All Faedrel buildings have 0 or 1 armor, regrow health, and grow in three visibl
 | Dire Wolf | 75 | 1 | 20 s | 75 | 0 | 8 | 0.8 | melee | 140 | Hollow |
 | Fae | 75 | 1 | 20 s | 40 | 0 | 6 | 0.7 | 110 | 125 | Hollow |
 | Dryad | 90 | 2 | 24 s | 80 | 0 | 10 | 1.1 | 140 | 86 | Enchanted Grove |
-| Centaur | 175 | 3 | 32 s | 220 | 1 | 16 | 1.2 | 14 | 120 | Enchanted Grove |
+| Centaur | 175 | 3 | 32 s | 240 | 2 | 16 | 1.3 | 22 | 110 | Enchanted Grove |
 | Wisp | 25 | 1 | 12 s | 30 | 0 | — | — | — | 170 | Moonwell |
 | Treefolk | 275 | 4 | 42 s | 420 | 2 | 34 sweep | 1.9 | melee | 66 | planted (needs Elder Ancient) |
 
@@ -187,18 +199,19 @@ A tiny glowing fairy on four dragonfly wings, in a team-coloured petal dress, tr
 - **Fae bolt**: a mote of light that **bounces** to a second foe within 70 px for half damage.
 - She is fragile. Archers, Mages and Watchtowers eat her.
 
-### Centaur [`centaur`]: shock cavalry
+### Centaur [`centaur`]: line-breaker
 
 A wild forest centaur: a dappled moss-grey horse body girded with team leaves, a weathered torso
 with a bark pauldron and a sash of team leaves, a mane of leaves, short antlers, and a long ash
 spear with a silver leaf blade held in both hands. Gallops; thrusts the spear down and forward.
 
-- Fast and hardy for its cost, with a spear that reaches a little past melee.
-- **Trample** (T, aimed at a point, 14 s cooldown): after a short windup it charges 240 px that
-  way at 560 px a second, running straight through units (it pulls up at forest, cliffs and
-  buildings). Every enemy ground unit it runs through takes 30 damage, once. Line it up through
-  a row of Archers, or use it to break out of a surround. A stun stops the charge.
-- Its charge leaves a streak of churned dust; each foe run down thuds and sprays dirt.
+- Slower and much tougher than a Dire Wolf (240 health, 2 armor), with a spear that reaches
+  past the front rank (22).
+- **+50% damage to armored units** (armor 1 or more): Swordsmen, Clerics, Horsemen, Souldrinkers.
+  Wolves are the answer to the lightly armored; Centaurs to the heavy.
+- **Impale**: every thrust drives on through its target and strikes up to 2 more ground foes in
+  line within 60 px behind it, for full damage. A bright thrust line shows the spear running on,
+  with a tearing knock for each foe it goes through. Best into a packed line or a choke.
 
 ### Wisp [`wisp`]: scout
 
@@ -230,7 +243,7 @@ Each upgrade gives the unit a visible colour cue, as the Human upgrades do.
 |---|---|---|---|---|---|
 | **Blood Moon** [`bloodmoon`] | Hollow | 125 | 60 s | Dire Wolves attack 25% faster. | Eyes and pelt markings burn blood-red. |
 | **Briarthorn** [`briarthorn`] | Enchanted Grove | 125 | 60 s | Dryads' spears do +3 damage and slow by 50%. | Red briar roses bloom in her hair and along her spear. |
-| **Moonlit Wings** [`moonwings`] | Moonwell | 150 | 70 s | Fae bolts bounce to two more foes; +20 range. | Wings turn from leaf-green to shining moon-silver. |
+| **Moonlit Wings** [`moonwings`] | Wildwood Hollow | 150 | 70 s | Fae bolts bounce to two more foes; +20 range. | Wings turn from leaf-green to shining moon-silver. |
 | **Ironbark** [`ironbark`] | Elder Ancient | 175 | 75 s | Treefolk gain +2 armor and +60 health. | Bark is plated in silvery iron-grey, with glowing blue runes. |
 
 ## Look
@@ -273,8 +286,8 @@ They sit on Bloom pads of glowing moss.
 - a snap and snarl for wolves
 - a whistling thorn for Dryads
 - a chime for Fae
-- a spear's whoosh and thunk for Centaurs, a drumroll of hooves for Trample and a heavy thud
-  for each foe it runs down
+- a spear's whoosh and thunk for Centaurs, and a tearing knock when the spear Impales the
+  foe behind
 - a soft squelch-thump for Mycolids at work
 - a wooden flute call when something is ready
 

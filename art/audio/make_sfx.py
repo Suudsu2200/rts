@@ -657,36 +657,19 @@ def spear(rng, v):
     return reverb(m.buf, rng, 0.15, 0.05)
 
 
-def trample(rng, v):
-    """A Centaur charges: a quick drumroll of hooves building to a gallop, the ground thudding
-    under them, and a rush of wind past."""
-    m = Mix(0.6)
-    at = 0.0
-    for k in range(9):
-        nh = n_of(0.07)
-        g = 0.5 + 0.5 * min(k / 4, 1.0)
-        m.add(drive(osc(glide(120 + rng.uniform(-10, 10), 50, 0.02, nh), nh) * env(nh, 0.025, 0.0), 3.0), at, 0.6 * g)
-        nc = n_of(0.02)
-        m.add(biquad(noise(rng, nc) * env(nc, 0.005, 0.0), "bp", 1300 + rng.uniform(-200, 200), q=1.2), at, 0.35 * g)
-        at += [0.075, 0.045, 0.06][k % 3] * rng.uniform(0.9, 1.1)
-    n = n_of(0.55)
-    t = taxis(n)
-    wind = biquad(noise(rng, n), "bp", 500 + 1400 * np.clip(t / 0.5, 0, 1) + 40 * v, q=0.9)
-    m.add(wind * np.clip(t / 0.2, 0, 1) * np.exp(-np.maximum(t - 0.4, 0) / 0.06) * 0.8, 0.0, 0.35)
-    return reverb(m.buf, rng, 0.25, 0.08)
-
-
-def trample_hit(rng, v):
-    """Run down: a heavy body thud, a grunt of air knocked out, and dirt sprayed."""
-    m = Mix(0.25)
-    n = n_of(0.14)
-    m.add(drive(osc(glide(110 + 8 * v, 40, 0.03, n), n) * env(n, 0.05, 0.0), 4.0), 0.0, 0.9)
-    ns = n_of(0.03)
-    m.add(drive(biquad(noise(rng, ns) * env(ns, 0.008, 0.0), "bp", 900 + 100 * v, q=1.0), 2.5), 0.0, 0.7)
-    nd = n_of(0.12)
-    td = taxis(nd)
-    m.add(biquad(noise(rng, nd), "hp", 2500) * np.clip(td / 0.01, 0, 1) * np.exp(-td / 0.04), 0.015, 0.25)  # dirt
-    return reverb(m.buf, rng, 0.15, 0.05)
+def impale(rng, v):
+    """A Centaur's spear runs on through into the next foe: a wet, tearing punch of the blade
+    driving deeper, a low body knock, and a short scrape of the haft sliding."""
+    m = Mix(0.22)
+    ns = n_of(0.02)
+    m.add(drive(biquad(noise(rng, ns) * env(ns, 0.006, 0.0), "bp", 2200 - 100 * v, q=1.2), 2.5), 0.0, 0.7)  # tear
+    nk = n_of(0.11)
+    m.add(drive(osc(glide(130 + 8 * v, 48, 0.02, nk), nk) * env(nk, 0.04, 0.0), 3.5), 0.004, 0.85)          # knock
+    nc = n_of(0.07)
+    tc = taxis(nc)
+    scrape = biquad(noise(rng, nc), "bp", glide(1600 + 60 * v, 900, 0.06, nc), q=4.0)
+    m.add(scrape * np.clip(tc / 0.01, 0, 1) * np.exp(-tc / 0.03) * 0.8, 0.02, 0.3)                          # haft slides
+    return reverb(m.buf, rng, 0.12, 0.04)
 
 
 def thorn_throw(rng, v):
@@ -1210,8 +1193,7 @@ SOUNDS = {
     "squelch": (squelch, 5, 0.2),
     "wolf_bite": (wolf_bite, 6, 0.25),
     "spear": (spear, 6, 0.22),
-    "trample": (trample, 3, 0.6),
-    "trample_hit": (trample_hit, 5, 0.22),
+    "impale": (impale, 5, 0.22),
     "thorn_throw": (thorn_throw, 5, 0.25),
     "thorn_hit": (thorn_hit, 5, 0.2),
     "fae_bolt": (fae_bolt, 5, 0.22),
