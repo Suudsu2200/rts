@@ -234,9 +234,9 @@ const TYPES := {
 	## (full damage at the centre, half at the edge; buildings take building_bonus more) and
 	## leaving hellfire there for hellfire_time s that burns foes in it for hellfire_dps.
 	## no_air: it can't shoot at flyers.
-	"engine": {"name": "Infernal Engine", "desc": "A demon-forged catapult on spiked wheels. Slow and clumsy, and it can only shoot once anchored (E), which pins it in place. Anchored, it hurls a huge fireball a long way that blasts everything where it lands and leaves the ground burning for 4 s. Can't hit flyers.",
+	"engine": {"name": "Infernal Engine", "desc": "A demon-forged catapult on spiked wheels. Slow, clumsy and fragile, and it can only shoot once anchored (E), which pins it in place. Anchored, it hurls a huge fireball a long way that blasts everything where it lands and leaves the ground burning for 4 s. It can't shoot anything right up close, nor flyers.",
 		"race": "abyssal", "ability": "anchor", "no_air": true,
-		"hp": 280, "armor": 1, "damage": 60, "cooldown": 4.5, "range": 460, "speed": 46, "sight": 300,
+		"hp": 230, "armor": 1, "damage": 60, "cooldown": 5.2, "range": 460, "min_range": 130, "speed": 46, "sight": 300,
 		"building_bonus": 0.5,
 		"radius": 16, "shape": "square", "barrel": [1.4, 0.5, 1],
 		"sprite": "engine", "sprite_scale": 1.25, "frame_px": 256, "portrait_scale": 0.7, "muzzle": Vector3(-0.35, 0.0, 1.05),
@@ -245,7 +245,7 @@ const TYPES := {
 		"shot_style": "fireball", "shot_time": 1.9, "splash": 55.0,
 		"hellfire_radius": 42.0, "hellfire_time": 4.0, "hellfire_dps": 9.0,
 		"attack_sound": "engine_launch", "impact_sound": "engine_impact",
-		"cost": 250, "time": 45.0, "supply": 4, "key": "E"},
+		"cost": 300, "time": 45.0, "supply": 4, "key": "E"},
 	## rush: when it would die (or on Immolate) it flares up instead: rush_hp health, rush_time
 	## seconds, rush_speed times as fast, charging the nearest enemy unit. Reaching it, it bursts
 	## for blast damage within blast_radius; killed on the way, it just gutters out.
