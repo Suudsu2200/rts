@@ -13,7 +13,9 @@ plays as a swarm: cheap units, units that fester and rot, and units given up for
 - **Rot and spawn.** Gnawers come three to a litter; once wounded, the wound festers and they
   rot away at 2 health a second. Broodmothers' ichor makes the dead burst into Spiderlings,
   which live 12 s. Neither uses supply, so the Horde can field far more bodies than its supply shows.
-- **Wildfires.** Fire spirits that, when they fall, flare up and charge the nearest foe to burst on it.
+- **Souldrinkers.** Gaunt demons that heal whenever anything dies near them, friend or foe.
+- **Infernal Engines.** Catapults that anchor in place and shell the enemy from far off with
+  fireballs that blast an area and leave the ground burning.
 - **Sacrificial bloodlust.** Hellpriests sacrifice their own units to drive the rest into a
   Bloodlust. With Death Frenzy, every death in battle does the same on a smaller scale.
 - **Demon overlords.** Three Hellpriests sworn to the Infernal Pact channel for 5 s and give
@@ -45,8 +47,9 @@ building rises over its listed time with no one tending it.
 | Skull Totem | `totem` | 1 | 100 | 20 | 300 | 8 supply |
 | Goblin Warren | `warren` | 2 | 150 | 40 | 900 | Gnawers; Rabid Fangs |
 | Bone Spire | `bonespire` | 1 | 125 | 32 | 380 | Defense: 11 damage, range 175. Needs a Warren |
-| Blood Altar | `altar` | 2 | 150 | 45 | 750 | Wildfires, Hellpriests; Death Frenzy, Infernal Pact. Needs a Warren |
+| Blood Altar | `altar` | 2 | 150 | 45 | 750 | Souldrinkers, Hellpriests; Death Frenzy, Infernal Pact. Needs a Warren |
 | Brood Nest | `nest` | 2 | 200 | 50 | 900 | Broodmothers. Needs an Altar |
+| Blasted Works | `works` | 3 | 200 | 60 | 1000 | Infernal Engines. Needs an Altar |
 
 ```
 Hellmaw ── Goblin Drudge
@@ -54,9 +57,10 @@ Skull Totem                  (supply)
 Goblin Warren ── Gnawer ×3
  │               researches Rabid Fangs
  ├── Bone Spire               (defense)
- └── Blood Altar ── Wildfire, Hellpriest
+ └── Blood Altar ── Souldrinker, Hellpriest
       │             researches Death Frenzy, Infernal Pact
-      └── Brood Nest ── Broodmother (the dead she has spat on burst into Spiderlings)
+      ├── Brood Nest ── Broodmother (the dead she has spat on burst into Spiderlings)
+      └── Blasted Works ── Infernal Engine
 ```
 
 ## Units
@@ -65,14 +69,15 @@ Goblin Warren ── Gnawer ×3
 |---|---|---|---|---|---|---|
 | Goblin Drudge | `drudge` | 40 | 1 | 40 | 5 melee | Worker. Sacrificed to summon each building |
 | Gnawer | `gnawer` | 75 for 3 | 0 | 35 | 6 / 0.8 s melee | Three per training, speed 125. Once hurt, rots at 2 health a second |
-| Wildfire | `wildfire` | 125 | 2 | 140 | 12 / 1.3 s, range 130 | Falling (or on Immolate, E) it flares to 60 health and charges the nearest foe for 2 s: reaching it, it bursts for 45 within 60 px; shot down first, nothing |
+| Souldrinker | `souldrinker` | 125 | 2 | 230 | 15 / 1.0 s melee | Armor 1. Heals 14 whenever any unit dies within 150 px of it |
 | Hellpriest | `hellpriest` | 125 | 2 | 65 | 11 / 1.4 s, range 150 | Blood Offering; the Rite with the Infernal Pact |
+| Infernal Engine | `engine` | 250 | 4 | 280 | 60 / 4.5 s, range 460 | Armor 1, speed 46. Shoots only anchored (E: 1.5 s to dig in, +2 armor, can't move; 1.2 s to pack up). Its fireball flies 1.9 s and comes down where the target stood: 60 to 30 damage across 55 px, +50% to buildings, then hellfire for 4 s (radius 42) that burns foes 9 a second. Can't hit flyers; needs sight of a target up a cliff |
 | Broodmother | `broodmother` | 225 | 4 | 360 | 16 / 2.0 s, range 140 | Armor 1, slow. Its spit festers 4 s: anything dying festering (but a Spiderling) bursts into two Spiderlings |
 | Spiderling | `broodling` | n/a | 0 | 22 | 4 / 0.7 s melee | Lives 12 s |
 | Baloth | `baloth` | n/a | 6 | 800 | 32 AoE | From the Rite: three Hellpriests channel 5 s and die |
 
 **Timed life** (Spiderlings) shows as a violet ring at the unit's feet that drains away and flickers in its
-last 3 s. A rotting Gnawer drips sickly green; a unit festering with ichor wears a pulsing green web; a charging Wildfire blazes, a fuse ring burning down at its feet. When it runs out, the unit crumbles to dust. That doesn't count as a kill.
+last 3 s. A rotting Gnawer drips sickly green; a unit festering with ichor wears a pulsing green web. When it runs out, the unit crumbles to dust. That doesn't count as a kill.
 
 ## Abilities and upgrades
 
@@ -95,19 +100,23 @@ Goblin green hide, soot, rusted iron, bone and dried blood, lit by an angry red 
 cold violet for shadow magic. Team colour is on rags, hoods, banners and war paint. The models
 are in `art/blender/` (`abyssal.py` holds the shared palette and the goblin head;
 `abyssal_buildings.py` the buildings and their rift stages). The sounds are in
-`art/audio/make_sfx.py`: `cackle` (ready), `gnaw`, `wildfire_throw`, `wildfire_hit`, `wildfire_flare`, `wildfire_burst`,
+`art/audio/make_sfx.py`: `cackle` (ready), `gnaw`, `soul_claw`, `soul_sip`, `engine_launch`, `engine_fall`, `engine_impact`, `anchor`,
 `brood_spit`, `brood_hit`, `hellbolt`, `hellbolt_hit`, `offering_charge`, `offering` and
 `pit_summon`.
 
 ## AI
 
 The AI summons Totems ahead of supply, Warrens and Blood Altars (three per Hellmaw), a Nest and a
-Bone Spire at each base. It keeps a couple of spare Drudges, since every building costs one.
+Bone Spire at each base, and a Blasted Works once it has three Warrens and Altars. It keeps a couple of spare Drudges, since every building costs one.
 
-- **Army mix:** Wildfires at the core, Gnawers swarming round them (two for each Wildfire and a
-  few more), a Hellpriest for every five fighters and a Broodmother for every seven. The Horde
+- **Army mix:** Souldrinkers at the core, Gnawers swarming round them (two for each Souldrinker
+  and a few more), a Hellpriest for every five fighters, a Broodmother for every seven and an
+  Infernal Engine for every six. The Horde
   waits for a wave 4 units bigger than the others.
-- **Immolate:** a badly hurt Wildfire with foes close goes up at once.
+- **Engines:** an Engine digs in by itself when a foe comes into reach, holds while it has
+  something to shoot, and packs up to move on when nothing is left in reach.
 - **Blood Offering:** Hellpriests offer up units that are nearly spent (badly hurt)
   in the thick of a fight, where the Bloodlust catches five or more of their comrades.
 - **The Rite:** with the Pact, three Hellpriests out of the fight become a Baloth.
+
+The Wildfire (`wildfire`) is shelved: its type, code and art are kept but nothing trains it.

@@ -268,10 +268,70 @@ def build_bonespire(b, g, m):
     return [(0, cy, 1.0, 1.0)], [(0, cy, 1.6, 1.6)]
 
 
+def build_works(b, g, m):
+    """The Blasted Works: a squat foundry of black stone hunched over a roaring soul-forge. A great
+    chimney belches hellfire; a half-built Engine's spiked wheel and throwing arm lie in the yard
+    by an anvil and a rack of iron; chains and a team banner hang off the gantry."""
+    W, D = footprint(3)
+    g.box(m.scorched, (0, 0, 0.03), (W - 0.2, D - 0.2, 0.06), bevel=0.25)
+    cy = 0.5
+    # The forge hall: a sloping-walled block of black stone, a plank roof, the furnace mouth.
+    b.box(m.blackstone, (-0.35, cy + 0.35, 0.75), (2.9, 1.9, 1.5), bevel=0.08)
+    b.box(m.blackstone, (-0.35, cy + 0.35, 0.08), (3.2, 2.2, 0.16), bevel=0.04)
+    for s in (-1, 1):  # the roof's two slopes
+        b.box(m.planks, (-0.35, cy + 0.35 + 0.5 * s, 1.72), (3.1, 1.15, 0.1), bevel=0.02, rot=(0.55 * s, 0, 0))
+    for x in (-1.6, -0.35, 0.9):  # iron straps over the ridge
+        b.box(m.rust, (x, cy + 0.35, 1.98), (0.1, 0.25, 0.08), bevel=0.01)
+    b.box(m.pit, (-0.6, cy - 0.62, 0.55), (1.0, 0.06, 0.8), bevel=0.04)      # the furnace mouth
+    b.blob(m.fire, (-0.6, cy - 0.6, 0.45), (0.42, 0.08, 0.3))
+    b.blob(m.fire_dim, (-0.6, cy - 0.66, 0.5), (0.6, 0.05, 0.45))
+    for k in range(5):  # teeth round the furnace mouth
+        x = -1.05 + 0.225 * k
+        b.cone(m.bone, (x, cy - 0.66, 1.0), (x, cy - 0.72, 0.82), 0.05, verts=5)
+    skull(b, m, (-0.6, cy - 0.7, 1.15), s=0.8)
+    # The chimney: tall, tapering, banded, belching fire.
+    ch = Vector((0.85, cy + 0.65, 0.0))
+    b.cone(m.blackstone, ch, ch + Vector((0, 0, 3.4)), 0.5, verts=8, radius2=0.32)
+    for z in (1.2, 2.2, 3.1):
+        b.ring(m.rust, ch + Vector((0, 0, z)), 0.48 - 0.05 * z, 0.05, axis="Z")
+    b.blob(m.fire_dim, ch + Vector((0, 0, 3.55)), (0.4, 0.4, 0.35))
+    b.blob(m.fire, ch + Vector((0, 0, 3.5)), (0.3, 0.3, 0.3))
+    b.cone(m.fire, ch + Vector((0, 0, 3.6)), ch + Vector((0.15, 0.1, 4.3)), 0.2, verts=6)
+    for k in range(4):  # glowing seams in the hall's stone where the forge-heat leaks out
+        x = -1.6 + 0.55 * k
+        b.box(m.fire_dim, (x, cy - 0.62, 0.9 - 0.15 * (k % 2)), (0.04, 0.03, 0.5), bevel=0.0, rot=(0, 0.3 * (k - 1.5), 0))
+    A.spikes(b, m.bone_dark, ch + Vector((0, 0, 3.3)), 0.32, 6, 0.4, seed=5, tilt=0.5)
+    # The yard in front: a spiked wheel waiting to be fitted, an anvil, a throwing arm, iron.
+    wh = Vector((1.05, cy - 1.05, 0.12))
+    b.rod(m.wood, wh - Vector((0, 0, 0.06)), wh + Vector((0, 0, 0.06)), 0.42, verts=18)  # lying flat
+    b.ring(m.rust, wh + Vector((0, 0, 0.07)), 0.41, 0.04, axis="Z")
+    for k in range(8):
+        a = k * math.tau / 8
+        d = Vector((math.cos(a), math.sin(a), 0))
+        b.cone(m.iron, wh + d * 0.4, wh + d * 0.56, 0.04, verts=4)
+    b.box(m.iron, (0.15, cy - 1.15, 0.25), (0.35, 0.2, 0.3), bevel=0.03)        # anvil
+    b.box(m.iron, (0.15, cy - 1.15, 0.44), (0.5, 0.22, 0.1), bevel=0.03)
+    b.rod(m.wood, (-1.65, cy - 1.25, 0.1), (-0.35, cy - 0.95, 0.12), 0.08, verts=8)  # a throwing arm
+    b.cone(m.iron, (-1.65, cy - 1.25, 0.12), (-1.6, cy - 1.25, 0.32), 0.18, verts=8, radius2=0.25)
+    # A gantry over the yard: two posts, a beam, a chain and hook.
+    for x in (-1.75, 1.55):
+        b.rod(m.wood, (x, cy - 0.75, 0.0), (x, cy - 0.75, 2.0), 0.07, verts=6)
+    b.rod(m.wood, (-1.85, cy - 0.75, 1.95), (1.65, cy - 0.75, 1.95), 0.07, verts=6)
+    for k in range(7):
+        b.ring(m.iron, (0.5, cy - 0.75, 1.85 - 0.12 * k), 0.04, 0.012, axis="X" if k % 2 else "Y")
+    b.cone(m.iron, (0.5, cy - 0.75, 1.0), (0.55, cy - 0.75, 0.88), 0.04, verts=5)
+    banner(b, m, (-1.75, cy - 0.75, 1.95), w=0.4, h=0.7)
+    for s in (-1, 1):
+        brazier(b, m, (-0.6 + 1.2 * s, cy - 0.95, 0.0), s=0.8)
+    rects = [(-0.35, cy + 0.35, 3.2, 2.2), (0.0, cy - 1.0, 3.6, 1.2)]
+    return rects, rects + [(0, cy, 6.0, 6.0)]
+
+
 BUILDINGS = {"hellmaw": build_hellmaw, "totem": build_totem, "warren": build_warren,
-             "altar": build_altar, "nest": build_nest, "bonespire": build_bonespire}
+             "altar": build_altar, "nest": build_nest, "bonespire": build_bonespire,
+             "works": build_works}
 SIZES = {"hellmaw": (16.0, 2.4), "totem": (5.5, 1.2), "warren": (10.0, 1.0), "altar": (10.0, 1.2),
-         "nest": (10.0, 1.0), "bonespire": (6.5, 1.5)}
+         "nest": (10.0, 1.0), "bonespire": (6.5, 1.5), "works": (16.0, 2.0)}
 
 
 # ---------------------------------------------------------------- summoning stages

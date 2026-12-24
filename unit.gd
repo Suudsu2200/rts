@@ -146,6 +146,8 @@ var rooted := false         # a Treefolk with its roots sunk in (Root): can't mo
 var life := 0.0            # Abyssal timed units: seconds left before it drops dead (0: no limit)
 var life_max := 0.0
 var _hits_air := false     # the type's hits_air (melee that can strike flyers), cached
+var _no_air := false       # the type's no_air (a ranged unit that can't shoot flyers: the Infernal Engine)
+var _deploy := 0.0         # Infernal Engine: seconds left driving its stakes in or pulling them up
 var decay := 0.0           # Gnawers: health lost a second once wounded (0: never rots)
 var _rotting := false      # wounded, so the decay has set in
 var rush_left := 0.0       # Wildfire: seconds left in its last flaming charge (> 0 while charging)
@@ -249,16 +251,21 @@ func bloom_reach() -> float:
 
 
 func is_held() -> bool:
-	return _held > 0.0 or rooted
+	return _held > 0.0 or rooted or _deploy > 0.0
 
 
-## Treefolk: sink the roots in (or pull them up).
+## Treefolk: sink the roots in (or pull them up). Infernal Engine: anchor (or pull the stakes up),
+## which takes ABILITIES.anchor.deploy (or .pack) seconds, held in place meanwhile.
 func set_rooted(on: bool) -> void:
-	if ability != "root" or on == rooted:
+	if not (ability == "root" or ability == "anchor") or on == rooted:
 		return
-	var ab: Dictionary = UnitTypes.ABILITIES.root
+	var ab: Dictionary = UnitTypes.ABILITIES[ability]
 	rooted = on
 	armor += ab.armor if on else -ab.armor
+	if ability == "anchor":
+		_deploy = ab.deploy if on else ab.pack
+		if on:
+			_cooldown = minf(_cooldown, ab.deploy + 0.15)  # loose the first ball as soon as it's dug in
 	if on:
 		_speed = 0.0
 		_path = PackedVector2Array()
@@ -325,6 +332,7 @@ func set_type(id: String) -> void:
 	life_max = life
 	decay = t.get("decay", 0.0)
 	_hits_air = t.get("hits_air", false)
+	_no_air = t.get("no_air", false)
 	phasing = t.get("phasing", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
@@ -339,7 +347,7 @@ func _ready() -> void:
 
 ## Whether this unit's attacks can hit flyers: anything that shoots (not melee units or workers).
 func can_hit_air() -> bool:
-	return attack_range >= 60.0 or _hits_air
+	return (attack_range >= 60.0 and not _no_air) or _hits_air
 
 
 ## Where the unit is drawn (a flyer floats above its position), for clicking on it.
@@ -702,7 +710,7 @@ func _physics_process(delta: float) -> void:
 		if _bloom_check <= 0.0:
 			_bloom_check = 0.25
 			_on_bloom = race == "faedrel" and game.on_bloom(player_id, position)
-		var regen: float = (UnitTypes.BLOOM_REGEN + game.bloom_bonus(player_id, "bloom_regen") if _on_bloom else 0.0) + (UnitTypes.ABILITIES.root.regen if rooted else 0.0)
+		var regen: float = (UnitTypes.BLOOM_REGEN + game.bloom_bonus(player_id, "bloom_regen") if _on_bloom else 0.0) + (UnitTypes.ABILITIES[ability].get("regen", 0.0) if rooted else 0.0)
 		if regen > 0.0 and hp < max_hp:
 			hp = minf(hp + regen * delta, max_hp)
 	if _burn_time > 0.0:
@@ -724,6 +732,7 @@ func _physics_process(delta: float) -> void:
 			die(-1)  # rotted away
 			return
 	_infested = maxf(_infested - delta, 0.0)
+	_deploy = maxf(_deploy - delta, 0.0)
 	if _bloodlust > 0.0:
 		_bloodlust = maxf(_bloodlust - delta, 0.0)
 		if _bloodlust <= 0.0:
@@ -1013,15 +1022,20 @@ func _acquire_target() -> void:
 		var tier: int = game.target_tier(self, target)
 		if tier == 0:
 			return
-		var better = game.find_enemy_target(self, aggro_range)
+		var better = game.find_enemy_target(self, _seek_range())
 		if better != null and game.target_tier(self, better) < tier:
 			target = better
 		return
-	var found = game.find_enemy_target(self, aggro_range)
+	var found = game.find_enemy_target(self, _seek_range())
 	if found != null:
 		target = found
 	elif target != null and position.distance_to(target.position) > leash_range:
 		target = null
+
+
+## How far round it a unit looks for foes: an anchored Infernal Engine only as far as it can shoot.
+func _seek_range() -> float:
+	return attack_range if ability == "anchor" and (rooted or _deploy > 0.0) else aggro_range
 
 
 func _engage(delta: float) -> void:
@@ -1034,13 +1048,31 @@ func _engage(delta: float) -> void:
 		if order == Order.ATTACK:
 			order = Order.IDLE
 		return
+	if ability == "anchor":
+		# The Infernal Engine shoots only anchored. Unanchored, it rolls into reach and digs in
+		# (unless it's been told to move); anchored, it can't follow a foe out of reach.
+		var in_range := gap_to(target) <= attack_range
+		if rooted and (not in_range or not game.can_target(self, target)):
+			target = null  # out of reach, or up where it can't be seen: let it go (and maybe pack up)
+			return
+		if not rooted:
+			if not in_range:
+				_navigate(target.position, delta)
+			elif _deploy <= 0.0 and order != Order.MOVE:
+				_facing = (target.position - position).normalized()
+				set_rooted(true)
+			return
+		if _deploy > 0.0:
+			_facing = (target.position - position).normalized()
+			return  # still driving the stakes in
 	if not game.can_target(self, target):
 		_navigate(target.position, delta)  # it's up on higher ground we can't see: go up after it
 		return
 	if gap_to(target) > attack_range:
 		_navigate(target.position, delta)
 		return
-	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and not game.terrain.has_los(position, target.position, 0.0, true):
+	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and _tdef.get("shot_style", "") != "fireball" \
+			and not game.terrain.has_los(position, target.position, 0.0, true):
 		_navigate(target.position, delta)  # in range but a wall is in the way
 		return
 	var to_t := target.position - position
@@ -1052,6 +1084,10 @@ func _engage(delta: float) -> void:
 		_shot_time = _shot_total
 		_shot_to = target.pick_point() if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
+		if _tdef.get("shot_style", "") == "fireball":
+			_shot_time = 0.0  # no tracer, no generic landing: main.gd flies and lands the fireball
+			game.launch_fireball(self, target)  # lobbed high; it comes down where the target stood
+			return
 		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
 			_orb_target = target  # the damage lands with the orb or fire gob (_land_orb)
 			game.on_unit_fired(self, target)
@@ -1418,6 +1454,26 @@ func _draw_burn(body: Vector2) -> void:
 		draw_circle(p, s, Color(1.0, 0.75 - age * 0.4, 0.2, 0.85 * fade * (1.0 - age)))
 
 
+## An anchored Infernal Engine: four iron stakes driven into the ground at its corners (sinking in
+## as it anchors, rising as it packs up), chains running up to the frame, scored earth round them.
+func _draw_anchors() -> void:
+	var ab: Dictionary = UnitTypes.ABILITIES.anchor
+	var k: float = (1.0 - _deploy / ab.deploy) if rooted else (_deploy / ab.pack)
+	k = clampf(k, 0.0, 1.0)
+	var ground := Vector2(0.0, radius * 0.5)
+	draw_set_transform(ground, 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, radius * 1.5, Color(0.08, 0.04, 0.02, 0.35 * k))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var foot := ground + Vector2(sx * radius * 1.25, sy * radius * 0.6)
+			var top := foot + Vector2(-sx * 3.0, -lerpf(16.0, 6.0, k))
+			draw_line(top, foot, Color(0.12, 0.1, 0.09), 3.0)
+			draw_line(top, top + Vector2(-sx * 4.0, 0.0), Color(0.2, 0.17, 0.15), 3.0)
+			draw_line(top, Vector2(sx * radius * 0.6, -radius * 0.2), Color(0.3, 0.27, 0.24, 0.7), 1.0)  # chain
+			draw_circle(foot, 2.5 * k, Color(0.25, 0.15, 0.08, 0.6 * k))
+
+
 ## Roots holding the unit: tendrils curling up round its feet (a rooted Treefolk's sink into
 ## the ground, glowing; Entangle's wrap tight and fade as they let go).
 func _draw_roots() -> void:
@@ -1499,7 +1555,10 @@ func _draw() -> void:
 		_draw_burn(body)
 	if _stunned > 0.0:
 		_draw_stun(body)
-	if is_held():
+	if ability == "anchor":
+		if rooted or _deploy > 0.0:
+			_draw_anchors()
+	elif is_held():
 		_draw_roots()
 	elif _slowed > 0.0:
 		_draw_thorns(body)

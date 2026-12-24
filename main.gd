@@ -121,6 +121,7 @@ var _fog_visible := PackedByteArray()
 var _fog_seen := PackedByteArray()
 var _fog_timer := 0.0
 var _view_rect := Rect2(Vector2.ZERO, MAP_SIZE)  # the world on screen, plus a margin (_process)
+var _shake := 0.0  # screen shake, 0..1, dying away (_shake_at)
 var _fog_turn := 0  # the player whose vision is refreshed next
 
 const MINIMAP_SIZE := 220.0
@@ -400,15 +401,31 @@ func _physics_process(delta: float) -> void:
 		match_time += delta
 		_run_ai(delta)
 	_run_rites(delta)
+	var landed := []
 	for e in _effects:
 		e.t += delta
-		if e.kind == "starfall" and e.hits < e.waves and e.t >= e.delay + e.hits * e.wave_gap:
+		if e.kind == "fireball":
+			if not e.whistled and e.t >= e.flight - FIREBALL_WHISTLE:
+				e.whistled = true  # the howl as it starts to come down
+				if e.owner == HUMAN or is_visible_at(e.to):
+					sfx.play("engine_fall", e.to)
+			if not e.landed and e.t >= e.flight:
+				e.landed = true
+				landed.append(e)
+		elif e.kind == "hellfire":
+			e.tick -= delta
+			if e.tick <= 0.0:
+				e.tick = 0.25
+				_hellfire_burns(e)
+		elif e.kind == "starfall" and e.hits < e.waves and e.t >= e.delay + e.hits * e.wave_gap:
 			_starfall_lands(e)
 			e.hits += 1
 		elif e.kind == "entangle" and not e.sprung and e.t >= e.delay:
 			e.sprung = true
 			_entangle_lands(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
+	for e in landed:
+		_fireball_lands(e)
 
 	if _autotest_time > 0.0:
 		_autotest_time -= delta
@@ -1078,6 +1095,8 @@ func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := 
 		for u in army:
 			if u.order in [Unit.Order.CAST, Unit.Order.RITE, Unit.Order.BLINK]:
 				continue  # let the spell go off
+			if u.ability == "anchor" and u.rooted and is_valid_target(u.target):
+				continue  # an Engine dug in and shooting stays put
 			if u.order != Unit.Order.ATTACK_MOVE or u.goal.distance_to(threat.position) > 300.0:
 				u.command_attack_move(threat.position)
 		return
@@ -1196,6 +1215,11 @@ func _ai_cast(army: Array) -> void:
 ## once it's over.
 func _ai_root(army: Array) -> void:
 	for u in army:
+		if u.ability == "anchor":
+			# An Infernal Engine with nothing left in reach pulls its stakes up to move on.
+			if u.rooted and u._deploy <= 0.0 and not is_valid_target(u.target) and find_enemy_target(u, u.attack_range) == null:
+				u.set_rooted(false)
+			continue
 		if u.ability != "root":
 			continue
 		var near := units_near(u.position, 160.0).filter(func(o): return o.player_id != u.player_id and not o.flying)
@@ -1276,6 +1300,8 @@ func _ai_tick_abyssal(p: Player) -> void:
 		_ai_build(p, "altar" if has_building(p.id, "warren") and altars.size() < warrens.size() + 1 else "warren", workers)
 	elif warrens.size() + altars.size() >= 4 and has_building(p.id, "altar") and not has.call("nest"):
 		_ai_build(p, "nest", workers)
+	elif warrens.size() + altars.size() >= 3 and has_building(p.id, "altar") and not has.call("works"):
+		_ai_build(p, "works", workers)
 
 	if warrens.size() + altars.size() >= 2 and not saving and not rising.any(func(b): return b.type_id == "bonespire"):
 		for g in maws:
@@ -1303,10 +1329,10 @@ func _ai_tick_abyssal(p: Player) -> void:
 				start_research(b, id)
 				break
 
-	# The mix: Wildfires at the core, Gnawers swarming round them (two for every Wildfire and a
-	# few more), a Hellpriest for every five fighters and a Broodmother for every seven. Queued
-	# units count.
-	var mix := {"gnawer": 0, "wildfire": 0, "hellpriest": 0, "broodmother": 0}
+	# The mix: Souldrinkers at the core, Gnawers swarming round them (two for every Souldrinker
+	# and a few more), a Hellpriest for every five fighters, a Broodmother for every seven and an
+	# Infernal Engine for every six. Queued units count.
+	var mix := {"gnawer": 0, "souldrinker": 0, "hellpriest": 0, "broodmother": 0, "engine": 0}
 	for u in army:
 		if mix.has(u.type_id):
 			mix[u.type_id] += 1
@@ -1314,22 +1340,25 @@ func _ai_tick_abyssal(p: Player) -> void:
 		for q in b.queue:
 			if mix.has(q):
 				mix[q] += 3 if q == "gnawer" else 1
-	var total: int = mix.wildfire + mix.hellpriest + mix.broodmother
+	var total: int = mix.souldrinker + mix.hellpriest + mix.broodmother + mix.engine
 	for b in mine_b:
 		if saving or not b.can_train() or b.queue.size() >= 2:
 			continue
 		var pick := ""
 		match b.type_id:
 			"warren":
-				if mix.gnawer < mix.wildfire * 2 + 6:
+				if mix.gnawer < mix.souldrinker * 2 + 6:
 					pick = "gnawer"
 			"altar":
-				pick = "wildfire"
+				pick = "souldrinker"
 				if mix.hellpriest * 5 < total - 3:
 					pick = "hellpriest"
 			"nest":
 				if mix.broodmother * 7 < total - 4 and p.minerals >= 275 and b.queue.is_empty():
 					pick = "broodmother"
+			"works":
+				if mix.engine * 6 < total - 2 and p.minerals >= 300 and b.queue.is_empty():
+					pick = "engine"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 3 if pick == "gnawer" else 1
 			if pick != "gnawer":
@@ -1909,6 +1938,7 @@ func on_unit_killed(u, killer_id: int) -> void:
 	players[u.player_id].supply_used -= u.supply
 	if u._infested > 0.0:
 		_burst_spiderlings(u)
+	_drink_souls(u)
 	if killer_id >= 0 and killer_id != u.player_id:
 		players[killer_id].kills += 1
 		var owner := players[u.player_id]
@@ -2038,6 +2068,11 @@ func _entangle_lands(e: Dictionary) -> void:
 ## A Treefolk sinks its roots in or pulls them up.
 func on_rooted(u, on: bool) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position):
+		if u.ability == "anchor":  # an Infernal Engine drives its stakes in (or wrenches them out)
+			sfx.play("anchor", u.position, 1.0 if on else 1.25)
+			if on:
+				_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.25, 0.15, 0.08), 8.0)
+			return
 		sfx.play("root", u.position, 1.0 if on else 1.3)
 		if on:
 			_add_debris(u.position + Vector2(0, u.radius * 0.5), Color(0.3, 0.22, 0.12), 5.0)
@@ -2047,6 +2082,240 @@ func on_rooted(u, on: bool) -> void:
 func on_aura_healed(_b, u) -> void:
 	if randf() < 0.35 and (u.player_id == HUMAN or is_visible_at(u.position)):
 		_effects.append({"kind": "mend", "pos": u.position + Vector2(randf_range(-6, 6), -4), "color": Color(0.7, 0.85, 1.0), "t": 0.0, "dur": 0.7})
+
+
+# --- The Infernal Engine ------------------------------------------------------------
+
+const FIREBALL_WHISTLE := 0.75  # s before landing that the fireball's howl starts
+
+
+## An Infernal Engine lets fly: a fireball lobbed high that comes down, shot_time s later, where
+## the target stood when it fired (a unit that moves off can dodge it).
+func launch_fireball(u, target) -> void:
+	var t: Dictionary = UnitTypes.get_type(u.type_id)
+	var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
+	var to: Vector2 = target.position
+	_effects.append({"kind": "fireball", "pos": from, "to": to, "flight": t.shot_time, "radius": t.splash,
+			"apex": clampf(110.0 + from.distance_to(to) * 0.3, 140.0, 260.0), "owner": u.player_id,
+			"shooter": u, "type": u.type_id, "seed": randf() * 100.0, "whistled": false, "landed": false,
+			"t": 0.0, "dur": t.shot_time + 0.02})
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		sfx.play(t.attack_sound, u.position)
+
+
+## Where a fireball is k (0..1) through its flight: [the ground under it, its height]. It shoots
+## up fast, hangs near the top of its arc a moment, then plunges, faster and faster.
+func _fireball_at(e, k: float) -> Array:
+	var h: float
+	var x: float
+	if k < 0.35:
+		var f := k / 0.35
+		h = 1.0 - (1.0 - f) * (1.0 - f)
+		x = 0.38 * (1.3 * f - 0.3 * f * f)
+	elif k < 0.62:
+		var f := (k - 0.35) / 0.27
+		h = 1.0 + 0.05 * sin(f * PI)
+		x = 0.38 + 0.17 * f
+	else:
+		var f := (k - 0.62) / 0.38
+		h = 1.0 - pow(f, 2.4)
+		x = 0.55 + 0.45 * (0.6 * f + 0.4 * f * f)
+	var pos: Vector2 = e.pos
+	return [pos.lerp(e.to, x), h * float(e.apex)]
+
+
+## It crashes down: every ground foe within its splash takes its damage (full at the centre, half
+## at the edge; buildings take the Engine's building_bonus more), and hellfire takes hold there.
+func _fireball_lands(e) -> void:
+	var t: Dictionary = UnitTypes.get_type(e.type)
+	var at: Vector2 = e.to
+	var pid: int = e.owner
+	var splash: float = t.splash
+	var shooter = e.shooter if is_instance_valid(e.shooter) and not e.shooter.dead else null
+	for o in units_near(at, splash + 30.0):
+		if o.player_id == pid or o.dead or o.flying:
+			continue
+		var d := maxf(o.position.distance_to(at) - o.radius, 0.0)
+		if d > splash:
+			continue
+		o.take_damage(t.damage * lerpf(1.0, 0.5, d / splash), pid)
+		if o.dead and shooter != null:
+			shooter.kills += 1
+	for b in buildings.duplicate():
+		if b.player_id == pid or b.dead:
+			continue
+		var near := Vector2(clampf(at.x, b.position.x - b.half, b.position.x + b.half), clampf(at.y, b.position.y - b.half, b.position.y + b.half))
+		var d := near.distance_to(at)
+		if d <= splash:
+			b.take_damage(t.damage * (1.0 + t.get("building_bonus", 0.0)) * lerpf(1.0, 0.5, d / splash), pid)
+	_effects.append({"kind": "hellfire", "pos": at, "radius": t.hellfire_radius, "owner": pid, "type": e.type,
+			"tick": 0.0, "seed": randf() * 100.0, "t": 0.0, "dur": t.hellfire_time})
+	if pid == HUMAN or is_visible_at(at):
+		sfx.play(t.impact_sound, at)
+		_effects.append({"kind": "fireball_impact", "pos": at, "radius": splash, "seed": randf() * 100.0, "t": 0.0, "dur": 0.9})
+		_add_sparks(at, Color(1.0, 0.45, 0.08), 18, 0.8, 110.0)
+		_add_debris(at, Color(0.25, 0.15, 0.08), 14.0)
+		_shake_at(at, 1.0)
+
+
+## Hellfire left where a fireball landed: foes standing in it catch fire (and keep burning a
+## moment after they get out).
+func _hellfire_burns(e) -> void:
+	var t: Dictionary = UnitTypes.get_type(e.type)
+	for o in units_near(e.pos, e.radius + 20.0):
+		if o.player_id != e.owner and not o.dead and not o.flying and o.position.distance_to(e.pos) <= e.radius + o.radius * 0.5:
+			o.ignite(t.hellfire_dps, 0.6, e.owner)
+
+
+## Shakes the view, the harder the nearer `at` is to the middle of the screen.
+func _shake_at(at: Vector2, strength: float) -> void:
+	var near := clampf(1.0 - at.distance_to(camera.get_screen_center_position()) / 900.0, 0.0, 1.0)
+	_shake = maxf(_shake, strength * near)
+
+
+## The fireball in the air: a churning ball of hellfire trailing embers and black smoke, its
+## shadow swelling on the ground under it, and a ring of fire closing in where it will land.
+func _draw_fireball(e) -> void:
+	var k: float = clampf(e.t / e.flight, 0.0, 1.0)
+	if k >= 1.0:
+		return
+	var warn_seen: bool = e.owner == HUMAN or is_visible_at(e.to)
+	var p: Array = _fireball_at(e, k)
+	var ground: Vector2 = p[0]
+	var h: float = p[1]
+	if not (warn_seen or e.owner == HUMAN or is_visible_at(ground)):
+		return
+	var now := Time.get_ticks_msec() * 0.001 + float(e.seed)
+	var low := 1.0 - clampf(h / float(e.apex), 0.0, 1.0)  # 0 high up, 1 at the ground
+	var r: float = e.radius
+	if warn_seen:
+		var warn := clampf((k - 0.3) / 0.7, 0.0, 1.0)
+		overlay.draw_set_transform(e.to, 0.0, Vector2(1.0, 0.5))
+		overlay.draw_circle(Vector2.ZERO, r, Color(0.6, 0.05, 0.0, 0.14 * warn))
+		overlay.draw_arc(Vector2.ZERO, r * lerpf(1.7, 1.0, warn), 0.0, TAU, 48, Color(1.0, 0.25, 0.05, 0.2 + 0.6 * warn), 2.0 + warn)
+		overlay.draw_arc(Vector2.ZERO, r * lerpf(0.9, 0.35, warn), 0.0, TAU, 32, Color(1.0, 0.5, 0.1, 0.3 * warn * (0.6 + 0.4 * sin(now * 14.0))), 1.5)
+		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Its shadow on the ground.
+	overlay.draw_set_transform(ground, 0.0, Vector2(1.0, 0.5))
+	overlay.draw_circle(Vector2.ZERO, 6.0 + 12.0 * low, Color(0, 0, 0, 0.1 + 0.35 * low))
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var at := ground - Vector2(0.0, h)
+	# The trail: where it was a moment ago, smoke billowing and embers falling behind.
+	for j in range(10, 0, -1):
+		var kj := k - j * 0.018
+		if kj <= 0.0:
+			continue
+		var pj: Array = _fireball_at(e, kj)
+		var q: Vector2 = pj[0] - Vector2(0.0, pj[1])
+		var fade := 1.0 - j / 10.0
+		overlay.draw_circle(q + Vector2(sin(now * 3.0 + j) * 2.0, -j * 0.6), 3.0 + j * 0.9, Color(0.08, 0.05, 0.05, 0.28 * fade))
+		overlay.draw_circle(q + Vector2(sin(now * 9.0 + j * 2.1) * 3.0, j * 0.8), 1.6 * fade + 0.4, Color(1.0, 0.5 + 0.3 * fade, 0.1, 0.8 * fade))
+	# The ball: a glow, a churning body, a white-hot heart, tongues of flame streaming back (long
+	# and ragged as it plunges).
+	var pk: Array = _fireball_at(e, maxf(k - 0.01, 0.0))
+	var dir: Vector2 = (at - (pk[0] - Vector2(0.0, pk[1])))
+	dir = dir.normalized() if dir.length() > 0.01 else Vector2.DOWN
+	var hang := clampf(1.0 - absf(k - 0.48) / 0.14, 0.0, 1.0)  # swelling at the top of the arc
+	var size := 8.0 + 3.0 * hang + 1.2 * sin(now * 17.0)
+	overlay.draw_circle(at, size * 2.6, Color(1.0, 0.25, 0.02, 0.12 + 0.08 * hang))
+	overlay.draw_circle(at, size * 1.6, Color(1.0, 0.35, 0.05, 0.4))
+	for i in 7:
+		var a := -dir.angle() * 0.0 + dir.angle() + PI + (i - 3) * 0.32 + 0.15 * sin(now * 11.0 + i)
+		var len := size * (1.3 + 0.5 * sin(now * 13.0 + i * 1.7) + 2.2 * clampf((k - 0.62) / 0.38, 0.0, 1.0))
+		var tip := at + Vector2.from_angle(a) * len
+		overlay.draw_line(at, tip, Color(1.0, 0.4 + 0.1 * (i % 2), 0.05, 0.75), size * 0.55)
+	overlay.draw_circle(at, size, Color(1.0, 0.55, 0.12))
+	overlay.draw_circle(at + Vector2(sin(now * 21.0), cos(now * 19.0)) * 1.5, size * 0.6, Color(1.0, 0.85, 0.4))
+	overlay.draw_circle(at, size * 0.3, Color(1.0, 1.0, 0.9))
+
+
+## Hellfire on the ground where a fireball landed: scorched earth glowing and tongues of flame
+## licking up out of it, dying down at the end.
+func _draw_hellfire(e) -> void:
+	if not (e.owner == HUMAN or is_visible_at(e.pos)):
+		return
+	var a := clampf(e.t / 0.2, 0.0, 1.0) * clampf((e.dur - e.t) / 0.8, 0.0, 1.0)
+	var now := Time.get_ticks_msec() * 0.001 + float(e.seed)
+	var r: float = e.radius
+	overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.5))
+	overlay.draw_circle(Vector2.ZERO, r * 1.1, Color(0.06, 0.02, 0.0, 0.55 * a))
+	overlay.draw_circle(Vector2.ZERO, r * 0.9, Color(0.9, 0.2, 0.0, (0.18 + 0.06 * sin(now * 5.0)) * a))
+	overlay.draw_circle(Vector2.ZERO, r * 0.5, Color(1.0, 0.45, 0.05, 0.16 * a))
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for i in 16:
+		var ang := float(e.seed) + i * 2.4
+		var rr := r * 0.95 * sqrt(fposmod(i * 0.618 + 0.1, 1.0))
+		var base: Vector2 = e.pos + Vector2(cos(ang), sin(ang) * 0.5) * rr
+		var life := fposmod(now * (1.4 + 0.3 * (i % 3)) + i * 0.37, 1.0)
+		var tall := (7.0 + 7.0 * sin(life * PI)) * a
+		var sway := sin(now * 6.0 + i) * 2.0
+		var w := 3.2 * a
+		if tall < 1.5 or w < 0.6:
+			continue
+		overlay.draw_colored_polygon(PackedVector2Array([base + Vector2(-w, 0), base + Vector2(w, 0), base + Vector2(sway, -tall)]), Color(1.0, 0.3, 0.03, 0.8))
+		overlay.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.5, 0), base + Vector2(w * 0.5, 0), base + Vector2(sway * 0.6, -tall * 0.6)]), Color(1.0, 0.75, 0.25, 0.9))
+		if life > 0.7:
+			overlay.draw_circle(base + Vector2(sway, -tall - (life - 0.7) * 40.0), 1.0, Color(1.0, 0.6, 0.2, (1.0 - life) * 3.0 * a))
+
+
+## The fireball hits: a white flash, a shockwave ring racing out, a column of fire climbing and a
+## blast of flame and black smoke rolling up.
+func _draw_fireball_impact(e) -> void:
+	var k: float = e.t / e.dur
+	var r: float = e.radius
+	var at: Vector2 = e.pos
+	overlay.draw_set_transform(at, 0.0, Vector2(1.0, 0.5))
+	overlay.draw_arc(Vector2.ZERO, r * lerpf(0.3, 2.2, sqrt(k)), 0.0, TAU, 56, Color(1.0, 0.75, 0.4, 0.9 * (1.0 - k)), 4.0 * (1.0 - k) + 1.0)
+	overlay.draw_circle(Vector2.ZERO, r * lerpf(0.5, 1.3, sqrt(k)), Color(1.0, 0.4, 0.05, 0.5 * (1.0 - k)))
+	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if k < 0.18:  # the flash
+		overlay.draw_circle(at, r * (0.6 + k * 3.0), Color(1.0, 0.95, 0.8, 0.85 * (1.0 - k / 0.18)))
+	var col := clampf(1.0 - k * 1.6, 0.0, 1.0)
+	if col > 0.0:  # the column of fire
+		var w := r * 0.5 * col
+		var top := at - Vector2(0.0, 70.0 + 90.0 * k)
+		overlay.draw_colored_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), top + Vector2(w * 0.3, 0), top - Vector2(w * 0.3, 0)]), Color(1.0, 0.45, 0.08, 0.7 * col))
+		overlay.draw_colored_polygon(PackedVector2Array([at + Vector2(-w * 0.45, 0), at + Vector2(w * 0.45, 0), top + Vector2(0, 20)]), Color(1.0, 0.85, 0.45, 0.8 * col))
+	for i in 9:  # fire and smoke rolling up and out
+		var ang := float(e.seed) + i * TAU / 9.0
+		var out := Vector2(cos(ang), sin(ang) * 0.5) * r * (0.3 + 0.9 * sqrt(k))
+		var up := Vector2(0.0, -40.0 * k * (0.6 + 0.4 * sin(i * 1.3)))
+		overlay.draw_circle(at + out + up * 1.4, 6.0 + 14.0 * k, Color(0.1, 0.07, 0.06, 0.45 * (1.0 - k)))
+		overlay.draw_circle(at + out * 0.8 + up, (9.0 + 6.0 * k) * (1.0 - k), Color(1.0, 0.4 + 0.2 * (i % 2), 0.05, 0.8 * (1.0 - k)))
+
+
+# --- The Souldrinker -----------------------------------------------------------------
+
+## A unit falls, friend or foe: every Souldrinker close by drinks its soul and heals.
+func _drink_souls(dead_u) -> void:
+	for o in units_near(dead_u.position, 220.0):
+		if o == dead_u or o.dead:
+			continue
+		var heal: float = o._tdef.get("soul_drink", 0.0)
+		if heal <= 0.0 or o.position.distance_to(dead_u.position) > o._tdef.soul_range:
+			continue
+		o.hp = minf(o.hp + heal, o.max_hp)
+		if o.player_id == HUMAN or is_visible_at(o.position):
+			_effects.append({"kind": "soul", "pos": dead_u.position, "target": o, "to": o.position,
+					"bend": randf_range(-1.0, 1.0), "t": 0.0, "dur": 0.65})
+			sfx.play("soul_sip", o.position)
+
+
+## A soul drawn out of the dead into a Souldrinker: a pale wisp arcing over, its trail fading,
+## a flare of pale light where it's swallowed.
+func _draw_soul(e) -> void:
+	var k: float = e.t / e.dur
+	var to: Vector2 = e.target.position - Vector2(0, 8) if is_instance_valid(e.target) and not e.target.dead else e.to
+	var c := Color(0.7, 0.9, 1.0)
+	for j in range(8, -1, -1):
+		var kj := clampf(k * 1.25 - j * 0.035, 0.0, 1.0)
+		var p: Vector2 = Vector2(e.pos).lerp(to, kj * kj * (3.0 - 2.0 * kj))
+		var arc: Vector2 = Vector2(float(e.bend) * 18.0, -30.0) * sin(kj * PI)
+		var fade := 1.0 - j / 9.0
+		overlay.draw_circle(p + arc, (2.8 - j * 0.22) * (1.0 if k < 0.8 else (1.0 - k) * 5.0), Color(c, 0.75 * fade))
+	if k > 0.75:
+		var f := (k - 0.75) / 0.25
+		overlay.draw_circle(to, 6.0 + 10.0 * f, Color(c, 0.4 * (1.0 - f)))
 
 
 # --- Dimensional Blink ---------------------------------------------------------------
@@ -2725,6 +2994,12 @@ func card_buttons() -> Array:
 				var all_rooted := trees.all(func(u): return u.rooted)
 				b[7] = _btn("root", ab.key, ("Uproot: pull the roots up and walk again" if all_rooted else \
 						"Root: sink the roots in. Can't move; +%d armor and regrows %d health a second" % [ab.armor, ab.regen]), "")
+			var engines := selection.filter(func(u): return is_instance_valid(u) and u.ability == "anchor")
+			if not engines.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.anchor
+				var all_anchored := engines.all(func(u): return u.rooted)
+				b[7] = _btn("anchor", ab.key, ("Pull up the stakes (%s s) to move again" % _speed_text(ab.pack) if all_anchored else \
+						"Anchor: drive the stakes in (%s s). It can only shoot anchored, and can't move; +%d armor" % [_speed_text(ab.deploy), ab.armor]), "")
 			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage")
 			if me.upgrades.has("blink") and not blinkers.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.blink
@@ -2803,6 +3078,13 @@ func run_card_command(id: String) -> void:
 		"immolate":
 			for u in selection.filter(func(u): return is_valid_target(u) and u.ability == "immolate"):
 				u.start_rush()
+		"anchor":
+			var engines := selection.filter(func(u): return is_valid_target(u) and u.ability == "anchor")
+			var on := not engines.all(func(u): return u.rooted)
+			for u in engines:
+				if on:
+					u.command_stop()
+				u.set_rooted(on)
 		"root":
 			var trees := selection.filter(func(u): return is_valid_target(u) and u.ability == "root")
 			var on := not trees.all(func(u): return u.rooted)
@@ -3597,6 +3879,11 @@ func _enemy_at(world: Vector2):
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
+	if _shake > 0.0:  # a fireball crashing down shakes the view
+		_shake = maxf(_shake - delta / maxf(Engine.time_scale, 0.001) * 2.2, 0.0)
+		camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 8.0 * _shake * _shake
+	elif camera.offset != Vector2.ZERO:
+		camera.offset = Vector2.ZERO
 	# What's on screen, with a margin (units and their effects reach out past their centre).
 	_view_rect = (get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(160.0)
 	_update_hud()
@@ -3911,6 +4198,14 @@ func _draw_overlay_now() -> void:
 				_draw_mark(e, k)
 			"arrow":
 				_draw_arrow(e)
+			"fireball":
+				_draw_fireball(e)
+			"hellfire":
+				_draw_hellfire(e)
+			"fireball_impact":
+				_draw_fireball_impact(e)
+			"soul":
+				_draw_soul(e)
 			"orb":
 				_draw_orb(e)
 			"fire":
@@ -4108,9 +4403,9 @@ func _help_text() -> String:
 	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
 	if players.size() > HUMAN and players[HUMAN].race == "abyssal":
 		return common \
-			+ "Drudges: G gather   C return cargo   B summon menu, then S skull totem, W goblin warren, H hellmaw, A blood altar, T bone spire, N brood nest. The Drudge is thrown into the pit and the building rises by itself\n" \
-			+ "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   R the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Wildfires: E Immolate (flare up and charge the nearest foe)\n" \
-			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three; a wound makes them rot)  R rabid fangs (Goblin Warren)   W wildfire  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)\n" \
+			+ "Drudges: G gather   C return cargo   B summon menu, then S skull totem, W goblin warren, H hellmaw, A blood altar, T bone spire, N brood nest, B blasted works. The Drudge is thrown into the pit and the building rises by itself\n" \
+			+ "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   R the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Infernal Engines: E Anchor (it can only shoot anchored; E again pulls the stakes up)\n" \
+			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three; a wound makes them rot)  R rabid fangs (Goblin Warren)   S souldrinker  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)   E infernal engine (Blasted Works)\n" \
 			+ "F2: select army   B / Backspace: select Hellmaw   Ctrl+1-9: set group   1-9: recall\n" + tail
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \

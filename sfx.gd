@@ -60,6 +60,12 @@ const SOUNDS := {
 	"offering_charge": [3, -11.0, 1500.0, 1.03], # a Hellpriest raises the knife
 	"offering": [3, -5.0, 2000.0, 1.04],         # the Blood Offering
 	"pit_summon": [3, -8.0, 1800.0, 1.04],       # a Drudge is thrown into the pit
+	"soul_claw": [6, -10.0, 1300.0, 1.08],       # a Souldrinker rakes its claws
+	"soul_sip": [4, -12.0, 1300.0, 1.06],        # and swallows a soul
+	"engine_launch": [3, -6.0, 2200.0, 1.04],    # an Infernal Engine lets fly
+	"engine_fall": [4, -9.0, 2400.0, 1.05],      # the fireball howls down
+	"engine_impact": [4, -3.0, 3200.0, 1.05],    # and crashes
+	"anchor": [2, -10.0, 1500.0, 1.04],          # it drives its stakes in
 }
 
 var _pools := {}  # name -> Array[AudioStreamPlayer2D]
