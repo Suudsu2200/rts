@@ -126,7 +126,7 @@ const TYPES := {
 	## slow / slow_time: each hit slows the target by this fraction for slow_time seconds.
 	"dryad": {"name": "Dryad", "desc": "A willowy spirit of living wood. Her thorn spears slow what they hit. Entangle (E): roots burst up and hold every foe in an area.",
 		"race": "faedrel",
-		"hp": 70, "armor": 0, "damage": 9, "cooldown": 1.1, "range": 140, "speed": 86, "sight": 260,
+		"hp": 80, "armor": 0, "damage": 10, "cooldown": 1.1, "range": 140, "speed": 86, "sight": 260,
 		"slow": 0.3, "slow_time": 1.2,
 		"radius": 9, "shape": "round", "barrel": [1.6, 0.25, 1],
 		"sprite": "dryad", "sprite_scale": 1.1, "muzzle": Vector3(0.5, 0.1, 0.5),
@@ -135,7 +135,7 @@ const TYPES := {
 		"cast": "dryad_cast", "cast_frames": 8, "cast_time": 0.8, "cast_hit": 0.6,
 		"shot_style": "thorn", "shot_time": 0.16, "attack_sound": "thorn_throw", "impact_sound": "thorn_hit",
 		"ability": "entangle",
-		"cost": 100, "time": 24.0, "supply": 2, "key": "D"},
+		"cost": 90, "time": 24.0, "supply": 2, "key": "D"},
 	## flies: in the air from birth (Unit.flying). bounce: after its bolt lands it leaps to the
 	## nearest other foe within bounce_range px for this fraction of the damage, `bounces` times.
 	"fae": {"name": "Fae", "desc": "A tiny fairy on dragonfly wings. Flies over everything; her bolts of light bounce to a second foe.",

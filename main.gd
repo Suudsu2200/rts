@@ -1076,14 +1076,17 @@ func _ai_tick(p: Player) -> void:
 			if queue_unit(b, pick):
 				mix[pick] += 1
 
-	_ai_army(p, army, mine_b)
+	_ai_army(p, army, mine_b, 0, [], true)
 
 
 ## Army: defend the base if it's attacked, otherwise attack in waves. Casters cast, Mages
 ## perform the Rite, Treefolk root themselves in a fight.
 ## wave_extra: more units to wait for before a wave marches. escort: units that march with a
 ## wave but don't count toward it (the Horde's short-lived Gnawers and Broodlings).
-func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := []) -> void:
+## `cautious` (every AI race): a wave marches at its slowest unit's pace, so fast Wolves and Fae
+## don't arrive alone, and goes only once the army outweighs the strongest foe's (by mineral
+## value) or supply is nearly full.
+func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := [], cautious := false) -> void:
 	var threat = null
 	for b in mine_b:
 		var e = find_enemy_target(b, 500.0)
@@ -1105,13 +1108,40 @@ func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := 
 		return
 	var idle := army.filter(func(u): return u.is_idle())
 	var wave := (AI_FIRST_WAVE if p.waves_sent == 0 else AI_WAVE) + wave_extra
-	if idle.size() >= wave:
+	if idle.size() >= wave and (not cautious or _ai_outweighs(p, army)):
 		var goal = _ai_attack_goal(p, idle[0].position)
 		if goal != null:
 			p.waves_sent += 1
 			idle.append_array(escort.filter(func(u): return is_instance_valid(u) and not u.dead and u.is_idle()))
+			var pace := INF
+			for u in idle:
+				pace = minf(pace, u.speed)
 			for u in idle:
 				u.command_attack_move(goal + Vector2(randf_range(-50, 50), randf_range(-50, 50)))
+				if cautious:
+					u.march_speed = pace
+
+
+const AI_OUTWEIGH := 1.15  # a cautious AI attacks with this much more army (by cost) than its foe
+
+## Whether p's fighters are worth AI_OUTWEIGH times the strongest opponent's, or p is near max supply.
+func _ai_outweighs(p: Player, army: Array) -> bool:
+	return p.supply_used >= UnitTypes.SUPPLY_MAX - 20 or _ai_army_ratio(p, army) >= AI_OUTWEIGH
+
+
+## p's fighters' worth (by cost) over the strongest opponent's (INF when they have none).
+func _ai_army_ratio(p: Player, army: Array) -> float:
+	var ours := 0.0
+	for u in army:
+		ours += UnitTypes.get_type(u.type_id).cost
+	var theirs := {}
+	for u in units:
+		if u.player_id != p.id and not u.is_worker:
+			theirs[u.player_id] = theirs.get(u.player_id, 0.0) + UnitTypes.get_type(u.type_id).cost
+	var most := 0.0
+	for v in theirs.values():
+		most = maxf(most, v)
+	return INF if most == 0.0 else ours / most
 
 
 ## With Dimensional Blink, an AI Mage marching with five or more friends jumps them all onto
@@ -1385,7 +1415,7 @@ func _ai_tick_abyssal(p: Player) -> void:
 			if pick != "gnawer":
 				total += 1
 
-	_ai_army(p, army, mine_b, AI_ABYSS_WAVE_EXTRA)
+	_ai_army(p, army, mine_b, AI_ABYSS_WAVE_EXTRA, [], true)
 
 
 func _ai_tick_faedrel(p: Player) -> void:
@@ -1431,8 +1461,9 @@ func _ai_tick_faedrel(p: Player) -> void:
 			var w = _ai_pick_builder(workers, terrain.cell_center(site))
 			if w != null:
 				order_build(w, r.hq, site - Vector2i.ONE)
-		elif site != null and army.size() >= (6 if all_groves.size() == 1 else 10):
-			saving = true
+		elif site != null and army.size() >= (6 if all_groves.size() == 1 else 10) \
+				and _ai_army_ratio(p, army) >= 0.9:
+			saving = true  # only while our army can hold off theirs
 
 	# Lanterns ahead of supply, then Hollows, then the tech.
 	var pending := 0
@@ -1524,7 +1555,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 			mix[pick] += 1
 			total += 1
 
-	_ai_army(p, army, mine_b)
+	_ai_army(p, army, mine_b, 0, [], true)
 
 
 ## Nearest enemy building to `from` (the AI knows where its opponents are, like an SC map preview).

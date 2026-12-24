@@ -82,6 +82,12 @@ Wildwood Hollow ── Dire Wolf, Fae
 
 ### Revisions
 
+- **Balance pass: Dryads and the AI.** The Dryad costs 90 (was 100), with 80 health (was 70)
+  and 10 damage (was 9): it lost every even trade with Archers. The AI now saves for a new
+  Heartgrove once 6 fighters are out (10 for a third), but only while its army is worth at
+  least 90% of its strongest foe's, and skips spires and research while it saves. Every AI race
+  now marches a wave at the pace of its slowest unit and attacks only once its army is worth
+  15% more than the strongest foe's (or its supply is nearly full).
 - **The Enchanted Grove, the Centaur, and a scouting Wisp.** A new tier-2 building, the
   Enchanted Grove (`enchanted`, key N, 2x2, 175, 50 s, 810 health, needs a Hollow): a ring of
   silver-barked trees arching over a fairy ring. Dryads are trained there now, with the new
@@ -142,7 +148,7 @@ All Faedrel buildings have 0 or 1 armor, regrow health, and grow in three visibl
 | Mycolid | 50 | 1 | 12 s | 40 | 0 | 4 | 1.0 | melee | 100 | Heartgrove |
 | Dire Wolf | 75 | 1 | 20 s | 75 | 0 | 8 | 0.8 | melee | 140 | Hollow |
 | Fae | 75 | 1 | 20 s | 40 | 0 | 6 | 0.7 | 110 | 125 | Hollow |
-| Dryad | 100 | 2 | 24 s | 70 | 0 | 9 | 1.1 | 140 | 86 | Enchanted Grove |
+| Dryad | 90 | 2 | 24 s | 80 | 0 | 10 | 1.1 | 140 | 86 | Enchanted Grove |
 | Centaur | 175 | 3 | 32 s | 220 | 1 | 16 | 1.2 | 14 | 120 | Enchanted Grove |
 | Wisp | 25 | 1 | 12 s | 30 | 0 | — | — | — | 170 | Moonwell |
 | Treefolk | 275 | 4 | 42 s | 420 | 2 | 34 sweep | 1.9 | melee | 66 | planted (needs Elder Ancient) |

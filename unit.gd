@@ -153,6 +153,7 @@ var _hits_air := false     # the type's hits_air (melee that can strike flyers),
 var _no_air := false       # the type's no_air (a ranged unit that can't shoot flyers: the Infernal Engine)
 var min_range := 0.0       # the type's min_range: it can't shoot anything nearer (gap) than this
 var _deploy := 0.0         # Infernal Engine: seconds left driving its stakes in or pulling them up
+var march_speed := 0.0     # AI waves: on an attack-move with nothing to fight, go no faster than this (0: no cap)
 var rush_left := 0.0       # Wildfire: seconds left in its last flaming charge (> 0 while charging)
 var _rushed := false       # it has had its charge (the next death is the real one)
 var _spent := false        # dying on purpose (burst or burnt out): no charge
@@ -286,6 +287,8 @@ func speed_now() -> float:
 		k *= 1.0 + _bloodlust_speed
 	if rush_left > 0.0:
 		k *= UnitTypes.get_type(type_id).rush_speed
+	if march_speed > 0.0 and order == Order.ATTACK_MOVE and target == null:
+		return minf(speed * k, march_speed)  # keeping pace with the slowest of its wave
 	return speed * k
 
 
@@ -464,6 +467,7 @@ func command_move(point: Vector2) -> void:
 	order = Order.MOVE
 	goal = game.terrain.nearest_open(point)
 	target = null
+	march_speed = 0.0
 	_reset_progress()
 
 
@@ -473,6 +477,7 @@ func command_attack_move(point: Vector2) -> void:
 	order = Order.ATTACK_MOVE
 	goal = game.terrain.nearest_open(point)
 	target = null
+	march_speed = 0.0
 	_retarget = randf() * 0.1  # soon, but not the whole army on the same tick
 	_reset_progress()
 
