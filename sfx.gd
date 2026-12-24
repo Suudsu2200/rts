@@ -15,9 +15,9 @@ const DIR := "res://assets/sfx/"
 ## name: [voices, volume dB, hearing distance px, pitch wobble (1 = none, 1.08 = about +-8%)]
 const SOUNDS := {
 	"bow": [6, -10.0, 1500.0, 1.06],        # archer looses
-	"arrow_hit": [6, -13.0, 1300.0, 1.08],  # arrow lands
+	"arrow_hit": [6, -11.0, 1300.0, 1.08],  # arrow lands
 	"sword": [6, -6.0, 1500.0, 1.07],       # swordsman's blow: recorded steel, layered
-	"pick": [6, -14.0, 1100.0, 1.08],       # a worker's pick bites into a mineral crystal
+	"pick": [6, -15.0, 1100.0, 1.08],       # a worker's pick bites into a mineral crystal
 	"clank": [4, -14.0, 1200.0, 1.08],      # worker strikes a foe
 	"heal": [3, -13.0, 1400.0, 1.02],       # cleric's blessing
 	"death": [6, -9.0, 1600.0, 1.08],       # a soldier falls
@@ -29,18 +29,18 @@ const SOUNDS := {
 	"starfall": [3, -5.0, 2000.0, 1.05],         # the stars strike
 	"fire_spit": [5, -9.0, 1500.0, 1.06],        # a Salamander spits fire
 	"fire_hit": [5, -11.0, 1300.0, 1.08],        # the fire gob bursts on its target
-	"screech": [3, -7.0, 2600.0, 1.05],
+	"screech": [3, -9.0, 2600.0, 1.05],
 	"blink": [3, -9.0, 2400.0, 1.04],             # a Dimensional Blink lands          # a Gryphon's Battle Screech
 	"baloth_smash": [3, -6.0, 1800.0, 1.06],     # the Baloth's fists hit the ground
 	"rite_summon": [2, -4.0, 2400.0, 1.0],       # a Baloth rises from the Forbidden Rite
 	# The Faedrel
 	"squelch": [5, -15.0, 1100.0, 1.08],         # a Mycolid's cap-butt (mining or fighting)
 	"wolf_bite": [6, -10.0, 1500.0, 1.08],       # a Dire Wolf bites
-	"spear": [6, -9.0, 1400.0, 1.07],           # a Centaur's spear thrust
-	"impale": [5, -9.0, 1500.0, 1.08],           # a Centaur's spear runs on through
+	"spear": [6, -7.0, 1400.0, 1.07],           # a Centaur's spear thrust
+	"impale": [5, -7.5, 1500.0, 1.08],           # a Centaur's spear runs on through
 	"thorn_throw": [5, -11.0, 1400.0, 1.07],     # a Dryad flings a thorn spear
 	"thorn_hit": [5, -13.0, 1300.0, 1.08],       # the thorn lands
-	"fae_bolt": [6, -14.0, 1400.0, 1.07],        # a Fae looses a bolt of light
+	"fae_bolt": [6, -16.0, 1400.0, 1.07],        # a Fae looses a bolt of light
 	"fae_hit": [6, -14.0, 1300.0, 1.08],         # it strikes (or leaps on)
 	"wisp_burst": [4, -8.0, 1700.0, 1.07],       # a Wisp bursts
 	"treant_smash": [3, -7.0, 1700.0, 1.06],     # a Treefolk's blow
