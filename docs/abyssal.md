@@ -10,9 +10,8 @@ plays as a swarm: cheap units, units that fester and rot, and units given up for
 
 - **Summoned, not built.** A Drudge walks to the spot and is thrown into the pit. The building
   claws its way up out of a hellfire rift by itself, and the Drudge is gone.
-- **Rot and spawn.** Gnawers come three to a litter; once wounded, the wound festers and they
-  rot away at 2 health a second. Broodmothers' ichor makes the dead burst into Spiderlings,
-  which live 12 s. Neither uses supply, so the Horde can field far more bodies than its supply shows.
+- **Swarm and spawn.** Gnawers come three to a litter, 1 supply each. Broodmothers' ichor makes
+  the dead burst into Spiderlings, which live 12 s and use no supply.
 - **Souldrinkers.** Gaunt demons that heal whenever anything dies near them, friend or foe.
 - **Infernal Engines.** Catapults that anchor in place and shell the enemy from far off with
   fireballs that blast an area and leave the ground burning.
@@ -68,7 +67,7 @@ Goblin Warren ── Gnawer ×3
 | Unit | Id | Cost | Supply | Health | Damage | Notes |
 |---|---|---|---|---|---|---|
 | Goblin Drudge | `drudge` | 40 | 1 | 40 | 5 melee | Worker. Sacrificed to summon each building |
-| Gnawer | `gnawer` | 75 for 3 | 0 | 35 | 6 / 0.8 s melee | Three per training, speed 125. Once hurt, rots at 2 health a second |
+| Gnawer | `gnawer` | 75 for 3 | 1 each | 35 | 6 / 0.8 s melee | Three per training, speed 125 |
 | Souldrinker | `souldrinker` | 125 | 2 | 230 | 15 / 1.0 s melee | Armor 1. Heals 14 whenever any unit dies within 150 px of it |
 | Hellpriest | `hellpriest` | 125 | 2 | 65 | 11 / 1.4 s, range 150 | Blood Offering; the Rite with the Infernal Pact |
 | Infernal Engine | `engine` | 250 | 4 | 280 | 60 / 4.5 s, range 460 | Armor 1, speed 46. Shoots only anchored (E: 1.5 s to dig in, +2 armor, can't move; 1.2 s to pack up). Its fireball flies 1.9 s and comes down where the target stood: 60 to 30 damage across 55 px, +50% to buildings, then hellfire for 4 s (radius 42) that burns foes 9 a second. Can't hit flyers; needs sight of a target up a cliff |
@@ -77,7 +76,7 @@ Goblin Warren ── Gnawer ×3
 | Baloth | `baloth` | n/a | 6 | 800 | 32 AoE | From the Rite: three Hellpriests channel 5 s and die |
 
 **Timed life** (Spiderlings) shows as a violet ring at the unit's feet that drains away and flickers in its
-last 3 s. A rotting Gnawer drips sickly green; a unit festering with ichor wears a pulsing green web. When it runs out, the unit crumbles to dust. That doesn't count as a kill.
+last 3 s. A unit festering with ichor wears a pulsing green web. When it runs out, the unit crumbles to dust. That doesn't count as a kill.
 
 ## Abilities and upgrades
 
@@ -85,8 +84,8 @@ last 3 s. A rotting Gnawer drips sickly green; a unit festering with ichor wears
   (not a Drudge). The Hellpriest follows it if it moves, then brings the knife down. The unit
   dies, and every one of your units within 130 px goes into a **Bloodlust** for 10 s: +50%
   attack speed and +30% speed, shown as a red haze and rising drops of blood. With no one
-  there the spell fizzles and its cooldown comes straight back. A rotting Gnawer is
-  the ideal offering.
+  there the spell fizzles and its cooldown comes straight back. A Gnawer is
+  the cheapest offering.
 - **Rabid Fangs** (Warren, 100, 50 s). Gnawers get +2 damage and +10 health. Their eyes
   burn red.
 - **Death Frenzy** (Altar, 150, 60 s). Whenever one of your units is killed by a foe, your units

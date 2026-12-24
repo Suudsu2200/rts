@@ -615,12 +615,12 @@ func queue_unit(b, type_id: String) -> bool:
 	if p.minerals < t.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
-	if p.supply_used + t.supply > p.supply_cap:
+	if p.supply_used + UnitTypes.train_supply(type_id) > p.supply_cap:
 		var more: String = UnitTypes.get_building(race_info(p.id).supply).name
 		_refuse(p, ("Not enough supply. Build more %ss." % more) if p.supply_cap < UnitTypes.SUPPLY_MAX else "Supply limit reached.")
 		return false
 	p.minerals -= t.cost
-	p.supply_used += t.supply
+	p.supply_used += UnitTypes.train_supply(type_id)
 	b.queue.append(type_id)
 	return true
 
@@ -676,7 +676,7 @@ func cancel_training(b, index: int) -> void:
 		return
 	var t := UnitTypes.get_type(b.queue[index])
 	p.minerals += t.cost
-	p.supply_used -= t.supply
+	p.supply_used -= UnitTypes.train_supply(b.queue[index])
 	b.queue.remove_at(index)
 	if index == 0:
 		b.train_progress = 0.0
@@ -699,7 +699,7 @@ func on_unit_trained(b, type_id: String) -> void:
 	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
 	var u = spawn_unit(p, type_id, pos, true)
 	for k in range(1, int(UnitTypes.get_type(type_id).get("batch", 1))):
-		# The rest of a litter (Gnawers): they take no supply, so none was reserved.
+		# The rest of a litter (Gnawers): their supply was reserved with the first's.
 		var side := dir.orthogonal() * (k - 1.5) * 14.0
 		var o = spawn_unit(p, type_id, terrain.nearest_open(pos + side - dir * 6.0), true)
 		if b.has_rally:
@@ -880,7 +880,7 @@ func on_building_destroyed(b, killer_id: int) -> void:
 		p.supply_used -= int(UnitTypes.get_type(b.info().becomes).supply)
 	for id in b.queue:  # refund supply held by units that will never come out
 		if not UnitTypes.is_upgrade(id):
-			p.supply_used -= UnitTypes.get_type(id).supply
+			p.supply_used -= UnitTypes.train_supply(id)
 	_update_supply()
 	if b.player_id == HUMAN or is_visible_at(b.position):
 		_add_effect("explosion", b.position, b.color, 0.8)
@@ -4406,7 +4406,7 @@ func _help_text() -> String:
 		return common \
 			+ "Drudges: G gather   C return cargo   B summon menu, then S skull totem, W goblin warren, H hellmaw, A blood altar, T bone spire, N brood nest, B blasted works. The Drudge is thrown into the pit and the building rises by itself\n" \
 			+ "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   R the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Infernal Engines: E Anchor (it can only shoot anchored; E again pulls the stakes up)\n" \
-			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three; a wound makes them rot)  R rabid fangs (Goblin Warren)   S souldrinker  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)   E infernal engine (Blasted Works)\n" \
+			+ "Buildings: S train drudge (Hellmaw)   G gnawers (three)  R rabid fangs (Goblin Warren)   S souldrinker  P hellpriest  D death frenzy  I infernal pact (Blood Altar)   B broodmother (Brood Nest)   E infernal engine (Blasted Works)\n" \
 			+ "F2: select army   B / Backspace: select Hellmaw   Ctrl+1-9: set group   1-9: recall\n" + tail
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \

@@ -206,17 +206,16 @@ const TYPES := {
 		"attack": "drudge_work", "attack_frames": 8, "attack_time": 1.07, "attack_hit": 0.45,
 		"attack_sound": "clank",
 		"cost": 40, "time": 10.0, "supply": 1, "key": "S"},
-	## batch: how many come out per training. decay: once it has been hurt it rots, losing this
-	## much health a second until it dies (no supply, so swarms of them don't block an army).
-	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail. Once wounded, the wound festers: it rots away, losing 2 health a second. Use no supply.",
-		"race": "abyssal", "batch": 3, "decay": 2.0,
+	## batch: how many come out per training. supply is each one's, so a litter takes supply * batch.
+	"gnawer": {"name": "Gnawer", "desc": "A dog-sized plague rat. Come three to a litter, fast and frail. 1 supply each.",
+		"race": "abyssal", "batch": 3,
 		"hp": 35, "armor": 0, "damage": 6, "cooldown": 0.8, "range": 4, "speed": 125, "sight": 200,
 		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
 		"sprite": "gnawer", "sprite_scale": 1.3,
 		"walk": "gnawer_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "gnawer_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
 		"attack_sound": "gnaw",
-		"cost": 75, "time": 20.0, "supply": 0, "key": "G"},
+		"cost": 75, "time": 20.0, "supply": 1, "key": "G"},
 	## soul_drink: heals this much whenever any unit, friend or foe, dies within soul_range px of
 	## it (main.gd _drink_souls).
 	"souldrinker": {"name": "Souldrinker", "desc": "A gaunt, long-clawed demon that feeds on the dying. Whenever a unit falls near it, friend or foe, it drinks the soul and heals 14 health.",
@@ -567,6 +566,12 @@ const SUPPLY_MAX := 200
 
 static func get_type(id: String) -> Dictionary:
 	return TYPES[id]
+
+
+## Supply one training takes: a litter (batch) takes every one of its units' supply.
+static func train_supply(id: String) -> int:
+	var t: Dictionary = TYPES[id]
+	return int(t.supply) * int(t.get("batch", 1))
 
 
 static func get_building(id: String) -> Dictionary:
