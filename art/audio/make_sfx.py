@@ -640,6 +640,55 @@ def wolf_bite(rng, v):
     return reverb(m.buf, rng, 0.15, 0.04)
 
 
+def spear(rng, v):
+    """A Centaur's spear thrust: a short hard whoosh of the shaft, and the leaf blade punching in
+    with a tight, meaty thunk and a little wooden knock of the haft."""
+    m = Mix(0.25)
+    n = n_of(0.08)
+    t = taxis(n)
+    whoosh = biquad(noise(rng, n), "bp", glide(700, 1900 + 120 * v, 0.03, n), q=2.0)
+    m.add(whoosh * np.clip(t / 0.03, 0, 1) * np.exp(-np.maximum(t - 0.05, 0) / 0.01) * 1.6, 0.0, 0.4)
+    ns = n_of(0.012)
+    m.add(drive(biquad(noise(rng, ns) * env(ns, 0.003, 0.0), "bp", 3000 - 150 * v, q=1.5), 2.0), 0.06, 0.7)  # the blade bites
+    nk = n_of(0.1)
+    m.add(drive(osc(glide(160 + 8 * v, 65, 0.015, nk), nk) * env(nk, 0.03, 0.0), 2.5), 0.06, 0.8)       # thunk
+    nh = n_of(0.05)
+    m.add(osc(620 + 30 * v, nh) * env(nh, 0.012, 0.0), 0.065, 0.15)                                    # the haft knocks
+    return reverb(m.buf, rng, 0.15, 0.05)
+
+
+def trample(rng, v):
+    """A Centaur charges: a quick drumroll of hooves building to a gallop, the ground thudding
+    under them, and a rush of wind past."""
+    m = Mix(0.6)
+    at = 0.0
+    for k in range(9):
+        nh = n_of(0.07)
+        g = 0.5 + 0.5 * min(k / 4, 1.0)
+        m.add(drive(osc(glide(120 + rng.uniform(-10, 10), 50, 0.02, nh), nh) * env(nh, 0.025, 0.0), 3.0), at, 0.6 * g)
+        nc = n_of(0.02)
+        m.add(biquad(noise(rng, nc) * env(nc, 0.005, 0.0), "bp", 1300 + rng.uniform(-200, 200), q=1.2), at, 0.35 * g)
+        at += [0.075, 0.045, 0.06][k % 3] * rng.uniform(0.9, 1.1)
+    n = n_of(0.55)
+    t = taxis(n)
+    wind = biquad(noise(rng, n), "bp", 500 + 1400 * np.clip(t / 0.5, 0, 1) + 40 * v, q=0.9)
+    m.add(wind * np.clip(t / 0.2, 0, 1) * np.exp(-np.maximum(t - 0.4, 0) / 0.06) * 0.8, 0.0, 0.35)
+    return reverb(m.buf, rng, 0.25, 0.08)
+
+
+def trample_hit(rng, v):
+    """Run down: a heavy body thud, a grunt of air knocked out, and dirt sprayed."""
+    m = Mix(0.25)
+    n = n_of(0.14)
+    m.add(drive(osc(glide(110 + 8 * v, 40, 0.03, n), n) * env(n, 0.05, 0.0), 4.0), 0.0, 0.9)
+    ns = n_of(0.03)
+    m.add(drive(biquad(noise(rng, ns) * env(ns, 0.008, 0.0), "bp", 900 + 100 * v, q=1.0), 2.5), 0.0, 0.7)
+    nd = n_of(0.12)
+    td = taxis(nd)
+    m.add(biquad(noise(rng, nd), "hp", 2500) * np.clip(td / 0.01, 0, 1) * np.exp(-td / 0.04), 0.015, 0.25)  # dirt
+    return reverb(m.buf, rng, 0.15, 0.05)
+
+
 def thorn_throw(rng, v):
     """A Dryad flings a thorn spear: a creak of green wood bending and a sharp hiss of air."""
     m = Mix(0.28)
@@ -1105,6 +1154,9 @@ SOUNDS = {
     "rite_summon": (rite_summon, 2, 1.6),
     "squelch": (squelch, 5, 0.2),
     "wolf_bite": (wolf_bite, 6, 0.25),
+    "spear": (spear, 6, 0.22),
+    "trample": (trample, 3, 0.6),
+    "trample_hit": (trample_hit, 5, 0.22),
     "thorn_throw": (thorn_throw, 5, 0.25),
     "thorn_hit": (thorn_hit, 5, 0.2),
     "fae_bolt": (fae_bolt, 5, 0.22),

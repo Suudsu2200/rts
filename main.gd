@@ -274,13 +274,13 @@ func on_bloom(pid: int, pos: Vector2) -> bool:
 	return false
 
 
-## Whether a growing Faedrel building has the Bloom under it from something else: a finished
-## Faedrel building or a rooted Treefolk. (Seeds' own young Bloom doesn't count, or two seeds side
-## by side would keep each other going.) Off it, a seed stops growing till the Bloom is back.
+## Whether a growing Faedrel building has the Bloom under it from something else: another Faedrel
+## building (one still growing counts too: its young Bloom is Bloom) or a rooted Treefolk. Its own
+## Bloom doesn't count. Off it, a seed stops growing till the Bloom is back.
 func bloom_feeds(site) -> bool:
 	var pos: Vector2 = site.position
 	for b in buildings:
-		if b != site and b.player_id == site.player_id and b.grown and not b.constructing and not b.dead:
+		if b != site and b.player_id == site.player_id and b.grown and not b.dead:
 			var r: float = b.bloom_radius()
 			if b.position.distance_squared_to(pos) <= r * r:
 				return true
@@ -1175,6 +1175,23 @@ func _ai_cast(army: Array) -> void:
 			if best_v != null:
 				u.command_cast(best_v.position)
 			continue
+		if u.ability == "trample" and u.ability_ready() and u.order != Unit.Order.CAST and u._trample_left <= 0.0:
+			# Charge the way that runs down the most foes (three or more).
+			var tab: Dictionary = UnitTypes.ABILITIES.trample
+			var near := units_near(u.position, tab.length).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
+			var best_n := 2
+			var best_at = null
+			for f in near:
+				var dir: Vector2 = (f.position - u.position).normalized()
+				var n := near.filter(func(o):
+					var along: float = (o.position - u.position).dot(dir)
+					return along > 0.0 and along < tab.length and absf((o.position - u.position).dot(dir.orthogonal())) <= u.radius + o.radius + tab.width).size()
+				if n > best_n:
+					best_n = n
+					best_at = u.position + dir * 120.0
+			if best_at != null:
+				u.command_cast(best_at)
+			continue
 		if u.ability == "screech" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Screech where the cone catches the most foes (three or more).
 			var sab: Dictionary = UnitTypes.ABILITIES.screech
@@ -1230,7 +1247,8 @@ func _ai_root(army: Array) -> void:
 
 
 ## The Faedrel AI: Mycolids all game, Spore Lanterns ahead of supply, Wildwood Hollows turning
-## out wolves, Dryads and Fae, a Moonwell and an Elder Ancient for Wisps and Treefolk, Thorn
+## out wolves and Fae, an Enchanted Grove (two later) for Dryads and Centaurs, a Moonwell for its
+## blessings and an Elder Ancient for Gryphons and Treefolk, Thorn
 ## Spires at each grove, research once a unit type is out in numbers, and the same attack waves.
 const AI_HOLLOWS_PER_BASE := 3  # like the Humans' Barracks
 const AI_MAX_HOLLOWS := 8
@@ -1423,7 +1441,10 @@ func _ai_tick_faedrel(p: Player) -> void:
 	elif hollows.size() < mini(AI_HOLLOWS_PER_BASE * groves.size(), AI_MAX_HOLLOWS) and p.supply_cap >= 23 \
 			and workers.size() >= 14 and not growing.any(func(b): return b.type_id == "hollow"):
 		_ai_build(p, "hollow", workers)
-	elif has_building(p.id, "hollow") and not has.call("moonwell"):
+	elif has_building(p.id, "hollow") and mine_b.filter(func(b): return b.type_id == "enchanted").size() < (1 if hollows.size() < 3 else 2) \
+			and not growing.any(func(b): return b.type_id == "enchanted"):
+		_ai_build(p, "enchanted", workers)
+	elif has_building(p.id, "enchanted") and not has.call("moonwell"):
 		_ai_build(p, "moonwell", workers)
 	elif hollows.size() >= 2 and has_building(p.id, "moonwell") and not has.call("ancient"):
 		_ai_build(p, "ancient", workers)
@@ -1458,9 +1479,10 @@ func _ai_tick_faedrel(p: Player) -> void:
 				start_research(b, id)
 				break
 
-	# Units: wolves and Dryads (about two wolves to each Dryad), Fae once there's a Moonwell,
-	# a Wisp for every six others, and Treefolk from the Ancient. Queued ones count.
-	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "wisp": 0, "treant": 0, "tender": 0, "gryphon": 0}
+	# Units: wolves and Fae from the Hollows, Dryads and Centaurs from the Enchanted Grove (about
+	# two wolves to each Dryad, a Centaur to every two Dryads), Gryphons and Treefolk from the
+	# Ancient. Queued ones count. (Wisps only scout: the AI doesn't train them.)
+	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "centaur": 0, "treant": 0, "tender": 0, "gryphon": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in mine_b:
@@ -1472,7 +1494,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 	for c in planned_builds(p.id):
 		if c.type == "treantseed":
 			mix.treant += 1
-	var total: int = mix.wolf + mix.dryad + mix.fae + mix.treant + mix.tender + mix.gryphon
+	var total: int = mix.wolf + mix.dryad + mix.fae + mix.centaur + mix.treant + mix.tender + mix.gryphon
 	# Treefolk are planted on the Bloom by a Mycolid, one at a time, about one in five.
 	if not saving and has_building(p.id, "ancient") and mix.treant * 5 < total and p.minerals >= 275 + 50 \
 			and p.supply_used + _seed_supply(p.id) + 4 <= p.supply_cap:
@@ -1484,13 +1506,13 @@ func _ai_tick_faedrel(p: Player) -> void:
 		match b.type_id:
 			"hollow":
 				pick = "wolf"
-				if has_building(p.id, "moonwell") and mix.fae * 4 < total - 2:
+				if mix.fae * 4 < total - 2:
 					pick = "fae"
-				elif mix.dryad * 2 < mix.wolf:
+			"enchanted":
+				if mix.dryad * 2 < mix.wolf:
 					pick = "dryad"
-			"moonwell":
-				if mix.wisp * 6 < total - 3 and b.queue.is_empty():
-					pick = "wisp"
+				elif mix.centaur * 2 < mix.dryad and p.minerals >= 175:
+					pick = "centaur"
 			"ancient":
 				if mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
 					pick = "gryphon"
@@ -2625,6 +2647,49 @@ func on_unit_expired(u) -> void:
 		_add_sparks(u.position, Color(0.5, 0.2, 0.7), 6, 0.6, u.radius * 2.0)
 
 
+## A Centaur's Trample carries it another step: dust kicked up behind it, and a streak of the
+## charge (drawn as a "trample" effect that follows it).
+func on_trample_step(u, from: Vector2) -> void:
+	if not (u.player_id == HUMAN or is_visible_at(u.position)):
+		return
+	_effects.append({"kind": "trample", "pos": from, "to": u.position, "color": UnitTypes.ABILITIES.trample.color, "t": 0.0, "dur": 0.45})
+	if randf() < 0.6:
+		_add_debris(from + Vector2(randf_range(-6, 6), u.radius * 0.5), Color(0.32, 0.26, 0.17), 5.0)
+
+
+## It runs someone down: a heavy thud and a spray of dust and leaves.
+func on_trampled(u, o) -> void:
+	if u.player_id == HUMAN or o.player_id == HUMAN or is_visible_at(o.position):
+		sfx.play("trample_hit", o.position)
+		_add_sparks(o.position, UnitTypes.ABILITIES.trample.color, 8, 0.4, 30.0)
+		_add_debris(o.position, Color(0.3, 0.25, 0.16), 6.0)
+
+
+## A Treefolk's blow sweeps an arc in front of it: every other ground foe within its sweep of its
+## edge and sweep_angle either side of the way to its target (round to its flanks) takes the full
+## damage too. Returns the kills.
+func sweep(u, struck) -> int:
+	var info: Dictionary = UnitTypes.get_type(u.type_id)
+	var dir: Vector2 = (struck.position - u.position).normalized() if is_instance_valid(struck) and struck.position.distance_to(u.position) > 1.0 else u._facing
+	var reach: float = info.sweep
+	var kills := 0
+	for o in units_near(u.position, u.radius + reach + 24.0):
+		if o == struck or o.player_id == u.player_id or o.dead or o.flying:
+			continue
+		var d: Vector2 = o.position - u.position
+		if d.length() - o.radius - u.radius > reach:
+			continue
+		if d.length() > u.radius + o.radius + 2.0 and absf(dir.angle_to(d)) > info.sweep_angle:
+			continue  # behind it (anyone pressed right up against it is caught regardless)
+		o.take_damage(u.attack_damage(o), u.player_id)
+		if o.dead:
+			kills += 1
+	if u.player_id == HUMAN or is_visible_at(u.position):
+		_effects.append({"kind": "sweep", "pos": u.position, "dir": dir, "angle": info.sweep_angle,
+				"inner": u.radius * 0.6, "outer": u.radius + reach, "color": UnitTypes.BLOOM_COLOR, "t": 0.0, "dur": 0.4})
+	return kills
+
+
 ## Battle Screech: every foe (ground or air) in the cone from the Gryphon toward `at` is stunned
 ## and hurt, and a wave of sound rolls out across it.
 func _screech(u, at: Vector2, ab: Dictionary) -> void:
@@ -2647,7 +2712,7 @@ func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
 		if u.ability == "offering":
 			sfx.play("offering_charge", u.position)
-		elif u.ability != "screech":
+		elif not u.ability in ["screech", "trample"]:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
@@ -2655,6 +2720,11 @@ func on_cast_started(u, at: Vector2) -> void:
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
+	if id == "trample":
+		u.start_trample(at)
+		if u.player_id == HUMAN or is_visible_at(u.position):
+			sfx.play("trample", u.position)
+		return
 	if id == "screech":
 		_screech(u, at, ab)
 		return
@@ -2903,6 +2973,10 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("+%d%% vs structures" % roundi(t.building_bonus * 100.0))
 	if t.has("smash"):
 		extra.append("smashes all foes within %d" % int(t.smash))
+	if t.has("sweep"):
+		extra.append("each blow sweeps every foe in front and to its sides")
+	if t.get("scout", false):
+		extra.append("can't attack")
 	if t.has("burn_dps"):
 		extra.append("burns %d/s for %d s" % [t.burn_dps, t.burn_time])
 	if not extra.is_empty():
@@ -2980,6 +3054,14 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = en
+			var centaurs := selection.filter(func(u): return is_instance_valid(u) and u.ability == "trample")
+			if not centaurs.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.trample
+				var ready := centaurs.filter(func(u): return u.ability_ready())
+				var tr := _btn("trample", ab.key, "Trample: the Centaur charges %d px, galloping straight through anything in its path; every enemy ground unit it runs through takes %d damage (%d s cooldown)" % [ab.length, ab.damage, ab.cooldown], "trample", not ready.is_empty())
+				if ready.is_empty():
+					tr.cool = centaurs.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[5] = tr
 			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
 			if not gryphons.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -3070,7 +3152,7 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall", "entangle", "screech", "offering":
+		"starfall", "entangle", "screech", "offering", "trample":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -3219,7 +3301,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
 			if shift and _pick_blinker(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering":
+		"starfall", "entangle", "screech", "offering", "trample":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -4210,6 +4292,31 @@ func _draw_overlay_now() -> void:
 				_draw_orb(e)
 			"fire":
 				_draw_fire(e)
+			"trample":  # the charge's wake: a streak of churned dust fading behind the Centaur
+				overlay.draw_line(e.pos, e.to, Color(0.45, 0.36, 0.22, 0.5 * (1.0 - k)), 10.0 * (1.0 - k) + 2.0)
+				overlay.draw_line(e.pos, e.to, Color(e.color, 0.6 * (1.0 - k)), 2.0)
+			"sweep":  # the Treefolk's claws rake across the arc, right to left: a crescent of torn
+				# earth and leaves following the sweep, fading behind it
+				var a0: float = e.dir.angle() + e.angle
+				var span: float = e.angle * 2.0
+				var head: float = a0 - span * minf(k / 0.55, 1.0)
+				var tail_a: float = a0 - span * maxf((k - 0.25) / 0.75, 0.0)
+				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))
+				var fade := 1.0 - maxf(k - 0.5, 0.0) * 2.0
+				var steps := 14
+				for i in steps:
+					var a1: float = lerpf(tail_a, head, float(i) / steps)
+					var a2: float = lerpf(tail_a, head, float(i + 1) / steps)
+					var w: float = float(i + 1) / steps
+					var pts := PackedVector2Array([Vector2.from_angle(a1) * e.inner, Vector2.from_angle(a1) * e.outer * (0.9 + 0.1 * w),
+							Vector2.from_angle(a2) * e.outer * (0.9 + 0.1 * w), Vector2.from_angle(a2) * e.inner])
+					overlay.draw_colored_polygon(pts, Color(0.35, 0.27, 0.15, 0.3 * w * fade))
+				overlay.draw_arc(Vector2.ZERO, e.outer, minf(head, tail_a), maxf(head, tail_a), 20, Color(e.color, 0.85 * fade), 2.5)
+				for i in 6:  # leaves flung off the claws
+					var a: float = lerpf(tail_a, head, randf())
+					var r: float = randf_range(e.inner, e.outer * 1.15)
+					overlay.draw_circle(Vector2.from_angle(a) * r, 2.0, Color(e.color.darkened(0.3), 0.8 * fade))
+				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"smash":  # the ground splits: a dark ring bursting outward with cracks of arcane fire
 				var r: float = e.radius * lerpf(0.3, 1.15, sqrt(k))
 				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.75))
@@ -4345,6 +4452,21 @@ func _draw_overlay_now() -> void:
 				overlay.draw_arc(mage.position, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.8), 2.0 * z)
 				overlay.draw_circle(dest, ab.radius, Color(ab.color, 0.14))
 				overlay.draw_arc(dest, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.85), 2.0 * z)
+		elif target_mode == "trample":
+			# The charge's path from the Centaur that would trample, toward the mouse.
+			var ab: Dictionary = UnitTypes.ABILITIES.trample
+			var caster = _pick_caster(mouse, "trample")
+			if caster != null:
+				var from: Vector2 = caster.position
+				var dir: Vector2 = (mouse - from).normalized()
+				if mouse.distance_to(from) > ab.range:
+					from = mouse - dir * ab.range  # it closes in until the point is this near
+				var to: Vector2 = from + dir * ab.length
+				var side: Vector2 = dir.orthogonal() * (caster.radius + ab.width + 6.0)
+				var lane := PackedVector2Array([from + side, to + side, to + dir * 14.0, to - side, from - side])
+				overlay.draw_colored_polygon(lane, Color(ab.color, 0.14))
+				lane.append(from + side)
+				overlay.draw_polyline(lane, Color(ab.color, 0.85), 2.0 * z)
 		elif target_mode == "screech":
 			# The cone from the Gryphon that would screech, toward the mouse.
 			var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -4409,9 +4531,9 @@ func _help_text() -> String:
 			+ "F2: select army   B / Backspace: select Hellmaw   Ctrl+1-9: set group   1-9: recall\n" + tail
 	if players.size() > HUMAN and players[HUMAN].race == "faedrel":
 		return common \
-			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
-			+ "Dryads: E Entangle, then click where the roots should burst up   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
-			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard  S swiftmoss (Moonwell)   G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
+			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, N enchanted grove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
+			+ "Dryads: E Entangle, then click where the roots should burst up   Centaurs: T Trample, then click the way to charge   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
+			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  F fae  B blood moon (Wildwood Hollow)   D dryad  C centaur  R briarthorn (Enchanted Grove)   W wisp (a scout)  V verdant embrace  F wild fervor  G mossguard  S swiftmoss (Moonwell)   G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
 			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \

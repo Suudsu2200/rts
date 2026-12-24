@@ -127,6 +127,10 @@ var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in
 ## units or workers, which can't reach up).
 var flying := false
 var phasing := false        # passes through other units (the Baloth)
+var scout := false          # can't attack at all (the Wisp): attack orders become moves
+var _trample_left := 0.0    # px of a Centaur's Trample charge still to run
+var _trample_dir := Vector2.RIGHT
+var _trampled := []         # the units this charge has already run through
 var building_bonus := 0.0   # extra damage to structures, as a fraction
 const FLY_LIFT := 22.0      # how high above its shadow a flyer is drawn
 var _burn_time := 0.0      # seconds left burning
@@ -334,6 +338,7 @@ func set_type(id: String) -> void:
 	_hits_air = t.get("hits_air", false)
 	_no_air = t.get("no_air", false)
 	phasing = t.get("phasing", false)
+	scout = t.get("scout", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
 
@@ -474,8 +479,8 @@ func command_attack_move(point: Vector2) -> void:
 
 
 func command_attack(t: Node2D) -> void:
-	if heal_rate > 0.0 and t.player_id != player_id:
-		command_move(t.position)  # clerics can't attack: walk there instead
+	if (heal_rate > 0.0 or scout) and t.player_id != player_id:
+		command_move(t.position)  # clerics and scouts can't attack: go there instead
 		return
 	_stop_work()
 	order = Order.ATTACK
@@ -676,6 +681,58 @@ func _rush_tick(delta: float) -> void:
 	_navigate(target.position, delta)
 
 
+## Trample: charge from here toward `at`, ABILITIES.trample.length px, through any units in the
+## way (main.gd cast_ability starts it when the short windup ends).
+func start_trample(at: Vector2) -> void:
+	var ab: Dictionary = UnitTypes.ABILITIES.trample
+	_trample_dir = (at - position).normalized() if at.distance_to(position) > 1.0 else _facing
+	_facing = _trample_dir
+	_trample_left = ab.length
+	_trampled.clear()
+	_cast_t = -1.0
+	order = Order.IDLE
+	target = null
+	phasing = true  # it runs through the crowd, and the crowd doesn't shove it aside
+
+
+func _trample_tick(delta: float) -> void:
+	var ab: Dictionary = UnitTypes.ABILITIES.trample
+	var step: float = minf(ab.speed * delta, _trample_left)
+	var next: Vector2 = position + _trample_dir * step
+	var t = game.terrain
+	var ahead: Vector2 = next + _trample_dir * radius * 0.6
+	if t.is_solid_at(ahead) or (t.level_at(ahead) != t.level_at(position) \
+			and not t.is_ramp_cell(t.cell_of(ahead)) and not t.is_ramp_cell(t.cell_of(position))):
+		_end_trample()  # pulls up short at a wall, a building or a cliff edge
+		return
+	var from := position
+	position = next
+	_trample_left -= step
+	_moved = true
+	_facing = _trample_dir
+	game.on_trample_step(self, from)
+	for o in game.units_near(position, radius + 40.0):
+		if o.player_id == player_id or o.dead or o.flying or _trampled.has(o):
+			continue
+		# Anyone the line from where it was to where it is now passes close enough to.
+		var seg := Geometry2D.get_closest_point_to_segment(o.position, from, position)
+		if seg.distance_to(o.position) <= radius + o.radius + ab.width:
+			_trampled.append(o)
+			o.take_damage(ab.damage, player_id)
+			game.on_trampled(self, o)
+			if o.dead:
+				kills += 1
+	if _trample_left <= 0.0:
+		_end_trample()
+
+
+func _end_trample() -> void:
+	_trample_left = 0.0
+	_trampled.clear()
+	phasing = UnitTypes.get_type(type_id).get("phasing", false)
+	position = game.terrain.push_out(position, radius)
+
+
 func die(killer_id: int) -> void:
 	if dead:
 		return
@@ -744,8 +801,14 @@ func _physics_process(delta: float) -> void:
 		return  # charging: nothing else matters
 	if _stunned > 0.0:
 		_stunned = maxf(_stunned - delta, 0.0)
+		if _trample_left > 0.0:
+			_end_trample()  # knocked out of its charge
 		queue_redraw()
 		return  # reeling: no moving, attacking or casting
+	if _trample_left > 0.0:
+		_trample_tick(delta)
+		queue_redraw()
+		return  # charging: nothing else till it's through
 	_moved = false
 	_healing = false
 	_healing2 = false
@@ -1010,6 +1073,9 @@ func _do_cast(delta: float) -> void:
 
 
 func _acquire_target() -> void:
+	if scout:
+		target = null  # a scout never picks a fight
+		return
 	if heal_rate > 0.0:
 		# Clerics: stay on a wounded ally in reach; otherwise find the most hurt one nearby.
 		if target != null and target.hp < target.max_hp and gap_to(target) <= heal_range:
@@ -1105,6 +1171,8 @@ func _engage(delta: float) -> void:
 			kills += 1
 		if UnitTypes.get_type(type_id).has("smash"):
 			kills += game.smash(self, smash_at, target)
+		if UnitTypes.get_type(type_id).has("sweep"):
+			kills += game.sweep(self, target)
 
 
 ## An orb arrives: it hits whatever it was chasing, wherever that has got to.

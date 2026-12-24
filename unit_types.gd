@@ -143,28 +143,28 @@ const TYPES := {
 		"race": "faedrel", "flies": true,
 		"hp": 40, "armor": 0, "damage": 6, "cooldown": 0.7, "range": 110, "speed": 125, "sight": 260,
 		"bounce": 0.5, "bounces": 1, "bounce_range": 70.0,
-		"radius": 7, "shape": "round", "barrel": [1.2, 0.3, 1], "requires": "moonwell",
+		"radius": 7, "shape": "round", "barrel": [1.2, 0.3, 1],
 		"sprite": "fae", "sprite_scale": 1.45, "muzzle": Vector3(0.45, 0.08, 0.1),
 		"walk": "fae_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "fae_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
 		"shot_style": "orb", "shot_time": 0.22, "shot_color": Color(0.55, 1.0, 0.7),
 		"attack_sound": "fae_bolt", "impact_sound": "fae_hit",
 		"cost": 75, "time": 20.0, "supply": 1, "key": "F"},
-	## burst: on reaching its target it bursts, doing burst damage to every foe (ground or air)
-	## within burst_radius px, and dies. hits_air: can attack flyers although it's melee.
-	"wisp": {"name": "Wisp", "desc": "A will-o'-the-wisp. Flies, the fastest thing on the field, and bursts on its target: 30 damage to every foe close by, ground or air.",
-		"race": "faedrel", "flies": true, "hits_air": true,
-		"hp": 25, "armor": 0, "damage": 30, "cooldown": 1.0, "range": 4, "speed": 165, "sight": 234,
-		"burst": 30.0, "burst_radius": 45.0,
+	## scout: it can't attack at all (an attack order just sends it there, and it never picks a
+	## fight); it's for seeing.
+	"wisp": {"name": "Wisp", "desc": "A will-o'-the-wisp. A scout: it can't attack, but it flies, it's the fastest thing on the field and it sees a long way.",
+		"race": "faedrel", "flies": true, "scout": true,
+		"hp": 30, "armor": 0, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 170, "sight": 330,
 		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
 		"sprite": "wisp", "sprite_scale": 1.35,
 		"walk": "wisp_walk", "walk_frames": 8, "walk_stride": 1.0,
-		"attack": "wisp_attack", "attack_frames": 6, "attack_time": 0.3, "attack_hit": 0.5,
-		"attack_sound": "wisp_burst",
-		"cost": 50, "time": 15.0, "supply": 1, "key": "W"},
-	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. Root (R): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
+		"cost": 25, "time": 12.0, "supply": 1, "key": "W"},
+	## sweep: each blow sweeps an arc in front of it, hitting every ground foe within sweep px of
+	## its edge and sweep_angle radians either side of its target (past its flanks), full damage.
+	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. Each blow sweeps a wide arc, hitting every foe in front of it and at its sides. Root (R): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
 		"race": "faedrel", "root_bloom": 110.0,
-		"hp": 420, "armor": 2, "damage": 26, "cooldown": 1.9, "range": 10, "speed": 66, "sight": 260,
+		"hp": 420, "armor": 2, "damage": 34, "cooldown": 1.9, "range": 10, "speed": 66, "sight": 260,
+		"sweep": 32.0, "sweep_angle": 1.95,
 		"building_bonus": 1.0,
 		"radius": 15, "shape": "round", "barrel": [1.3, 0.5, 1], "requires": "ancient",
 		"sprite": "treant", "sprite_scale": 1.15, "frame_px": 256,
@@ -172,6 +172,18 @@ const TYPES := {
 		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "treant_smash", "ability": "root",
 		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
+	## A forest centaur with a long spear. Trample (T): it charges, running through everything in
+	## its way, and every enemy ground unit it runs through takes the ability's damage.
+	"centaur": {"name": "Centaur", "desc": "A wild forest centaur with a long leaf-bladed spear. Fast and hardy. Trample (T): it charges, galloping straight through anything in its path, and every foe it runs through takes 30 damage.",
+		"race": "faedrel", "ability": "trample",
+		"hp": 220, "armor": 1, "damage": 16, "cooldown": 1.2, "range": 14, "speed": 120, "sight": 270,
+		"radius": 13, "shape": "round", "barrel": [1.4, 0.4, 1],
+		"sprite": "centaur", "sprite_scale": 1.1, "frame_px": 256,
+		"walk": "centaur_walk", "walk_frames": 8, "walk_stride": 2.6,
+		"attack": "centaur_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
+		"cast_time": 0.25, "cast_hit": 1.0,
+		"attack_sound": "spear",
+		"cost": 175, "time": 32.0, "supply": 3, "key": "C"},
 	## bloom_aura: carries the Bloom with it, this many px round it (main.gd on_bloom): its
 	## side's units heal and hasten there, and seeds can be planted at its feet.
 	"tender": {"name": "Grove Tender", "desc": "An old druid who carries the Bloom with it: the moss spreads wherever it walks, so the Moonwell's blessings follow your army and seeds (Treefolk too) can be planted at its feet. Throws glowing seeds.",
@@ -303,7 +315,7 @@ const RACES := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
 		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
-		"build": ["lantern", "hollow", "grove", "moonwell", "thornspire", "ancient", "treantseed"]},
+		"build": ["lantern", "hollow", "grove", "enchanted", "moonwell", "thornspire", "ancient", "treantseed"]},
 	"abyssal": {"name": "Abyssal", "hq": "hellmaw", "worker": "drudge", "supply": "totem", "ready": "cackle",
 		"build": ["totem", "warren", "hellmaw", "altar", "bonespire", "nest", "works"]},
 }
@@ -372,6 +384,11 @@ const ABILITIES := {
 	## `radius` px jump to the point picked, at most `range` px away.
 	"blink": {"name": "Dimensional Blink", "key": "D", "range": 320.0, "radius": 110.0, "channel": 2.0,
 		"cooldown": 45.0, "color": Color(0.55, 0.45, 1.0)},
+	## The Centaur's Trample: aimed at a point (within range px, or it closes in first), it
+	## charges `length` px that way at `speed` px a second, through units (it stops at forest,
+	## cliffs and buildings). Each enemy ground unit it runs through takes `damage`, once.
+	"trample": {"name": "Trample", "key": "T", "range": 240.0, "length": 240.0, "speed": 560.0, "width": 6.0,
+		"damage": 30.0, "cooldown": 14.0, "color": Color(0.85, 0.65, 0.3)},
 	"root": {"name": "Root", "key": "R", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
 		"color": Color(0.55, 0.8, 0.3)},
 	## The Hellpriest's Blood Offering: aimed at one of your own units (within pick px of the
@@ -424,10 +441,14 @@ const BUILDINGS := {
 		"race": "faedrel", "bloom": 200.0,
 		"hp": 270, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "L"},
-	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves, Dryads and Fae (once there's a Moonwell); researches Blood Moon and Briarthorn.",
+	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves and Fae; researches Blood Moon.",
 		"race": "faedrel", "bloom": 128.0,
 		"hp": 810, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
-		"trains": ["wolf", "dryad", "fae"], "researches": ["bloodmoon", "briarthorn"], "key": "H"},
+		"trains": ["wolf", "fae"], "researches": ["bloodmoon"], "key": "H"},
+	"enchanted": {"name": "Enchanted Grove", "desc": "A ring of silver trees round a fairy ring. Trains Dryads and Centaurs; researches Briarthorn. Needs a Wildwood Hollow.",
+		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
+		"hp": 810, "armor": 1, "size": 2, "cost": 175, "time": 50.0, "supply": 0, "sight": 260,
+		"trains": ["dryad", "centaur"], "researches": ["briarthorn"], "key": "N"},
 	"thornspire": {"name": "Thorn Spire", "desc": "Base defense. Shoots thorns at enemies in range, slowing them.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
 		"hp": 315, "armor": 1, "size": 1, "cost": 125, "time": 30.0, "supply": 0, "sight": 300,

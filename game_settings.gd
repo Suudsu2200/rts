@@ -20,11 +20,11 @@ const RACES := {
 	"faedrel": {
 		"name": "Faedrel",
 		"tagline": "The Wild Courts",
-		"desc": "Magic entwined with nature. The Faedrel plant seeds that grow into buildings on their own, spread the glowing Bloom (the Moonwell's blessings work on units standing in it), and field dire wolf packs, thorn-throwing Dryads, Fae and Wisps on the wing, and Treefolk that root themselves in.",
+		"desc": "Magic entwined with nature. The Faedrel plant seeds that grow into buildings on their own, spread the glowing Bloom (the Moonwell's blessings work on units standing in it), and field dire wolf packs, Fae on the wing, thorn-throwing Dryads and trampling Centaurs from the Enchanted Grove, Wisps to scout, and Treefolk that root themselves in.",
 		"traits": ["Grown, not built: Mycolids plant a seed and go back to mining",
 				"Moonwell blessings empower your army on the Bloom",
-				"Packs, fliers, Entangle and Treefolk that root in place"],
-		"roster": ["mycolid", "wolf", "dryad", "fae", "wisp", "treant"],
+				"Packs, fliers, Entangle, Centaur charges and Treefolk that root in place"],
+		"roster": ["mycolid", "wolf", "fae", "dryad", "centaur", "wisp", "treant"],
 		"crest": [Color(0.12, 0.42, 0.24), Color(0.35, 1.0, 0.75)],
 	},
 	"abyssal": {

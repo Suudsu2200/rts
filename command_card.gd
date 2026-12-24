@@ -225,6 +225,13 @@ static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha :=
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.9, 0), at + Vector2(-s * 0.35, -s * 0.22), at + Vector2(-s * 0.35, s * 0.22)]), Color(0.9, 0.6, 0.1, alpha))
 			for k in 3:
 				c.draw_arc(at + Vector2(-s * 0.4, 0), s * (0.45 + 0.35 * k), -0.6, 0.6, 8, col, 2.0)
+		"trample":  # a hoofprint charging forward, speed lines behind it, a spear tip ahead
+			var col := Color(0.85, 0.65, 0.3, alpha)
+			for k in 3:
+				c.draw_line(at + Vector2(-s * 0.95, -s * 0.35 + k * s * 0.35), at + Vector2(-s * 0.4, -s * 0.35 + k * s * 0.35), Color(col, alpha * 0.6), 2.0)
+			c.draw_arc(at + Vector2(0.0, 0.0), s * 0.38, PI * 0.2, PI * 1.8, 12, col, 4.0)  # the hoof, open to the front
+			c.draw_line(at + Vector2(-s * 0.1, 0), at + Vector2(s * 0.75, 0), Color(0.55, 0.45, 0.3, alpha), 2.0)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(s * 0.95, 0), at + Vector2(s * 0.62, -s * 0.15), at + Vector2(s * 0.62, s * 0.15)]), Color(0.85, 0.9, 1.0, alpha))
 		"immolate":  # a flame rushing forward, a burst star ahead of it
 			for k in 3:
 				var f := 1.0 - k * 0.28

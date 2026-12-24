@@ -36,6 +36,9 @@ const SOUNDS := {
 	# The Faedrel
 	"squelch": [5, -15.0, 1100.0, 1.08],         # a Mycolid's cap-butt (mining or fighting)
 	"wolf_bite": [6, -10.0, 1500.0, 1.08],       # a Dire Wolf bites
+	"spear": [6, -9.0, 1400.0, 1.07],           # a Centaur's spear thrust
+	"trample": [3, -7.0, 2000.0, 1.05],          # a Centaur charges
+	"trample_hit": [5, -8.0, 1500.0, 1.08],      # and runs someone down
 	"thorn_throw": [5, -11.0, 1400.0, 1.07],     # a Dryad flings a thorn spear
 	"thorn_hit": [5, -13.0, 1300.0, 1.08],       # the thorn lands
 	"fae_bolt": [6, -14.0, 1400.0, 1.07],        # a Fae looses a bolt of light

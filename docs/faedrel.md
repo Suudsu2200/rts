@@ -14,9 +14,9 @@ second playable race that plays differently:
   structures can only be planted on the Bloom, and the Moonwell's blessings work on units in it.
 - **Living things heal.** Faedrel buildings slowly regrow their health. Units heal on the Bloom once
   the Moonwell blesses it. The Faedrel win by wearing the enemy down, not by trading evenly.
-- **Pack, swarm and root.** Dire Wolves get stronger in packs. Fae and Wisps fly from the start
-  (Humans only fly after a late upgrade). Dryads root enemies in place. Treefolk root
-  themselves and become fortresses.
+- **Pack, swarm and root.** Dire Wolves get stronger in packs. Fae fly from the start (Humans
+  only fly after a late upgrade), and Wisps scout from the air. Dryads root enemies in place,
+  Centaurs charge straight through them, and Treefolk root themselves and become fortresses.
 
 Ids are listed in brackets. Building ids have no underscores. Numbers use the same scale as the
 Humans in `unit_types.gd`.
@@ -68,10 +68,12 @@ The supply cap is 200, as for the Humans.
 Heartgrove ── Mycolid
  │            researches Moonlit Wings
 Spore Lantern                (supply, spreads the Bloom)
-Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
- │                 researches Blood Moon, Briarthorn
+Wildwood Hollow ── Dire Wolf, Fae
+ │                 researches Blood Moon
  ├── Thorn Spire             (defence: thorns that slow)
- └── Moonwell ── Wisp
+ ├── Enchanted Grove ── Dryad, Centaur
+ │                      researches Briarthorn
+ └── Moonwell ── Wisp (a scout)
       │          researches Verdant Embrace, Wild Fervor, Mossguard, Swiftmoss
       └── Elder Ancient ── Gryphon
            │               researches Ironbark
@@ -80,8 +82,22 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
 
 ### Revisions
 
+- **The Enchanted Grove, the Centaur, and a scouting Wisp.** A new tier-2 building, the
+  Enchanted Grove (`enchanted`, key N, 2x2, 175, 50 s, 810 health, needs a Hollow): a ring of
+  silver-barked trees arching over a fairy ring. Dryads are trained there now, with the new
+  Centaur, and Briarthorn moved there with them. The Hollow keeps Dire Wolves and Fae (Fae no
+  longer need a Moonwell) and Blood Moon. The Wisp no longer bursts: it's a scout that can't
+  attack (an attack order just sends it there), cheaper (25, 12 s), a little faster (170) and
+  far-sighted (sight 330). The AI doesn't train Wisps.
+- **Treefolk sweep.** Each blow sweeps a wide arc (32 px past its edge, about 110 degrees either
+  side of its target), hitting every ground foe in front of it and at its sides for full damage;
+  damage 26 -> 34. A crescent of torn earth and leaves rakes across the arc.
+- **A growing building's Bloom counts again.** A seed grows on the Bloom of any of your Faedrel
+  buildings, finished or still growing (as far as that young Bloom has spread), or of a rooted
+  Treefolk. Its own Bloom still doesn't count.
+
 - **Seeds need the Bloom to grow.** A growing Faedrel building (Treefolk seeds too) cut off from
-  the Bloom of finished buildings and rooted Treefolk stops growing until the Bloom is back; its
+  the Bloom of other buildings and rooted Treefolk stops growing until the Bloom is back; its
   growth bar turns brown. A Grove, which can be planted anywhere to start a base, is exempt.
 - **Treefolk redesign:** a slender walking tree with branch arms ending in twig claws and a
   forking crown; it attacks by raking its claws back and forth.
@@ -107,7 +123,8 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
 |---|---|---|---|---|---|
 | **Heartgrove** [`grove`] | 3x3 | 400 | 71 s | 1400 | The heart of a base: a vast hollow mother tree with a glowing doorway between its roots. Trains Mycolids, takes their crystals, 15 supply, Bloom 9. Needs no Bloom. |
 | **Spore Lantern** [`lantern`] | 1x1 | 100 | 18 s | 300 | A cluster of tall glowcaps under a lantern-shaped bulb of spores. 8 supply, Bloom 6. |
-| **Wildwood Hollow** [`hollow`] | 2x2 | 150 | 40 s | 900 | A den under a great twisted root arch. Trains Dire Wolves, Dryads and Fae. Researches Blood Moon and Briarthorn. |
+| **Wildwood Hollow** [`hollow`] | 2x2 | 150 | 40 s | 900 | A den under a great twisted root arch. Trains Dire Wolves and Fae. Researches Blood Moon. |
+| **Enchanted Grove** [`enchanted`] | 2x2 | 175 | 50 s | 810 | A ring of slender silver-barked trees arching over a fairy ring of glowing flowers round a rune stone, lights hanging from their boughs, a twisted gateway and a rack of leaf-bladed spears. Trains Dryads and Centaurs. Researches Briarthorn. Needs a Hollow. |
 | **Thorn Spire** [`thornspire`] | 1x1 | 125 | 30 s | 350 | A spiral of thorny vines around a glowing pod. Shoots thorns: 10 damage, range 170, and the target is slowed by 30% for 1.2 s. Needs a Hollow. |
 | **Moonwell** [`moonwell`] | 2x2 | 150 | 45 s | 700 | A ring of standing stones round a pool of moonlight. Trains Wisps. (Its passive heal was removed.) Researches Moonlit Wings. Needs a Hollow. |
 | **Elder Ancient** [`ancient`] | 3x3 | 225 | 55 s | 1100 | An ancient, half-awake oak with a face in its bark. Trains Treefolk. Researches Ironbark. Needs a Moonwell. |
@@ -124,10 +141,11 @@ All Faedrel buildings have 0 or 1 armor, regrow health, and grow in three visibl
 |---|---|---|---|---|---|---|---|---|---|---|
 | Mycolid | 50 | 1 | 12 s | 40 | 0 | 4 | 1.0 | melee | 100 | Heartgrove |
 | Dire Wolf | 75 | 1 | 20 s | 75 | 0 | 8 | 0.8 | melee | 140 | Hollow |
-| Dryad | 100 | 2 | 24 s | 70 | 0 | 9 | 1.1 | 140 | 86 | Hollow |
-| Fae | 75 | 1 | 20 s | 40 | 0 | 6 | 0.7 | 110 | 125 | Hollow (needs Moonwell) |
-| Wisp | 50 | 1 | 15 s | 25 | 0 | 30 burst | — | contact | 165 | Moonwell |
-| Treefolk | 275 | 4 | 42 s | 420 | 2 | 26 | 1.9 | melee | 66 | Elder Ancient |
+| Fae | 75 | 1 | 20 s | 40 | 0 | 6 | 0.7 | 110 | 125 | Hollow |
+| Dryad | 100 | 2 | 24 s | 70 | 0 | 9 | 1.1 | 140 | 86 | Enchanted Grove |
+| Centaur | 175 | 3 | 32 s | 220 | 1 | 16 | 1.2 | 14 | 120 | Enchanted Grove |
+| Wisp | 25 | 1 | 12 s | 30 | 0 | — | — | — | 170 | Moonwell |
+| Treefolk | 275 | 4 | 42 s | 420 | 2 | 34 sweep | 1.9 | melee | 66 | planted (needs Elder Ancient) |
 
 ### Mycolid [`mycolid`]: worker
 
@@ -163,15 +181,26 @@ A tiny glowing fairy on four dragonfly wings, in a team-coloured petal dress, tr
 - **Fae bolt**: a mote of light that **bounces** to a second foe within 70 px for half damage.
 - She is fragile. Archers, Mages and Watchtowers eat her.
 
-### Wisp [`wisp`]: living bomb
+### Centaur [`centaur`]: shock cavalry
+
+A wild forest centaur: a dappled moss-grey horse body girded with team leaves, a weathered torso
+with a bark pauldron and a sash of team leaves, a mane of leaves, short antlers, and a long ash
+spear with a silver leaf blade held in both hands. Gallops; thrusts the spear down and forward.
+
+- Fast and hardy for its cost, with a spear that reaches a little past melee.
+- **Trample** (T, aimed at a point, 14 s cooldown): after a short windup it charges 240 px that
+  way at 560 px a second, running straight through units (it pulls up at forest, cliffs and
+  buildings). Every enemy ground unit it runs through takes 30 damage, once. Line it up through
+  a row of Archers, or use it to break out of a surround. A stun stops the charge.
+- Its charge leaves a streak of churned dust; each foe run down thuds and sprays dirt.
+
+### Wisp [`wisp`]: scout
 
 A will-o'-the-wisp: a floating knot of pale fire with a team-coloured core and a trailing tail.
 
-- Flies, and is the fastest thing on the field.
-- **Burst**: when it reaches its target it bursts, doing 30 damage to every enemy, ground or
-  air, within 45 px, and dies.
-- It is cheap. Throw them into clumped Archers, or at Salamanders that think they're safe in
-  the air.
+- Flies, is the fastest thing on the field and sees a long way (330).
+- **Can't attack.** It never picks a fight, and an attack order just sends it there.
+- Cheap (25). Park one over the enemy's expansions, or scout ahead of the army.
 
 ### Treefolk [`treant`]: the wall
 
@@ -179,6 +208,9 @@ A walking oak: bark body, mossy shoulders, a crown of team-coloured leaves, and 
 Slow and huge.
 
 - Its blows do **+100% damage to structures**: it tears buildings apart.
+- **Sweep**: each blow sweeps a wide arc, hitting every ground foe within 32 px of its edge in
+  front of it and round to its sides (about 110 degrees either side of its target) for full
+  damage. Only what's behind it is safe.
 - **Root** (R, toggle): it sinks its roots into the ground. While rooted it can't move, gains +3
   armor and regrows 10 health a second. A move order pulls it up again.
 - Together with the Bloom and the Moonwell, rooted Treefolk make a Faedrel base very hard to
@@ -191,7 +223,7 @@ Each upgrade gives the unit a visible colour cue, as the Human upgrades do.
 | Upgrade | Where | Cost | Time | Effect | Look |
 |---|---|---|---|---|---|
 | **Blood Moon** [`bloodmoon`] | Hollow | 125 | 60 s | Dire Wolves attack 25% faster. | Eyes and pelt markings burn blood-red. |
-| **Briarthorn** [`briarthorn`] | Hollow | 125 | 60 s | Dryads' spears do +3 damage and slow by 50%. | Red briar roses bloom in her hair and along her spear. |
+| **Briarthorn** [`briarthorn`] | Enchanted Grove | 125 | 60 s | Dryads' spears do +3 damage and slow by 50%. | Red briar roses bloom in her hair and along her spear. |
 | **Moonlit Wings** [`moonwings`] | Moonwell | 150 | 70 s | Fae bolts bounce to two more foes; +20 range. | Wings turn from leaf-green to shining moon-silver. |
 | **Ironbark** [`ironbark`] | Elder Ancient | 175 | 75 s | Treefolk gain +2 armor and +60 health. | Bark is plated in silvery iron-grey, with glowing blue runes. |
 
@@ -219,6 +251,7 @@ Each upgrade gives the unit a visible colour cue, as the Human upgrades do.
 - Mycolid: round cap, stubby body.
 - Wolf: long, low and four-legged.
 - Dryad: tall and thin, with a spear.
+- Centaur: a horse body under a man's torso, antlers and a long spear.
 - Fae: tiny, with four wings, up in the air.
 - Wisp: a teardrop of flame.
 - Treefolk: massive and top-heavy.
@@ -234,7 +267,8 @@ They sit on Bloom pads of glowing moss.
 - a snap and snarl for wolves
 - a whistling thorn for Dryads
 - a chime for Fae
-- a whoomph for Wisps
+- a spear's whoosh and thunk for Centaurs, a drumroll of hooves for Trample and a heavy thud
+  for each foe it runs down
 - a soft squelch-thump for Mycolids at work
 - a wooden flute call when something is ready
 

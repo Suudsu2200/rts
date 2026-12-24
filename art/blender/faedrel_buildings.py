@@ -14,6 +14,10 @@ asymmetric shapes of trunk, root, cap and old stone on pads of glowing moss.
               seed pod, team leaves at their foot
   moonwell    the Moonwell: a ring of runed standing stones round a pool of glowing moonlit water,
               a weeping tree with team leaves bowed over it, moonflowers
+  enchanted   the Enchanted Grove: a ring of slender silver-barked trees arching in over a fairy
+              ring of glowing flowers round an old rune stone, their crowns meeting in a bower of
+              team leaves, lights hanging from the boughs, two twisted trunks making a gateway at
+              its front and a rack of leaf-bladed spears
   ancient     the Elder Ancient: a vast, squat, ancient oak with a sleeping face in its bark,
               great root-arms resting on the ground, a crown of gnarled branches tipped with team
               leaves and glowing spore pods
@@ -52,6 +56,8 @@ class Mats(F.Mats):
         self.water_deep = C.material("moon_water_deep", (0.05, 0.2, 0.45), rough=0.05, emit=0.6)
         self.flower = C.material("moonflower", (0.85, 0.9, 1.0), rough=0.5, emit=0.6)
         self.dark = C.material("den_dark", (0.004, 0.004, 0.003), rough=1.0)
+        self.birch = B.rough_surface("silver_bark", (0.32, 0.33, 0.31), (0.62, 0.63, 0.6), scale=9.0, bump=0.5)
+        self.birch_mark = C.material("birch_mark", (0.03, 0.03, 0.03), rough=0.9)
 
 
 def glowcaps(b, m, center, n, seed, spread=0.5, size=0.12):
@@ -296,11 +302,86 @@ def build_ancient(b, g, m):
     return rects, rects + [(0, ty, 6.0, 6.0)]
 
 
+def build_enchanted(b, g, m):
+    W, D = footprint(2)
+    g.box(m.moss_pad, (0, 0, 0.03), (W - 0.15, D - 0.15, 0.06), bevel=0.25)
+    cy = 0.25
+    rng = random.Random(61)
+    # The fairy ring: glowing flowers and toadstools round an old rune stone.
+    b.blob(m.moss_light, (0, cy, 0.06), (1.15, 1.0, 0.08))
+    for k in range(16):
+        a = k / 16 * math.tau
+        p = Vector((math.cos(a) * 0.95, cy + math.sin(a) * 0.8, 0.07))
+        if k % 3 == 0:
+            F.mushroom(b, m.glow_dim, m.cream, p, 0.22, 0.09)
+        else:
+            b.blob(m.violet if k % 2 else m.flower, p + Vector((0, 0, 0.04)), (0.07, 0.07, 0.05))
+    b.box(m.old_stone, (0.0, cy + 0.15, 0.32), (0.42, 0.3, 0.62), bevel=0.08, rot=(0.05, -0.04, 0.2))
+    b.box(m.rune, (0.06, cy - 0.01, 0.38), (0.09, 0.02, 0.32), bevel=0.0, rot=(0.05, -0.04, 0.2))
+    b.blob(m.moss, (0.0, cy + 0.15, 0.64), (0.24, 0.17, 0.07))
+    # Silver-barked trees round the back and sides, leaning in so their crowns meet overhead.
+    centre = Vector((0.0, cy + 0.1, 0.0))
+    angles = [0.3, 0.95, 1.57, 2.2, 2.85]  # behind and beside (pi/2 is straight back)
+    for k, a in enumerate(angles):
+        out = Vector((math.cos(a), math.sin(a) * 0.85, 0))
+        foot = centre + out * 1.55
+        h = 2.9 + 0.35 * ((k * 3) % 2)
+        top = foot - out * 0.45 + Vector((0, 0, h))
+        pts = F.curve(foot, top, (-out.x * 0.1, -out.y * 0.1, 0), n=6)
+        F.root(b, m.birch, pts, 0.11, 0.045, verts=14)
+        for j in range(5):  # dark birch marks
+            q = pts[1 + j % 4]
+            b.blob(m.birch_mark, q + Vector((0, -0.06, 0.07 * j)), (0.06, 0.025, 0.016), rot=(0, 0, a))
+        b.blob(m.moss, foot + Vector((0, 0, 0.06)), (0.22, 0.18, 0.08))
+        F.leaf_cluster(b, m.team, top + Vector((0, 0, 0.12)), 0.42, count=6, seed=70 + k)
+        F.leaf_cluster(b, m.leaf, top + out * 0.25 + Vector((0, 0, -0.1)), 0.28, count=4, seed=80 + k)
+        # A thin bough reaching in toward the middle, the bower, with a light hanging from it.
+        mid = pts[3]
+        reach = mid.lerp(centre + Vector((0, 0, h + 0.1)), 0.7)
+        F.root(b, m.birch, F.curve(mid, reach, (0, 0, 0.35), n=4), 0.045, 0.015, verts=8)
+        F.leaf_cluster(b, m.team, reach, 0.22, count=4, seed=100 + k)
+        low = reach + Vector((0, 0, -0.65 - 0.25 * (k % 2)))
+        b.rod(m.leaf, reach, low, 0.012, verts=5)
+        b.blob(m.violet if k % 2 else m.amber, low, (0.08, 0.08, 0.1))
+    for k in range(7):  # motes of light drifting in the bower
+        a = k * 2.1
+        b.blob(m.glow, (math.cos(a) * 0.6, cy + math.sin(a) * 0.45, 1.0 + 0.25 * k), (0.045,) * 3)
+    # The gateway at the front: two slender trunks twisting round each other into an arch.
+    fy = cy - 1.3
+    for s in (-1, 1):
+        pts = []
+        for k in range(9):
+            f = k / 8
+            x = 0.75 * s * math.sin(f * math.pi * 0.5 + 0.2) * (1 - 0.15 * f)
+            pts.append(Vector((x + 0.07 * math.sin(f * 9) * s, fy + 0.05 * math.cos(f * 9), f * 2.1)))
+        pts.append(Vector((0.0, fy, 2.25)))
+        F.root(b, m.birch, pts, 0.13, 0.06, verts=12)
+    F.leaf_cluster(b, m.team, (0.0, fy, 2.35), 0.28, count=5, seed=95)
+    for x in (-0.3, 0.32):  # vines with flowers trailing from the arch
+        top = Vector((x, fy - 0.03, 2.05))
+        F.root(b, m.leaf, F.curve(top, top - Vector((0, 0, 0.7 + 0.2 * (x > 0))), (0.05, -0.02, 0), n=3), 0.02, 0.012, verts=5)
+        for j in range(3):
+            b.blob(m.flower if j % 2 else m.violet, top - Vector((0, 0.02, 0.2 + 0.22 * j)), (0.05, 0.04, 0.05))
+    # A rack of leaf-bladed spears leaning on a mossy stone at the side.
+    rx, ry = 1.5, cy - 0.95
+    b.box(m.old_stone, (rx, ry, 0.25), (0.4, 0.3, 0.5), bevel=0.06, rot=(0, 0, 0.4))
+    for j in range(3):
+        base = Vector((rx - 0.25 + 0.17 * j, ry - 0.3, 0.0))
+        tip = Vector((rx - 0.05 + 0.12 * j, ry + 0.15, 1.75 + 0.1 * j))
+        b.rod(m.wood, base, tip, 0.03, verts=8)
+        d = (tip - base).normalized()
+        b.blob(m.silver, tip + d * 0.14, (0.06, 0.03, 0.18), rot=(0.25, -0.05 * j, 0.0))
+    glowcaps(b, m, (-1.45, cy - 1.0, 0.04), 5, seed=66, spread=0.35, size=0.1)
+    rects = [(0, cy - 0.2, 3.6, 3.2)]
+    return rects, rects + [(0, cy, 3.8, 3.8)]
+
+
 BUILDINGS = {"grove": build_grove, "lantern": build_lantern, "hollow": build_hollow,
-             "thornspire": build_thornspire, "moonwell": build_moonwell, "ancient": build_ancient}
-CELLS = {"grove": 3, "lantern": 1, "hollow": 2, "thornspire": 1, "moonwell": 2, "ancient": 3}
+             "thornspire": build_thornspire, "moonwell": build_moonwell, "ancient": build_ancient,
+             "enchanted": build_enchanted}
+CELLS = {"grove": 3, "lantern": 1, "hollow": 2, "thornspire": 1, "moonwell": 2, "ancient": 3, "enchanted": 2}
 SIZES = {"grove": (16.0, 2.4), "lantern": (5.5, 1.0), "hollow": (10.0, 1.0), "thornspire": (6.5, 1.5),
-         "moonwell": (10.0, 1.0), "ancient": (16.0, 2.4)}
+         "moonwell": (10.0, 1.0), "ancient": (16.0, 2.4), "enchanted": (10.0, 1.2)}
 
 
 # ---------------------------------------------------------------- growth stages
