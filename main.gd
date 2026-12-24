@@ -266,13 +266,14 @@ func on_bloom(pid: int, pos: Vector2) -> bool:
 			var r: float = b.bloom_radius()
 			if b.position.distance_squared_to(pos) <= r * r:
 				return true
-	for u in units:  # Grove Tenders carry it with them
-		if u.bloom_aura > 0.0 and u.player_id == pid and not u.dead and u.position.distance_squared_to(pos) <= u.bloom_aura * u.bloom_aura:
+	for u in units:  # rooted Treefolk spread it round them
+		var reach: float = u.bloom_reach()
+		if reach > 0.0 and u.player_id == pid and not u.dead and u.position.distance_squared_to(pos) <= reach * reach:
 			return true
 	return false
 
 
-## The sum of a key (bloom_regen, bloom_haste, bloom_armor) over the player's Moonwell blessings.
+## The sum of a key (bloom_regen, bloom_haste, bloom_armor, bloom_speed) over the player's Moonwell blessings.
 func bloom_bonus(pid: int, key: String) -> float:
 	var total := 0.0
 	for id in players[pid].upgrades:
@@ -338,10 +339,10 @@ func _draw_bloom() -> void:
 			var p: Vector2 = b.position + Vector2.from_angle(h * TAU) * sqrt(h2) * r * 0.97
 			var tw := 0.5 + 0.5 * sin(now * (1.2 + h2) + i)
 			bloom_layer.draw_circle(p, 1.1 + 0.6 * tw, Color(c, 0.12 + 0.3 * tw))
-	for u in units:  # the Bloom a Grove Tender carries, spores swirling round it
-		if u.bloom_aura <= 0.0 or not u.visible or u.dead:
+	for u in units:  # the Bloom round a rooted Treefolk, spores swirling round it
+		var r: float = u.bloom_reach()
+		if r <= 0.0 or not u.visible or u.dead:
 			continue
-		var r: float = u.bloom_aura
 		for k in 4:
 			bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.06 + 0.02 * k))
 		bloom_layer.draw_arc(u.position, r, now * 0.4, now * 0.4 + TAU, 64, Color(c, 0.2), 2.0)
@@ -1400,7 +1401,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 		count[u.type_id] = count.get(u.type_id, 0) + 1
 	var wants := {"bloodmoon": count.get("wolf", 0) >= 4, "briarthorn": count.get("dryad", 0) >= 3,
 			"moonwings": count.get("fae", 0) >= 4, "ironbark": count.get("treant", 0) >= 2,
-			"verdant": army.size() >= 6, "mossguard": army.size() >= 10, "wildfervor": army.size() >= 14}
+			"verdant": army.size() >= 6, "mossguard": army.size() >= 10, "wildfervor": army.size() >= 14,
+			"swiftmoss": army.size() >= 18}
 	for b in mine_b:
 		if not b.can_train() or not b.queue.is_empty():
 			continue
@@ -1444,9 +1446,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 				if mix.wisp * 6 < total - 3 and b.queue.is_empty():
 					pick = "wisp"
 			"ancient":
-				if mix.tender * 6 < total - 2 and b.queue.is_empty():
-					pick = "tender"
-				elif mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
+				if mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
 					pick = "gryphon"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 1
@@ -2733,12 +2733,17 @@ func card_buttons() -> Array:
 		var sb = card_building()
 		if not sb.constructing:
 			var trains: Array = sb.info().trains
-			var first := 4 if trains.size() <= 3 else 0  # four or more fill the top row
+			var res: Array = sb.info().get("researches", [])
+			# Up to three entries in all share the middle row; more, and what it trains takes the top
+			# row with researches below (slot 7 stays free for Cancel), or straight after the units
+			# if there are four researches.
+			var first := 4 if trains.size() + res.size() <= 3 else 0
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
 				b[first + i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
-			var res: Array = sb.info().get("researches", [])
-			var rfirst := first + trains.size() if first == 4 else 4  # after what it trains
+			var rfirst := first + trains.size()
+			if first == 0 and res.size() <= 3:
+				rfirst = 4
 			for i in res.size():
 				b[rfirst + i] = _research_btn(res[i])
 			if not res.is_empty():
@@ -4094,7 +4099,7 @@ func _help_text() -> String:
 		return common \
 			+ "Mycolids: G gather   C return cargo   B plant menu, then L spore lantern, H wildwood hollow, G heartgrove, M moonwell, T thorn spire, A elder ancient, E treefolk (grows anywhere on the Bloom, then walks). Seeds grow by themselves on the Bloom (the glowing moss round your buildings); right-click a growing seed to tend it (50% faster)\n" \
 			+ "Dryads: E Entangle, then click where the roots should burst up   Gryphons: C Battle Screech, then click the way to screech   Treefolk: R Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow\n" \
-			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard (Moonwell, heals units close by)   T grove tender  G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
+			+ "Buildings: S train mycolid  W moonlit wings (Heartgrove)   W dire wolf  D dryad  F fae (needs a Moonwell)  B blood moon  R briarthorn (Wildwood Hollow)   W wisp  V verdant embrace  F wild fervor  G mossguard  S swiftmoss (Moonwell)   G gryphon  I ironbark (Elder Ancient)   Esc cancel last   right-click sets rally\n" \
 			+ "F2: select army   B / Backspace: select Heartgrove   Ctrl+1-9: set group   1-9: recall\n" + tail
 	return common \
 		+ "Workers: G gather   C return cargo   B build menu, then S depot, B barracks, C command center, W wizard's tower, A armory, T watchtower, E bestiary (Shift-click to place several)\n" \

@@ -12,8 +12,8 @@ second playable race that plays differently:
   The building grows by itself.
 - **The Bloom.** Every Faedrel structure spreads a carpet of glowing moss around it. New
   structures can only be planted on the Bloom, and the Moonwell's blessings work on units in it.
-- **Living things heal.** Faedrel buildings slowly regrow their health. Units heal at the Moonwell,
-  and on the Bloom once it is blessed. The Faedrel win by wearing the enemy down, not by trading evenly.
+- **Living things heal.** Faedrel buildings slowly regrow their health. Units heal on the Bloom once
+  the Moonwell blesses it. The Faedrel win by wearing the enemy down, not by trading evenly.
 - **Pack, swarm and root.** Dire Wolves get stronger in packs. Fae and Wisps fly from the start
   (Humans only fly after a late upgrade). Dryads root enemies in place. Treefolk root
   themselves and become fortresses.
@@ -71,9 +71,9 @@ Spore Lantern                (supply, spreads the Bloom)
 Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
  │                 researches Blood Moon, Briarthorn
  ├── Thorn Spire             (defence: thorns that slow)
- └── Moonwell ── Wisp        heals units nearby
-      │          researches Verdant Embrace, Wild Fervor, Mossguard
-      └── Elder Ancient ── Grove Tender, Gryphon
+ └── Moonwell ── Wisp
+      │          researches Verdant Embrace, Wild Fervor, Mossguard, Swiftmoss
+      └── Elder Ancient ── Gryphon
            │               researches Ironbark
            └── Treefolk    planted by Mycolids anywhere on the Bloom
 ```
@@ -84,7 +84,8 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
   menu) anywhere on its Bloom once there's an Elder Ancient. It grows like a building, the
   creature rising out of a ring of roots, then walks off as a Treefolk. Its 4 supply is held from
   planting; cutting the seed down gives it back.
-- **Grove Tender** [`tender`] (Elder Ancient, 150, 2 supply, 30 s): a stooped antlered druid
+- **Grove Tender: on hold** (not trainable; the type and art are kept). Rooted Treefolk spread
+  the Bloom 110 px round them instead. Was: [`tender`] (Elder Ancient, 150, 2 supply, 30 s): a stooped antlered druid
   with a seed-staff. Moderate ranged damage (14, range 160), 130 health. It carries the Bloom
   110 px round it, so the Moonwell's blessings follow the army, and seeds (Treefolk too) can be
   planted at its feet, far from home.
@@ -94,7 +95,8 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
 - **Moonlit Wings** moved to the Heartgrove. The **Moonwell** now researches the Bloom's
   blessings, each working on every Faedrel unit standing on the Bloom:
   Verdant Embrace (+3 regen, green motes), Wild Fervor (+20% attack speed, gold sparks),
-  Mossguard (+2 armor, a ring of glowing moss at the feet).
+  Mossguard (+2 armor, a ring of glowing moss at the feet), Swiftmoss (+20% move speed, pale
+  streaks of wind at the feet).
 
 | Building | Size | Cost | Time | Health | Notes |
 |---|---|---|---|---|---|
@@ -102,7 +104,7 @@ Wildwood Hollow ── Dire Wolf, Dryad, Fae (Fae need a Moonwell)
 | **Spore Lantern** [`lantern`] | 1x1 | 100 | 18 s | 300 | A cluster of tall glowcaps under a lantern-shaped bulb of spores. 8 supply, Bloom 6. |
 | **Wildwood Hollow** [`hollow`] | 2x2 | 150 | 40 s | 900 | A den under a great twisted root arch. Trains Dire Wolves, Dryads and Fae. Researches Blood Moon and Briarthorn. |
 | **Thorn Spire** [`thornspire`] | 1x1 | 125 | 30 s | 350 | A spiral of thorny vines around a glowing pod. Shoots thorns: 10 damage, range 170, and the target is slowed by 30% for 1.2 s. Needs a Hollow. |
-| **Moonwell** [`moonwell`] | 2x2 | 150 | 45 s | 700 | A ring of standing stones round a pool of moonlight. Friendly units within 120 px heal 4 health a second. Trains Wisps. Researches Moonlit Wings. Needs a Hollow. |
+| **Moonwell** [`moonwell`] | 2x2 | 150 | 45 s | 700 | A ring of standing stones round a pool of moonlight. Trains Wisps. (Its passive heal was removed.) Researches Moonlit Wings. Needs a Hollow. |
 | **Elder Ancient** [`ancient`] | 3x3 | 225 | 55 s | 1100 | An ancient, half-awake oak with a face in its bark. Trains Treefolk. Researches Ironbark. Needs a Moonwell. |
 
 All Faedrel buildings have 0 or 1 armor, regrow health, and grow in three visible stages:
@@ -120,7 +122,7 @@ All Faedrel buildings have 0 or 1 armor, regrow health, and grow in three visibl
 | Dryad | 100 | 2 | 24 s | 70 | 0 | 9 | 1.1 | 140 | 86 | Hollow |
 | Fae | 75 | 1 | 20 s | 40 | 0 | 6 | 0.7 | 110 | 125 | Hollow (needs Moonwell) |
 | Wisp | 50 | 1 | 15 s | 25 | 0 | 30 burst | — | contact | 165 | Moonwell |
-| Treefolk | 275 | 4 | 42 s | 420 | 2 | 26 | 1.9 | melee | 55 | Elder Ancient |
+| Treefolk | 275 | 4 | 42 s | 420 | 2 | 26 | 1.9 | melee | 66 | Elder Ancient |
 
 ### Mycolid [`mycolid`]: worker
 

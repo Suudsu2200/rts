@@ -326,6 +326,11 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			for k in 3:
 				var x := (k - 1) * s * 0.4
 				c.draw_line(at + Vector2(x - s * 0.25, -s * 0.7), at + Vector2(x + s * 0.2, s * 0.7), Color(1.0, 0.82, 0.35, alpha), 2.5)
+		"swiftmoss":  # streaks of wind blowing over a tuft of moss
+			c.draw_circle(at + Vector2(0, s * 0.45), s * 0.5, Color(0.25, 0.6, 0.3, alpha))
+			for k in 3:
+				var y := (k - 1) * s * 0.4 - s * 0.15
+				c.draw_line(at + Vector2(-s * 0.9 + k * s * 0.15, y), at + Vector2(s * 0.8, y - s * 0.1), Color(0.85, 1.0, 0.95, alpha), 2.0)
 		"mossguard":  # a round shield of moss ringed with light
 			c.draw_circle(at, s * 0.9, Color(0.18, 0.4, 0.15, alpha))
 			c.draw_arc(at, s * 0.9, 0.0, TAU, 20, Color(0.35, 1.0, 0.6, alpha), 2.0)

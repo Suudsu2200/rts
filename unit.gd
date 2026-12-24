@@ -156,7 +156,8 @@ var infest_by := -1        # the player whose Spiderlings burst out if it dies f
 var _bloodlust := 0.0      # seconds left in a Bloodlust (Blood Offering, Death Frenzy)
 var _bloodlust_haste := 0.0
 var _bloodlust_speed := 0.0
-var bloom_aura := 0.0      # carries the Bloom this far round it (the Grove Tender)
+var bloom_aura := 0.0      # carries the Bloom this far round it (the Grove Tender, on hold)
+var root_bloom := 0.0      # spreads the Bloom this far round it while rooted (Treefolk)
 var _on_bloom := false      # standing on our own Bloom (faster, regrowing); checked every so often
 var _bloom_check := 0.0
 
@@ -242,6 +243,11 @@ func stun(time: float) -> void:
 		order = Order.IDLE
 
 
+## How far round it this unit spreads its side's Bloom right now (0: none).
+func bloom_reach() -> float:
+	return root_bloom if rooted else bloom_aura
+
+
 func is_held() -> bool:
 	return _held > 0.0 or rooted
 
@@ -265,7 +271,7 @@ func speed_now() -> float:
 	if _slowed > 0.0:
 		k *= 1.0 - _slowed_by
 	if _on_bloom:
-		k *= 1.0 + UnitTypes.BLOOM_SPEED
+		k *= 1.0 + UnitTypes.BLOOM_SPEED + game.bloom_bonus(player_id, "bloom_speed")
 	if _bloodlust > 0.0:
 		k *= 1.0 + _bloodlust_speed
 	if rush_left > 0.0:
@@ -314,6 +320,7 @@ func set_type(id: String) -> void:
 	unarmored_bonus = t.get("unarmored_bonus", 0.0)
 	building_bonus = t.get("building_bonus", 0.0)
 	bloom_aura = t.get("bloom_aura", 0.0)
+	root_bloom = t.get("root_bloom", 0.0)
 	life = t.get("life", 0.0)
 	life_max = life
 	decay = t.get("decay", 0.0)
@@ -1348,12 +1355,20 @@ func _draw_stun(body: Vector2) -> void:
 
 
 ## The Moonwell's blessings show on units standing on the Bloom: green motes rising (Verdant
-## Embrace), gold sparks (Wild Fervor), a ring of glowing moss at the feet (Mossguard).
+## Embrace), gold sparks (Wild Fervor), a ring of glowing moss at the feet (Mossguard), pale
+## streaks of wind sweeping back past the feet (Swiftmoss).
 func _draw_blessings(body: Vector2) -> void:
 	var ups: Dictionary = game.players[player_id].upgrades
-	if not (ups.has("verdant") or ups.has("wildfervor") or ups.has("mossguard")):
+	if not (ups.has("verdant") or ups.has("wildfervor") or ups.has("mossguard") or ups.has("swiftmoss")):
 		return
 	var now := Time.get_ticks_msec() * 0.001
+	if ups.has("swiftmoss"):
+		var back := -_facing
+		for k in 3:
+			var age := fposmod(now * 1.6 + k / 3.0 + _hover_phase, 1.0)
+			var side := _facing.orthogonal() * (k - 1) * radius * 0.45
+			var p := Vector2(0, radius * 0.45) + side + back * (radius * 0.3 + age * radius * 1.2) * Vector2(1.0, 0.5)
+			draw_line(p, p + back * radius * 0.6 * Vector2(1.0, 0.5), Color(0.85, 1.0, 0.95, 0.55 * sin(age * PI)), 1.3)
 	if ups.has("mossguard"):
 		draw_set_transform(Vector2(0, radius * 0.35), 0.0, Vector2(1.0, 0.4))
 		draw_arc(Vector2.ZERO, radius * 1.15, 0.0, TAU, 20, Color(0.3, 1.0, 0.55, 0.55), 2.0)
