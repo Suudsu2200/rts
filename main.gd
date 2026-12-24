@@ -2741,18 +2741,22 @@ func sweep(u, struck) -> int:
 			continue
 		if d.length() > u.radius + o.radius + 2.0 and absf(dir.angle_to(d)) > info.sweep_angle:
 			continue  # behind it (anyone pressed right up against it is caught regardless)
-		o.jolt(d.normalized() * 9.0)
+		o.hitstop(d.normalized() * 13.0)
 		o.take_damage(u.attack_damage(o), u.player_id)
 		if o.dead:
 			kills += 1
 	if is_instance_valid(struck) and not struck.is_building:
-		struck.jolt(dir * 9.0)
+		struck.hitstop(dir * 13.0)
 	if u.player_id == HUMAN or is_visible_at(u.position):
-		_effects.append(TreefolkFx.quake(u.position + Vector2(0.0, u.radius * 0.9), dir, info.sweep_angle, u.radius * 0.8, u.radius + reach))
+		var burst: Dictionary = TreefolkFx.quake(u.position + Vector2(0.0, u.radius * 0.9), dir, info.sweep_angle, u.radius * 0.8, u.radius + reach)
+		burst.slam = dir * (u.radius + 20.0)  # where its fists come down
+		burst.t = -0.05  # the ground answers a beat after the fists, out of the hitstop
+		_effects.append(burst)
 		_effects.append(TreefolkFx.leaves(u.position + dir * 6.0, 7, 26.0, 62.0, u.color))
-		_shake_at(u.position, 0.5)
+		_shake_at(u.position, 0.6)
 		if is_instance_valid(struck) and struck.is_building:  # it tears a wall down: timber and stone fly
 			var at: Vector2 = u.position + dir * (u.radius + 10.0)
+			struck.jolt(dir * 5.0)
 			sfx.play("treant_crush", at)
 			_add_debris(at, Color(0.5, 0.47, 0.42), 13.0)
 			_add_debris(at, Color(0.4, 0.28, 0.16), 11.0)
@@ -2776,7 +2780,7 @@ func on_footfall(u, side: float) -> void:
 
 ## A felled Treefolk crashes down: its crown bursts where it hits the ground.
 func _tree_lands(e: Dictionary) -> void:
-	var crown: Vector2 = e.pos + Vector2(e.side * 60.0, e.r * 1.4)
+	var crown: Vector2 = e.pos + Vector2(e.side * 66.0, e.r * 1.3)
 	_effects.append(TreefolkFx.leaves(crown, 22, 34.0, 26.0, e.color))
 	_add_debris(crown, TreefolkFx.BARK_LIGHT, 11.0)
 	for k in 4:

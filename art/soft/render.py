@@ -89,6 +89,9 @@ class Vector:
     def copy(self):
         return Vector(self)
 
+    def rotate(self, turn):
+        self.x, self.y, self.z = turn.m @ np.array(tuple(self))
+
     def to_track_quat(self, *_axes):
         return _Turn(_along(self))
 
@@ -101,6 +104,14 @@ class _Turn:
 
     def to_euler(self):
         return self
+
+
+class Euler:
+    def __init__(self, angles=(0.0, 0.0, 0.0), _order="XYZ"):
+        self.angles = tuple(angles)
+
+    def to_quaternion(self):
+        return _Turn(euler(self.angles))
 
 
 def _along(d):
@@ -359,7 +370,7 @@ def main():
     common.render_unit, common.render_animation = render_unit, render_animation
     common.FRAME, common.DIRECTIONS = frame, DIRECTIONS
     mathutils = types.ModuleType("mathutils")
-    mathutils.Vector = Vector
+    mathutils.Vector, mathutils.Euler = Vector, Euler
     sys.modules.update(common=common, mathutils=mathutils)
     sys.argv = [script] + rest
     sys.path.insert(0, UNITS)

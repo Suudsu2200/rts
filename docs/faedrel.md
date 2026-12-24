@@ -117,12 +117,14 @@ Wildwood Hollow ── Dire Wolf, Fae
 - **Seeds need the Bloom to grow.** A growing Faedrel building (Treefolk seeds too) cut off from
   the Bloom of other buildings and rooted Treefolk stops growing until the Bloom is back; its
   growth bar turns brown. A Grove, which can be planted anywhere to start a base, is exempt.
-- **Treefolk feel.** It should feel like an oak walking to war. It rears back for 0.45 s before
-  every blow (so the first of a fight lands that much later, but a blow already wound up still
-  lands if its target steps up to 30 px out of reach), slams down and holds there a beat; roots
-  punch up across the arc it sweeps, what it hits is visibly knocked back, its steps thud, and it
-  dies like a felled tree. `windup` in its unit type turns this on (`unit.gd` `_heavy_motion`,
-  `treefolk_fx.gd`); the damage, cooldown and sweep are unchanged.
+- **Treefolk feel.** It should feel like an oak walking to war. It rears back for 0.45 s with both
+  arms over its crown (so the first blow of a fight lands that much later, but one already wound up
+  still lands if its target steps up to 30 px out of reach), then brings its whole body down. It and
+  everything it hits hang still for 0.09 s, then they're thrown back, dust rings out and roots punch
+  up across the arc it sweeps. Its steps thud, buildings shudder under it, and it dies like a felled
+  tree. `windup` in its unit type turns this on (`unit.gd` `_heavy_motion` and `hitstop`,
+  `treefolk_fx.gd`). The freeze and the knockback are only drawn: damage, cooldown, sweep and where
+  units stand are unchanged.
 - **Centaur feel.** A cavalry charge: hooves and dust build as it gallops, and a blow after 0.8 s of
   running arrives with a crash (`unit_feel.gd`). That first blow also does double base damage to its
   target: 32 instead of 16, or 40 instead of 24 against armor (`charge_bonus`). A slowed or jammed

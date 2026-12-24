@@ -3,11 +3,13 @@ thin, slightly crooked trunk of furrowed bark, a knot of a face where the trunk 
 glowing teal eyes, branch arms that fork at the ends into long clawed twig fingers, and a crown
 that splits into branches with clumps of team-coloured leaves at the tips.
 
-Renders the standing sprite plus two animations:
+Renders the standing sprite plus three animations:
   treant_walk    8 frames: long creaking strides; the trunk sways, the arms swing, the crown
                  lags behind.
-  treant_attack  8 frames: claws raking back and forth: the right arm swipes across, then the
-                 left (the blow lands at t = 0.55), the trunk twisting into each swipe.
+  treant_attack  10 frames: a two-fisted slam: it rears back with both arms over its crown, then
+                 brings the whole tree down on them (frame 5) and drags them free.
+  treant_death   10 frames: a shudder, a slow lean, and it topples like a felled oak (frame 7),
+                 roots tearing out behind it.
 
 With --upgraded (the Elder Ancient's Ironbark) iron-grey bark bands wrap the trunk and forearms,
 carved with glowing blue runes; the sheets are named treant_up*.
@@ -31,6 +33,7 @@ NAME = "treant_up" if UPGRADED else "treant"
 C.reset_scene()
 m = F.Mats()
 b = C.Builder("treant")
+whole = b.pivot("whole", (0.0, 0.0, 0.0))
 HIP_Z = 0.8
 L_REST = Vector((0.25, 0.52, 0.78))
 R_REST = Vector((0.25, -0.52, 0.78))
@@ -56,7 +59,8 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
     """The whole tree, rebuilt for each pose. lean tips it forward, roll sways it side to side,
     twist turns the trunk (positive: toward its left); hands are where the claws are; feet are
     each foot's (forward offset, lift); sway swings the crown."""
-    with b.rebuild("all"):
+    whole.location, whole.rotation_euler = (0, 0, 0), (0, 0, 0)
+    with b.rebuild("all"), b.under(whole):
         rot = Euler((roll, lean, twist)).to_quaternion()
 
         def at(x, y, z):  # a point on the body, leaned, rolled and twisted about the hips
@@ -157,18 +161,60 @@ def walk_pose(t):
 
 
 def attack_pose(t):
-    """Claws raking back and forth: the right arm winds back and swipes across, then the left
-    (landing at t = 0.55), the trunk twisting into each swipe."""
-    twist, lean, rh, lh = P.keyframes([
-        (0.0, 0.0, 0.12, R_REST, L_REST),
-        (0.15, -0.4, 0.05, Vector((-0.15, -0.8, 1.45)), Vector((0.35, 0.38, 0.95))),   # right wound back
-        (0.3, 0.35, 0.3, Vector((0.82, 0.22, 0.8)), Vector((-0.05, 0.75, 1.4))),       # right raked across
-        (0.42, 0.45, 0.15, Vector((0.55, 0.42, 0.75)), Vector((-0.18, 0.82, 1.5))),    # left wound back
-        (0.55, -0.4, 0.35, Vector((0.05, -0.6, 1.0)), Vector((0.8, -0.18, 0.8))),      # left raked across
-        (0.7, -0.45, 0.3, Vector((0.12, -0.55, 0.95)), Vector((0.55, -0.42, 0.7))),
-        (1.0, 0.0, 0.12, R_REST, L_REST),
+    """A two-fisted slam: it rears back with both arms flung up over its crown, hangs there, and
+    brings the whole tree down on them. unit.gd's _heavy_pose picks the frames by feel (the blow
+    lands on frame 5), so they needn't be evenly spaced in time."""
+    lean, reach, height, spread, step, sway = P.keyframes([
+        (0.0, 0.12, 0.25, 0.78, 0.52, 0.00, 0.0),
+        (0.1, -0.02, 0.35, 1.55, 0.62, 0.05, -0.3),    # gathering
+        (0.2, -0.20, 0.08, 2.20, 0.42, 0.14, -0.7),    # up over the crown
+        (0.3, -0.33, -0.25, 2.24, 0.30, 0.20, -1.0),   # reared right back, and held
+        (0.4, 0.45, 1.05, 1.75, 0.24, 0.24, 1.2),      # coming down: the crown trails behind
+        (0.5, 1.02, 1.20, 0.16, 0.20, 0.28, -1.3),     # into the ground; the crown whips past
+        (0.6, 1.06, 1.16, 0.12, 0.24, 0.28, 0.6),      # driven in
+        (0.7, 0.80, 1.00, 0.30, 0.36, 0.24, 0.4),      # dragging free
+        (0.8, 0.45, 0.62, 0.55, 0.46, 0.14, -0.2),
+        (0.9, 0.22, 0.36, 0.72, 0.51, 0.05, 0.0),
+        (1.0, 0.12, 0.25, 0.78, 0.52, 0.00, 0.0),
     ], t)
-    build(lean=lean, twist=twist, l_hand=lh, r_hand=rh, sway=-twist * 0.8)
+    build(lean=lean, l_hand=(reach, spread, height), r_hand=(reach, -spread, height),
+          feet=((step, 0.0), (-step * 0.8, 0.0)), sway=sway)
+
+
+def death_pose(t, facing=0):
+    """It goes the way a tree goes: a shudder, a slow lean, then all of it at once. It always topples
+    across the picture (to the side it faces), its roots tearing out behind it."""
+    tip, lean, arm, lift, sway = P.keyframes([
+        (0.0, 0.00, -0.10, 0.0, 0.0, 0.8),      # the blow
+        (0.1, 0.04, 0.10, 0.3, 0.0, -0.8),      # a shudder
+        (0.2, 0.10, 0.06, 0.6, 0.0, 0.4),       # it starts to go
+        (0.3, 0.22, 0.02, 0.8, 0.02, -0.3),
+        (0.4, 0.46, 0.00, 1.0, 0.06, -0.8),
+        (0.5, 0.82, 0.00, 1.0, 0.12, -1.2),
+        (0.6, 1.22, 0.02, 1.0, 0.18, -1.5),
+        (0.7, 1.54, 0.05, 0.7, 0.10, 1.4),      # down: the crown bursts on the ground
+        (0.8, 1.44, 0.03, 0.3, 0.12, -0.6),     # it rocks once
+        (0.9, 1.53, 0.05, 0.2, 0.06, 0.0),
+        (1.0, 1.53, 0.05, 0.2, 0.06, 0.0),
+    ], t)
+    up, out = Vector((0.1, 0.62, 2.25)), Vector((0.45, 0.60, 1.05))
+    hand = out.lerp(up, arm)
+    build(lean=lean, l_hand=hand, r_hand=(hand.x - 0.15, -hand.y, hand.z - 0.1 * arm),
+          feet=((0.12 * tip, lift), (-0.18 * tip, lift * 1.6)), sway=sway)
+    # Tip the whole tree over about its foot, in a direction fixed on the screen: turn to it, pitch,
+    # and turn back, written out as the angles Blender wants.
+    turn = facing * math.tau / C.DIRECTIONS
+    fall = turn + (-0.2 if math.cos(turn) > -0.01 else math.pi + 0.2)
+    c, s, cp, sp = math.cos(fall), math.sin(fall), math.cos(tip), math.sin(tip)
+    m00, m10 = c * c * cp + s * s, c * s * (cp - 1.0)
+    m20, m21, m22 = -sp * c, -sp * s, cp
+    whole.rotation_euler = (math.atan2(m21, m22), math.asin(max(-1.0, min(1.0, -m20))), math.atan2(m10, m00))
+    down = tip / 1.54
+    slide = 1.05 * sp                                    # keeps it in the picture; treefolk_fx.gd puts most of it back
+    whole.location = (-c * slide, -s * slide, 0.30 * down * down)
+
+
+death_pose.per_facing = True
 
 
 stand_pose()
@@ -176,5 +222,6 @@ P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
-P.render_anim(b, NAME + "_attack", 8, attack_pose)
+P.render_anim(b, NAME + "_attack", 10, attack_pose)
+P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

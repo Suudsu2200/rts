@@ -119,6 +119,12 @@ var _charge_from := Vector2.ZERO  # where it was last tick
 var _feel = null         # how it looks and sounds in motion (unit_feel.gd), for the types that have one
 var _wound := false      # wound up for a heavy blow (types with a windup): it's coming
 var _winding := false    # still at it this tick; if it isn't (new order, target gone), it's called off
+const HITSTOP := 0.09      # s a heavy blow and what it hits hang still at the moment of impact
+var _freeze := 0.0         # s left hanging in a hitstop: drawn only, like the jolt that follows it
+var _freeze_at := Vector2.ZERO
+var _freeze_anim := []
+var _freeze_facing := Vector2.RIGHT
+var _freeze_jolt := Vector2.ZERO
 var _jolt := Vector2.ZERO  # knocked back by a heavy blow: drawn only, settles in a moment
 var _cast_clock := 0.0  # runs the healing cast loop
 var _heal_sound := 0.0  # seconds until the healing chime plays again
@@ -727,7 +733,12 @@ func _physics_process(delta: float) -> void:
 	_shot_time = maxf(_shot_time - delta, 0.0)
 	_fire_anim = maxf(_fire_anim - delta / 0.18, 0.0)
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
-	_jolt *= maxf(1.0 - delta * 12.0, 0.0)
+	if _freeze > 0.0:
+		_freeze -= delta
+		if _freeze <= 0.0:
+			_jolt = _freeze_jolt  # let go: now it's thrown
+	else:
+		_jolt *= maxf(1.0 - delta * 12.0, 0.0)
 	_attack_age += delta
 	_cast_clock += delta
 	if charge_bonus > 0.0:
@@ -1267,6 +1278,8 @@ func _anim_state() -> Array:
 		var pose := _heavy_pose()
 		if pose >= 0:
 			return ["attack", (pose + 0.5) / float(t.attack_frames)]
+		if _walk < 0.0:
+			return ["", 0.0]
 	if _feel != null:
 		var shown: Array = _feel.anim()
 		if not shown.is_empty():
@@ -1300,30 +1313,42 @@ const HEAVY_FOOT := 1.6    # a heavy unit's feet are this many radii below its c
 func _heavy_pose() -> int:
 	if _wound:
 		var p: float = 1.0 - _cooldown / float(_tdef.windup)
-		return 0 if p < 0.15 else (3 if p < 0.88 else 4)
-	if _attack_age < 0.24:
+		return 0 if p < 0.12 else (1 if p < 0.28 else (2 if p < 0.46 else (3 if p < 0.88 else 4)))
+	if _attack_age < HITSTOP:
 		return 5
-	if _walk < 0.0 and _attack_age < 0.5:
-		return 6 if _attack_age < 0.38 else 7
+	if _attack_age < 0.34:
+		return 6
+	if _walk < 0.0 and _attack_age < 0.68:
+		return 7 if _attack_age < 0.46 else (8 if _attack_age < 0.58 else 9)
 	return -1
 
 
-## How a heavy unit's whole body moves with its blows and its steps: [push along its facing (px),
-## lean (radians), stretch]. It rears back and up as it winds up, crashes forward and squashes as
-## the blow lands, and sinks a little onto each foot.
+## How a heavy unit's whole body moves with its blows and its steps, on top of its drawn poses:
+## [push along its facing (px), lean (radians), stretch]. It draws itself up as it winds up, squashes
+## as the blow lands, hangs there for the hitstop, then eases off; and it sinks onto each foot.
 func _heavy_motion() -> Array:
 	var side := clampf(_facing.x * 1.6, -1.0, 1.0)  # seen from in front or behind, it can't lean sideways
 	if _wound:
 		var p: float = 1.0 - _cooldown / float(_tdef.windup)
-		var back := smoothstep(0.0, 0.7, p)
-		return [-4.0 * back, -0.1 * back * side, Vector2(1.0 - 0.03 * back, 1.0 + 0.05 * back)]
-	var hit := exp(-_attack_age * 8.0)
+		var back := smoothstep(0.0, 0.6, p) * (1.0 - smoothstep(0.86, 1.0, p))
+		return [-3.0 * back, -0.03 * back * side, Vector2(1.0 - 0.03 * back, 1.0 + 0.05 * back)]
+	var hit := exp(-maxf(_attack_age - HITSTOP, 0.0) * 9.0)
 	if hit > 0.02:
-		return [9.0 * hit, 0.15 * hit * side, Vector2(1.0 + 0.07 * hit, 1.0 - 0.1 * hit)]
+		return [4.0 * hit, 0.0, Vector2(1.0 + 0.08 * hit, 1.0 - 0.11 * hit)]
 	if _walk >= 0.0:
 		var sink := exp(-fposmod(_walk * 2.0 + 0.5, 1.0) * 5.0)
 		return [0.0, 0.0, Vector2(1.0 + 0.015 * sink, 1.0 - 0.035 * sink)]
 	return [0.0, 0.0, Vector2.ONE]
+
+
+## Caught by a heavy blow: it hangs shuddering where it was hit for a moment, then is thrown back by
+## `by` px. Only the drawing: where it really is and what it's doing carry on underneath.
+func hitstop(by: Vector2) -> void:
+	_freeze_anim = _anim_state()
+	_freeze_facing = _facing
+	_freeze_at = position
+	_freeze_jolt = by
+	_freeze = HITSTOP
 
 
 ## Hit by something heavy: knocked back `by` px on screen, for a moment. Where it really stands
@@ -1656,12 +1681,16 @@ func _draw() -> void:
 	if heavy or _feel != null:
 		kick = 0.0  # _heavy_motion or unit_feel.gd moves it instead
 	var body := _facing * (kick * 6.0 if melee else -kick * 3.5) + _jolt
+	if _freeze > 0.0:
+		body += (_freeze_at - position).limit_length(12.0) \
+				+ _freeze_jolt.normalized() * 1.8 * sin(_freeze * 190.0)
 	var r := radius * (1.0 + kick * 0.08)
 	if _tdef.get("hover", false):
 		body += _draw_hover()
 	if flying:
 		body += _draw_flight()
-	var anim := _anim_state()
+	var anim: Array = _anim_state() if _freeze <= 0.0 else _freeze_anim
+	var look := _facing if _freeze <= 0.0 else _freeze_facing
 	var tex: Array = []
 	if _tdef.has("sprite"):  # the sheet's textures, looked up once per animation, not every draw
 		tex = _sheets.get(anim[0], [])
@@ -1672,18 +1701,18 @@ func _draw() -> void:
 		var motion := _heavy_motion()
 		var foot := Vector2(0.0, r * HEAVY_FOOT)
 		draw_set_transform(body + foot + _facing * motion[0], motion[1], motion[2])
-		UnitTypes.draw_body(self, type_id, -foot, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
+		UnitTypes.draw_body(self, type_id, -foot, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif _feel != null:
 		var motion: Array = _feel.motion()
 		var foot := Vector2(0.0, r * _feel.spec.foot)
 		_feel.draw_under()
 		draw_set_transform(body + foot + motion[0], motion[1], motion[2])
-		UnitTypes.draw_body(self, type_id, -foot, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
+		UnitTypes.draw_body(self, type_id, -foot, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_feel.draw_over(body + motion[0])
 	else:
-		UnitTypes.draw_body(self, type_id, body, r, _facing, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
+		UnitTypes.draw_body(self, type_id, body, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
 	if _tdef.get("aura", false):
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":

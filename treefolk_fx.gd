@@ -10,7 +10,6 @@ const BARK_LIGHT := Color(0.42, 0.31, 0.2)
 const SOIL := Color(0.24, 0.17, 0.1)
 const LEAF := Color(0.36, 0.55, 0.24)
 const FALL_TIME := 0.75                      # s from its death to its crash (main.gd's _tree_lands)
-const FOOT := 1.6                            # its feet are this many radii below its centre as drawn
 
 
 ## The blow lands: roots burst up across the arc in front (angle either side of dir), one after
@@ -49,7 +48,8 @@ static func footfall(at: Vector2) -> Dictionary:
 ## It dies the way a tree does: a creak, a slow lean, then all of it at once.
 static func timber(u) -> Dictionary:
 	return {"kind": "timber", "pos": u.position, "type": u.type_id, "r": u.radius, "facing": u._facing, "color": u.color,
-			"variant": u.variant, "side": 1.0 if u._facing.x >= 0.0 else -1.0, "landed": false, "t": 0.0, "dur": 2.0}
+			"variant": u.variant, "side": 1.0 if cos(UnitTypes.sprite_frame(u._facing) * TAU / UnitTypes.SPRITE_DIRS) > -0.01 else -1.0,
+			"landed": false, "t": 0.0, "dur": 2.3}
 
 
 static func _ground(a: float, r: float) -> Vector2:
@@ -58,6 +58,8 @@ static func _ground(a: float, r: float) -> Vector2:
 
 static func draw(c: CanvasItem, e: Dictionary) -> void:
 	var t: float = e.t
+	if t < 0.0:
+		return  # not yet
 	var k: float = t / e.dur
 	match e.kind:
 		"quake":
@@ -77,6 +79,14 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 
 static func _draw_quake(c: CanvasItem, e: Dictionary, t: float) -> void:
 	var at: Vector2 = e.pos
+	if e.has("slam"):  # where the fists came down: a crater, and a ring of dust thrown out flat
+		var hole: Vector2 = at + e.slam
+		c.draw_set_transform(hole, 0.0, Vector2(1.0, SQUASH * 0.8))
+		c.draw_circle(Vector2.ZERO, 15.0, Color(0.05, 0.035, 0.02, 0.4 * (1.0 - clampf((t - 0.7) / 0.8, 0.0, 1.0))))
+		var ring := clampf(t / 0.32, 0.0, 1.0)
+		if ring < 1.0:
+			c.draw_arc(Vector2.ZERO, 12.0 + 44.0 * sqrt(ring), 0.0, TAU, 36, Color(0.72, 0.62, 0.45, 0.6 * (1.0 - ring)), 6.0 * (1.0 - ring) + 1.0)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var scar := 1.0 - clampf((t - 0.5) / 1.0, 0.0, 1.0)
 	for root in e.roots:
 		var since: float = t - root[3]
@@ -112,14 +122,19 @@ static func _draw_quake(c: CanvasItem, e: Dictionary, t: float) -> void:
 			c.draw_circle(at + d[0] + d[1] * t + Vector2(0.0, -up), d[3], Color(SOIL.lightened(0.1), 1.0 - t / 0.6))
 
 
+## The drawn fall (treant_death): when each frame gives way to the next, and how far over the tree is
+## in each (radians). It hangs, then goes: the frames come faster and faster until it's down.
+const FALL_UNTIL := [0.1, 0.22, 0.36, 0.48, 0.58, 0.66, FALL_TIME, 0.85, 0.97, INF]
+const FALL_LEAN := [0.0, 0.04, 0.1, 0.22, 0.46, 0.82, 1.22, 1.54, 1.44, 1.53]
+
+
 static func _draw_timber(c: CanvasItem, e: Dictionary, t: float) -> void:
+	var frame := 0
+	while t >= FALL_UNTIL[frame]:
+		frame += 1
 	var r: float = e.r
-	var f := clampf(t / FALL_TIME, 0.0, 1.0)
-	var lean := 0.12 * f + 1.38 * pow(f, 3.2)         # it hangs, then goes
-	if t > FALL_TIME:                                  # and rocks once where it lies
-		lean -= 0.07 * absf(sin((t - FALL_TIME) * 14.0)) * exp(-(t - FALL_TIME) * 7.0)
-	var fade := 1.0 - clampf((t - 1.4) / 0.6, 0.0, 1.0)
-	var foot := Vector2(0.0, r * FOOT)
-	c.draw_set_transform(e.pos + foot, lean * e.side, Vector2.ONE)
-	UnitTypes.draw_body(c, e.type, -foot, r, e.facing, Color(e.color, fade), 0.0, "", 0.0, e.variant)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# The frames are drawn with the falling tree kept in the middle of the picture; put most of that
+	# back, so its foot stays about where it stood and its crown lands well out to the side.
+	var at: Vector2 = e.pos + Vector2(e.side * r * 1.95 * sin(FALL_LEAN[frame]), 0.0)
+	var fade := 1.0 - clampf((t - 1.7) / 0.6, 0.0, 1.0)
+	UnitTypes.draw_body(c, e.type, at, r, e.facing, Color(e.color, fade), 0.0, "death", (frame + 0.5) / FALL_UNTIL.size(), e.variant)

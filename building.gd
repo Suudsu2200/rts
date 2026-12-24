@@ -45,6 +45,8 @@ var train_progress := 0.0  # seconds into the front of the queue
 var has_rally := false
 var rally_point := Vector2.ZERO
 var rally_mineral = null   # trained workers gather from this field
+var _jolt := Vector2.ZERO  # rocked by a heavy blow: drawn only, shuddering to a stop
+var _jolt_t := 0.0
 var _hit_flash := 0.0      # 1 right after taking damage, fades fast
 
 # Defensive buildings (a "damage" in their stats): what they're shooting at.
@@ -171,6 +173,12 @@ func _heal_aura(delta: float) -> void:
 			game.on_aura_healed(self, u)
 
 
+## A Treefolk's fists shake the whole building.
+func jolt(by: Vector2) -> void:
+	_jolt = by
+	_jolt_t = 0.0
+
+
 func take_damage(amount: float, attacker_id: int) -> void:
 	if dead:
 		return
@@ -197,6 +205,7 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		return
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
+	_jolt_t += delta
 	if constructing:
 		var tended := _builder_working()
 		# (A Grove can go up anywhere, to start a new base: it grows off the Bloom too.)
@@ -250,7 +259,9 @@ func _draw() -> void:
 	var sprite := type_id
 	if constructing:
 		sprite += "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
+	draw_set_transform(_jolt * cos(_jolt_t * 60.0) * exp(-_jolt_t * 9.0), 0.0, Vector2.ONE)
 	var top := _draw_sprite(sprite)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if constructing:
 		_draw_bar(Vector2(0, h + 8), build_progress, WITHER_COLOR if withering else Color(0.95, 0.8, 0.3))
 	elif not queue.is_empty():

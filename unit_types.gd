@@ -171,7 +171,8 @@ const TYPES := {
 		"radius": 15, "shape": "round", "barrel": [1.3, 0.5, 1], "requires": "ancient",
 		"sprite": "treant", "sprite_scale": 1.15, "frame_px": 256,
 		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.4,
-		"attack": "treant_attack", "attack_frames": 8, "attack_time": 1.1, "attack_hit": 0.55,
+		"death": "treant_death", "death_frames": 10,
+		"attack": "treant_attack", "attack_frames": 10, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "treant_smash", "windup": 0.45, "ability": "root",
 		"cost": 275, "time": 42.0, "supply": 4, "key": "T"},
 	## A forest centaur with a long spear. armored_bonus: extra damage (fraction) to units with
