@@ -198,7 +198,7 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 	var k: float = t / e.dur
 	var out := 1.0 - (1.0 - k) * (1.0 - k)
 	match e.what:
-		"bits", "puddle", "ring":
+		"bits", "puddle", "ring", "ward", "shield":
 			BitsFx.draw(c, e)
 		"shatter":
 			sigil(c, e.pos + e.dir * 10.0 * out, e.dir, 9.5 + 7.0 * out, t * 9.0, (1.0 - k) * (1.0 - k))

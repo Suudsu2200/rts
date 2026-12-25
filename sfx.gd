@@ -93,6 +93,10 @@ const SOUNDS := {
 	"seed_ripen": [3, -19.0, 1200.0, 1.05],      # a Grove Tender's seed fills with light
 	"seed_throw": [4, -13.0, 1400.0, 1.06],      # and goes: a big branch let go
 	"seed_burst": [4, -14.0, 1300.0, 1.08],      # and bursts into leaf
+	"bear_swipe": [4, -11.0, 1500.0, 1.06],     # a Bulwark Bear's paw comes round and lands
+	"bear_roar": [3, -8.0, 2200.0, 1.03],       # Stand Fast
+	"bear_step": [4, -20.0, 1100.0, 1.05],
+	"bear_fall": [3, -11.0, 1700.0, 1.04],      # he lies down
 	"golem_step": [4, -17.0, 1300.0, 1.05],     # a Runestone Golem puts a foot down
 	"golem_pull": [3, -13.0, 1500.0, 1.05],     # pulls a boulder up out of the ground
 	"golem_throw": [4, -11.0, 1700.0, 1.05],    # and lets it go

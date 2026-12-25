@@ -480,6 +480,19 @@ def i_immolate(b):
         b.strand("g_fire", [V((-0.42, -0.62 + 0.28 * k, 0)), V((-0.95, -0.66 + 0.3 * k, 0))], [0.06], tip=True)
 
 
+def i_stand_fast(b):
+    """A shield with a bear's paw on it."""
+    rim = [(-0.72, 0.78), (0.0, 0.92), (0.72, 0.78), (0.68, 0.0), (0.4, -0.58), (0.0, -0.95), (-0.4, -0.58), (-0.68, 0.0)]
+    b.strand("gold", [V((x, y, 0.06)) for x, y in rim + rim[:1]], [0.1] * 9)
+    for k in range(9):
+        y = 0.68 - 0.17 * k
+        w = 0.6 if y > 0 else 0.6 * max(1 + y * 1.05, 0.12)
+        b.strand("steel", [V((-w, y, 0)), V((w, y, 0))], [0.1, 0.1])
+    b.blob(mat("wood"), (0.0, -0.22, 0.2), (0.3, 0.24, 0.1))
+    for x, y in ((-0.38, 0.12), (-0.14, 0.32), (0.14, 0.32), (0.38, 0.12)):
+        b.blob(mat("wood"), (x, y, 0.2), (0.12, 0.15, 0.09))
+
+
 def i_firewake(b):
     # clawed prints, burning, one after another
     for k, (x, y, r) in enumerate(((-0.55, -0.62, 0.2), (0.0, -0.12, 0.25), (0.5, 0.42, 0.3))):

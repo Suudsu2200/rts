@@ -13,6 +13,7 @@ const ICHOR_DARK := Color(0.16, 0.4, 0.04)
 const BLOOM := Color(0.45, 1.0, 0.72)
 const FAE := Color(0.62, 1.0, 0.8)
 const PINK := Color(1.0, 0.62, 0.88)
+const GOLD := Color(1.0, 0.8, 0.35)
 const SPORE := Color(0.45, 1.0, 0.8)
 
 
@@ -43,10 +44,42 @@ static func ring(at: Vector2, reach: float, color: Color, dur: float) -> Diction
 	return {"kind": "feat", "what": "ring", "low": true, "pos": at, "size": reach, "color": color, "t": 0.0, "dur": dur}
 
 
-## feats_fx.gd's draw, for these three.
+## Ground that a Bear is holding: a ring that goes where he does.
+static func ward(unit, reach: float, dur: float) -> Dictionary:
+	return {"kind": "feat", "what": "ward", "low": true, "pos": unit.position, "unit": unit, "size": reach, "t": 0.0, "dur": dur}
+
+
+## A blow that a Bear took for somebody: a shield, there and gone, and a thread of light back to him.
+static func shield(at: Vector2, bear: Vector2) -> Dictionary:
+	return {"kind": "feat", "what": "shield", "pos": at, "from": bear, "t": 0.0, "dur": 0.4}
+
+
+## feats_fx.gd's draw, for these.
 static func draw(c: CanvasItem, e: Dictionary) -> void:
 	var k: float = e.t / e.dur
 	match e.what:
+		"ward":
+			if is_instance_valid(e.unit) and not e.unit.dead:
+				e.pos = e.unit.position
+			var here := minf(k * 9.0, 1.0) * (1.0 - smoothstep(0.88, 1.0, k))
+			var r: float = e.size * (0.7 + 0.3 * minf(k * 7.0, 1.0))
+			c.draw_set_transform(e.pos, 0.0, Vector2(1.0, FLAT))
+			c.draw_circle(Vector2.ZERO, r, Color(GOLD, 0.06 * here))
+			c.draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(GOLD, 0.55 * here), 1.8)
+			for i in 16:  # battlements, going slowly round
+				var a: float = i * TAU / 16.0 + e.t * 0.25
+				c.draw_arc(Vector2.ZERO, r - 5.0, a, a + 0.2, 5, Color(GOLD, 0.5 * here), 5.0)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"shield":
+			var gone := 1.0 - k
+			c.draw_line(e.pos.lerp(e.from, k * 0.8), e.from, Color(GOLD, 0.45 * gone), 1.4)
+			var big := 7.0 * (1.0 + 0.35 * sin(minf(k * 3.0, 1.0) * PI))
+			var pts := PackedVector2Array()
+			for q in [[-0.8, -0.85], [0.0, -1.0], [0.8, -0.85], [0.75, 0.1], [0.42, 0.72], [0.0, 1.1], [-0.42, 0.72], [-0.75, 0.1]]:
+				pts.append(e.pos + Vector2(q[0], q[1]) * big)
+			c.draw_colored_polygon(pts, Color(GOLD, 0.35 * gone))
+			pts.append(pts[0])
+			c.draw_polyline(pts, Color(GOLD.lightened(0.5), gone), 1.3)
 		"bits":
 			for p in e.parts:
 				var life: float = (k - p[3]) / (1.0 - p[3])

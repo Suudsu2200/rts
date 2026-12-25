@@ -5,6 +5,7 @@ extends Node2D
 const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
+const Bulwark = preload("res://bulwark.gd")
 const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
@@ -120,6 +121,9 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _bulwark = null      # a Bear, and whom he's guarding (bulwark.gd)
+var guarded := 0.0       # s left of being looked after by a Bear, and which one
+var guarded_by = null
 var _fire = null         # a Wildfire's heat, and its irons (bound_fire.gd)
 var _wheel = null        # a Gorewheel that has hit somebody at speed, and what happens next (war_wheel.gd)
 var _beast = null        # a Salamander's breath and wake (fire_beast.gd)
@@ -344,6 +348,7 @@ func set_type(id: String) -> void:
 	_beast = FireBeast.make(self)
 	_wheel = WarWheel.make(self)
 	_fire = BoundFire.make(self)
+	_bulwark = Bulwark.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -670,6 +675,8 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	if game.invincible and player_id == game.HUMAN:
 		_hit_flash = 1.0  # still flashes, so you can see it shrug the hit off
 		return
+	if guarded > 0.0:
+		amount = Bulwark.share(self, amount, attacker_id)
 	var a: float = armor + (game.bloom_bonus(player_id, "bloom_armor") if _on_bloom else 0.0)
 	hp -= UnitTypes.hit_damage(amount, a)
 	_hit_flash = 1.0
@@ -802,6 +809,11 @@ func _physics_process(delta: float) -> void:
 		_rush_tick(delta)
 		queue_redraw()
 		return  # charging: nothing else matters
+	guarded = maxf(guarded - delta, 0.0)
+	if _bulwark != null and _bulwark.tick(delta):
+		_moved = false
+		queue_redraw()
+		return  # roaring
 	if _wheel != null and _wheel.tick(delta):
 		_advance_walk(delta)
 		queue_redraw()

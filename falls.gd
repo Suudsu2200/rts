@@ -38,6 +38,8 @@ const TYPES := {
 		"motes": [22, 0.2, Color(1.0, 0.5, 0.12), 60.0, 22.0, 2.0, 1.3]},
 	"broodmother": {"time": 1.05, "lands": 0.57, "slide": 0.0, "dust": 9, "sound": "brood_fall", "shake": 0.3,
 		"motes": [14, 0.55, Color(0.5, 0.95, 0.15), -26.0, 26.0, 2.0, 0.8]},
+	## (He doesn't fall either: he lies down.)
+	"bear": {"time": 1.7, "lands": 0.5, "slide": 0.0, "dust": 7, "sound": "bear_fall", "lie": 2.0},
 	"golem": {"time": 1.45, "lands": 0.62, "slide": 0.0, "dust": 15, "sound": "golem_fall", "shake": 0.5,
 		"motes": [24, 0.2, Color(0.66, 0.4, 1.0), 52.0, 22.0, 2.0, 1.8]},
 	"imp": {"time": 0.9, "lands": 0.58, "slide": 0.0, "dust": 2, "sound": "imp_fall",
