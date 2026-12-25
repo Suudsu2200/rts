@@ -330,6 +330,10 @@ The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. 
 - **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into flower,
   in all colours: in the grass at its foot, then its arms, then its crown. Anyone who can see it can tell how far on it
   is. Then the trunk splits, and he walks out of it. **Each Elder Ancient can only do this once**; the flowers stay.
+- **His death** (looks only). He looks up, starts to kneel, and comes apart into light from the tail forward, while a faint
+  ghost of him bounds up and away. Flowers open in three rings, outward from the spot, then dim within about four seconds
+  and stay for the rest of the match. They're on the ground under everyone, and don't block or do anything.
+  `docs/pictures/white-hart-death.png`
   Cancelled part way, they drop. It all stays inside the tree's footprint, and its Bloom doesn't change.
 - **Looks.** Pure light: solid white, with a glow round him. He moves in long floating bounds. Only his wake is ghostly,
   and it lasts 1.25 s.

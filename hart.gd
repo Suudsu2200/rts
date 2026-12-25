@@ -28,6 +28,7 @@ const EMERGE_TEAM := preload("res://assets/units/hart_emerge_team.png")
 const EMERGE_PX := 320.0
 const EMERGE_FRAMES := 24
 const EMERGE_WIDE := 6.4 / 6.0    # how much more of the world one of its frames takes in than one of his others
+const BLOSSOM := preload("res://assets/units/blossom.png")
 const SHEET := preload("res://assets/units/thicket.png")
 const TEAM := preload("res://assets/units/thicket_team.png")
 
@@ -244,6 +245,61 @@ static func draw_thicket(c: CanvasItem, e: Dictionary) -> void:
 		c.draw_circle(p[0], 13.0, Color(0.04, 0.05, 0.02, 0.3 * fade))
 		c.draw_texture_rect_region(SHEET, where, cell, Color(1.0, 1.0, 1.0, fade))
 		c.draw_texture_rect_region(TEAM, where, cell, Color(e.color, fade))
+
+
+## Where he died: flowers open in rings, going outward from the spot, and they stay. They're bright only as they come; then
+## they settle back into the grass, dim enough not to be mistaken for anything.
+static func rest(u) -> Dictionary:
+	var feet: Vector2 = u.position + Vector2(0.0, 24.0)
+	var flowers := []  # [where, which, how big, when, mirrored]
+	for ring in 3:  # (far enough apart, and close enough along, to be seen as rings)
+		var far := 13.0 + ring * 23.0
+		var n := 6 + ring * 10
+		for i in n:
+			var a: float = i * TAU / n + ring * 0.7 + randf_range(-0.05, 0.05)
+			var at := feet + Vector2(cos(a), sin(a) * 0.78) * (far + randf_range(-2.0, 2.0))
+			if not u.game.terrain.is_solid_at(at):
+				flowers.append([at, randi() % 8, randf_range(8.0, 11.5), 0.75 + ring * 0.42 + randf_range(0.0, 0.12), 1.0 if randf() < 0.5 else -1.0])
+	flowers.sort_custom(func(p, q): return p[0].y < q[0].y)
+	return {"kind": "rest", "pos": feet, "flowers": flowers, "t": 0.0, "dur": INF}
+
+
+static func draw_rest(c: CanvasItem, e: Dictionary) -> void:
+	for p in e.flowers:
+		var k: float = (e.t - p[3]) / 0.45
+		if k <= 0.0:
+			continue
+		var j := minf(k, 1.0) - 1.0
+		var size: float = p[2] * (1.0 + 2.2 * j * j * j + 1.2 * j * j)
+		var settled := smoothstep(0.6, 4.2, e.t - p[3])
+		var hue := Color(1.0, 1.0, 1.0, 0.95).lerp(Color(0.66, 0.68, 0.6, 0.55), settled)
+		c.draw_texture_rect_region(BLOSSOM, Rect2(p[0] - Vector2(size * 0.5 * p[4], size * 0.5), Vector2(size * p[4], size)), Rect2(p[1] * 64.0, 0.0, 64.0, 64.0), hue)
+
+
+## What leaves him when he dies: he himself, only light, in one last bound that doesn't come down.
+static func spirit(u) -> Dictionary:
+	return {"kind": "spirit", "pos": u.position, "type": u.type_id, "r": u.radius, "facing": u._facing, "color": u.color, "variant": u.variant, "t": -0.7, "dur": 1.7}
+
+
+static func draw_spirit(c: CanvasItem, e: Dictionary) -> void:
+	if e.t < 0.0:
+		return
+	var side: Vector2 = e.facing
+	for i in 3:  # him, and what he leaves behind him
+		var k: float = (e.t - i * 0.11) / e.dur
+		if k <= 0.0:
+			continue
+		var at: Vector2 = e.pos + side * Vector2(1.0, 0.7) * 92.0 * k - Vector2(0.0, 26.0 * k + 74.0 * k * k)
+		var fade := sin(minf(k * 1.25, 1.0) * PI) * (0.34 - 0.11 * i)
+		UnitTypes.draw_body(c, e.type, at, e.r, e.facing, Color(e.color.lerp(SILVER, 0.75), fade), 0.0, "leap", clampf(0.26 + 0.42 * k, 0.0, 0.74), e.variant)
+	for i in 22:  # light going up after him
+		var born := i * 0.045
+		var k: float = (e.t - born) / 1.0
+		if k <= 0.0 or k >= 1.0:
+			continue
+		var turn: float = i * 2.4 + e.t * 1.6
+		var at: Vector2 = e.pos + Vector2(cos(turn) * (20.0 - 9.0 * k) + side.x * 34.0 * k, sin(turn) * 7.0 + 10.0 - 78.0 * k)
+		c.draw_circle(at, 1.9 * (1.0 - k) + 0.4, Color(SILVER, 0.75 * sin(k * PI)))
 
 
 ## How far open the tree is, 0 to 1.

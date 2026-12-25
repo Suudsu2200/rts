@@ -370,6 +370,8 @@ func _draw_ground_fire() -> void:
 			_draw_hellfire(e)
 		elif e.kind == "thicket" and in_view(e.pos):
 			Hart.draw_thicket(bloom_layer, e)
+		elif e.kind == "rest" and _view_rect.grow(90.0).has_point(e.pos):
+			Hart.draw_rest(bloom_layer, e)
 		elif e.kind == "quake" and in_view(e.pos):
 			TreefolkFx.draw_ground(bloom_layer, e)
 	for u in units:
@@ -4531,6 +4533,8 @@ func _draw_overlay_now() -> void:
 				var tail: Vector2 = e.pos.lerp(e.to, maxf((k - 0.3) / 0.7, 0.0))
 				overlay.draw_line(tail, tip, Color(e.color, 0.35 * (1.0 - k)), 7.0)
 				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
+			"spirit":
+				Hart.draw_spirit(overlay, e)
 			"quake", "leaves", "footfall", "timber":
 				TreefolkFx.draw(overlay, e)
 			"feat":

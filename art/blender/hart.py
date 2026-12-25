@@ -13,8 +13,8 @@ Renders the standing sprite plus five sheets:
   hart_call    10 frames: up on his hind legs with his head thrown back (3 to 6), and down with both forefeet (7)
   hart_emerge  24 frames, 320 px, 6 to a row, seen from in front only: he walks out of a tree. Whatever of him is still
                behind the bark (GATE) isn't drawn. His antlers are folded together to begin with, and open once they're out
-  hart_death   12 frames: he goes down on his knees, folds up the way a deer lies in grass, and puts his head down; and
-               the leaves on his antlers go on growing
+  hart_death   16 frames: he looks up, begins to kneel, and comes apart into light from the tail forward. (The game sends
+               a ghost of him off, and flowers come up where he was: hart.gd)
 
 Render from the repo root:
     python3 art/soft/render.py hart.py --frame 256
@@ -370,20 +370,54 @@ def call_pose(t):
 
 
 def death_pose(t, facing=0):
-    """Nothing knocks him over. He goes down on his knees; his quarters follow; he looks round once, and lays his head
-    along the ground. The moon goes out, and his antlers go on growing."""
-    bob, pitch, hx, hy, hz, nod, yaw, fx, hindx, tuck, grown, phase = P.keyframes([
-        (0.00, 0.0, 0.05, 1.0, 0.0, 2.15, -0.1, 0.0, 0.5, -0.66, 0.0, 1.0, 1.0),       # he feels it
-        (0.12, -0.06, -0.06, 1.05, 0.0, 1.85, -0.5, 0.0, 0.42, -0.66, 0.0, 1.0, 0.9),
-        (0.26, -0.24, -0.34, 1.08, 0.0, 1.42, -0.55, 0.05, 0.2, -0.66, 0.1, 1.0, 0.75),    # his knees
-        (0.40, -0.52, -0.3, 1.08, 0.0, 1.3, -0.45, 0.1, 0.24, -0.6, 0.4, 1.05, 0.6),
-        (0.54, -0.92, -0.05, 1.05, 0.0, 1.25, -0.3, 0.15, 0.3, -0.42, 0.9, 1.1, 0.5),       # and down
-        (0.68, -0.97, 0.0, 1.0, 0.1, 1.28, -0.25, 0.3, 0.34, -0.4, 1.0, 1.2, 0.35),
-        (0.82, -0.98, 0.0, 1.16, 0.12, 0.75, -0.4, 0.28, 0.34, -0.4, 1.0, 1.35, 0.15),
-        (0.92, -0.99, 0.0, 1.24, 0.12, 0.36, -0.12, 0.26, 0.34, -0.4, 1.0, 1.55, 0.0),
-        (1.00, -0.99, 0.0, 1.24, 0.12, 0.34, -0.1, 0.26, 0.34, -0.4, 1.0, 1.65, 0.0)], t)
-    build(bob=bob, pitch=pitch, head=(hx, hy, hz), nod=nod, yaw=yaw, feet={("f", L): (fx + 0.06, 0), ("f", R): (fx - 0.04, 0), ("h", L): (hindx + 0.05, 0), ("h", R): (hindx - 0.05, 0)},
-          bent={("h", L): tuck, ("h", R): tuck}, grown=grown, phase=phase)
+    """Nothing knocks him over. He lifts his head and looks up, starts to go down on his knees, and never gets there:
+    from the tail forward he comes apart into light, and it drifts up off him. His antlers are the last to go."""
+    bob, pitch, hx, hz, nod, fx, fl, gone = P.keyframes([
+        (0.00, 0.0, 0.03, 1.0, 2.2, -0.3, 0.5, 0.0, 0.0),
+        (0.14, -0.04, 0.05, 0.94, 2.36, 0.05, 0.5, 0.0, 0.14),                 # he feels it, and looks up
+        (0.32, -0.1, -0.02, 0.92, 2.34, 0.18, 0.42, 0.0, 0.34),
+        (0.55, -0.24, -0.16, 0.96, 2.14, 0.1, 0.26, 0.0, 0.6),
+        (0.80, -0.36, -0.24, 1.0, 1.96, -0.05, 0.16, 0.0, 0.87),
+        (1.00, -0.4, -0.26, 1.02, 1.9, -0.1, 0.14, 0.0, 1.1)], t)
+    build(bob=bob, pitch=pitch, head=(hx, 0, hz), nod=nod, feet={("f", L): (fx + 0.06, fl), ("f", R): (fx - 0.06, fl)}, flare=0.25 + 0.5 * gone, tail=0.3, phase=1.0 - 0.6 * gone)
+    if gone <= 0:
+        return
+
+    def share(c, seed):
+        """How far gone each of these places is: tail first, feet before back, and raggedly."""
+        when = 0.44 * np.clip((c[:, 0] + 1.3) / 2.5, 0, 1) + 0.16 * np.clip(c[:, 2] / 2.6, 0, 1) + 0.2 * (0.5 + 0.5 * noise(c * 3.1, seed)) + 0.06 * noise(c * 11.0, seed + 1)
+        return np.clip((gone * 1.25 - when) / 0.5, 0, 1)
+    kept = []
+    for part in b.parts:
+        if part[0] == 5:
+            tris = part[2].copy()
+            c = tris[:, 0] + (tris[:, 1] + tris[:, 2]) / 3
+            k = share(c, 7)
+            on = k < 0.98
+            tris, c, k = tris[on], c[on], k[on]
+            lift = k ** 1.5
+            tris[:, 0] += np.stack([-0.35 * lift + 0.22 * lift * noise(c * 2.0, 3), 0.4 * lift * noise(c * 2.0, 4), lift * (0.95 + 0.6 * noise(c * 1.7, 5))], 1)
+            tris[:, 1:] *= (1.0 - 0.45 * k)[:, None, None]
+            colours, team, rough, emit, clear, rim = part[1]
+            cold = np.array((0.34, 0.5, 0.72))
+            kept.append((5, (colours[on] + (cold - colours[on]) * 0.7 * k[:, None], team[on], rough, emit, np.clip(k ** 0.7, 0, 0.97), rim), tris, *part[3:]))
+            continue
+        at = part[2][0] if part[0] == 3 else part[2][:3, 3]
+        late = np.array((0.4, 0, 0.3)) if at[2] > 0.4 else 0.0                 # (antlers and leaves go last; hooves with their legs)
+        k = float(share(np.array([at]) + late, 9 if at[2] > 0.4 else 7)[0])
+        if k > 0.9:
+            continue
+        m2 = np.array(part[2])
+        drift = np.array((-0.2 * k, 0.25 * k * math.sin(at[1] * 9 + at[0] * 5), (-0.7 if part[1].team else 0.55) * k * k))     # leaves fall; the rest goes up
+        if part[0] == 3:
+            m2[0] += drift
+            m2[1:] *= 1.0 - 0.6 * k
+        else:
+            m2[:3, 3] += drift
+            m2[:3, :3] *= 1.0 - 0.75 * k
+        kept.append((part[0], part[1], m2, *part[3:]))
+    b.parts = kept
+    b._groups["all"] = kept
 
 
 GATE = -2.76    # where the bark is, in units behind where he ends up (hart.gd DEEP)
@@ -431,7 +465,7 @@ P.render_anim(b, "hart_walk", 12, walk_pose)
 P.render_anim(b, "hart_attack", 9, attack_pose)
 P.render_anim(b, "hart_leap", 8, leap_pose)
 P.render_anim(b, "hart_call", 10, call_pose)
-P.render_anim(b, "hart_death", 12, death_pose)
+P.render_anim(b, "hart_death", 16, death_pose)
 if hasattr(C, "shoot_sheet"):
     C.shoot_sheet(b, "hart_emerge", 24, emerge_pose, 320, 6, 6.4, 2.45, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

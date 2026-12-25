@@ -244,7 +244,7 @@ const TYPES := {
 		"smash": 40.0, "building_bonus": 0.5,
 		"radius": 15, "shape": "round", "barrel": [1.4, 0.4, 1],
 		"sprite": "hart", "sprite_scale": 2.100, "span": 6.0, "frame_px": 256, "portrait_scale": 0.75,
-		"death": "hart_death", "death_frames": 12,
+		"death": "hart_death", "death_frames": 16,
 		"walk": "hart_walk", "walk_frames": 12, "walk_stride": 1.75,
 		"attack": "hart_attack", "attack_frames": 9, "attack_time": 0.9, "attack_hit": 0.4,
 		"leap": "hart_leap", "leap_frames": 8, "call": "hart_call", "call_frames": 10, "cast_time": 0.2, "cast_hit": 0.5,
