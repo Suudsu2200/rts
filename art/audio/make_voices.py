@@ -274,6 +274,7 @@ ORDER = {
     # Humans
     "worker": [L(k5("Wood_light"), 0, 0.7, 1.1), L(["rpg:handleSmallLeather", "rpg:handleSmallLeather2", "rpg:dropLeather"], 0.05, 0.7, 1.0, 3500)],
     "archer": [L(["rpg:creak3", "rpg:creak1", "rpg:creak2"], 0, 0.7, 1.25, 3000, decay=0.12), L(k5("Wood_light"), 0.16, 0.5, 1.4)],
+    "paragon_swordsman": [L(["rpg:drawKnife2", "rpg:drawKnife1", "rpg:drawKnife3"], 0, 0.5, 0.72, 3200), L(k5("Plate_medium"), 0.13, 0.4, 0.75, 2400), L(notes([196.0, 293.7], 0.0, 0.32, "horn"), 0.12, 0.3, 1.0, 1300)],
     "swordsman": [L(["rpg:drawKnife3", "rpg:drawKnife2", "rpg:drawKnife1"], 0, 0.6, 0.9, 4000), L(blade(1, 1.0, 0.09), 0.14, 0.7), L(k5("Plate_light"), 0.14, 0.4)],
     "cleric": [L(["rpg:bookOpen", "rpg:bookPlace1", "rpg:bookPlace2"], 0, 0.5, 1.0, 3000), L(notes([659.3, 880.0], 0.08, 0.14), 0.05, 0.6)],
     "mage": [L(notes([392.0, 587.3, 554.4], 0.055, 0.12), 0, 0.6), L("air:Gentle Swish", 0.0, 0.5, 0.9, 3000)],
@@ -354,6 +355,7 @@ DONE = {
     "barracks": [L("wood:wood_hammer_02", 0, 0.7), L("rpg:doorClose_4", 0.15, 0.8, 0.8), L(blade(2, 0.9, 0.15), 0.42, 0.6), L(blade(5, 1.0, 0.2), 0.58, 0.6), HORN(174.6)],
     "armory": [L("imp:Metal_medium_000", 0, 0.8, 0.9, 4000), L("imp:Metal_medium_002", 0.2, 0.7, 0.95, 4000), L(blade(4, 0.7, 0.3), 0.42, 0.9), L(flame(0.5, 1800), 0.5, 0.35)],
     "watchtower": [L("wood:wood_hammer_01", 0, 0.7, 1.1), L("rpg:creak1", 0.12, 0.45, 0.8, 2600), L("imp:Bell_heavy_002", 0.36, 0.6, 1.6, 3000), L("imp:Bell_heavy_004", 0.54, 0.5, 1.6, 3000)],
+    "vigil": [L("fall:rock_hit_01", 0, 0.5, 0.7, 2000), L(notes([146.8, 220.0, 293.7], 0.2, 0.6, "flute"), 0.1, 0.6, 1.0, 2300), HORN(146.8), L(flame(0.6, 1200), 0.5, 0.3)],
     "tower": [L("fall:rock_hit_01", 0, 0.7, 0.8), L(notes([220.0, 329.6, 466.2, 659.3], 0.1, 0.4), 0.1, 0.6), L("air:Twirl 1", 0.1, 0.4, 0.6, 2600)],
     "bestiary": [L("wood:wood_slam_02", 0, 0.8, 0.8), L("item:chain_03", 0.1, 0.15, 0.7, 4000), L("beast2:grunt_07", 0.25, 0.6, 0.8, 1900), L(clops("foot:concrete", 4, 0.12, 0.8), 0.5, 0.5, 1.0, 3000)],
     # Faedrel: it grows, creaks and settles, then its own note
@@ -519,6 +521,19 @@ COMBAT = {
                    + [L(k5("Soft_heavy" if g > 0.5 else "Soft_medium", q), at, g, sp, 1900, decay=0.09) for q, (at, g, sp) in enumerate(((0.71, 0.42, 1.15), (0.78, 0.42, 1.15), (0.90, 0.55, 0.95), (0.95, 0.55, 0.95), (1.08, 0.60, 1.00), (1.13, 0.60, 1.00), (1.21, 0.30, 1.00), (1.21, 0.55, 0.85), (1.22, 0.85, 0.72), (1.25, 0.30, 1.00), (1.25, 0.55, 0.85), (1.27, 0.85, 0.72), (1.31, 0.60, 0.95), (1.34, 1.00, 0.60), (1.35, 0.70, 0.75), (1.38, 1.00, 0.60), (1.40, 0.80, 0.75)))]
                    + [L(["fall:rock_hit_01"], at, g, sp, 2600, 90, 0.06) for at, g, sp in ((0.87, 0.35, 1.1), (1.13, 0.5, 0.9), (1.36, 0.5, 0.85), (1.45, 0.6, 0.75))]
                    + [L(["fall:rock_falling_02", "fall:rock_falling_05", "fall:rock_falling_08"], 1.2, 0.35, 0.8, 2200, decay=0.3)]),
+    # The Argent Vigil. Fire, and voices in a stone place: soft, and no bells.
+    "vigil_fire": (4, 1.3, [L(flame(0.9, 1100), 0.05, 0.9, 0.9, 2400, 90), L(["air:Gentle Swish"] * 4, 0, 0.4, 0.6, 1800), L(notes([293.7], 0.0, 0.5, "flute"), 0.1, 0.2, 1.0, 1800)]),
+    "vigil_ready": (1, 4.0, [L(flame(1.2, 1200), 0, 0.5, 0.8, 2200, 90), L(notes([146.8, 220.0, 293.7, 370.0], 0.32, 1.0, "flute"), 0.1, 0.6, 1.0, 2300), L(notes([146.8, 220.0], 0.0, 0.8, "horn"), 1.1, 0.35, 1.0, 1100)]),
+    # He goes down on his knee; the fires go out; it swells as the crown comes down; and he gets up with it on. (paragon.gd's KNEELS, CROWNS, RISES)
+    "crowning": (1, 8.4, [L("rpg:drawKnife2", 0.3, 0.25, 0.6, 2400), L(k5("Plate_medium"), 0.95, 0.4, 0.75, 2000), L(k5("Soft_heavy"), 1.02, 0.5, 0.7, 1400)]
+                 + [L(flame(0.5, 900), 1.75 + 0.2 * q, 0.26, 0.8, 1800, 120) for q in range(8)]
+                 + [L(notes([146.8, 220.0], 0.5, 1.2, "flute"), 1.6, 0.35, 1.0, 2000), L(notes([293.7, 370.0, 440.0], 0.45, 1.3, "flute"), 2.6, 0.4, 1.0, 2300), L(lambda rng, v: S.soften(indraw(1.6)(rng, v), 1400), 2.6, 0.4, 0.8, 1500, 80),
+                    L(rumble(58, 74, 1.0), 3.6, 0.4), L(notes([146.8, 220.0, 293.7], 0.0, 0.9, "horn"), 4.2, 0.55, 1.0, 1300), L(k5("Plate_medium", 1), 5.3, 0.4, 0.7, 2000),
+                    L("rpg:drawKnife1", 6.35, 0.4, 0.65, 3000), L(notes([220.0, 293.7, 440.0], 0.0, 0.8, "horn"), 6.5, 0.6, 1.0, 1500), L(notes([587.3, 740.0], 0.25, 0.9, "flute"), 6.6, 0.22, 1.0, 2600)]),
+    "lead_call": (3, 0.9, [L(["rpg:drawKnife1", "rpg:drawKnife2", "rpg:drawKnife3"], 0, 0.7, 0.7, 3200), L(k5("Plate_medium"), 0.12, 0.35, 0.8, 2200)]),
+    "lead_charge": (2, 2.4, [L(notes([196.0, 293.7, 392.0], 0.16, 0.5, "horn"), 0, 0.9, 1.0, 1600), L(rumble(70, 48, 0.4), 0.1, 0.6), L(["air:Swish 6", "air:Swish 3"], 0, 0.5, 0.55, 2000), L(k5("Plate_heavy"), 0.3, 0.25, 0.7, 1900)]),
+    "paragon_fall": (2, 3.6, [L(k5("Plate_medium"), 0.05, 0.4, 0.75, 2400), L(k5("Soft_heavy"), 0.34, 0.5, 0.75, 1500), L(k5("Plate_heavy"), 1.02, 0.6, 0.62, 2200), L(k5("Soft_heavy", 1), 1.05, 0.9, 0.62, 1400), L(["beast:breath", "beast2:breath_02"], 1.25, 0.5, 0.5, 1600),
+                              L(notes([440.0, 370.0, 293.7, 146.8], 0.28, 0.8, "flute"), 1.4, 0.45, 1.0, 1900), L(flame(0.6, 700), 1.75, 0.35, 0.7, 1500, 100)]),
     # The White Hart: breath, hooves on turf, wood and leaves. He's quiet until he isn't.
     "hart_comes": (1, 7.4, [L(notes([146.8, 220.0, 293.7, 440.0], 0.5, 1.5, "flute"), 0.1, 0.5, 1.0, 2400), L(rumble(46, 70, 1.4), 0, 0.5), L(lambda rng, v: S.soften(indraw(1.5)(rng, v), 1500), 0, 0.4, 0.8, 1500, 80),
                             L("beast:breath", 2.75, 0.4, 0.45, 1500), L(notes([293.7, 440.0, 587.3], 0.6, 1.4, "flute"), 3.3, 0.34, 1.0, 2500), L(notes([587.3, 880.0], 0.5, 1.1, "flute"), 5.2, 0.28, 1.0, 2600)]

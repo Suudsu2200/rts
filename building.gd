@@ -8,6 +8,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const Terrain = preload("res://terrain.gd")
 const BaseLife = preload("res://base_life.gd")
 const Blossom = preload("res://blossom.gd")
+const Vigil = preload("res://vigil.gd")
 const RuinFx = preload("res://ruin_fx.gd")
 ## Sprites rendered by art/blender/buildings.py: <type>.png (with its ground pad and shadow),
 ## <type>_team.png (roofs, banners: modulated by the team colour) and <type>_flash.png (white,
@@ -50,6 +51,7 @@ var rally_point := Vector2.ZERO
 var rally_mineral = null   # trained workers gather from this field
 var _jolt := Vector2.ZERO  # rocked by a heavy blow: drawn only, shuddering to a stop
 var _jolt_t := 0.0
+var _vigil = null          # an Argent Vigil's fires, and who has its crown (vigil.gd)
 var _life = null           # a main base at work: fire, a smith, lights (base_life.gd)
 var _hit_flash := 0.0      # 1 right after taking damage, fades fast
 
@@ -79,6 +81,7 @@ func setup(id: String, top_left: Vector2i, complete: bool) -> void:
 	var t := UnitTypes.get_building(id)
 	type_id = id
 	_life = BaseLife.make(id)
+	_vigil = Vigil.make(id)
 	cell = top_left
 	size_cells = t.size
 	half = size_cells * Terrain.CELL * 0.5
@@ -241,6 +244,8 @@ func _physics_process(delta: float) -> void:
 			hp = minf(hp + UnitTypes.REGROWTH * delta, max_hp)  # bark knits itself back
 		if info().has("heal_aura"):
 			_heal_aura(delta)
+		if _vigil != null:
+			_vigil.tick(self, delta)
 		if blossom > 0.0 and not hart_called and not queue.has("hart"):
 			blossom = maxf(blossom - Blossom.FADE * delta, 0.0)
 		if blossom > 0.0 or stirring > 0.0:
@@ -289,6 +294,8 @@ func _draw() -> void:
 		_life.draw(self, SPRITE_SCALE)
 	if blossom > 0.0:
 		Blossom.draw(self, SPRITE_SCALE)
+	if _vigil != null and not constructing:
+		_vigil.draw(self, SPRITE_SCALE)
 	if not constructing and hp < max_hp:
 		RuinFx.burn(self, self, hp / max_hp, SPRITE_SCALE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

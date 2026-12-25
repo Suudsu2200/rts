@@ -18,7 +18,7 @@ const ICON := 40.0
 const ICON_GAP := 4.0
 const PAD := 12.0
 const PORTRAIT := 104.0
-const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting", "Going to build", "Performing the Forbidden Rite", "Channelling Blink"]
+const ORDER_NAMES := ["Idle", "Moving", "Attack-moving", "Attacking", "Protecting", "Gathering", "Returning minerals", "Constructing", "Casting", "Going to build", "Performing the Forbidden Rite", "Channelling Blink", "Going to take the crown"]
 
 var game  # main.gd
 var _icon_rects: Array = []   # [Rect2, unit] for click hit-testing
@@ -203,6 +203,8 @@ func _draw_building(b) -> void:
 		if info.has("researches"):
 			var done: Array = info.researches.filter(func(id): return game.players[b.player_id].upgrades.has(id)).map(func(id): return UnitTypes.UPGRADES[id].name)
 			notes.append("Researched: " + (", ".join(done) if not done.is_empty() else "nothing yet"))
+		if b._vigil != null:
+			notes.append("Your Paragon wears the crown" if b._vigil.bearer != null and is_instance_valid(b._vigil.bearer) else "Fires lit: %d of %d%s" % [floori(b._vigil.lit), b._vigil.FIRES, "     Right-click it with a Swordsman" if b._vigil.charged() else ""])
 		if info.trains.size() > 0:
 			notes.append("Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"))
 		_text(Vector2(x, y), "     ".join(notes), 12, Color(1, 1, 1, 0.5))

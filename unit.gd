@@ -7,11 +7,12 @@ const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
 const Bulwark = preload("res://bulwark.gd")
 const Hart = preload("res://hart.gd")
+const Paragon = preload("res://paragon.gd")
 const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
 
-enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK, CROWN }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
@@ -123,6 +124,9 @@ var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
 var _hart = null         # the White Hart, and what he's in the middle of (hart.gd)
+var _crown = null        # a soldier taking the crown at the Argent Vigil, or wearing it (paragon.gd)
+var crown_at = null      # the Vigil he's on his way to (Order.CROWN)
+var surge := 0.0         # s left of being led in a charge by a Paragon
 var _bulwark = null      # a Bear, and whom he's guarding (bulwark.gd)
 var guarded := 0.0       # s left of being looked after by a Bear, and which one
 var guarded_by = null
@@ -197,7 +201,7 @@ var _bloom_check := 0.0
 ## researched; on_research_done the new one to every unit out).
 func apply_upgrade(id: String) -> void:
 	var up: Dictionary = UnitTypes.UPGRADES[id]
-	if up.unit != type_id:
+	if up.unit != type_id and up.unit != _tdef.get("was", "-"):  # (a Paragon keeps what he was given before)
 		return
 	max_hp += up.get("hp", 0)
 	hp += up.get("hp", 0)
@@ -216,7 +220,7 @@ func apply_upgrade(id: String) -> void:
 	if up.get("flying", false):
 		flying = true
 		z_index = 2  # drawn over everything on the ground
-	if up.get("visual", true):
+	if up.get("visual", true) and up.unit == type_id:
 		variant = UnitTypes.UPGRADE_VARIANT
 		_sheets.clear()
 	queue_redraw()
@@ -321,6 +325,8 @@ func speed_now() -> float:
 		k *= 1.0 + UnitTypes.BLOOM_SPEED + game.bloom_bonus(player_id, "bloom_speed")
 	if _bloodlust > 0.0:
 		k *= 1.0 + _bloodlust_speed
+	if surge > 0.0:
+		k *= 1.0 + UnitTypes.ABILITIES.lead.speed
 	if _beast != null and _beast.wake > 0.0:
 		k *= 1.0 + UnitTypes.ABILITIES.firewake.speed
 	if rush_left > 0.0:
@@ -352,6 +358,7 @@ func set_type(id: String) -> void:
 	_fire = BoundFire.make(self)
 	_bulwark = Bulwark.make(self)
 	_hart = Hart.make(self)
+	_crown = Paragon.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -493,6 +500,9 @@ func _run_cmd(cmd: Dictionary) -> void:
 		"protect":
 			if game.is_valid_target(t):
 				command_protect(t)
+		"crown":
+			if game.is_valid_target(t):
+				command_crown(t)
 		"place":
 			command_place(cmd)
 
@@ -669,6 +679,15 @@ func command_wildwood(point: Vector2) -> void:
 	_reset_progress()
 
 
+## To an Argent Vigil whose fires are all lit, to take the crown.
+func command_crown(b) -> void:
+	_stop_work()
+	order = Order.CROWN
+	crown_at = b
+	target = null
+	_reset_progress()
+
+
 ## Leaves any mineral line / construction job (frees the field we were mining) and drops a
 ## cast that hasn't released its spell yet.
 func _stop_work() -> void:
@@ -825,6 +844,11 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return  # charging: nothing else matters
 	guarded = maxf(guarded - delta, 0.0)
+	surge = maxf(surge - delta, 0.0)
+	if _crown != null and _crown.tick(delta):
+		_advance_walk(delta)
+		queue_redraw()
+		return  # taking the crown
 	if _hart != null and _hart.tick(delta):
 		_moved = _hart.coming > 0.0 and _hart.out() < 1.0
 		_advance_walk(delta)
@@ -871,6 +895,8 @@ func _physics_process(delta: float) -> void:
 			_do_cast(delta)
 		Order.PLACE:
 			_do_place(delta)
+		Order.CROWN:
+			Paragon.approach(self, delta)
 		Order.BLINK:
 			_facing = (blink_to - position).normalized() if blink_to.distance_to(position) > 1.0 else _facing
 			_blink_t -= delta
@@ -1206,7 +1232,7 @@ func _engage(delta: float) -> void:
 	_winding = _wound
 	if _cooldown <= 0.0:
 		_wound = false
-		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste)
+		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste + (UnitTypes.ABILITIES.lead.haste if surge > 0.0 else 0.0))
 		if _fire != null:
 			_cooldown /= _fire.haste()
 			_fire.thrown()
@@ -1254,6 +1280,8 @@ func _engage(delta: float) -> void:
 			kills += game.smash(self, smash_at, target)
 		if UnitTypes.get_type(type_id).has("sweep"):
 			kills += game.sweep(self, target)
+		if _tdef.has("cleave"):
+			kills += Paragon.cleave(self, target)
 		if UnitTypes.get_type(type_id).has("impale"):
 			kills += game.impale(self, target)
 
@@ -1759,6 +1787,8 @@ func _draw() -> void:
 		_feel.draw_over(body + motion[0])
 	else:
 		UnitTypes.draw_body(self, type_id, body, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
+	if surge > 0.0:
+		Paragon.draw_surge(self)
 	if _tdef.get("aura", false):
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":

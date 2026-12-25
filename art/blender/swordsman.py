@@ -10,6 +10,8 @@ Renders the standing sprite plus three animations:
                     at t = HIT), follows through past his left side, and comes back up to guard.
   swordsman_death   9 frames: he reels back a step, totters as his knees go, and crashes flat on
                     his back in full plate (t = 0.6); his legs bounce, his sword is flung clear.
+  swordsman_kneel   24 frames, 256 px, 6 to a row, from the front only: he sets his sword's point down and goes
+                    down on one knee behind it, at the Argent Vigil (paragon.gd)
 
 With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall curved tower shield with a
 gold rim and a gold star, and his pauldrons are gilded, so the upgrade shows as a flash of gold; the
@@ -346,6 +348,15 @@ def walk_pose(t):
     sword_arm(READY_HAND + Vector((-0.03 - 0.05 * twist, 0.0, 0.02 * math.cos(2 * a))), READY_DIR + Vector((0.08 * twist, 0, 0)))
 
 
+def kneel_pose(t):
+    k, bow, hold = P.keyframes([(0.0, 0.0, 0.0, 0.0), (0.3, 0.0, 0.0, 1.0), (0.72, 1.0, 0.45, 1.0), (1.0, 1.0, 1.0, 1.0)], t)
+    P.genuflect(body, torso, hips, knees, k, bow)
+    cloth(0.1 + t, 0.05, 0.0, 0.0)
+    shield_arm(SHIELD_AT.lerp(Vector((0.18, 0.43, 0.98)), k), SHIELD_TURN + 0.75 * k)
+    hand, blade = P.planted(WAIST, k, bow, (0.5, -0.1, 0.99))
+    sword_arm(READY_HAND.lerp(hand, hold), Vector(READY_DIR).lerp(blade, hold) if hold < 1 else blade)
+
+
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 attack_pose(0.0)
 P.render(b, NAME)
@@ -354,4 +365,6 @@ if "--still" in sys.argv:
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 12, attack_pose)
 P.render_anim(b, NAME + "_death", 9, death_pose, span=0.9)
+if hasattr(C, "shoot_sheet"):
+    C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

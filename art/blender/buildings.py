@@ -2053,6 +2053,10 @@ def stage_cut(b, frac, rising):
     return cut, undo
 
 
+CELLS = {"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1, "bestiary": 3}
+SIZES = {"hq": (15.0, 1.6), "depot": (6.5, 1.0), "barracks": (11.0, 1.4), "tower": (14.0, 3.2), "armory": (11.5, 1.8), "watchtower": (9.5, 2.8), "bestiary": (15.0, 1.6)}
+
+
 def render_building(name, build, ortho, look_z, info, tiles):
     clear_all()
     stage = Stage(ortho, look_z)
@@ -2069,7 +2073,7 @@ def render_building(name, build, ortho, look_z, info, tiles):
             for cx, cy, w, d in rects:  # the floor inside the rising walls
                 b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
             # Building materials stacked on the site.
-            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1, "bestiary": 3}[name])
+            W, D = footprint(CELLS[name])
             px, py = W / 2 - 0.45, -D / 2 + 0.45
             for i in range(3):
                 b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
@@ -2126,12 +2130,11 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (6.5, 1.0), "barracks": (11.0, 1.4), "tower": (14.0, 3.2), "armory": (11.5, 1.8), "watchtower": (9.5, 2.8), "bestiary": (15.0, 1.6)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue
         tiles = []
-        render_building(name, build, *sizes[name], info, tiles)
+        render_building(name, build, *SIZES[name], info, tiles)
         save_preview(tiles, os.path.join(PREVIEW, f"{name}_building_preview.png"))
     if not only or "crystal" in only:
         tiles = []

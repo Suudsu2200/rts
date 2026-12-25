@@ -54,6 +54,9 @@ const TYPES := {
 		"patter": [[0.71, Vector2(0.4, 1.5)], [0.76, Vector2(0.4, -1.5)], [0.87, Vector2(0.4, 1.5)], [0.97, Vector2(0.0, -1.5)], [1.13, Vector2(0.0, 1.4)], [1.18, Vector2(0.0, -1.4)],
 			[1.29, Vector2(1.3, 0.0)], [1.36, Vector2(-1.2, 0.0)], [1.42, Vector2(0.3, 0.8)], [1.47, Vector2(0.0, -0.8)]],
 		"motes": [14, 0.32, Color(0.66, 0.4, 1.0), 34.0, 22.0, 1.7, 1.5]},
+	## (He won't go down in front of them: he sets his sword in the ground and kneels behind it, and the crown goes out.)
+	"paragon_swordsman": {"time": 2.5, "lands": 1.05, "slide": 0.0, "dust": 4, "sound": "paragon_fall", "lie": 2.4,
+		"motes": [22, 1.45, Color(1.0, 0.82, 0.46), 26.0, 13.0, 1.5, 1.7]},
 	"imp": {"time": 0.9, "lands": 0.58, "slide": 0.0, "dust": 2, "sound": "imp_fall",
 		"motes": [10, 0.05, Color(1.0, 0.5, 0.12), 20.0, 12.0, 1.4, 1.0]},
 	"gorewheel": {"time": 1.3, "lands": 0.6, "slide": 0.0, "dust": 11, "sound": "wheel_fall", "shake": 0.4,

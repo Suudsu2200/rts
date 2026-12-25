@@ -22,6 +22,7 @@ const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const Hart = preload("res://hart.gd")
+const Paragon = preload("res://paragon.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
@@ -858,6 +859,9 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	if need != "":
 		_refuse(p, "Requires %s." % a_an(need))
 		return false
+	if info.get("unique", false) and _has_one(p.id, type_id):
+		_refuse(p, "You can have only one %s." % info.name)
+		return false
 	if p.minerals < info.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
@@ -874,6 +878,11 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	worker.order_cmd({"kind": "place", "type": type_id, "cell": top_left, "point": center,
 			"paid": info.cost, "resume": null}, queued)
 	return true
+
+
+## Whether a player has one of these already, finished or not, or a worker on the way to start one.
+func _has_one(pid: int, type_id: String) -> bool:
+	return buildings.any(func(b): return b.player_id == pid and b.type_id == type_id) or planned_builds(pid).any(func(c): return c.type == type_id)
 
 
 ## Every building a player's workers are on their way to put down (or have queued).
@@ -1077,6 +1086,13 @@ func _ai_tick(p: Player) -> void:
 	elif rax.size() >= 4 and has_building(p.id, "armory") and not mine_b.any(func(b): return b.type_id == "bestiary"):
 		_ai_build(p, "bestiary", workers)
 
+	elif rax.size() >= 4 and has_building(p.id, "bestiary") and not mine_b.any(func(b): return b.type_id == "vigil") and p.minerals >= 450:
+		_ai_build(p, "vigil", workers)
+	# The crown goes to whichever idle Swordsman is nearest it.
+	for v in mine_b.filter(func(b): return b._vigil != null and not b.constructing and b._vigil.charged()):
+		if not army.any(func(u): return u.order == Unit.Order.CROWN):
+			Paragon.send(self, army.filter(func(u): return u.is_idle()), v)
+
 	# A Watchtower at each base, on the side facing the middle of the map.
 	if rax.size() >= 2 and not building_now.any(func(b): return b.type_id == "watchtower"):
 		for hq in hqs:
@@ -1183,7 +1199,7 @@ func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := 
 	_ai_root(army)
 	if threat != null:
 		for u in army:
-			if u.order in [Unit.Order.CAST, Unit.Order.RITE, Unit.Order.BLINK]:
+			if u.order in [Unit.Order.CAST, Unit.Order.RITE, Unit.Order.BLINK, Unit.Order.CROWN]:
 				continue  # let the spell go off
 			if u.ability == "anchor" and u.rooted and is_valid_target(u.target):
 				continue  # an Engine dug in and shooting stays put
@@ -1304,6 +1320,18 @@ func _ai_cast(army: Array) -> void:
 					best_v = v
 			if best_v != null:
 				u.command_cast(best_v.position)
+			continue
+		if u.ability == "lead":
+			# With four or more round him, and as many foes ahead but not on top of him, he takes them in.
+			if u.ability_ready() and not Paragon.staged(u):
+				var ab: Dictionary = UnitTypes.ABILITIES.lead
+				var foes := units_near(u.position, 300.0).filter(func(o): return o.player_id != u.player_id and not o.dead)
+				if foes.size() >= 4 and units_near(u.position, ab.radius).filter(func(o): return o.player_id == u.player_id and not o.is_worker and not o.dead).size() >= 5:
+					var mid := Vector2.ZERO
+					for f in foes:
+						mid += f.position / foes.size()
+					if mid.distance_to(u.position) > 80.0:
+						u.command_cast(mid)
 			continue
 		if u._hart != null:
 			# He leaps on a crowd of four or more; and raises a thicket behind three or more who are close, to keep them there.
@@ -2021,7 +2049,7 @@ func _separate_all() -> void:
 		var p: Vector2 = u.position
 		_sep_pos[i] = p
 		_sep_rad[i] = u.radius
-		_sep_kind[i] = 1 if u.flying else (2 if u.phasing else (3 if u.is_worker and u.is_gathering() else 0))
+		_sep_kind[i] = 1 if u.flying or Paragon.staged(u) else (2 if u.phasing else (3 if u.is_worker and u.is_gathering() else 0))
 		_sep_guard[i] = 1 if u.order == Unit.Order.PROTECT else 0
 		var c := clampi(int(p.y / SEP_CELL), 0, SEP_W - 1) * SEP_W + clampi(int(p.x / SEP_CELL), 0, SEP_W - 1)
 		_sep_next[i] = _sep_head[c]
@@ -2868,6 +2896,8 @@ func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
 		if u.ability == "offering":
 			sfx.play("offering_charge", u.position)
+		elif u.ability == "lead":
+			sfx.play("lead_call", u.position)
 		elif not u.ability in ["screech", "moonleap"]:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
@@ -2878,6 +2908,9 @@ func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
 	if id == "moonleap":
 		u._hart.leap(at)
+		return
+	if id == "lead":
+		u._crown.lead(at)
 		return
 	if id == "screech":
 		_screech(u, at, ab)
@@ -3258,6 +3291,16 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					ww.cool = harts.map(func(u): return u._hart.wild_cd).min() / ab.cooldown
 				b[7] = ww
+			var paragons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "lead")
+			if not paragons.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.lead
+				var ready := paragons.filter(func(u): return u.ability_ready())
+				var lc := _btn("lead", ab.key, "Lead the Charge: he and every soldier of yours near him go for the spot you click, fighting what they meet; for %d s they move %d%% faster and strike %d%% faster (%d s cooldown)" % [ab.time, roundi(ab.speed * 100.0), roundi(ab.haste * 100.0), ab.cooldown], "lead", not ready.is_empty())
+				if ready.is_empty():
+					lc.cool = paragons.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[7] = lc
+			if not has_worker and selection.any(func(u): return is_instance_valid(u) and u._tdef.has("paragon")) and _ready_vigil() != null:
+				b[3] = _btn("crown", "R", "Take the crown: the nearest Swordsman you have selected goes to the Argent Vigil, and comes out a Paragon", "")
 			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
 			if not gryphons.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -3370,7 +3413,9 @@ func run_card_command(id: String) -> void:
 				target_mode = "" if target_mode == id else id
 			else:
 				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.95, 0.8))
-		"starfall", "entangle", "screech", "offering", "moonleap":
+		"crown":
+			_call_to_crown()
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -3551,7 +3596,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_acknowledge([hart])
 			if shift and _pick_hart(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering", "moonleap":
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -3568,6 +3613,21 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 					u.order_cmd({"kind": "protect", "target": ward}, shift)
 			_acknowledge(selection.filter(func(u): return u != ward))
 			_mark(ward, CommandCard.BLUE)
+
+
+## The player's Argent Vigil, if the crown's there for the taking.
+func _ready_vigil():
+	for b in buildings:
+		if b.player_id == HUMAN and b._vigil != null and not b.constructing and b._vigil.charged():
+			return b
+	return null
+
+
+func _call_to_crown() -> void:
+	var b = _ready_vigil()
+	if b != null and Paragon.send(self, selection, b):
+		_acknowledge(selection.filter(func(u): return u.crown_at == b))
+		_mark(b, Color(1.0, 0.82, 0.42))
 
 
 ## The selected unit that should cast `ability` at `world`: of those with it ready, the nearest.
@@ -4116,6 +4176,10 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 		var m = _mineral_at(world)
 		var own = _own_building_at(world)
 		var handled := false
+		if own != null and own._vigil != null and not own.constructing and Paragon.send(self, selection, own, queued):
+			_acknowledge(selection.filter(func(u): return u._tdef.has("paragon")))
+			_mark(own, Color(1.0, 0.82, 0.42))
+			return
 		for u in selection:
 			if not u.is_worker:
 				continue

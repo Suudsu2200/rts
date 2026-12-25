@@ -4,6 +4,7 @@ extends RefCounted
 ## (Every other type's death is in falls.gd.)
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
 ##   Archer       a ranger: he glides, draws all the way back, holds a breath, and looses
+##   Paragon      the Swordsman who has worn the crown: slower, wider, and there's no getting round it
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
@@ -49,6 +50,9 @@ const TYPES := {
 	"swordsman": {"foot": 1.3, "lead": 0.34, "run_lead": 0.2,
 		"before": [[0.25, 1], [0.5, 2], [0.86, 3], [1.0, 4]],
 		"after": [[0.13, 5], [0.2, 6], [0.34, 7], [0.42, 8], [0.5, 9], [0.58, 10]]},
+	"paragon_swordsman": {"foot": 1.45, "lead": 0.46, "run_lead": 0.3,
+		"before": [[0.25, 1], [0.5, 2], [0.88, 3], [1.0, 4]],
+		"after": [[0.15, 5], [0.23, 6], [0.38, 7], [0.48, 8], [0.58, 9], [0.7, 10]]},
 	"centaur": {"foot": 1.95, "lead": 0.45, "run_lead": 0.0,
 		"before": [[0.12, 0], [0.4, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.13, 4], [0.22, 5], [0.34, 6], [0.46, 7], [0.55, 8]]},
@@ -167,6 +171,7 @@ const EYES := {"baloth": {
 	"attack": [Vector3(1.46, 0.00, -0.10), Vector3(1.28, 0.00, -0.57), Vector3(1.45, 0.00, 0.00), Vector3(1.82, 0.00, 0.04),
 			Vector3(1.95, 0.00, -0.31), Vector3(1.68, -0.13, -0.46), Vector3(1.60, 0.19, -0.34), Vector3(1.50, 0.00, -0.25)],
 }}
+const GILT := Color(1.0, 0.82, 0.48)
 const STEEL := Color(0.92, 0.96, 1.0)
 const HOT := Color(1.0, 0.8, 0.45)
 const DUST := Color(0.5, 0.42, 0.3)
@@ -194,7 +199,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2", "free", "roar", "loose", "setup", "death2", "call"]:
+	for sheet in ["death", "leap", "attack2", "free", "roar", "loose", "setup", "death2", "call", "cast"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -278,6 +283,8 @@ func tick(delta: float) -> void:
 		if _heard():
 			if u.type_id == "swordsman":
 				u.game.sfx.play("blade_swing", u.position, 0.8 if blows % 3 == 2 else 1.0)
+			elif u.type_id == "paragon_swordsman":
+				u.game.sfx.play("blade_swing", u.position, 0.7)
 			elif u.type_id == "souldrinker" and u._moved:
 				u.game.sfx.play("claw_leap", u.position)
 
@@ -419,6 +426,8 @@ func pose() -> int:
 
 ## How the whole body moves: [offset (px), lean (radians), stretch].
 func motion() -> Array:
+	if _hidden():
+		return [Vector2.ZERO, 0.0, Vector2(0.001, 0.001)]
 	var side := _side()
 	var fwd: Vector2 = u._facing
 	var hit := exp(-u._attack_age * 9.0)
@@ -427,7 +436,7 @@ func motion() -> Array:
 	var lean := 0.0
 	var size := Vector2.ONE
 	match u.type_id:
-		"swordsman":
+		"swordsman", "paragon_swordsman":
 			if back > 0.0:
 				off = fwd * -3.0 * back
 				lean = -0.06 * back * side
@@ -795,9 +804,16 @@ func draw_under() -> void:
 		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## (See draw_over: he's drawn from other sheets while he takes the crown.)
+func _hidden() -> bool:
+	return u._crown != null and u._crown.hidden()
+
+
 ## Drawn over its body: the air streaming off a charge that's ready to land; the souls a
 ## Souldrinker has drunk, still circling.
 func draw_over(body: Vector2) -> void:
+	if u._crown != null and u._crown.draw_over(body):
+		return
 	if u._hart != null and u._hart.coming > 0.0 and u._hart.out() < 1.0:
 		u.draw_set_transform(-u.position, 0.0, Vector2.ONE)
 		u._hart.draw_emerging(u)
@@ -1009,6 +1025,9 @@ func stepped(before: float, after: float) -> void:
 		"swordsman":
 			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 				u.game.sfx.play("plate_step", u.position)
+		"paragon_swordsman":
+			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
+				u.game.sfx.play("plate_step", u.position, 0.78)
 		"centaur":
 			if floori(before) != floori(after):  # one three-beat fall of hooves a stride
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)
@@ -1103,6 +1122,14 @@ func struck(target) -> void:
 			game._effects.append(spray(at, dir, (10 if heavy else 6) if armoured else 3, HOT if armoured else STEEL, 95.0))
 			if not target.is_building:
 				target.jolt(dir * (8.0 if heavy else 4.0))
+		"paragon_swordsman":  # one long flat cut, with the vigil's light in it
+			if heavy:
+				game.sfx.play("sword_heavy", u.position, 0.92)
+			for i in 2:
+				game._effects.append(slash(u.position + Vector2(0.0, -3.0), dir, 1.0, 1, u.radius + u._tdef.cleave_reach - 3.0 - 7.0 * i, 6.5 - 2.5 * i, GILT if i == 0 else STEEL))
+			game._effects.append(spray(at, dir, (11 if heavy else 7) if armoured else 4, HOT if armoured else STEEL, 105.0))
+			if not target.is_building:
+				target.jolt(dir * (11.0 if heavy else 7.0))
 		"centaur":
 			if heavy:  # the whole charge arrives at once
 				game.sfx.play("lance_charge", u.position)
@@ -1442,7 +1469,7 @@ func crashed(dir: Vector2) -> void:
 
 ## It takes a hit: a Swordsman catches it on the shield.
 func hurt() -> void:
-	if u.type_id != "swordsman" or _block > 0.0 or u._attack_age < 0.2:
+	if not u.type_id in ["swordsman", "paragon_swordsman"] or _block > 0.0 or u._attack_age < 0.2:
 		return
 	_block = BLOCK_GAP
 	if _seen():

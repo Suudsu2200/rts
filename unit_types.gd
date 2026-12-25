@@ -35,7 +35,23 @@ const TYPES := {
 		"death": "swordsman_death", "death_frames": 9,
 		"attack": "swordsman_attack", "attack_frames": 12, "attack_time": 0.8, "attack_hit": 0.4167,
 		"attack_sound": "sword",
-		"cost": 120, "time": 30.0, "supply": 2, "key": "S"},
+		"cost": 120, "time": 30.0, "supply": 2, "key": "S",
+		"paragon": "paragon_swordsman"},  # what he gets up as if he takes the crown at an Argent Vigil (paragon.gd)
+	## Never trained: a Swordsman who has been crowned. was: whose upgrades he still has. cleave: how much of a blow lands on
+	## everyone else within cleave_reach px and cleave_angle radians either side of the way he's facing. cost: only for
+	## weighing up armies.
+	"paragon_swordsman": {"name": "Paragon", "desc": "A Swordsman who took the crown at the Argent Vigil. His blade goes through everyone in front of him. Lead the Charge (F): he and every soldier near him go for the spot together, faster than they've ever moved. There's only ever one; when he falls, the Vigil starts lighting its fires again.",
+		"crowned": true, "was": "swordsman",
+		"hp": 520, "armor": 3, "damage": 28, "cooldown": 1.25, "range": 10, "speed": 92, "sight": 280,
+		"cleave": 0.7, "cleave_reach": 26.0, "cleave_angle": 1.25,
+		"radius": 13, "shape": "octagon", "barrel": [1.3, 0.45, 1],
+		"sprite": "paragon_swordsman", "sprite_scale": 1.4, "span": 3.9, "frame_px": 256, "portrait_scale": 1.0,
+		"walk": "paragon_swordsman_walk", "walk_frames": 12, "walk_stride": 1.204,
+		"death": "paragon_swordsman_death", "death_frames": 18,
+		"attack": "paragon_swordsman_attack", "attack_frames": 12, "attack_time": 0.95, "attack_hit": 0.4167,
+		"cast": "paragon_swordsman_cast", "cast_frames": 12, "cast_time": 1.15, "cast_hit": 0.74,
+		"attack_sound": "sword", "ability": "lead",
+		"cost": 700, "time": 30.0, "supply": 6, "key": "P"},
 	## heal is hp per second; heal_range is edge to edge, like range.
 	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
 		"hp": 75, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
@@ -423,8 +439,8 @@ const TYPES := {
 ## ready: the race's call, for finished research (units and buildings have their own: sfx.gd VOICES). A player's race is Player.race in main.gd.
 const RACES := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
-		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary"],
-		"basic": ["depot", "barracks", "hq", "watchtower"], "advanced": ["tower", "armory", "bestiary"]},
+		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary", "vigil"],
+		"basic": ["depot", "barracks", "hq", "watchtower"], "advanced": ["tower", "armory", "bestiary", "vigil"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
 		"build": ["lantern", "hollow", "grove", "enchanted", "moonwell", "thornspire", "ancient", "treantseed"],
 		"basic": ["lantern", "hollow", "grove", "thornspire"], "advanced": ["enchanted", "moonwell", "ancient", "treantseed"]},
@@ -487,6 +503,10 @@ const ABILITIES := {
 		"cooldown": 34.0, "color": Color(0.45, 1.0, 0.6)},
 	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 45.0,
 		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
+	## A Paragon Swordsman's Lead the Charge (paragon.gd): all your soldiers on foot, hoof or paw within `radius` px of him go
+	## with him to the spot, fighting what they meet; for `time` s they run `speed` faster and strike `haste` faster.
+	"lead": {"name": "Lead the Charge", "key": "F", "range": 420.0, "radius": 130.0, "time": 5.0, "speed": 0.5, "haste": 0.3,
+		"cooldown": 30.0, "color": Color(1.0, 0.82, 0.42)},
 	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
 	## every enemy ground unit in it for root_time seconds (they can still fight), doing damage.
 	"entangle": {"name": "Entangle", "key": "D", "range": 180.0, "radius": 60.0, "damage": 10.0,
@@ -554,6 +574,11 @@ const BUILDINGS := {
 	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen and Bulwark Bears, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["horseman", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
+
+	## unique: a player can only have one. (vigil.gd has its fires.)
+	"vigil": {"name": "Argent Vigil", "desc": "A hallowed courtyard where eight fires are kept. They light one at a time; when all eight burn, a crown hangs over the dais, and a Swordsman sent in to kneel there gets up a Paragon. The fires go out as he's crowned, and don't light again until he's dead. You can have only one.",
+		"hp": 900, "armor": 1, "size": 3, "cost": 350, "time": 70.0, "supply": 0, "sight": 260, "unique": true,
+		"trains": [], "key": "V", "requires": "armory"},
 
 	# --- The Faedrel: grown, not built (UnitTypes.is_grown). bloom: the Bloom's radius in px.
 	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",
@@ -807,6 +832,14 @@ static func sheet_textures(id: String, anim: String, variant: String) -> Array:
 		var sheet: String = t[anim]
 		name = sheet if variant == "" else sprite + variant + sheet.substr(sprite.length())
 	return _sheet(name)
+
+
+## [colour, team] of a sheet that's seen from one side only, and never flashes.
+static func side_sheet(sprite: String) -> Array:
+	if not _sheets.has(sprite):
+		var base := "res://assets/units/" + sprite
+		_sheets[sprite] = [load(base + ".png"), load(base + "_team.png")]
+	return _sheets[sprite]
 
 
 static func _sheet(sprite: String) -> Array:

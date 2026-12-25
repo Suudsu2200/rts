@@ -117,6 +117,26 @@ def stand(body, hips=None, knees=None):
     body.rotation_euler = (0, 0, 0)
 
 
+def genuflect(body, torso, hips, knees, k, bow, breath=0.0):
+    """k: 0 on his feet, 1 down on his right knee. bow: how far his head and back are bent."""
+    torso.rotation_euler = (0, 0.34 * bow + 0.08 * k, 0)
+    body.rotation_euler = (0, 0.04 * k, 0)
+    body.location = (0, 0, -0.012 - 0.43 * k + 0.004 * breath)
+    hips[L].rotation_euler = (0.05, -0.22 - 1.22 * k, 0)
+    knees[L].rotation_euler = (0, 0.2 + 1.24 * k, 0)
+    hips[R].rotation_euler = (-0.05, 0.12 + 0.12 * k, 0)
+    knees[R].rotation_euler = (0, 0.14 + 1.36 * k, 0)
+
+
+def planted(waist, k, bow, grip=(0.52, -0.1, 1.24)):
+    """For someone kneeling like that with his sword's point on the ground in front of him: where his hand is and which
+    way the blade goes, as his torso sees it. grip: how far in front, to his left and up from the ground the hilt is."""
+    lean = 0.34 * bow + 0.12 * k
+    x, z = grip[0], grip[2] - (waist - 0.43 * k)
+    c, s = math.cos(lean), math.sin(lean)
+    return Vector((x * c - z * s, grip[1], x * s + z * c + waist)), Vector((s, 0.0, -c))
+
+
 def strand(b, mat, pts, radii, tip=True):
     """A lock of hair, a pleat or a run of plate through pts, tapering through radii."""
     for i in range(len(pts) - 1):
