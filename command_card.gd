@@ -4,6 +4,7 @@ extends Control
 ## building's production. Hovering shows the command's name and cost.
 
 const UnitTypes = preload("res://unit_types.gd")
+const UiSkin = preload("res://ui_skin.gd")
 
 const BTN := 40.0
 const GAP := 5.0
@@ -40,8 +41,8 @@ func _button_rect(i: int) -> Rect2:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.08, 0.07, 0.88))
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.45, 0.5, 0.42), false, 2.0)
+	var me = game.players[game.HUMAN]
+	UiSkin.panel(self, Rect2(Vector2.ZERO, size), me.race, me.color)
 	var font := ThemeDB.fallback_font
 	for i in _buttons.size():
 		var b = _buttons[i]
@@ -50,16 +51,19 @@ func _draw() -> void:
 		var r := _button_rect(i)
 		var on: bool = b.enabled
 		var active: bool = b.mode != "" and game.target_mode == b.mode
-		var bg := Color(0.16, 0.2, 0.17) if on else Color(0.1, 0.12, 0.11)
+		UiSkin.slot(self, r, me.race, me.color)
 		if i == _hover and on:
-			bg = bg.lightened(0.15)
-		draw_rect(r, bg)
-		draw_rect(r, (Color(1, 0.85, 0.3) if active else Color(0.4, 0.45, 0.38)), false, 3.0 if active else 1.5)
-		draw_icon(self, b.id, r.get_center() + Vector2(1, 3), BTN * 0.26, 1.0 if on else 0.3)
+			draw_rect(r.grow(-3.0), Color(1, 1, 1, 0.12))
+		picture(self, b.id, r, me.color)
+		if not on:
+			draw_rect(r, Color(0.03, 0.03, 0.03, 0.62))
+		if active:
+			draw_rect(r.grow(1.0), Color(1, 0.85, 0.3), false, 2.5)
 		if b.get("cool", 0.0) > 0.0:
 			# Recharging: a shade over the button that drains away as the cooldown runs out.
 			var h: float = r.size.y * clampf(b.cool, 0.0, 1.0)
 			draw_rect(Rect2(r.position + Vector2(0, r.size.y - h), Vector2(r.size.x, h)), Color(0, 0, 0, 0.55))
+		draw_string_outline(font, r.position + Vector2(3, 11), b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0, 0, 0, 0.8 if on else 0.3))
 		draw_string(font, r.position + Vector2(3, 11), b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.7 if on else 0.25))
 	if _hover >= 0 and _hover < _buttons.size() and _buttons[_hover] != null:
 		_draw_tooltip(_buttons[_hover])
@@ -110,8 +114,9 @@ func _draw_tooltip(b: Dictionary) -> void:
 	box.position.x = maxf(box.position.x, -screen_pos.x + 4.0)
 	box.position.y = maxf(box.position.y, -screen_pos.y + 4.0)
 	box.size.x = minf(box.size.x, view.x - 8.0)
-	draw_rect(box, Color(0.05, 0.07, 0.06, 0.95))
-	draw_rect(box, Color(0.55, 0.6, 0.5), false, 1.5)
+	var me = game.players[game.HUMAN]
+	draw_rect(box, Color(0.04, 0.045, 0.045, 0.7))
+	UiSkin.slot(self, box, me.race, me.color)
 	if b.key != "":
 		var kw := font.get_string_size("[%s]" % b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		draw_string(font, box.position + Vector2(box.size.x - TIP_PAD - kw, TIP_PAD + 12), "[%s]" % b.key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.85, 0.4))
@@ -123,7 +128,20 @@ func _draw_tooltip(b: Dictionary) -> void:
 		y += heights[i]
 
 
-## Icons, also used for the targeting cursor on the map.
+## The picture for a button's id, filling r: the unit or the building itself, or its rendered icon.
+static func picture(c: CanvasItem, id: String, r: Rect2, team: Color) -> void:
+	if id.begins_with("train_"):
+		var kind := id.trim_prefix("train_")
+		var fit: float = UnitTypes.get_type(kind).get("portrait_scale", 1.0)
+		var scale: float = UnitTypes.get_type(kind).get("sprite_scale", 1.0)
+		UnitTypes.draw_body(c, kind, r.get_center() + Vector2(0.0, r.size.y * 0.03), r.size.x * 0.24 * lerpf(fit, 1.0, 0.25) / lerpf(scale, 1.0, 0.3), UiSkin.LOOK, team)
+	elif id.begins_with("build_"):
+		load("res://building.gd").draw_portrait(c, id.trim_prefix("build_"), r.grow(r.size.x * 0.02), team)
+	elif not UiSkin.icon(c, id, r.grow(-r.size.x * 0.07)):
+		draw_icon(c, id, r.get_center() + Vector2(1, 3), r.size.x * 0.26)
+
+
+## Drawn icons: the targeting cursor on the map, and anything with no picture yet.
 static func draw_icon(c: CanvasItem, id: String, at: Vector2, s: float, alpha := 1.0, width := 3.0) -> void:
 	if id.begins_with("train_"):
 		UnitTypes.draw_body(c, id.trim_prefix("train_"), at, s * 0.8, Vector2.RIGHT, Color(WHITE, alpha))

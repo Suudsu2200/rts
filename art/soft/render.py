@@ -337,7 +337,7 @@ def shoot(b, size):
             p.br = (max(np.linalg.norm(a[:, i]) for i in range(3)) if kind == 0 else np.linalg.norm(np.abs(a).sum(1))) * 1.001
     f = ctypes.c_float
     out = np.zeros((size, size, 5), np.float32)
-    _lib.render(prims, len(prims), None, prims, len(prims), size, SS, f(stage["scale"]), (f * 3)(*stage["look"]), f(math.radians(55.0)),
+    _lib.render(prims, len(prims), None, prims, len(prims), size, SS, f(stage["scale"]), (f * 3)(*stage["look"]), f(math.radians(stage.get("tilt", 55.0))),
                 (f * len(LIGHTS))(*LIGHTS), len(LIGHTS) // 4, (f * 3)(*WORLD), out.ctypes.data_as(ctypes.POINTER(f)))
     rgb = np.clip(out[..., :3], 0, 1)
     rgb = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - 0.055)

@@ -10,6 +10,7 @@ const Terrain = preload("res://terrain.gd")
 const Forest = preload("res://forest.gd")
 const SelectionBar = preload("res://selection_bar.gd")
 const CommandCard = preload("res://command_card.gd")
+const UiSkin = preload("res://ui_skin.gd")
 const UnitTypes = preload("res://unit_types.gd")
 const Sfx = preload("res://sfx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
@@ -4678,6 +4679,10 @@ func _build_hud() -> void:
 	hud_resources.custom_minimum_size = Vector2(250, 0)
 	hud_resources.add_theme_font_size_override("normal_font_size", 18)
 	panel.add_child(hud_resources)
+	var room := StyleBoxEmpty.new()
+	room.set_content_margin_all(12.0)
+	panel.add_theme_stylebox_override("panel", room)
+	panel.draw.connect(func(): UiSkin.panel(panel, Rect2(Vector2.ZERO, panel.size), players[HUMAN].race, players[HUMAN].color))
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 10)
 
 	help_label = Label.new()
@@ -4737,6 +4742,12 @@ func _build_hud() -> void:
 	minimap.offset_top = -MINIMAP_SIZE - 12
 	minimap.offset_right = MINIMAP_SIZE + 12
 	minimap.offset_bottom = -12
+	var map_frame := Control.new()  # (its own node: the map is drawn unsmoothed, its frame isn't)
+	map_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	map_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	map_frame.draw.connect(func(): UiSkin.frame(map_frame, Rect2(Vector2.ZERO, map_frame.size).grow(4.0), players[HUMAN].race, players[HUMAN].color))
+	minimap.add_child(map_frame)
 
 	hud_timer = Label.new()
 	hud_timer.add_theme_font_size_override("font_size", 18)
@@ -4745,8 +4756,8 @@ func _build_hud() -> void:
 	layer.add_child(hud_timer)
 	hud_timer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hud_timer.offset_left = 14
-	hud_timer.offset_top = -MINIMAP_SIZE - 44  # just above the minimap
-	hud_timer.offset_bottom = -MINIMAP_SIZE - 16
+	hud_timer.offset_top = -MINIMAP_SIZE - 54  # just above the minimap
+	hud_timer.offset_bottom = -MINIMAP_SIZE - 26
 
 	console_log = Label.new()
 	console_log.add_theme_font_size_override("font_size", 14)

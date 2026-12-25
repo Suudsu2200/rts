@@ -12,6 +12,7 @@ const Building = preload("res://building.gd")
 const Unit = preload("res://unit.gd")
 const UnitTypes = preload("res://unit_types.gd")
 const CommandCard = preload("res://command_card.gd")
+const UiSkin = preload("res://ui_skin.gd")
 
 const ICON := 40.0
 const ICON_GAP := 4.0
@@ -33,6 +34,10 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+func _me():
+	return game.players[game.HUMAN]
+
+
 static func health_color(frac: float) -> Color:
 	return Color.from_hsv(clampf(frac, 0.0, 1.0) * 0.33, 0.85, 0.95)  # red -> yellow -> green
 
@@ -42,8 +47,7 @@ func _draw() -> void:
 	_queue_rects.clear()
 	_building_rects.clear()
 	var r := Rect2(Vector2.ZERO, size)
-	draw_rect(r, Color(0.06, 0.08, 0.07, 0.88))
-	draw_rect(r, Color(0.45, 0.5, 0.42), false, 2.0)
+	UiSkin.panel(self, r, _me().race, _me().color)
 
 	var units: Array = game.selection.filter(func(u): return is_instance_valid(u) and not u.dead)
 	if units.size() == 1:
@@ -70,9 +74,10 @@ func _draw_unit_grid(units: Array) -> void:
 		var rect := Rect2(pos, Vector2(ICON, ICON))
 		_icon_rects.append([rect, u])
 		var hc := health_color(u.hp / u.max_hp)
-		draw_rect(rect, hc.darkened(0.7))
-		draw_rect(rect, hc, false, 2.0)
-		UnitTypes.draw_body(self, u.type_id, rect.get_center(), ICON * 0.3, u._facing, hc)
+		UiSkin.slot(self, rect, _me().race, _me().color)
+		draw_rect(rect.grow(-3.0), Color(hc, 0.22))
+		CommandCard.picture(self, "train_" + u.type_id, rect, u.color)
+		_draw_health_bar(Rect2(rect.position + Vector2(3.0, ICON - 6.0), Vector2(ICON - 6.0, 4.0)), u.hp / u.max_hp)
 
 
 func _draw_building_grid(list: Array) -> void:
@@ -87,8 +92,8 @@ func _draw_building_grid(list: Array) -> void:
 		var rect := Rect2(pos, Vector2(s, s))
 		_building_rects.append([rect, b])
 		var hc := health_color(b.hp / b.max_hp)
-		draw_rect(rect, hc.darkened(0.75))
-		draw_rect(rect, hc, false, 2.0)
+		UiSkin.slot(self, rect, _me().race, _me().color)
+		draw_rect(rect.grow(-4.0), Color(hc, 0.2))
 		# The building itself, then its queue: a block per item along the top (the front one
 		# filling as it trains), and a progress bar along the bottom.
 		Building.draw_portrait(self, b.sprite_name(), rect.grow(-4), b.color)
@@ -113,7 +118,7 @@ func _draw_single_unit(u) -> void:
 	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
 	_draw_portrait_frame(p, u.color)
 	var fit: float = UnitTypes.get_type(u.type_id).get("portrait_scale", 1.0)  # wide ones (wings) shrink to fit
-	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3 * fit, u._facing, u.color, 0.0, "", 0.0, u.variant)
+	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3 * fit, UiSkin.LOOK, u.color, 0.0, "", 0.0, u.variant)
 	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), u.hp / u.max_hp)
 
 	var x := p.end.x + 18
@@ -164,7 +169,7 @@ func _draw_single_unit(u) -> void:
 func _draw_building(b) -> void:
 	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
 	_draw_portrait_frame(p, b.color)
-	CommandCard.draw_icon(self, "build_" + b.type_id, p.get_center(), PORTRAIT * 0.28, 1.0)
+	Building.draw_portrait(self, b.sprite_name(), p.grow(-7.0), b.color)
 	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), b.hp / b.max_hp)
 
 	var x := p.end.x + 18
@@ -209,12 +214,8 @@ func _draw_building(b) -> void:
 		var s := 44.0 if i == 0 else 32.0
 		var rect := Rect2(Vector2(qx, qy + (0.0 if i == 0 else 12.0)), Vector2(s, s))
 		_queue_rects.append([rect, i])
-		draw_rect(rect, Color(0.13, 0.2, 0.14))
-		draw_rect(rect, Color(0.45, 0.5, 0.42), false, 1.5)
-		if UnitTypes.is_upgrade(b.queue[i]):
-			CommandCard.draw_icon(self, "research_" + b.queue[i], rect.get_center(), s * 0.28, 1.0)
-		else:
-			UnitTypes.draw_body(self, b.queue[i], rect.get_center(), s * 0.28, Vector2.RIGHT, b.color)
+		UiSkin.slot(self, rect, _me().race, _me().color)
+		CommandCard.picture(self, ("research_" if UnitTypes.is_upgrade(b.queue[i]) else "train_") + b.queue[i], rect, b.color)
 		qx += s + 6.0
 	var t: float = UnitTypes.item(b.queue[0]).time
 	_draw_progress(Rect2(x, qy + 50, 44, 6), b.train_progress / t, Color(0.6, 0.85, 1.0))
@@ -223,9 +224,9 @@ func _draw_building(b) -> void:
 
 
 func _draw_portrait_frame(r: Rect2, team: Color) -> void:
-	draw_rect(r, Color(0.13, 0.2, 0.14))
-	draw_circle(r.get_center(), r.size.x * 0.45, Color(team, 0.12))
-	draw_rect(r, team.darkened(0.2), false, 2.0)
+	UiSkin.slot(self, r, _me().race, _me().color)
+	for i in 4:  # a soft light behind it, in its owner's colour
+		draw_circle(r.get_center(), r.size.x * 0.42 * (1.0 - 0.22 * i), Color(team, 0.05))
 
 
 func _draw_health_bar(r: Rect2, frac: float) -> void:
