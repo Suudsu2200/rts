@@ -148,8 +148,6 @@ func tick(delta: float) -> void:
 		if _heard():
 			if u.type_id == "swordsman":
 				u.game.sfx.play("blade_swing", u.position, 0.8 if blows % 3 == 2 else 1.0)
-			elif u.type_id == "archer":
-				u.game.sfx.play("bow_draw", u.position)
 			elif u.type_id == "souldrinker" and u._moved:
 				u.game.sfx.play("claw_leap", u.position)
 
