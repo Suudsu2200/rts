@@ -17,6 +17,7 @@ const TreefolkFx = preload("res://treefolk_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
+const RuinFx = preload("res://ruin_fx.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const FeatsFx = preload("res://feats_fx.gd")
@@ -929,9 +930,7 @@ func on_building_destroyed(b, killer_id: int) -> void:
 			p.supply_used -= UnitTypes.train_supply(id)
 	_update_supply()
 	if b.player_id == HUMAN or is_visible_at(b.position):
-		_add_effect("explosion", b.position, b.color, 0.8)
-		_add_debris(b.position, b.color, b.half * 0.6)
-		sfx.play("collapse", b.position)
+		RuinFx.fall(b)
 	if killer_id >= 0:
 		players[killer_id].kills += 1
 	if not buildings.any(func(o): return o.player_id == p.id):

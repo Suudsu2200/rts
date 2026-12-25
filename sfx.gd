@@ -23,6 +23,9 @@ const SOUNDS := {
 	"clank": [4, -14.0, 1200.0, 1.08],      # worker strikes a foe
 	"heal": [3, -13.0, 1400.0, 1.02],       # cleric's blessing
 	"death": [6, -9.0, 1600.0, 1.08],       # a soldier falls
+	"collapse_grove": [3, -6.0, 2600.0, 1.04],  # a Faedrel one: leaves, and wood going down
+	"collapse_pit": [3, -4.0, 2600.0, 1.04],    # an Abyssal one: the ground takes it
+	"building_burns": [3, -11.0, 1800.0, 1.05], # a badly hurt building catches fire
 	"collapse": [3, -2.0, 2600.0, 1.04],    # a building comes down: heard from far off
 	"horn": [2, -9.0, 99999.0, 1.0],        # a unit or building is ready (always heard)
 	"arcane_bolt": [5, -11.0, 1500.0, 1.06],     # a Mage looses an orb

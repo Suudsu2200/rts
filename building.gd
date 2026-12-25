@@ -7,6 +7,7 @@ extends Node2D
 const UnitTypes = preload("res://unit_types.gd")
 const Terrain = preload("res://terrain.gd")
 const BaseLife = preload("res://base_life.gd")
+const RuinFx = preload("res://ruin_fx.gd")
 ## Sprites rendered by art/blender/buildings.py: <type>.png (with its ground pad and shadow),
 ## <type>_team.png (roofs, banners: modulated by the team colour) and <type>_flash.png (white,
 ## for the hit flash), plus construction stages <type>_build0..2 with the same three layers.
@@ -185,7 +186,9 @@ func jolt(by: Vector2) -> void:
 func take_damage(amount: float, attacker_id: int) -> void:
 	if dead:
 		return
+	var before := hp
 	hp -= UnitTypes.hit_damage(amount, armor)
+	RuinFx.hurt(self, before)
 	_hit_flash = 1.0
 	if hp <= 0.0:
 		hp = 0.0
@@ -272,6 +275,8 @@ func _draw() -> void:
 	var top := _draw_sprite(sprite)
 	if _life != null:
 		_life.draw(self, SPRITE_SCALE)
+	if not constructing and hp < max_hp:
+		RuinFx.burn(self, self, hp / max_hp, SPRITE_SCALE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if constructing:
 		_draw_bar(Vector2(0, h + 8), build_progress, WITHER_COLOR if withering else Color(0.95, 0.8, 0.3))
@@ -310,6 +315,15 @@ func sprite_name() -> String:
 	if constructing:
 		return type_id + "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
 	return type_id
+
+
+## [colour, team, flash] of its picture as it is now (ruin_fx.gd breaks it up).
+func sprite_textures() -> Array:
+	var sprite := sprite_name()
+	if not _textures.has(sprite):
+		var base := "res://assets/buildings/" + sprite
+		_textures[sprite] = [load(base + ".png"), load(base + "_team.png"), load(base + "_flash.png")]
+	return _textures[sprite]
 
 
 ## Draws a building sprite fitted inside `rect` on another canvas (the selection panel),

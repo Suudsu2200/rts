@@ -558,6 +558,12 @@ COMBAT = {
     "root": (2, 0.7, [L(["wood:wood_misc_06", "wood:wood_misc_07"], 0, 0.8, 0.5, 1700), L(["mud:mud_14", "mud:mud_10"], 0.12, 0.6, 0.6, 2300), L(rumble(70, 40, 0.12), 0.05, 0.4)]),
     "brood_spit": (4, 0.32, [L(["beast:spit_02", "beast:spit_01", "beast:spit_03", "beast:spit_02"], 0, 0.7, 0.75, 2600, decay=0.14), L(k5("Soft_medium"), 0, 0.5)]),
     "brood_hit": (4, 0.28, [L(["slime:slime_03", "slime:slime_06", "slime:slime_09", "slime:slime_08"], 0, 0.8, 0.9, 3000, decay=0.09), L(k5("Soft_medium"), 0, 0.6, 1.1)]),
+    "collapse_grove": (3, 2.4, [L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0, 0.8, 0.5, 3000), L(["foot:grass_001", "foot:grass_003", "foot:grass_000"], 0.25, 0.8, 0.45, 2800), L(k5("Soft_heavy"), 0.3, 0.6, 0.6, 1500), L(rumble(62, 34, 0.5), 0.3, 0.7),
+                          L(k5("Wood_heavy"), 0.75, 0.7, 0.5, 1900), L(k5("Soft_heavy"), 0.95, 0.9, 0.55, 1500), L(["foot:grass_002", "foot:grass_004", "foot:grass_001"], 0.95, 0.8, 0.45, 2600), L(k5("Wood_heavy"), 1.25, 0.5, 0.6, 1700), L(["foot:grass_003", "foot:grass_000", "foot:grass_002"], 1.5, 0.5, 0.5, 2400),
+                          L(notes([392.0, 493.9, 587.3], 0.2, 0.4, "flute"), 1.6, 0.18, 1.0, 2200)]),
+    "collapse_pit": (3, 2.4, [L(rumble(70, 28, 1.0), 0, 0.9), L(["fall:rock_falling_06", "fall:rock_falling_08", "fall:rock_falling_03"], 0.05, 0.6, 0.55, 2200), L(flame(1.3, 1500), 0.25, 0.8, 0.9, 2200), L(["bang:cannon_01", "bang:cannon_03"], 0.3, 0.45, 0.5, 1200),
+                        L(["fall:rock_falling_07", "fall:rock_falling_09", "fall:rock_falling_06"], 0.7, 0.5, 0.5, 2000), L(indraw(0.8), 0.95, 0.55, 0.6, 1600, 60), L(k5("Soft_heavy"), 1.75, 1.0, 0.5, 1300), L(rumble(58, 30, 0.35), 1.75, 0.9)]),
+    "building_burns": (3, 1.3, [L(flame(1.0, 1900), 0, 0.9, 1.0, 2800), L(k5("Soft_heavy"), 0, 0.5, 0.7, 1500), L(["fall:rock_breaking_01", "fall:rock_breaking_02", "fall:rock_breaking_03"], 0.02, 0.25, 0.7, 2000, decay=0.25)]),
     "collapse": (2, 2.2, [L(synth(S.collapse), 0, 0.7, 1.0, 2500), L(["bang:cannon_01", "bang:cannon_03"], 0, 0.5, 0.6, 1500), L(["fall:rock_falling_06", "fall:rock_falling_08"], 0.1, 0.6, 0.6, 3000), L(["fall:wood_breaking_02", "fall:wood_breaking_04"], 0.05, 0.6, 0.6, 3200), L(["fall:rock_falling_07", "fall:rock_falling_09"], 0.6, 0.45, 0.65, 3000), L(["fall:wood_falling_01", "fall:wood_falling_02"], 0.8, 0.35, 0.7, 3000)]),
 }
 
