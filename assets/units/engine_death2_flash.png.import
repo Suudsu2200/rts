@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/engine_death2_flash.png-2642e9de8ab7c746ac907
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
