@@ -171,10 +171,10 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 					c.draw_circle(at + going * (0.9 + 1.3 * s) + up * 0.4, 1.05, Color(0.3, 0.02, 0.0))
 		"ichor":
 			for i in 3:  # it wobbles as it goes
-				var a := e.t * 21.0 + i * TAU / 3.0
+				var a: float = e.t * 21.0 + i * TAU / 3.0
 				c.draw_circle(at + Vector2(cos(a), sin(a)) * 1.7, 4.0, ICHOR_DARK)
 			for i in 3:
-				var a := e.t * 21.0 + i * TAU / 3.0
+				var a: float = e.t * 21.0 + i * TAU / 3.0
 				c.draw_circle(at + Vector2(cos(a), sin(a)) * 1.7, 3.1, ICHOR)
 			c.draw_circle(at + Vector2(-1.4, -1.8), 1.2, ICHOR.lightened(0.7))
 		"seed":
@@ -198,15 +198,15 @@ static func blaze(c: CanvasItem, at: Vector2, r: float, k: float) -> void:
 		c.draw_circle(Vector2.ZERO, r * (0.35 + 0.75 * out) * (1.0 - 0.24 * i), Color(FLAME, 0.13 * (1.0 - k)))
 	c.draw_circle(Vector2.ZERO, r * 0.6 * (1.0 - k), Color(1.0, 0.95, 0.75, 0.8 * maxf(1.0 - k * 3.0, 0.0)))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for ring in 2:
-		var n := 15 if ring == 0 else 9
+	for row in 2:
+		var n := 15 if row == 0 else 9
 		for i in n:
-			var a := (i + 0.5 * ring) * TAU / n + 0.35 * sin(i * 5.1)
-			var far := r * out * (1.0 if ring == 0 else 0.55) * (0.85 + 0.2 * sin(i * 3.7))
+			var a := (i + 0.5 * row) * TAU / n + 0.35 * sin(i * 5.1)
+			var far := r * out * (1.0 if row == 0 else 0.55) * (0.85 + 0.2 * sin(i * 3.7))
 			var way := Vector2(cos(a), sin(a) * 0.7)
 			var life := clampf(k * (1.0 + 0.25 * sin(i * 2.3)), 0.0, 1.0)
 			var heat := HOT.lerp(FLAME, minf(life * 2.2, 1.0)).lerp(COAL, maxf(life * 2.0 - 1.0, 0.0))
-			var tall := r * (0.42 if ring == 0 else 0.55) * (1.0 - life)
+			var tall := r * (0.42 if row == 0 else 0.55) * (1.0 - life)
 			tear(c, at + way * far, (way * 0.7 + Vector2(0.0, -1.0)) * tall, r * 0.14 * (1.0 - life * 0.7), Color(heat, 0.9 * (1.0 - life * life)))
 	for i in 6:
 		var f := clampf(k * 1.4 - 0.3, 0.0, 1.0)

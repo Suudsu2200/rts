@@ -105,6 +105,8 @@ static func _vine(c: CanvasItem, a: Vector2, mid: Vector2, b: Vector2, wide: flo
 			c.draw_line(pts[k - 1], pts[k], Color(BARK if coat == 0 else GREEN.lerp(BARK, 0.3 * _r(salt, k)), alpha), w + 1.2 if coat == 0 else w)
 			c.draw_circle(pts[k], (w + 1.2 if coat == 0 else w) * 0.5, Color(BARK if coat == 0 else GREEN.lerp(BARK, 0.3 * _r(salt, k)), alpha))
 	for k in range(1, steps):
+		if pts[k].distance_squared_to(pts[k - 1]) < 0.04:
+			continue  # hardly out of the ground yet
 		var way := (pts[k] - pts[k - 1]).normalized()
 		var side := way.orthogonal() * (1.0 if k % 2 == 0 else -1.0)
 		if k % 3 == 0:  # a leaf
