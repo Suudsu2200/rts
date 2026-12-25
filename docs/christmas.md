@@ -46,6 +46,8 @@ The numbers are guesses to start from. The computer players build one Bear for e
 |---|---|
 | **Bug: the game wouldn't have loaded.** One line in the Fae's sparkle (`unit_feel.gd`, from the overnight branch) used a built-in function's name for a variable. Fixed here, on `overnight` and on `try-me` | `203c561` |
 | **Treefolk** in real, pointed leaves; leaf-shaped leaves and softer dust when it slams. **Infernal Engine**: a proper fireball, blast and burning ground, drawn under whoever stands in it | the commit after |
+| **Souldrinker** rakes with one arm and then the other (it still leaps in with both). Same damage and timing | WHEN1 |
+| **Infernal Engine**'s warning: a fixed circle that's exactly what the blast reaches, for the whole flight, and a wide one that closes on it and meets it as the shot lands. (The old one was drawn flattened, half as deep as the real blast) | WHEN1 |
 
 Every unit has now been run through the game's own scripts outside Godot (`tools/stage`), with no script errors. That
 covers walking, attacking and dying, not abilities, terrain, the interface or a whole match.

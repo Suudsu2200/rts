@@ -2318,12 +2318,7 @@ func _draw_fireball(e) -> void:
 	var low := 1.0 - clampf(h / float(e.apex), 0.0, 1.0)  # 0 high up, 1 at the ground
 	var r: float = e.radius
 	if warn_seen:
-		var warn := clampf((k - 0.3) / 0.7, 0.0, 1.0)
-		overlay.draw_set_transform(e.to, 0.0, Vector2(1.0, 0.5))
-		overlay.draw_circle(Vector2.ZERO, r, Color(0.6, 0.05, 0.0, 0.14 * warn))
-		overlay.draw_arc(Vector2.ZERO, r * lerpf(1.7, 1.0, warn), 0.0, TAU, 48, Color(1.0, 0.25, 0.05, 0.2 + 0.6 * warn), 2.0 + warn)
-		overlay.draw_arc(Vector2.ZERO, r * lerpf(0.9, 0.35, warn), 0.0, TAU, 32, Color(1.0, 0.5, 0.1, 0.3 * warn * (0.6 + 0.4 * sin(now * 14.0))), 1.5)
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		HellShot.warning(overlay, e.to, r, k)
 	# Its shadow on the ground.
 	overlay.draw_set_transform(ground, 0.0, Vector2(1.0, 0.5))
 	overlay.draw_circle(Vector2.ZERO, 6.0 + 12.0 * low, Color(0, 0, 0, 0.1 + 0.35 * low))

@@ -267,7 +267,7 @@ const TYPES := {
 		"walk": "souldrinker_walk", "walk_frames": 8, "walk_stride": 1.1,
 		"leap": "souldrinker_leap", "leap_frames": 5,
 		"death": "souldrinker_death", "death_frames": 12,
-		"attack": "souldrinker_attack", "attack_frames": 6, "attack_time": 0.6, "attack_hit": 0.5,
+		"attack": "souldrinker_attack", "attack_frames": 9, "attack2": "souldrinker_attack2", "attack2_frames": 9, "attack_time": 0.6, "attack_hit": 0.5,
 		"attack_sound": "soul_claw",
 		"cost": 125, "time": 26.0, "supply": 2, "key": "S"},
 	## Infernal Engine. ability "anchor": it can only shoot while anchored, and can't move then
