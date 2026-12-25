@@ -13,13 +13,17 @@
   moonwell_*   the moon's light falls on the water and the rings go out; the pool leaps up in a column
   enchanted_*  the great bud stirs, lights chase round the fairy ring; it bursts into flower
   ancient_*    its eyes open and close as it dozes, light in its leaves; it wakes, and shakes its crown
+  barracks_*   two men spar in the yard; the hall doors are flung open
+  tower_*      the orrery turns and rocks go round the tower; a bolt from the orb lands on the sign
+  armory_*     hammer on anvil, the furnace breathing; it roars (an upgrade is finished)
+  bestiary_*   horses toss their heads, fire breathes in the den; the grate goes up on a gout of it
   works_*      the ram is hauled up and dropped on the block; the furnace roars
 
 Where something moves (the smith, the portcullis) the building's own model is rendered again with
 it moved, and what changed is kept. Light is found the same way: the model rendered with nothing
 but its glowing parts, so what a leaf hides stays hidden. Needs what buildings.py needs:
     python art/soft/life.py [hq] [grove] [warren] [nest] [altar] [works] [hollow] [moonwell]
-                              [enchanted] [ancient] [--out dir]
+                              [enchanted] [ancient] [barracks] [tower] [armory] [bestiary] [--out dir]
 """
 import math
 import os
@@ -216,6 +220,173 @@ def castle(B, C, out):
         air = np.concatenate([np.full((s.h, s.w, 3), (0.55, 0.49, 0.4)), dust[..., None]], -1)
         frames.append(over(air, over(light(rays), inside[g])))
     save(frames, "hq_ready", out)
+
+
+# --- The rest of the Human base -------------------------------------------------------------------
+
+FIRE, AMBER, SPELL = (1.0, 0.62, 0.22), (1.0, 0.76, 0.4), (0.72, 0.45, 1.0)
+
+
+def lamplight(s, seed):
+    """Every lit window and flame of a building, each flickering to its own time: call it with t (0..1)."""
+    shine = s.glow()
+    bloom = halo(shine)
+    wild = blur(np.random.default_rng(seed).uniform(-1, 1, (s.h, s.w)), 9.0)
+    wild = wild / np.abs(wild).max() * math.tau * 2
+    return lambda t, power=1.0: bloom * ((0.6 + 0.22 * np.sin(math.tau * 2 * t + wild) + 0.15 * np.sin(math.tau * 5 * t + wild * 1.7)) * power)[..., None]
+
+
+def barracks(B, C, out):
+    s = Set(B, C, B.build_barracks, B.Mats, 11.0, 1.4, (96, 190, 192, 290))
+    print("barracks anchor", s.anchor)
+    lamps = lamplight(s, 3)
+    stack = [s.at(1.37, 1.87, 3.6)]
+    ring_ = s.at(0.0, -1.12, 0.62)
+    n, frames = 40, []
+    for k in range(n):
+        t = k / n
+        layer = s.changed(spar=t)
+        rays = lamps(t)
+        for hit, side in ((0.11, 1), (0.61, -1)):                             # steel on shield: a spark, and grit off the sand
+            since = (t - hit) % 1.0
+            if since < 0.16:
+                q = since / 0.16
+                at = (ring_[0] + 5 * side, ring_[1])
+                rays = rays + tone(s.spot(*at, 5 + 5 * q) * (1 - q) ** 2 * 0.9, (1.0, 0.9, 0.65)) + specks(s, at, q, 9, 60 + side, (0, math.tau), (8, 24), (6, 26), 24, 1.4, (1.0, 0.86, 0.5))
+            q = ((t - hit + 0.04) % 1.0) / 0.3
+            layer = over(puff(s, (ring_[0] - 14 * side, ring_[1] + 15), q, 6, 9 + side, 12, 5, (0.52, 0.42, 0.28), 0.4), layer)
+        frames.append(over(light(rays), over(column(s, stack, t, 58, 0.34, 0.66), layer)))
+    save(frames, "barracks_work", out)
+    door = s.at(0.22, 0.12, 0.45)
+    frames = []
+    for k in range(22):
+        t = k / 21
+        o = ease(0.02, 0.2, t) * 1.06 - 0.06 * ease(0.2, 0.3, t) - ease(0.66, 0.9, t)               # flung open, past and back; pulled to
+        lit = min(max(o, 0), 1)
+        down = np.maximum(s.Y - door[1] - 8, 0)
+        spill = np.exp(-((s.X - door[0]) / (14 + 0.5 * down)) ** 4) * np.clip(down / 3, 0, 1) * np.exp(-down / 30)
+        rays = lamps(t) + tone(spill * 0.7 * lit, AMBER) + tone(s.spot(door[0], door[1], 26, 0.9) * 0.35 * lit, AMBER)
+        layer = s.changed(door=round(lit, 2))
+        layer = over(puff(s, (door[0], door[1] + 18), (t - 0.12) / 0.6, 10, 4, 30, 8, (0.55, 0.49, 0.4), 0.35), layer)
+        frames.append(over(light(rays), layer))
+    save(frames, "barracks_ready", out)
+
+
+def tower(B, C, out):
+    s = Set(B, C, B.build_tower, B.Mats, 14.0, 3.2, (96, 215, 192, 315))
+    print("tower anchor", s.anchor)
+    shine = s.glow()
+    bloom = halo(shine)
+    violet = (shine[..., 2] > shine[..., 1] * 1.25)[..., None]
+    warm = blur(shine * ~violet, 4.0) * 1.2
+    orb, sign = s.at(0.0, 0.9, 5.9), s.at(0.1, -1.62, 0.08)
+    q = np.random.default_rng(5)
+    motes = [(q.uniform(), q.uniform(0, math.tau), q.uniform(0.7, 1.15), q.uniform(1.4, 2.2)) for _ in range(14)]
+    n, frames = 48, []
+    for k in range(n):
+        t = k / n
+        pulse = 0.5 + 0.5 * math.sin(math.tau * 2 * t)
+        rays = bloom * (0.4 + 0.5 * pulse) + warm * 0.4 + tone(s.spot(*orb, 21) * (0.3 + 0.22 * pulse), SPELL)
+        d = np.arctan2((s.Y - sign[1]) / SIN, s.X - sign[0])                  # light running round the sign on the floor
+        rim = np.exp(-((np.hypot(s.X - sign[0], (s.Y - sign[1]) / SIN) - 26) / 5.5) ** 2)
+        rays = rays + tone(rim * np.clip(np.cos(d - math.tau * t), 0, 1) ** 5 * 0.75, SPELL)
+        for ph, a, wide, size in motes:                                       # and drawn up from it to the orb
+            p = (t * 2 + ph) % 1.0
+            x = sign[0] + (orb[0] - sign[0]) * p + (24 + 22 * math.sin(p * math.pi)) * wide * math.cos(a + p * 7)
+            y = sign[1] + (orb[1] - sign[1]) * p + 9 * math.sin(a + p * 7)
+            rays = rays + tone((s.spot(x, y, size) + 0.28 * s.spot(x, y, size * 3.2)) * math.sin(p * math.pi) ** 0.7 * (1.0 if math.sin(a + p * 7) > -0.2 else 0.25), (0.8, 0.62, 1.0))
+        frames.append(over(light(np.clip(rays, 0, None)), s.changed(spin=t)))
+    save(frames, "tower_work", out)
+    frames = []
+    for k in range(22):
+        t = k / 21
+        charge = ease(0.0, 0.24, t) * (1 - ease(0.3, 0.44, t))                # gathered up in the orb, thrown down on the sign
+        strike = math.exp(-((t - 0.3) / 0.09) ** 2)
+        tail = np.exp(-max(t - 0.3, 0) * 5.5) * (t > 0.24)
+        rays = bloom * (0.5 + 1.3 * charge + strike) + tone(s.spot(*orb, 12 + 20 * charge) * charge, SPELL)
+        beam = np.exp(-((s.X - (orb[0] + (sign[0] - orb[0]) * (s.Y - orb[1]) / (sign[1] - orb[1]))) / (3.5 + 5 * strike)) ** 2) * (s.Y > orb[1]) * (s.Y < sign[1] + 6)
+        rays = rays + tone(beam * strike * 0.9, (0.86, 0.72, 1.0))
+        rim = ring(s, sign, 27, 2.4)
+        rays = rays + tone(rim * tail, (0.85, 0.66, 1.0)) + tone(s.spot(*sign, 30, SIN) * 0.75 * tail, SPELL)
+        up = np.maximum(sign[1] - s.Y, 0)                                     # a wall of light standing on it
+        wall = np.clip(1 - (np.abs(s.X - sign[0]) / 27) ** 6, 0, 1) * np.exp(-up / (8 + 34 * tail)) * (s.Y < sign[1] + 12) * (0.45 + 0.55 * np.sin(s.X / 2.6 + t * 26) ** 2)
+        rays = rays + tone(wall * tail * 0.7, (0.78, 0.55, 1.0))
+        since = max((t - 0.3) / 0.7, 0)
+        rays = rays + tone(ring(s, sign, 27 + 52 * (1 - (1 - since) ** 2), 1.7) * (1 - since) ** 1.6 * 0.6 * (since > 0), SPELL) + specks(s, sign, since, 26, 8, (0, math.tau), (12, 60), (22, 84), 60, 1.7, (0.84, 0.66, 1.0))
+        frames.append(light(np.clip(rays, 0, None)))
+    save(frames, "tower_ready", out)
+
+
+def armory(B, C, out):
+    s = Set(B, C, B.build_armory, B.Mats, 11.5, 1.8, (96, 205, 192, 305))
+    print("armory anchor", s.anchor)
+    lamps = lamplight(s, 7)
+    ax, ay, big = B.ANVIL
+    iron, mouth, stack = s.at(ax - 0.05 * big, ay - 0.02 * big, 0.38 * big), s.at(-0.12, 0.28, 0.6), [s.at(-0.12, 1.14, 4.1)]
+    n, frames, memo = 32, [], {}
+    for k in range(n):
+        t = k / n
+        beat = (t * 2) % 1.0
+        up = round(swing(beat), 2)
+        if up not in memo:
+            memo[up] = s.changed(swing=up)
+        blast = 0.5 + 0.5 * math.sin(math.tau * t - 0.8)                      # the bellows: the fire breathes
+        down = np.maximum(s.Y - mouth[1], 0)
+        rays = lamps(t) + tone(s.spot(*mouth, 20 + 6 * blast, 0.9) * (0.25 + 0.4 * blast), FIRE)
+        rays = rays + tone(np.exp(-((s.X - mouth[0]) / (18 + 0.6 * down)) ** 4) * np.clip(down / 6, 0, 1) * np.exp(-down / 34) * (0.18 + 0.2 * blast), FIRE)
+        hit = math.exp(-beat * 11)
+        rays = rays + tone(s.spot(*iron, 26, 0.8) * 0.4 * hit + s.spot(*iron, 6) * hit, (1.0, 0.86, 0.55)) + specks(s, iron, beat / 0.55, 18, 20 + int(t * 2), (0, math.tau), (14, 46), (12, 50), 62, 1.6, (1.0, 0.72, 0.3))
+        frames.append(over(light(rays), over(column(s, stack, t, 64, 0.42, 0.3), memo[up])))
+    save(frames, "armory_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        roar = math.sin(min(t / 0.5, 1) * math.pi) ** 0.7
+        rays = lamps(t, 1 + 0.6 * roar) + tone(s.spot(*mouth, 30 + 18 * roar, 0.9) * 0.8 * roar, FIRE) + specks(s, mouth, t, 30, 8, (0.2, 2.9), (14, 72), (14, 66), 78, 1.8, (1.0, 0.7, 0.3))
+        rays = rays + specks(s, stack[0], t, 16, 9, (0, math.tau), (4, 24), (40, 80), 50, 1.6, (1.0, 0.6, 0.25))
+        frames.append(light(rays))
+    save(frames, "armory_ready", out)
+
+
+def bestiary(B, C, out):
+    s = Set(B, C, B.build_bestiary, B.Mats, 15.0, 1.6, (142, 205, 284, 350))
+    print("bestiary anchor", s.anchor)
+    lamps = lamplight(s, 9)
+    den, vent, clutch = s.at(2.02, 0.42, 0.45), s.at(2.02, 1.77, 2.8), s.at(1.62, -1.9, 0.12)
+    n, frames = 40, []
+
+    def dip(t, a, w):
+        q = ((t - a) % 1.0) / w
+        return math.sin(math.pi * q) ** 2 * (1 + 0.25 * math.sin(q * 19)) if q < 1 else 0.0
+    for k in range(n):
+        t = k / n
+        breath = 0.5 - 0.5 * math.cos(math.tau * t)
+        nod = (round(dip(t, 0.05, 0.4), 2), round(-0.6 * dip(t, 0.35, 0.25) + dip(t, 0.62, 0.34), 2), round(0.8 * dip(t, 0.2, 0.3), 2))    # each to its own time; one throws its head
+        layer = s.changed(nod=nod, breath=round(breath, 2))
+        rays = lamps(t) + tone(s.spot(den[0], den[1], 24, 0.85) * (0.15 + 0.55 * breath), FIRE) + tone(s.spot(*vent, 15, 0.8) * (0.2 + 0.4 * breath), FIRE)
+        rays = rays + tone(s.spot(*clutch, 24, 0.75) * (0.26 + 0.1 * math.sin(math.tau * 3 * t)), FIRE)
+        for j in range(7):                                                    # embers off the clutch and out of the vent
+            for at, high in ((clutch, 46), (vent, 58)):
+                p = (t + j / 7) % 1.0
+                x = at[0] + 13 * math.sin(j * 2.4) * (0.4 + p) + 3 * math.sin(p * 9 + j)
+                rays = rays + tone(s.spot(x, at[1] - high * p, 1.5) * math.sin(p * math.pi) ** 0.7, (1.0, 0.7, 0.3))
+        frames.append(over(light(rays), over(column(s, [vent], t, 60, 0.34, 0.28), layer)))
+    save(frames, "bestiary_work", out)
+    frames, memo = [], {}
+    for k in range(22):
+        t = k / 21
+        g = round(ease(0.04, 0.24, t) - ease(0.72, 0.84, t) ** 2, 2)          # heaved up; let drop
+        if g not in memo:
+            memo[g] = s.changed(gate=g, breath=1.0 if 0 < g else 0.0, nod=(-0.5 * g, -0.7 * g, -0.6 * g))
+        roar = math.exp(-((t - 0.3) / 0.13) ** 2)
+        down = np.maximum(s.Y - den[1], 0)
+        jet = np.exp(-((s.X - den[0] + 4 * np.sin(down / 8 - t * 25)) / (12 + 0.4 * down)) ** 2) * np.clip(down / 5, 0, 1) * np.exp(-(down / (14 + 46 * roar)) ** 3)
+        rays = lamps(t) + tone(jet * roar, (1.0, 0.45, 0.1)) + tone(np.clip(jet - 0.35, 0, 1) * 1.5 * roar, (1.0, 0.86, 0.45)) + tone(s.spot(den[0], den[1], 34, 0.85) * 0.5 * (0.4 * g + roar), FIRE)
+        rays = rays + specks(s, den, (t - 0.2) / 0.8, 24, 5, (0.2, 2.9), (20, 82), (12, 54), 84, 1.8, (1.0, 0.68, 0.28))
+        layer = memo[g]
+        layer = over(puff(s, (den[0], den[1] + 16), (t - 0.82) / 0.18, 8, 3, 22, 7, (0.5, 0.44, 0.36), 0.5), layer)
+        frames.append(over(light(rays), layer))
+    save(frames, "bestiary_ready", out)
 
 
 # --- The Heartgrove -------------------------------------------------------------------------------
@@ -817,7 +988,8 @@ if __name__ == "__main__":
     if not args or "grove" in args:
         grove(B, C, out)
     for name, make in (("warren", warren), ("nest", nest), ("altar", altar), ("works", works),
-                       ("hollow", hollow), ("moonwell", moonwell), ("enchanted", enchanted), ("ancient", ancient)):
+                       ("hollow", hollow), ("moonwell", moonwell), ("enchanted", enchanted), ("ancient", ancient),
+                       ("barracks", barracks), ("tower", tower), ("armory", armory), ("bestiary", bestiary)):
         if not args or name in args:
             make(B, C, out)
     print("DONE")

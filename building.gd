@@ -242,6 +242,8 @@ func _physics_process(delta: float) -> void:
 				train_progress = 0.0
 				if UnitTypes.is_upgrade(id):
 					game.on_research_done(self, id)
+					if _life != null and type_id == "armory":
+						_life.born(self)
 				else:
 					game.on_unit_trained(self, id)
 					if _life != null:

@@ -227,6 +227,19 @@ class Mats:
         self.skin = C.material("skin", (0.62, 0.38, 0.26), rough=0.6)
         self.gateway = C.material("gateway", (0.03, 0.026, 0.024), rough=1.0)
         self.candle = C.material("candlelight", (1.0, 0.6, 0.2), emit=1.6)
+        self.shake = bricks("shake", (0.17, 0.1, 0.055), (0.11, 0.062, 0.034), (0.03, 0.018, 0.01), 0.17, 0.1, axes="x,z", mortar_size=0.014, bump=0.8, weather=0.35)
+        self.shake_y = bricks("shake_y", (0.17, 0.1, 0.055), (0.11, 0.062, 0.034), (0.03, 0.018, 0.01), 0.17, 0.1, axes="y,z", mortar_size=0.014, bump=0.8, weather=0.35)
+        self.thatch = rough_surface("thatch", (0.2, 0.13, 0.045), (0.46, 0.33, 0.13), scale=26.0, bump=0.9)
+        self.copper = rough_surface("copper", (0.07, 0.24, 0.19), (0.17, 0.43, 0.34), scale=5.0, bump=0.25)
+        self.copper_rib = C.material("copper_rib", (0.05, 0.16, 0.13), rough=0.6)
+        self.redbrick = bricks("redbrick", (0.27, 0.1, 0.06), (0.18, 0.065, 0.042), (0.12, 0.1, 0.085), 0.24, 0.11, mortar_size=0.012, bump=0.5, weather=0.3)
+        self.turf = rough_surface("turf", (0.022, 0.05, 0.012), (0.075, 0.13, 0.035), scale=6.0, bump=0.6)
+        self.sand = rough_surface("sand", (0.24, 0.17, 0.09), (0.4, 0.3, 0.17), scale=7.0, bump=0.4)
+        self.soot = C.material("soot", (0.02, 0.018, 0.017), rough=0.95)
+        self.hide = C.material("horsehide", (0.2, 0.09, 0.04), rough=0.7)
+        self.mane = C.material("horsemane", (0.03, 0.018, 0.012), rough=0.85)
+        self.scale_ = C.material("saurian", (0.42, 0.07, 0.03), rough=0.5)
+        self.brass = C.material("brass", (0.85, 0.55, 0.2), metal=1.0, rough=0.35)
         self.leaves = rough_surface("leaves", (0.02, 0.05, 0.012), (0.07, 0.16, 0.035), scale=9.0, bump=1.2)
         self.leaves_light = rough_surface("leaves_light", (0.04, 0.09, 0.02), (0.12, 0.23, 0.05), scale=9.0, bump=1.2)
 
@@ -284,6 +297,223 @@ def gable_roof(b, m, center, length, depth, rise, overhang=0.2, thick=0.12, gabl
               bevel=0.02, rot=(s * -a, 0, 0))
     b.rod(m.timber, (cx - length / 2 - overhang - 0.02, cy, z0 + rise + thick * 0.9),
           (cx + length / 2 + overhang + 0.02, cy, z0 + rise + thick * 0.9), thick * 0.7, verts=8)
+
+
+def courses(b, mat, center, length, depth, rise, axis="x", over=0.18, rows=7, gable=None, ridge=None, trim=None, finial=None):
+    """A pitched roof laid in lapped courses, so each row of tiles casts its own shadow. The ridge runs
+    along `axis`; gable fills the ends, ridge caps the top, trim edges the ends."""
+    cx, cy, z0 = center
+    ax = Vector((1, 0, 0)) if axis == "x" else Vector((0, 1, 0))
+    out = Vector((0, 1, 0)) if axis == "x" else Vector((1, 0, 0))
+    c = Vector((cx, cy, 0))
+    if gable is not None:
+        prism(b, gable, (cx, cy, z0), length - 0.03, depth - 0.03, rise, axis)
+    half = depth / 2
+    a = math.atan2(rise, half)
+    reach = half + over * math.cos(a)
+    step = reach / rows / math.cos(a)
+    for s in (-1, 1):
+        for q in range(rows):
+            d = reach * (1 - (q + 0.5) / rows)
+            at = c + out * (s * d) + Vector((0, 0, z0 + rise * (1 - d / half) + 0.045))
+            tilt = a - 0.1
+            dims = (length + 2 * over + (0.03 if q % 2 else 0.0), step * 1.3, 0.06) if axis == "x" else (step * 1.3, length + 2 * over + (0.03 if q % 2 else 0.0), 0.06)
+            b.box(mat, at, dims, bevel=0.012, rot=(-s * tilt, 0, 0) if axis == "x" else (0, s * tilt, 0))
+        if trim is not None:                                                 # bargeboards
+            for e in (-1, 1):
+                end = c + ax * (e * (length / 2 + over + 0.02))
+                b.rod(trim, end + out * (s * reach) + Vector((0, 0, z0 + rise * (1 - reach / half) + 0.03)), end + Vector((0, 0, z0 + rise + 0.07)), 0.05, verts=8)
+    top = z0 + rise + 0.08
+    if ridge is not None:
+        n = max(3, round((length + 2 * over) / 0.24))
+        for q in range(n):
+            f = (q + 0.5) / n - 0.5
+            p = c + ax * (f * (length + 2 * over)) + Vector((0, 0, top))
+            b.rod(ridge, p - ax * 0.125, p + ax * 0.115, 0.075 if q % 2 else 0.066, verts=10)
+    if finial is not None:
+        for e in (-1, 1):
+            p = c + ax * (e * (length / 2 + over)) + Vector((0, 0, top))
+            b.cone(finial, p, p + Vector((0, 0, 0.3)), 0.045, verts=8)
+            b.blob(finial, p + Vector((0, 0, 0.12)), (0.06, 0.06, 0.06))
+
+
+def thatched(b, m, center, length, depth, rise, over=0.22):
+    """A deep roof of thatch along x, ragged at the eaves, tied down along the ridge."""
+    cx, cy, z0 = center
+    prism(b, m.planks, (cx, cy, z0), length - 0.05, depth - 0.05, rise)
+    half = depth / 2
+    a = math.atan2(rise, half)
+    rng = random.Random(int(cx * 10) + 5)
+    for s in (-1, 1):
+        for q in range(5):
+            d = (half + over) * (1 - (q + 0.5) / 5)
+            b.box(m.thatch, (cx, cy + s * d, z0 + rise * (1 - d / half) + 0.09), (length + 2 * over, (half + over) / 5 / math.cos(a) * 1.35, 0.17), bevel=0.06, rot=(-s * (a - 0.12), 0, 0))
+        n = round((length + 2 * over) / 0.11)
+        for q in range(n):                                                   # the eaves, straw by straw
+            x = cx - length / 2 - over + (length + 2 * over) * (q + 0.5) / n
+            d = half + over
+            p = Vector((x, cy + s * d * 0.97, z0 + rise * (1 - d / half) + 0.08))
+            b.cone(m.thatch, p, p + Vector((rng.uniform(-0.04, 0.04), s * 0.1, -rng.uniform(0.12, 0.2))), 0.06, verts=6)
+    b.rod(m.thatch, (cx - length / 2 - over, cy, z0 + rise + 0.12), (cx + length / 2 + over, cy, z0 + rise + 0.12), 0.14, verts=12)
+    for q in range(round(length / 0.35)):
+        x = cx - length / 2 + 0.17 + q * 0.35
+        for s in (-1, 1):
+            b.rod(m.wood, (x, cy, z0 + rise + 0.27), (x + 0.17 * s, cy + 0.28 * s, z0 + rise + 0.1), 0.018, verts=5)
+
+
+def quoins(b, mat, x, y, z0, z1, w=0.2):
+    """Dressed stones up a corner, long and short."""
+    n = max(2, round((z1 - z0) / 0.19))
+    for k in range(n):
+        d = (w * 1.35, w * 0.8) if k % 2 else (w * 0.8, w * 1.35)
+        b.box(mat, (x, y, z0 + (k + 0.5) * (z1 - z0) / n), (*d, (z1 - z0) / n * 0.93), bevel=0.015)
+
+
+def half_timber(b, m, x0, x1, y, z0, z1, bays):
+    """A plastered storey's oak frame, braced corner to corner, on a wall facing us."""
+    timber_frame(b, m, x0, x1, y, z0, z1, [x0 + (x1 - x0) * k / bays for k in range(bays + 1)])
+    for k in range(bays):
+        u, v = x0 + (x1 - x0) * k / bays, x0 + (x1 - x0) * (k + 1) / bays
+        if k % 2 == 0:
+            u, v = v, u
+        b.rod(m.timber, (u, y, z0 + 0.08), ((u + v) / 2, y, z1 - 0.08), 0.034, verts=6)
+
+
+def dormer(b, m, x, y, z, w=0.55, tiles=None):
+    """A window standing up out of a roof, with a little roof of its own."""
+    b.box(m.plaster, (x, y + 0.25, z), (w, 0.6, 0.52), bevel=0.01)
+    b.box(m.timber, (x, y - 0.06, z - 0.24), (w + 0.08, 0.06, 0.06), bevel=0.01)
+    for e in (-1, 1):
+        b.box(m.timber, (x + e * w / 2, y - 0.05, z), (0.07, 0.06, 0.52), bevel=0.01)
+    lit_window(b, m, x, y - 0.07, z - 0.02, w=0.17, h=0.24)
+    courses(b, tiles or m.roof_y, (x, y + 0.22, z + 0.26), 0.62, w + 0.02, 0.3, axis="y", over=0.09, rows=3, gable=m.plaster, ridge=m.timber)
+
+
+def chimney(b, m, x, y, z0, z1, w=0.36, mat=None):
+    b.box(mat or m.redbrick, (x, y, (z0 + z1) / 2), (w, w, z1 - z0), bevel=0.02)
+    b.box(m.dark_stone, (x, y, z1), (w + 0.12, w + 0.12, 0.1), bevel=0.02)
+    for e in (-1, 1):
+        b.rod(m.redbrick, (x + e * w * 0.22, y, z1), (x + e * w * 0.22, y, z1 + 0.2), w * 0.17, verts=10)
+        b.rod(m.soot, (x + e * w * 0.22, y, z1 + 0.19), (x + e * w * 0.22, y, z1 + 0.21), w * 0.12, verts=10)
+
+
+def tuft(b, m, x, y, seed=0, size=0.16):
+    rng = random.Random(seed)
+    for q in range(6):
+        a = q * 1.05 + rng.uniform(-0.3, 0.3)
+        b.cone(m.leaves_light if q % 2 else m.leaves, (x, y, 0.03), (x + size * 0.7 * math.cos(a), y + size * 0.6 * math.sin(a), size * rng.uniform(0.8, 1.4)), 0.035, verts=5)
+
+
+def yard(b, m, W, D, seed, clear, tufts=26, stones=16):
+    """What gathers round a working building: grass at the edges, pebbles, a few flowers."""
+    rng = random.Random(seed)
+    n = 0
+    for k in range(500):
+        x, y = rng.uniform(-0.47, 0.47) * W, rng.uniform(-0.47, 0.47) * D
+        if clear(x, y):
+            continue
+        edge = max(abs(x) / (0.47 * W), abs(y) / (0.47 * D))
+        if n < tufts:
+            if edge > 0.62:
+                tuft(b, m, x, y, seed + k, rng.uniform(0.12, 0.22))
+                if n % 5 == 0:
+                    b.blob(m.white if n % 2 else m.gold, (x + 0.05, y - 0.04, 0.17), (0.035, 0.035, 0.028))
+                n += 1
+        elif n < tufts + stones:
+            q = rng.uniform(0.04, 0.1)
+            b.blob(m.rock, (x, y, 0.05), (q, q * 0.8, q * 0.6), rot=(0, 0, k))
+            n += 1
+        else:
+            break
+
+
+def standard(b, m, x, y, h=2.6, w=0.5, long=1.15, tilt=0.0):
+    """A war banner on a tall pole: a crossbar, a long swallow-tailed cloth in the team colour."""
+    top = Vector((x + tilt * h, y, h))
+    b.rod(m.wood, (x, y, 0), top, 0.04, verts=8)
+    b.cone(m.gold, top, top + Vector((0, 0, 0.26)), 0.055, verts=8)
+    b.rod(m.wood, top + Vector((-w / 2 - 0.06, -0.05, -0.12)), top + Vector((w / 2 + 0.06, -0.05, -0.12)), 0.026, verts=8)
+    for q in range(5):                                                       # it hangs in folds
+        z = h - 0.14 - long * (q + 0.5) / 5
+        b.box(m.banner, (top.x, y - 0.07 - 0.035 * math.sin(q * 1.7), z), (w * (1 - 0.03 * q), 0.035, long / 5 * 1.08), bevel=0.01, rot=(0.16 * math.cos(q * 1.7), 0, 0))
+    for e in (-1, 1):
+        b.cone(m.banner, (top.x + e * w * 0.24, y - 0.08, h - 0.12 - long), (top.x + e * w * 0.36, y - 0.09, h - 0.12 - long - 0.28), w * 0.23, verts=4)
+    b.blob(m.gold, (top.x, y - 0.125, h - 0.12 - long * 0.42), (w * 0.2, 0.025, w * 0.2))
+
+
+def soldier(b, m, x, y, look, k, strike=0.0, guard=0.0, lean=0.0, mat=None):
+    """One of the garrison, about a unit high when k is 1. look is the way he faces; strike 0 has the sword
+    back over his shoulder, 1 has it home; guard brings the shield up."""
+    c, s = math.cos(look), math.sin(look)
+
+    def on(f, l, z):                                                         # ahead, to his left, up
+        return Vector((x + (f * c - l * s) * k, y + (f * s + l * c) * k, z * k))
+    cloth = mat or m.banner
+    for e in (-1, 1):
+        step = 0.1 * e
+        b.rod(m.timber, on(step, 0.075 * e, 0.03), on(0.0, 0.065 * e, 0.42), 0.055 * k, verts=9)
+        b.blob(m.timber, on(step + 0.05, 0.075 * e, 0.035), (0.085 * k, 0.06 * k, 0.045 * k), rot=(0, 0, look))
+    b.cone(cloth, on(0, 0, 0.3), on(lean, 0, 0.74), 0.17 * k, verts=14, radius2=0.135 * k, smooth=True)
+    b.blob(m.steel, on(lean, 0, 0.74), (0.13 * k, 0.17 * k, 0.09 * k), rot=(0, 0, look))
+    b.blob(m.skin, on(lean * 1.35 + 0.015, 0, 0.92), (0.085 * k,) * 3)
+    b.blob(m.steel, on(lean * 1.35 - 0.005, 0, 0.965), (0.1 * k, 0.1 * k, 0.085 * k))
+    b.blob(cloth, on(lean * 1.35 - 0.05, 0, 1.06), (0.09 * k, 0.03 * k, 0.045 * k), rot=(0, 0, look))
+    # The shield, on his left arm.
+    sh = on(lean + 0.17 + 0.09 * guard, 0.17 - 0.1 * guard, 0.6 + 0.14 * guard)
+    b.rod(m.timber, on(lean, 0.16, 0.73), sh, 0.04 * k, verts=8)
+    d = Vector((c, s, 0.12)).normalized()
+    b.rod(cloth, sh, sh + d * 0.045 * k, 0.17 * k, verts=18)
+    b.blob(m.steel, sh + d * 0.05 * k, (0.05 * k,) * 3)
+    # The sword arm.
+    q = strike
+    hand = on(lean - 0.12 + 0.42 * q, -0.2 + 0.14 * q, 1.0 - 0.36 * q)
+    b.rod(m.steel, on(lean, -0.17, 0.74), hand, 0.042 * k, verts=8)
+    b.blob(m.skin, hand, (0.045 * k,) * 3)
+    f, z = -0.75 + 1.65 * q, 0.75 - 0.95 * q * q
+    blade = Vector((f * c - 0.25 * q * -s, f * s + 0.25 * q * c, z)).normalized()
+    b.rod(m.steel, hand, hand + blade * 0.5 * k, 0.02 * k, verts=6)
+    b.rod(m.gold, hand + blade * 0.05 * k - Vector((-s, c, 0)) * 0.06 * k, hand + blade * 0.05 * k + Vector((-s, c, 0)) * 0.06 * k, 0.015 * k, verts=6)
+
+
+def horse_head(b, m, x, y, z, nod=0.0, k=1.0, bridle=True):
+    """A horse looking out at us over a half-door. nod dips its head."""
+    def on(u, v, w):
+        a = 0.5 * nod
+        v, w = v * math.cos(a) - w * math.sin(a) * 0.4, w * math.cos(a) + v * math.sin(a)
+        return Vector((x + u * k, y + v * k, z + w * k))
+    b.cone(m.hide, on(0, 0.3, -0.2), on(0, -0.08, 0.3), 0.19 * k, verts=12, radius2=0.12 * k, smooth=True)
+    b.blob(m.hide, on(0, -0.12, 0.33), (0.115 * k, 0.14 * k, 0.12 * k))
+    b.cone(m.hide, on(0, -0.12, 0.33), on(0, -0.4, 0.1), 0.115 * k, verts=12, radius2=0.075 * k, smooth=True)
+    b.blob(m.mane, on(0, -0.42, 0.08), (0.075 * k, 0.07 * k, 0.065 * k))
+    b.box(m.white, on(0, -0.31, 0.27), (0.045 * k, 0.2 * k, 0.04 * k), bevel=0.01, rot=(0.7, 0, 0))
+    for e in (-1, 1):
+        b.cone(m.hide, on(0.065 * e, -0.06, 0.41), on(0.085 * e, -0.05, 0.56), 0.035 * k, verts=7)
+        b.blob(m.window, on(0.1 * e, -0.2, 0.31), (0.022 * k, 0.03 * k, 0.028 * k))
+    for q in range(5):
+        b.blob(m.mane, on(0, 0.02 + 0.07 * q, 0.42 - 0.1 * q), (0.04 * k, 0.07 * k, 0.09 * k))
+    if bridle:
+        b.ring(m.brass, on(0, -0.29, 0.19), 0.1 * k, 0.016 * k, axis="Y")
+
+
+def grindstone(b, m, x, y, k=1.0):
+    for e in (-1, 1):
+        b.rod(m.wood, (x + 0.12 * e * k, y - 0.2 * k, 0), (x + 0.12 * e * k, y, 0.45 * k), 0.03 * k, verts=7)
+        b.rod(m.wood, (x + 0.12 * e * k, y + 0.2 * k, 0), (x + 0.12 * e * k, y, 0.45 * k), 0.03 * k, verts=7)
+    b.rod(m.pale_stone, (x - 0.06 * k, y, 0.45 * k), (x + 0.06 * k, y, 0.45 * k), 0.24 * k, verts=20)
+    b.rod(m.iron, (x - 0.2 * k, y, 0.45 * k), (x + 0.2 * k, y, 0.45 * k), 0.022 * k, verts=8)
+
+
+def hoop(b, mat, c, r, thick, tilt=0.0, turn=0.0, n=26):
+    """A ring turned any way: tilted from flat, then turned about the upright."""
+    c = Vector(c)
+    pts = []
+    for q in range(n):
+        a = q / n * math.tau
+        u, v = r * math.cos(a), r * math.sin(a)
+        p = Vector((u, v * math.cos(tilt), v * math.sin(tilt)))
+        pts.append(c + Vector((p.x * math.cos(turn) - p.y * math.sin(turn), p.x * math.sin(turn) + p.y * math.cos(turn), p.z)))
+    for q in range(n):
+        b.rod(mat, pts[q], pts[(q + 1) % n], thick, verts=7)
 
 
 def pyramid(b, mat, center, half_w, rise):
@@ -344,7 +574,7 @@ def torch(b, m, x, y, z):
 
 
 def fence_line(b, m, a, c, height=0.55, step=0.55):
-    a, c = Vector(a), Vector(c)
+    a, c = Vector((a[0], a[1], 0.0)), Vector((c[0], c[1], 0.0))
     n = max(1, round((c - a).length / step))
     for i in range(n + 1):
         p = a.lerp(c, i / n)
@@ -703,72 +933,162 @@ def build_hq(b, g, m, gate=0.0, swing=None):
 
 
 def build_depot(b, g, m):
+    """A quartermaster's store: stone below, timber above, a tiled roof, goods spilling out under a lean-to
+    of thatch, and a crane swinging a net of sacks up to the loft."""
     W, D = footprint(1)
-    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
-    cy, w, d = 0.28, 1.7, 1.25
+    g.box(m.turf, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    g.box(m.cobble, (0.0, -0.45, 0.035), (W - 0.35, D - 1.35, 0.05), bevel=0.03)
+    cx, cy, w, d = -0.2, 0.62, 1.35, 1.05
     front = cy - d / 2
-    b.box(m.stone, (0, cy, 0.2), (w + 0.1, d + 0.1, 0.4), bevel=0.03)
-    b.box(m.planks, (0, cy, 0.95), (w, d, 1.1), bevel=0.02)
-    for x in (-w / 2, w / 2):
-        for y in (cy - d / 2, cy + d / 2):
-            b.box(m.timber, (x, y, 0.95), (0.12, 0.12, 1.1), bevel=0.01)
-    b.box(m.timber, (0, front - 0.02, 1.47), (w + 0.05, 0.08, 0.1), bevel=0.01)
-    gable_roof(b, m, (0, cy, 1.5), w, d, 0.62, overhang=0.16, thick=0.1, gable_mat=m.planks)
-    # Double door with iron bands; a hoist beam over it.
-    for x in (-0.18, 0.18):
-        b.box(m.wood, (x, front - 0.03, 0.78), (0.34, 0.05, 0.76), bevel=0.01)
-    for z in (0.6, 0.98):
-        b.box(m.iron, (0, front - 0.06, z), (0.7, 0.02, 0.04), bevel=0.0)
-    # Sacks, a barrel and a crate out front.
-    sack(b, m, -0.6, front - 0.4, r=0.17)
-    sack(b, m, -0.35, front - 0.5, r=0.16)
-    sack(b, m, -0.5, front - 0.42, z=0.22, r=0.14)
-    barrel(b, m, 0.55, front - 0.38, r=0.16, h=0.42)
-    crate(b, m, 0.85, front - 0.2, s=0.3, rot=0.4)
-    return [(0, cy, w, d)], [(0, cy, w, d)]
+    b.box(m.dark_stone, (cx, cy, 0.1), (w + 0.12, d + 0.12, 0.2), bevel=0.03)
+    b.box(m.stone, (cx, cy, 0.42), (w, d, 0.84), bevel=0.02)
+    for sx in (-1, 1):
+        quoins(b, m.pale_stone, cx + sx * w / 2, front, 0.16, 0.84, 0.14)
+    b.box(m.planks, (cx, cy, 1.12), (w + 0.12, d + 0.12, 0.6), bevel=0.02)
+    timber_frame(b, m, cx - w / 2 - 0.06, cx + w / 2 + 0.06, front - 0.07, 0.84, 1.42, [cx - w / 2 - 0.06, cx - 0.24, cx + 0.24, cx + w / 2 + 0.06])
+    b.box(m.window, (cx, front - 0.08, 1.12), (0.38, 0.04, 0.46), bevel=0.0)                # the loft door, open
+    courses(b, m.roof_y, (cx, cy, 1.42), d + 0.12, w + 0.12, 0.78, axis="y", over=0.17, rows=5, gable=m.plaster, ridge=m.timber, trim=m.timber, finial=m.gold)
+    b.rod(m.banner, (cx, front - 0.09, 1.72), (cx, front - 0.13, 1.72), 0.15, verts=18)
+    b.blob(m.gold, (cx, front - 0.14, 1.72), (0.06, 0.03, 0.06))
+    for x in (-0.17, 0.17):
+        b.box(m.wood, (cx + x, front - 0.03, 0.42), (0.32, 0.05, 0.68), bevel=0.01)
+        b.box(m.iron, (cx + x, front - 0.06, 0.6), (0.3, 0.02, 0.04), bevel=0.0)
+    # The lean-to on the right, sacks and barrels dry under it.
+    lx = cx + w / 2 + 0.36
+    for y in (front + 0.05, cy + d / 2 - 0.05):
+        b.rod(m.timber, (lx + 0.3, y, 0), (lx + 0.3, y, 0.78), 0.045, verts=8)
+    b.box(m.thatch, (lx + 0.02, cy, 0.95), (0.86, d + 0.25, 0.14), bevel=0.06, rot=(0, 0.42, 0))
+    for k, (x, y, z) in enumerate(((lx, cy + 0.2, 0), (lx + 0.05, cy - 0.12, 0), (lx, cy - 0.42, 0), (lx + 0.02, cy + 0.02, 0.24))):
+        sack(b, m, x, y, z, 0.17)
+    # The crane.
+    px, py = -0.92, front - 0.32
+    b.box(m.timber, (px, py, 0.05), (0.42, 0.42, 0.1), bevel=0.02)
+    b.rod(m.timber, (px, py, 0), (px, py, 1.75), 0.06, verts=10)
+    b.rod(m.timber, (px - 0.2, py + 0.02, 1.55), (px + 0.98, py - 0.1, 1.98), 0.05, verts=8)
+    b.rod(m.timber, (px, py, 1.15), (px + 0.5, py - 0.05, 1.8), 0.034, verts=8)
+    b.rod(m.linen, (px + 0.94, py - 0.1, 1.95), (px + 0.94, py - 0.1, 1.05), 0.014, verts=5)
+    n = Vector((px + 0.94, py - 0.1, 0.84))
+    for k in range(5):
+        a = k * 1.26
+        b.blob(m.linen, n + Vector((0.11 * math.cos(a), 0.09 * math.sin(a), 0.03 * (k % 2))), (0.13, 0.12, 0.12))
+    for k in range(6):
+        a = k * math.tau / 6
+        b.rod(m.timber, n + Vector((0, 0, 0.24)), n + Vector((0.22 * math.cos(a), 0.2 * math.sin(a), 0.0)), 0.009, verts=4)
+        b.rod(m.timber, n + Vector((0.22 * math.cos(a), 0.2 * math.sin(a), 0.0)), n - Vector((0, 0, 0.15)), 0.009, verts=4)
+    # Goods stacked in front.
+    crate(b, m, 0.62, -0.62, s=0.4, rot=0.15)
+    crate(b, m, 0.86, -0.98, s=0.3, rot=-0.3)
+    crate(b, m, 0.6, -0.66, s=0.28, z=0.4, rot=0.5)
+    barrel(b, m, 0.22, -0.86, r=0.17, h=0.44)
+    barrel(b, m, -0.12, -0.98, r=0.15, h=0.4)
+    b.rod(m.wood, (-0.72, -1.05, 0.17), (-0.34, -1.1, 0.17), 0.16, verts=14)                  # one on its side
+    for t in (0.2, 0.8):
+        q = Vector((-0.72, -1.05, 0.17)).lerp(Vector((-0.34, -1.1, 0.17)), t)
+        b.rod(m.iron, q - Vector((0.015, 0, 0)), q + Vector((0.015, 0, 0)), 0.17, verts=14)
+    b.rod(m.gold, (0.6, -0.68, 0.7), (0.6, -0.68, 0.76), 0.13, verts=16)                       # a cheese
+    yard(b, m, W, D, 3, lambda x, y: abs(x) < 0.85 and y < 0.2 or math.hypot(x - cx, y - cy) < 0.95, tufts=12, stones=5)
+    return [(cx, cy, w, d)], [(cx, cy, w + 0.1, d + 0.1)]
 
 
-def build_barracks(b, g, m):
+def build_barracks(b, g, m, spar=None, door=0.0):
+    """The garrison: a half-timbered hall under a cross-gable with the great shield over its door, a brick
+    drum tower at one end, and a walled drill yard of raked sand. spar (0..1 round one exchange) puts two
+    men in the ring; door swings the hall's doors open."""
     W, D = footprint(2)
-    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
-    hy, hw, hd = 1.25, 4.0, 2.3
+    g.box(m.turf, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    g.box(m.cobble, (0.1, -0.2, 0.035), (W - 0.5, D - 0.7, 0.05), bevel=0.04)
+    hx, hy, hw, hd = 0.42, 1.42, 2.95, 1.75
     front = hy - hd / 2
-    g.box(m.cobble, (0, hy, 0.05), (hw + 0.3, hd + 0.4, 0.06), bevel=0.02)
-    b.box(m.stone, (0, hy, 0.7), (hw, hd, 1.4), bevel=0.03)
-    b.box(m.dark_stone, (0, hy, 0.13), (hw + 0.1, hd + 0.1, 0.26), bevel=0.03)
-    b.box(m.plaster, (0, hy, 1.85), (hw + 0.08, hd + 0.08, 0.9), bevel=0.02)
-    xs = [-hw / 2, -1.0, 0.0, 1.0, hw / 2]
-    timber_frame(b, m, -hw / 2 - 0.04, hw / 2 + 0.04, front - 0.05, 1.4, 2.3, xs)
-    timber_frame(b, m, -hw / 2 - 0.04, hw / 2 + 0.04, hy + hd / 2 + 0.05, 1.4, 2.3, xs)
-    gable_roof(b, m, (0, hy, 2.3), hw + 0.08, hd + 0.08, 1.0, overhang=0.22, gable_mat=m.plaster)
-    # Shields on the upper wall, windows between.
-    for x in (-1.5, -0.5, 0.5, 1.5):
-        b.rod(m.banner, (x, front - 0.06, 1.85), (x, front - 0.12, 1.85), 0.22, verts=20, bevel=0.02)
-        b.rod(m.iron, (x, front - 0.12, 1.85), (x, front - 0.15, 1.85), 0.06, verts=12)
-    for x in (-1.5, 1.5):
-        window(b, m, x, front - 0.02, 0.85, w=0.3, h=0.45)
-    # Big double door.
-    b.box(m.dark_stone, (0, front - 0.05, 0.65), (1.15, 0.12, 1.3), bevel=0.03)
-    for x in (-0.24, 0.24):
-        b.box(m.wood, (x, front - 0.1, 0.58), (0.46, 0.05, 1.1), bevel=0.01)
-    for z in (0.35, 0.85):
-        b.box(m.iron, (0, front - 0.13, z), (0.9, 0.02, 0.05), bevel=0.0)
-    for x in (-0.75, 0.75):
-        banner(b, m, x, front, 1.3, w=0.32, h=0.8)
-    # The training yard: fence with a gate gap, dummies, target, rack, banner pole.
-    fy = -D / 2 + 0.2
-    fx = W / 2 - 0.2
-    fence_line(b, m, (-fx, fy), (-0.55, fy))
-    fence_line(b, m, (0.55, fy), (fx, fy))
-    fence_line(b, m, (-fx, fy), (-fx, front - 0.25))
-    fence_line(b, m, (fx, fy), (fx, front - 0.25))
-    dummy(b, m, -1.25, -1.0)
-    dummy(b, m, -0.45, -1.7, lean=0.06)
-    archery_target(b, m, 1.2, -0.9)
-    weapon_rack(b, m, 1.15, front - 0.45)
-    flag(b, m, (-fx, fy, 0.0), 2.4, w=0.6, h=0.4)
-    barrel(b, m, -1.6, front - 0.4, r=0.17, h=0.45)
-    return [(0, hy, hw, hd)], [(0, hy, hw, hd)]
+    # The hall.
+    b.box(m.dark_stone, (hx, hy, 0.13), (hw + 0.14, hd + 0.14, 0.26), bevel=0.03)
+    b.box(m.redbrick, (hx, hy, 0.62), (hw, hd, 1.24), bevel=0.02)
+    quoins(b, m.pale_stone, hx + hw / 2, front, 0.2, 1.24, 0.17)
+    b.box(m.plaster, (hx, hy, 1.64), (hw + 0.14, hd + 0.14, 0.8), bevel=0.02)
+    half_timber(b, m, hx - hw / 2 - 0.07, hx + hw / 2 + 0.07, front - 0.09, 1.24, 2.04, 8)
+    courses(b, m.roof, (hx, hy, 2.04), hw + 0.12, hd + 0.14, 0.92, over=0.17, rows=7, gable=m.plaster, ridge=m.timber, trim=m.timber)
+    chimney(b, m, hx + 0.95, hy + 0.45, 1.6, 3.35, 0.32)
+    dormer(b, m, hx + 1.02, front + 0.02, 2.22, 0.5)
+    # The cross-gable over the door: the shield, two swords behind it.
+    gx, gf = hx - 0.2, front - 0.42
+    b.box(m.redbrick, (gx, gf + 0.35, 0.72), (1.32, 0.7, 1.44), bevel=0.02)
+    for e in (-1, 1):
+        quoins(b, m.pale_stone, gx + e * 0.66, gf, 0.1, 1.44, 0.16)
+    b.box(m.plaster, (gx, gf + 0.35, 1.78), (1.42, 0.76, 0.72), bevel=0.02)
+    half_timber(b, m, gx - 0.71, gx + 0.71, gf - 0.05, 1.42, 2.14, 4)
+    courses(b, m.roof_y, (gx, gf + 0.75, 2.14), 1.6, 1.44, 0.98, axis="y", over=0.15, rows=6, gable=m.plaster, ridge=m.timber, trim=m.timber, finial=m.gold)
+    for e in (-1, 1):
+        u, v = Vector((gx - 0.5 * e, gf - 0.1, 1.34)), Vector((gx + 0.46 * e, gf - 0.12, 2.42))
+        b.rod(m.steel, u.lerp(v, 0.24), v, 0.05, verts=4)
+        b.cone(m.steel, v, v + (v - u).normalized() * 0.16, 0.05, verts=4)
+        c = u.lerp(v, 0.22)
+        w = Vector(((v - u).z, 0, -(v - u).x)).normalized() * 0.15
+        b.rod(m.gold, c - w, c + w, 0.032, verts=8)
+        b.rod(m.timber, u, c, 0.034, verts=8)
+    b.blob(m.gold, (gx, gf - 0.14, 1.93), (0.42, 0.05, 0.47))
+    b.blob(m.banner, (gx, gf - 0.17, 1.94), (0.35, 0.06, 0.4))
+    b.blob(m.gold, (gx, gf - 0.23, 1.95), (0.11, 0.03, 0.12))
+    b.box(m.gateway, (gx, gf - 0.02, 0.52), (0.76, 0.06, 1.0), bevel=0.0)
+    b.rod(m.gateway, (gx, gf - 0.05, 1.0), (gx, gf + 0.0, 1.0), 0.38, verts=20)
+    if door > 0.02:
+        b.box(m.candle, (gx, gf - 0.045, 0.45), (0.62 * door, 0.03, 0.86), bevel=0.0)
+    for k in range(9):
+        a = math.pi * k / 8
+        b.box(m.pale_stone, (gx + 0.45 * math.cos(a), gf - 0.06, 1.0 + 0.45 * math.sin(a)), (0.13, 0.1, 0.15), bevel=0.012, rot=(0, -a, 0))
+    for e in (-1, 1):                                                        # the doors
+        a = 1.35 * door
+        c = Vector((gx + e * (0.38 - 0.19 * math.cos(a)), gf - 0.08 - 0.19 * math.sin(a), 0.55))
+        b.box(m.wood, c, (0.37, 0.05, 1.05), bevel=0.012, rot=(0, 0, e * a))
+        for z in (0.3, 0.8):
+            b.box(m.iron, c + Vector((0, 0, z - 0.55)), (0.38, 0.065, 0.045), bevel=0.0, rot=(0, 0, e * a))
+        torch(b, m, gx + e * 0.86, front - 0.05 if e > 0 else gf + 0.1, 1.05)
+    for x in (hx + 0.82, hx + 1.24):
+        lit_window(b, m, x, front - 0.02, 0.72, w=0.13, h=0.3)
+    # The drum tower.
+    round_tower(b, m, -1.56, 1.3, 0.56, 2.35, 1.35, flagged=True)
+    banner(b, m, -1.56, 0.73, 1.9, w=0.36, h=0.95)
+    # The drill yard: a wall round it, the ring, everything they hit.
+    yy = -2.3
+    for a, c in (((-1.95, yy), (-0.62, yy)), ((0.62, yy), (1.95, yy)), ((-1.95, yy), (-1.95, 0.55)), ((1.95, yy), (1.95, 0.35))):
+        along = abs(c[0] - a[0]) > 0.1
+        dims = (abs(c[0] - a[0]), 0.24) if along else (0.24, abs(c[1] - a[1]))
+        b.box(m.stone, ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, 0.24), (*dims, 0.48), bevel=0.02)
+        b.box(m.pale_stone, ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, 0.5), (dims[0] + 0.08, dims[1] + 0.08, 0.08), bevel=0.02)
+    for x in (-1.95, -0.62, 0.62, 1.95):
+        b.box(m.stone, (x, yy, 0.36), (0.34, 0.34, 0.72), bevel=0.02)
+        b.box(m.pale_stone, (x, yy, 0.75), (0.42, 0.42, 0.09), bevel=0.02)
+        b.blob(m.pale_stone, (x, yy, 0.88), (0.12, 0.12, 0.12))
+    rx, ry = 0.0, -1.12
+    b.rod(m.sand, (rx, ry, 0.03), (rx, ry, 0.075), 0.98, verts=36)
+    for k in range(26):
+        a = k / 26 * math.tau
+        b.box(m.timber, (rx + 1.0 * math.cos(a), ry + 1.0 * math.sin(a), 0.07), (0.1, 0.22, 0.11), bevel=0.02, rot=(0, 0, a))
+    dummy(b, m, -1.5, -0.45)
+    dummy(b, m, -1.45, -1.55, lean=0.07)
+    archery_target(b, m, 1.5, -0.35)
+    for k in range(3):                                                       # arrows in it
+        u = Vector((1.42 + 0.09 * k, -0.53, 0.82 - 0.06 * k))
+        b.rod(m.wood, u, u + Vector((0.03, -0.26, 0.1)), 0.012, verts=5)
+        b.box(m.white, u + Vector((0.03, -0.26, 0.1)), (0.05, 0.05, 0.03), bevel=0.0)
+    weapon_rack(b, m, 1.45, -1.5, w=0.7)
+    barrel(b, m, 1.55, 0.22, r=0.16, h=0.42)
+    for k in range(3):                                                       # swords stood in it
+        b.rod(m.steel, (1.5 + 0.05 * k, 0.22, 0.4), (1.46 + 0.1 * k, 0.17, 0.82), 0.02, verts=5)
+    standard(b, m, -0.95, yy + 0.02, 2.0, 0.42, 0.95)
+    standard(b, m, 0.95, yy + 0.02, 2.0, 0.42, 0.95)
+    if spar is not None:                                                     # one strikes as the other guards, and back
+        q = spar % 1.0
+        def blow(t):
+            t = t % 1.0
+            return 0.0 if t < 0.1 else ((t - 0.1) / 0.12) ** 2 if t < 0.22 else 1.0 if t < 0.32 else max(1.0 - (t - 0.32) / 0.3, 0.0)
+        u, v = blow(q * 2 if q < 0.5 else 0.9), blow(q * 2 - 1 if q >= 0.5 else 0.9)
+        turn = 0.35 * math.sin(q * math.tau)
+        d = Vector((math.cos(turn), 0.75 * math.sin(turn), 0))
+        gap = 0.47 - 0.05 * (u + v)
+        p1, p2 = Vector((rx, ry, 0)) - d * gap + d * 0.1 * (u - v), Vector((rx, ry, 0)) + d * gap + d * 0.1 * (u - v)
+        soldier(b, m, p1.x, p1.y, turn, 1.22, strike=u, guard=max(v, 0.25), lean=0.06 * u - 0.05 * v, mat=m.straw)
+        soldier(b, m, p2.x, p2.y, turn + math.pi, 1.22, strike=v, guard=max(u, 0.25), lean=0.06 * v - 0.05 * u, mat=m.linen)
+    yard(b, m, W, D, 7, lambda x, y: -2.15 < y < 2.4 and abs(x) < 2.05, tufts=22, stones=8)
+    return [(hx, hy, hw, hd)], [(hx, hy, hw, hd), (gx, gf + 0.4, 1.4, 0.8), (-1.56, 1.3, 1.2, 1.2)]
 
 
 def arched_window(b, m, x, y, z, w=0.2, h=0.5, mat=None):
@@ -778,69 +1098,145 @@ def arched_window(b, m, x, y, z, w=0.2, h=0.5, mat=None):
     b.rod(mat or m.arcane, (x, y - 0.03, z + h / 2 - 0.06), (x, y - 0.06, z + h / 2 - 0.06), w / 2, verts=12)
 
 
-def build_tower(b, g, m):
+def build_tower(b, g, m, spin=0.0):
+    """A wizard's tower that has been added to more often than it's been measured: a leaning stone shaft, a
+    timbered study jutting out over it, an observatory under a copper dome with its telescope out, and
+    over that an orrery turning round a captive light. Rocks that have forgotten to fall go round it.
+    spin (0..1) is one turn of all that turns."""
     W, D = footprint(2)
-    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
-    ty, r0, r1, top = 0.55, 1.05, 0.82, 4.6
-    g.rod(m.cobble, (0, ty, 0.0), (0, ty, 0.07), r0 + 0.55, verts=32)
+    g.box(m.turf, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    ty = 0.85
+    g.rod(m.cobble, (0, -0.1, 0.0), (0, -0.1, 0.06), 1.95, verts=40)
 
-    def radius(z):
-        return r0 + (r1 - r0) * z / top
-
-    # The tower: plinth, tapering stone shaft with dark bands, a corbelled gallery, the spire.
-    b.rod(m.dark_stone, (0, ty, 0.0), (0, ty, 0.5), r0 + 0.12, verts=28)
-    b.cone(m.stone, (0, ty, 0.0), (0, ty, top), r0, verts=28, radius2=r1)
-    for z in (1.75, 3.25):
-        b.rod(m.dark_stone, (0, ty, z - 0.06), (0, ty, z + 0.06), radius(z) + 0.05, verts=28)
-    b.cone(m.stone, (0, ty, top - 0.05), (0, ty, top + 0.3), r1 + 0.02, verts=28, radius2=r1 + 0.22)
-    b.rod(m.stone, (0, ty, top + 0.3), (0, ty, top + 0.42), r1 + 0.24, verts=28)
-    for i in range(10):
-        a = i / 10 * 2 * math.pi
-        b.box(m.stone, ((r1 + 0.16) * math.cos(a), ty + (r1 + 0.16) * math.sin(a), top + 0.56),
-              (0.2, 0.16, 0.28), bevel=0.02, rot=(0, 0, a))
-    b.cone(m.roof_y, (0, ty, top + 0.4), (0, ty, top + 3.0), r1 + 0.2, verts=28, smooth=True)
-    b.rod(m.gold, (0, ty, top + 2.95), (0, ty, top + 3.35), 0.03, verts=8)
-    # The arcane orb floating over the tip, in a gold ring.
-    oz = top + 3.75
-    b.blob(m.arcane, (0, ty, oz), (0.22, 0.22, 0.22))
-    b.rod(m.gold, (0, ty, oz - 0.015), (0, ty, oz + 0.015), 0.34, verts=24)
-    b.rod(m.arcane_dim, (0, ty, oz - 0.02), (0, ty, oz + 0.02), 0.31, verts=24)
-    # Glowing windows spiralling up the front, a round one under the gallery.
-    for x, z in ((-0.42, 1.25), (0.38, 2.45), (-0.3, 3.7)):
-        rz = radius(z)
-        yy = ty - math.sqrt(max(rz * rz - x * x, 0.01)) - 0.01
-        arched_window(b, m, x, yy, z, h=0.55)
-    b.rod(m.dark_stone, (0, ty - r1 - 0.02, top - 0.15), (0, ty - r1 - 0.09, top - 0.15), 0.19, verts=16)
-    b.rod(m.arcane, (0, ty - r1 - 0.06, top - 0.15), (0, ty - r1 - 0.11, top - 0.15), 0.13, verts=16)
-    # Door: an arch with a studded wooden door, a step, a banner beside it.
-    fy = ty - r0 - 0.02
-    b.box(m.dark_stone, (0.3, fy, 0.6), (0.62, 0.16, 1.2), bevel=0.03)
-    b.rod(m.dark_stone, (0.3, fy, 1.2), (0.3, fy - 0.0, 1.2), 0.31, verts=16)
-    b.box(m.wood, (0.3, fy - 0.07, 0.52), (0.44, 0.05, 0.98), bevel=0.01)
-    b.rod(m.wood, (0.3, fy - 0.07, 1.0), (0.3, fy - 0.12, 1.0), 0.22, verts=16)
-    for z in (0.3, 0.75):
-        b.box(m.iron, (0.3, fy - 0.11, z), (0.44, 0.02, 0.04), bevel=0.0)
-    b.box(m.dark_stone, (0.3, fy - 0.3, 0.06), (0.8, 0.4, 0.12), bevel=0.02)
-    banner(b, m, -0.45, fy + 0.08, 2.1, w=0.36, h=0.85)
-    # Stair turret on the right side, with its own little spire.
-    sx, sy, sr = 0.98, ty + 0.1, 0.36
-    b.rod(m.stone, (sx, sy, 0.0), (sx, sy, 3.0), sr, verts=18)
-    b.rod(m.dark_stone, (sx, sy, 0.0), (sx, sy, 0.4), sr + 0.05, verts=18)
-    b.rod(m.stone, (sx, sy, 2.95), (sx, sy, 3.08), sr + 0.08, verts=18)
-    b.cone(m.roof_y, (sx, sy, 3.05), (sx, sy, 4.05), sr + 0.12, verts=18, smooth=True)
-    b.blob(m.gold, (sx, sy, 4.08), (0.05, 0.05, 0.05))
-    for z in (1.0, 2.1):
-        b.box(m.arcane_dim, (sx, sy - sr + 0.01, z), (0.08, 0.06, 0.28), bevel=0.0)
-    # Standing rune stones in an arc before the door, and a brazier of violet fire.
-    for k, (x, y, lean) in enumerate(((-1.45, -0.55, 0.1), (-0.85, -1.45, -0.06), (0.6, -1.65, 0.08), (1.45, -0.95, -0.1))):
-        b.box(m.dark_stone, (x, y, 0.32), (0.26, 0.17, 0.66), bevel=0.04, rot=(0, lean, 0.3 * (k - 1.5)))
-        b.box(m.arcane, (x, y - 0.09, 0.42), (0.08, 0.02, 0.2), bevel=0.0, rot=(0, lean, 0.3 * (k - 1.5)))
-    bx, by = -0.55, -0.45
-    b.cone(m.iron, (bx, by, 0.0), (bx, by, 0.55), 0.14, verts=10, radius2=0.05)
-    b.cone(m.iron, (bx, by, 0.5), (bx, by, 0.66), 0.08, verts=14, radius2=0.2)
-    b.blob(m.arcane, (bx, by, 0.74), (0.13, 0.13, 0.17))
-    rects = [(0, ty, 2 * r0, 2 * r0)]
-    return rects, rects + [(sx, sy, 2 * sr, 2 * sr)]
+    def mid(z):                                                              # where its middle has got to at this height
+        return Vector((0.17 * math.sin(z * 0.85), ty + 0.07 * math.sin(z * 1.3), z))
+    # The shaft.
+    b.cone(m.dark_stone, (0, ty, 0), (0, ty, 0.6), 1.22, verts=28, radius2=0.98)
+    for k in range(7):
+        z0, z1 = 0.35 + 0.39 * k, 0.77 + 0.39 * k
+        b.cone(m.stone, mid(z0), mid(z1), 0.94 - 0.045 * k, verts=26, radius2=0.9 - 0.045 * k)
+    b.rod(m.pale_stone, mid(1.85), mid(1.95), 0.83, verts=26)
+    for x, z in ((-0.3, 2.25), (0.36, 1.72)):
+        p = mid(z)
+        lit_window(b, m, p.x + x, p.y - 0.72, z, w=0.13, h=0.3)
+    for k in range(4):                                                       # buttresses
+        a = -2.7 + k * 1.35
+        d = Vector((math.cos(a), math.sin(a), 0))
+        b.box(m.pale_stone, Vector((0, ty, 0.45)) + d * 1.08, (0.42, 0.28, 0.9), bevel=0.03, rot=(0, 0, a))
+        b.box(m.pale_stone, Vector((0, ty, 1.0)) + d * 0.98, (0.26, 0.22, 0.5), bevel=0.03, rot=(0, 0.35, a))
+    # The study: plaster and oak on brackets, a lamp in every window.
+    c = mid(3.45)
+    zs, ze, rr = 3.05, 3.85, 0.94
+    b.cone(m.timber, mid(2.8), Vector((c.x, c.y, zs)), 0.68, verts=26, radius2=rr)
+    b.rod(m.plaster, (c.x, c.y, zs), (c.x, c.y, ze), rr, verts=30)
+    for z in (zs + 0.04, ze - 0.04):
+        b.rod(m.timber, (c.x, c.y, z - 0.05), (c.x, c.y, z + 0.05), rr + 0.05, verts=30)
+    n = 12
+    for k in range(n):
+        a = k / n * math.tau + 0.13
+        d = Vector((math.cos(a), math.sin(a), 0))
+        b.box(m.timber, Vector((c.x, c.y, 3.45)) + d * (rr + 0.02), (0.07, 0.1, 0.8), bevel=0.01, rot=(0, 0, a))
+        b.rod(m.timber, Vector((c.x, c.y, 2.62)) + d * 0.64, Vector((c.x, c.y, zs)) + d * (rr - 0.03), 0.04, verts=6)
+        w = a + math.pi / n
+        if math.sin(w) < 0.25:
+            e = Vector((math.cos(w), math.sin(w), 0))
+            b.box(m.arcane if k % 2 else m.candle, Vector((c.x, c.y, 3.47)) + e * (rr + 0.0), (0.05, 0.2, 0.42), bevel=0.0, rot=(0, 0, w))
+            b.box(m.timber, Vector((c.x, c.y, 3.47)) + e * (rr + 0.03), (0.03, 0.03, 0.42), bevel=0.0, rot=(0, 0, w))
+    for k in range(6):                                                       # its skirt of tiles, in the team colour
+        z, q = ze + 0.02 + 0.085 * k, rr + 0.17 - 0.095 * k
+        b.cone(m.roof_y, (c.x, c.y, z), (c.x, c.y, z + 0.13), q, verts=30, radius2=q - 0.15)
+    # The observatory.
+    o = mid(4.4)
+    b.rod(m.pale_stone, (o.x, o.y, 4.2), (o.x, o.y, 4.66), 0.56, verts=26)
+    b.rod(m.brass, (o.x, o.y, 4.63), (o.x, o.y, 4.7), 0.62, verts=26)
+    b.blob(m.copper, (o.x, o.y, 4.68), (0.59, 0.59, 0.56))
+    for k in range(10):                                                      # seams in the copper
+        a = k / 10 * math.tau
+        pts = [Vector((o.x + 0.6 * math.cos(e) * math.cos(a), o.y + 0.6 * math.cos(e) * math.sin(a), 4.68 + 0.57 * math.sin(e))) for e in (0.0, 0.4, 0.8, 1.2, 1.5)]
+        for u, v in zip(pts, pts[1:]):
+            b.rod(m.copper_rib, u, v, 0.02, verts=5)
+    d = Vector((0.5, -0.72, 0.62)).normalized()                              # the slit and the telescope through it
+    t0 = Vector((o.x, o.y, 4.74))
+    b.box(m.window, t0 + d * 0.48, (0.28, 0.4, 0.32), bevel=0.02, rot=(0.7, 0, 0.6))
+    for a0, a1, q0, q1 in ((0.35, 0.72, 0.15, 0.15), (0.72, 1.02, 0.125, 0.125), (1.0, 1.24, 0.1, 0.11)):
+        b.cone(m.brass, t0 + d * a0, t0 + d * a1, q0, verts=16, radius2=q1)
+    b.rod(m.arcane_dim, t0 + d * 1.23, t0 + d * 1.26, 0.09, verts=14)
+    # The orrery.
+    oc = Vector((o.x, o.y, 5.9))
+    b.rod(m.brass, (o.x, o.y, 5.2), (o.x, o.y, 5.5), 0.045, verts=8)
+    b.cone(m.brass, (o.x, o.y, 5.48), (o.x, o.y, 5.6), 0.05, verts=12, radius2=0.15)
+    b.blob(m.arcane, oc, (0.21, 0.21, 0.24))
+    turn = spin * math.tau
+    for k, (rad, tilt) in enumerate(((0.4, 0.35), (0.54, -0.6), (0.68, 0.15))):
+        a = turn * (1 if k % 2 == 0 else -1) + k
+        hoop(b, m.brass, oc, rad, 0.024, tilt, a)
+        q = turn * (2 if k == 0 else -1 if k == 1 else 1) + k * 2.1
+        p = Vector((rad * math.cos(q), rad * math.sin(q) * math.cos(tilt), rad * math.sin(q) * math.sin(tilt)))
+        p = oc + Vector((p.x * math.cos(a) - p.y * math.sin(a), p.x * math.sin(a) + p.y * math.cos(a), p.z))
+        b.blob((m.brass, m.banner, m.crystal)[k], p, ((0.07, 0.07, 0.07), (0.095, 0.095, 0.095), (0.06, 0.06, 0.06))[k])
+    # A turret hung off its shoulder, under a tall crooked hat.
+    tx, ty2 = c.x - 1.0, c.y - 0.5
+    b.cone(m.pale_stone, (tx + 0.3, ty2 + 0.15, 1.72), (tx, ty2, 2.3), 0.05, verts=16, radius2=0.36)
+    b.rod(m.stone, (tx, ty2, 2.28), (tx, ty2, 3.15), 0.36, verts=18)
+    b.rod(m.pale_stone, (tx, ty2, 3.1), (tx, ty2, 3.18), 0.41, verts=18)
+    lit_window(b, m, tx, ty2 - 0.36, 2.78, w=0.12, h=0.28)
+    hat = [Vector((tx, ty2, 3.15)), Vector((tx - 0.02, ty2, 3.55)), Vector((tx - 0.07, ty2, 3.95)), Vector((tx - 0.17, ty2, 4.28)), Vector((tx - 0.34, ty2 - 0.02, 4.44))]
+    for (u, v), (q0, q1) in zip(zip(hat, hat[1:]), ((0.5, 0.34), (0.35, 0.2), (0.21, 0.1), (0.1, 0.03))):
+        b.cone(m.roof_y, u, v, q0, verts=20, radius2=q1, smooth=True)
+    b.blob(m.gold, hat[-1], (0.05, 0.05, 0.05))
+    for k in range(3):
+        b.blob(m.gold, (tx + 0.2 * math.sin(k * 2.0) - 0.05, ty2 - 0.36 + 0.09 * k, 3.4 + 0.2 * k), (0.035, 0.02, 0.035))
+    # The door, and steps up to it.
+    fy = ty - 1.0
+    for k in range(4):
+        b.rod(m.pale_stone, (0.1, fy + 0.12, 0.0), (0.1, fy + 0.12, 0.34 - 0.085 * k), 0.42 + 0.15 * k, verts=24)
+    b.box(m.dark_stone, (0.1, fy + 0.02, 0.86), (0.82, 0.24, 1.1), bevel=0.04)
+    b.rod(m.dark_stone, (0.1, fy - 0.09, 1.38), (0.1, fy + 0.14, 1.38), 0.41, verts=20)
+    b.box(m.wood, (0.1, fy - 0.09, 0.82), (0.54, 0.06, 0.94), bevel=0.01)
+    b.rod(m.wood, (0.1, fy - 0.12, 1.28), (0.1, fy - 0.06, 1.28), 0.27, verts=18)
+    b.blob(m.arcane, (0.1, fy - 0.14, 1.3), (0.09, 0.03, 0.09))
+    for z in (0.6, 1.0):
+        b.box(m.brass, (0.1, fy - 0.125, z), (0.54, 0.02, 0.045), bevel=0.0)
+    banner(b, m, 0.78, fy + 0.27, 2.3, w=0.36, h=1.1)
+    banner(b, m, -0.52, fy + 0.17, 2.2, w=0.34, h=1.0)
+    # What goes round it.
+    for k in range(5):
+        a = turn + k / 5 * math.tau + 0.5
+        z = 1.7 + 0.5 * k + 0.12 * math.sin(turn * 2 + k)
+        q = 1.62 - 0.05 * k
+        p = Vector((c.x + q * math.cos(a), c.y - 0.1 + q * 0.92 * math.sin(a), z))
+        w = (0.17, 0.12, 0.19, 0.13, 0.15)[k]
+        b.blob(m.rock, p, (w, w * 0.85, w * 0.75), rot=(k, a, 0.5))
+        b.blob(m.leaves, p + Vector((0, 0, w * 0.5)), (w * 0.75, w * 0.65, w * 0.35))
+        b.cone(m.arcane_dim, p - Vector((0, 0, w * 0.45)), p - Vector((0, 0, w * 1.7)), w * 0.45, verts=7)
+    # The sign cut in the floor before the door, and his odds and ends.
+    sx, sy = 0.1, -1.62
+    hoop(b, m.arcane_dim, (sx, sy, 0.075), 0.72, 0.022)
+    hoop(b, m.arcane_dim, (sx, sy, 0.075), 0.56, 0.014)
+    for k in range(8):                                                       # two squares, the eight winds
+        a0, a1 = k * math.pi / 4, (k + 2) * math.pi / 4
+        b.rod(m.arcane_dim, (sx + 0.56 * math.cos(a0), sy + 0.56 * math.sin(a0), 0.075), (sx + 0.56 * math.cos(a1), sy + 0.56 * math.sin(a1), 0.075), 0.013, verts=5)
+    b.blob(m.arcane_dim, (sx, sy, 0.075), (0.12, 0.12, 0.015))
+    kx, ky = -1.38, -0.75                                                    # a cauldron
+    for k in range(3):
+        a = k * 2.1
+        b.rod(m.timber, (kx + 0.3 * math.cos(a), ky + 0.26 * math.sin(a), 0), (kx, ky, 0.98), 0.026, verts=6)
+    b.blob(m.iron, (kx, ky, 0.36), (0.25, 0.25, 0.22))
+    b.rod(m.arcane, (kx, ky, 0.47), (kx, ky, 0.51), 0.19, verts=18)
+    hoop(b, m.iron, (kx, ky, 0.51), 0.21, 0.03)
+    for k in range(4):
+        b.rod(m.timber, (kx + 0.16 * math.cos(k * 1.6), ky + 0.16 * math.sin(k * 1.6), 0.06), (kx, ky, 0.13), 0.03, verts=6)
+    for k, (x, y, h, mat) in enumerate(((1.42, -0.62, 0.09, m.red), (1.44, -0.6, 0.18, m.banner), (1.4, -0.63, 0.26, m.wood), (1.45, -0.6, 0.33, m.banner))):    # books
+        b.box(mat, (x, y, h), (0.36, 0.26, 0.075), bevel=0.012, rot=(0, 0, 0.3 * k - 0.4))
+        b.box(m.linen, (x, y, h), (0.345, 0.27, 0.05), bevel=0.0, rot=(0, 0, 0.3 * k - 0.4))
+    b.blob(m.arcane_dim, (1.44, -0.6, 0.47), (0.1, 0.1, 0.1))
+    for x, y, w, l in ((-1.55, -1.75, 0.2, 0.42), (1.6, -1.6, 0.22, 0.5), (1.72, 0.35, 0.18, 0.36), (-1.75, 0.55, 0.2, 0.45)):          # crystals growing out of the ground
+        for k in range(4):
+            a = k * 1.7 + x
+            b.cone(m.crystal if k % 2 else m.arcane_dim, (x, y, 0), (x + w * math.cos(a), y + w * 0.8 * math.sin(a), l * (1 - 0.16 * k)), 0.075, verts=5)
+    yard(b, m, W, D, 13, lambda x, y: math.hypot(x, y + 0.1) < 1.9, tufts=26, stones=8)
+    rects = [(0, ty, 2.1, 2.1)]
+    return rects, rects + [(0, ty, 2.7, 2.7)]
 
 
 def anvil(b, m, x, y):
@@ -874,97 +1270,207 @@ def frustum(b, mat, cx, cy, z0, z1, w0, w1):
 
 
 def build_watchtower(b, g, m):
+    """A tower to shoot from: a battered stone foot in a ring of stakes, a fighting deck jutting out on
+    brackets with two archers at its battlements, a beacon burning, and a steep little roof behind them."""
     W, D = footprint(1)
-    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
-    ty, top = 0.15, 3.3
-    b.box(m.dark_stone, (0, ty, 0.25), (1.35, 1.35, 0.5), bevel=0.03)                # plinth
-    frustum(b, m.stone, 0, ty, 0.45, top, 1.22, 0.98)                                 # shaft
-    b.box(m.dark_stone, (0, ty, top + 0.06), (1.12, 1.12, 0.14), bevel=0.02)          # corbel band
-    front = ty - 0.49
-    # The fighting platform: a timber-framed plank gallery overhanging the shaft, with slits.
-    pz, pw, ph = top + 0.42, 1.5, 0.6
-    b.box(m.planks_floor, (0, ty, top + 0.15), (pw + 0.08, pw + 0.08, 0.08), bevel=0.01)
-    b.box(m.planks, (0, ty, pz), (pw, pw, ph), bevel=0.02)
+    g.box(m.turf, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    ty, top = 0.28, 2.75
+    b.box(m.dark_stone, (0, ty, 0.2), (1.42, 1.42, 0.4), bevel=0.04)
+    frustum(b, m.dark_stone, 0, ty, 0.38, 0.95, 1.34, 1.06)
+    frustum(b, m.stone, 0, ty, 0.9, top, 1.06, 0.96)
     for sx in (-1, 1):
+        quoins(b, m.pale_stone, sx * 0.5, ty - 0.49, 0.95, top, 0.14)
+    front = ty - 0.52
+    b.rod(m.pale_stone, (0, ty, 1.78), (0, ty, 1.86), 0.74, verts=4)
+    for z, x in ((1.35, 0.24), (2.2, -0.24)):
+        b.box(m.pale_stone, (x, front - 0.0, z), (0.2, 0.06, 0.42), bevel=0.015)
+        b.box(m.window, (x, front - 0.03, z), (0.075, 0.05, 0.32), bevel=0.0)
+    # The deck.
+    pw, pz = 1.72, top + 0.12
+    for sx in (-1, 0, 1):
         for sy in (-1, 1):
-            b.box(m.timber, (sx * pw / 2, ty + sy * pw / 2, pz), (0.1, 0.1, ph + 0.04), bevel=0.01)
-            b.rod(m.timber, (sx * 0.5, ty + sy * 0.5, top - 0.25), (sx * pw / 2, ty + sy * pw / 2, top + 0.12), 0.035, verts=6)  # braces
-    for x in (-0.38, 0.0, 0.38):  # shooting slits on the front and sides
-        b.box(m.window, (x, ty - pw / 2 - 0.01, pz + 0.04), (0.08, 0.04, 0.3), bevel=0.0)
-        b.box(m.window, (-pw / 2 - 0.01, ty + x, pz + 0.04), (0.04, 0.08, 0.3), bevel=0.0)
-        b.box(m.window, (pw / 2 + 0.01, ty + x, pz + 0.04), (0.04, 0.08, 0.3), bevel=0.0)
-    b.box(m.timber, (0, ty - pw / 2 - 0.03, pz + ph / 2 - 0.04), (pw + 0.06, 0.06, 0.08), bevel=0.01)
-    # Roof on short posts over the gallery, a flag on top.
-    rz = pz + ph / 2
+            b.rod(m.timber, (sx * 0.42, ty + sy * 0.46, top - 0.42), (sx * 0.72, ty + sy * pw / 2, top + 0.06), 0.045, verts=7)
+    b.box(m.timber, (0, ty, top + 0.04), (pw + 0.02, pw + 0.02, 0.1), bevel=0.02)
+    b.box(m.planks_floor, (0, ty, pz), (pw, pw, 0.06), bevel=0.01)
+    h = pw / 2 - 0.06
+    for a, c in (((-h, -h), (h, -h)), ((-h, -h), (-h, h)), ((h, -h), (h, h)), ((-h, h), (h, h))):
+        along = abs(c[0] - a[0]) > 0.1
+        at = ((a[0] + c[0]) / 2, ty + (a[1] + c[1]) / 2, pz + 0.16)
+        b.box(m.planks, at, (2 * h + 0.12, 0.09, 0.3) if along else (0.09, 2 * h + 0.12, 0.3), bevel=0.01)
+        for k in range(4):                                                   # merlons of plank
+            f = k / 3
+            b.box(m.wood, (a[0] + (c[0] - a[0]) * f, ty + a[1] + (c[1] - a[1]) * f, pz + 0.38), (0.26, 0.1, 0.24) if along else (0.1, 0.26, 0.24), bevel=0.015)
+    for x in (-0.42, 0.42):                                                  # shields hung on the front of it
+        b.blob(m.gold, (x, ty - h - 0.07, pz + 0.16), (0.15, 0.03, 0.16))
+        b.blob(m.banner, (x, ty - h - 0.09, pz + 0.16), (0.12, 0.035, 0.13))
+    banner(b, m, 0.0, front - 0.0, 2.45, w=0.36, h=1.05)
+    # The roof, over the back half of it.
+    rz, ry = pz + 0.98, ty + 0.42
     for sx in (-1, 1):
-        for sy in (-1, 1):
-            b.rod(m.timber, (sx * 0.62, ty + sy * 0.62, rz), (sx * 0.62, ty + sy * 0.62, rz + 0.5), 0.04, verts=6)
-    pyramid(b, m.roof_y, (0, ty, rz + 0.48), pw / 2 + 0.04, 0.8)
-    flag(b, m, (0, ty, rz + 1.25), 0.7, w=0.5, h=0.3)
-    # Arrow slits and a banner on the shaft, a door at the foot.
-    for z in (1.55, 2.55):
-        w = 1.22 + (0.98 - 1.22) * (z - 0.45) / (top - 0.45)
-        b.box(m.window, (0.28, ty - w / 2 - 0.01, z), (0.07, 0.05, 0.32), bevel=0.0)
-    banner(b, m, -0.22, ty - 0.56, 2.65, w=0.3, h=0.75)
-    b.box(m.dark_stone, (0.22, front - 0.04, 0.5), (0.5, 0.1, 0.9), bevel=0.02)
-    b.box(m.wood, (0.22, front - 0.08, 0.45), (0.36, 0.05, 0.8), bevel=0.01)
-    b.box(m.iron, (0.22, front - 0.11, 0.6), (0.36, 0.02, 0.04), bevel=0.0)
-    torch(b, m, -0.25, front - 0.04, 0.95)
-    # A crate of arrows and a barrel at the foot.
-    crate(b, m, -0.62, front - 0.35, s=0.3, rot=0.3)
+        for y in (ry - 0.38, ry + 0.38):
+            b.rod(m.timber, (sx * 0.66, y, pz), (sx * 0.66, y, rz + 0.02), 0.045, verts=8)
+    courses(b, m.roof, (0, ry, rz), 1.32, 0.86, 0.6, over=0.13, rows=5, gable=m.planks, ridge=m.timber, trim=m.timber, finial=m.gold)
+    b.rod(m.brass, (0.0, ry - 0.36, rz - 0.06), (0.0, ry - 0.36, rz - 0.2), 0.03, verts=8)              # the alarm bell
+    b.cone(m.brass, (0.0, ry - 0.36, rz - 0.36), (0.0, ry - 0.36, rz - 0.16), 0.11, verts=14, radius2=0.05)
+    flag(b, m, (-0.72, ty + 0.72, rz + 0.1), 0.95, w=0.5, h=0.3)
+    # The archers.
+    for x, look in ((-0.36, -1.85), (0.3, -1.25)):
+        y, z, c, s_ = ty - 0.42, pz + 0.03, math.cos(look), math.sin(look)
+
+        def on(f, l, w):
+            return Vector((x + f * c - l * s_, y + f * s_ + l * c, z + w))
+        b.cone(m.banner, on(0, 0, 0.0), on(0, 0, 0.5), 0.15, verts=12, radius2=0.115, smooth=True)
+        b.blob(m.wood, on(0, 0, 0.5), (0.115, 0.14, 0.07))
+        b.blob(m.skin, on(0.02, 0, 0.66), (0.075,) * 3)
+        b.blob(m.banner, on(-0.02, 0, 0.7), (0.095, 0.095, 0.09))
+        grip = on(0.32, 0.05, 0.52)
+        b.rod(m.wood, on(0, 0.12, 0.5), grip, 0.035, verts=7)
+        b.rod(m.wood, on(0, -0.13, 0.5), on(0.08, -0.05, 0.53), 0.035, verts=7)
+        last = None
+        for q in range(9):                                                   # a drawn bow
+            a = -1.15 + 2.3 * q / 8
+            p = grip + Vector((c * 0.12 * (math.cos(a) - 1), s_ * 0.12 * (math.cos(a) - 1), 0.3 * math.sin(a)))
+            if last is not None:
+                b.rod(m.timber, last, p, 0.017, verts=5)
+            last = p
+        b.rod(m.wood, on(0.05, -0.02, 0.53), on(0.46, 0.03, 0.53), 0.01, verts=5)
+    # The beacon.
+    bx, by = 0.68, ty - 0.68
+    b.cone(m.iron, (bx, by, pz + 0.42), (bx, by, pz + 0.62), 0.07, verts=10, radius2=0.17)
+    b.blob(m.coals, (bx, by, pz + 0.63), (0.14, 0.14, 0.06))
     for k in range(5):
-        x = -0.68 + k * 0.03
-        b.rod(m.wood, (x, front - 0.36, 0.3), (x + 0.02, front - 0.38, 0.62), 0.01, verts=5)
-        b.box(m.white, (x + 0.02, front - 0.38, 0.6), (0.012, 0.04, 0.06), bevel=0.0)
-    barrel(b, m, 0.7, front - 0.3, r=0.14, h=0.38)
-    rects = [(0, ty, 1.22, 1.22)]
+        a = k * 1.3
+        b.cone(m.flame, (bx + 0.06 * math.cos(a), by + 0.06 * math.sin(a), pz + 0.62), (bx + 0.03 * math.cos(a), by, pz + 0.84 + 0.05 * (k % 3)), 0.055, verts=7)
+    # Its foot: door, stakes, spare arrows.
+    b.box(m.pale_stone, (0.02, ty - 0.73, 0.46), (0.52, 0.1, 0.84), bevel=0.02)
+    b.box(m.wood, (0.02, ty - 0.79, 0.43), (0.36, 0.05, 0.74), bevel=0.01)
+    for z in (0.25, 0.6):
+        b.box(m.iron, (0.02, ty - 0.82, z), (0.36, 0.02, 0.045), bevel=0.0)
+    for k in range(13):
+        a = -math.pi * 0.98 + k * math.pi * 0.98 * 2 / 12
+        if abs(a + math.pi / 2) < 0.42:
+            continue
+        x, y = 0.93 * math.cos(a), ty - 0.12 + 1.02 * math.sin(a)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        u = Vector((x, y, 0)) - d * 0.12
+        b.cone(m.timber, u, u + d * 0.26 + Vector((0, 0, 0.56)), 0.055, verts=7, radius2=0.045)
+        b.cone(m.fresh_wood, u + d * 0.26 + Vector((0, 0, 0.56)), u + d * 0.33 + Vector((0, 0, 0.72)), 0.045, verts=7)
+    barrel(b, m, 0.42, -0.92, r=0.13, h=0.34)
+    for k in range(6):
+        a = k * 1.05
+        p = Vector((0.42 + 0.06 * math.cos(a), -0.92 + 0.06 * math.sin(a), 0.3))
+        b.rod(m.wood, p, p + Vector((0.05 * math.cos(a), 0.04 * math.sin(a), 0.34)), 0.01, verts=5)
+        b.box(m.white, p + Vector((0.05 * math.cos(a), 0.04 * math.sin(a), 0.32)), (0.035, 0.035, 0.07), bevel=0.0)
+    yard(b, m, W, D, 17, lambda x, y: math.hypot(x, y - ty) < 0.95 or abs(x) < 0.3, tufts=12, stones=5)
+    rects = [(0, ty, 1.3, 1.3)]
     return rects, rects + [(0, ty, pw, pw)]
 
 
-def build_armory(b, g, m):
+ANVIL = (0.42, -1.02, 1.55)      # where the armourer works, and how big
+
+
+def build_armory(b, g, m, swing=None):
+    """The armoury: a great brick furnace with its mouth open on the yard and a stack above it, a smithy
+    roofed in oak shakes on one side and the finishing shop under team tiles on the other, a sword as
+    long as a man for a sign. swing puts the armourer at his anvil."""
     W, D = footprint(2)
-    g.box(m.dirt, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
-    hy, hw, hd = 1.2, 3.3, 2.2
-    front = hy - hd / 2
-    g.box(m.cobble, (0, hy - 0.2, 0.05), (hw + 0.6, hd + 0.8, 0.06), bevel=0.02)
-    # The hall: stone walls, a dark timber upper storey, team roof.
-    b.box(m.stone, (-0.2, hy, 0.75), (hw, hd, 1.5), bevel=0.03)
-    b.box(m.dark_stone, (-0.2, hy, 0.13), (hw + 0.1, hd + 0.1, 0.26), bevel=0.03)
-    b.box(m.planks, (-0.2, hy, 1.85), (hw + 0.06, hd + 0.06, 0.7), bevel=0.02)
-    timber_frame(b, m, -0.2 - hw / 2 - 0.03, -0.2 + hw / 2 + 0.03, front - 0.04, 1.5, 2.2, [-0.2 - hw / 2, -0.75, 0.35, -0.2 + hw / 2])
-    gable_roof(b, m, (-0.2, hy, 2.2), hw + 0.06, hd + 0.06, 0.95, overhang=0.2, gable_mat=m.planks)
-    # Big double door with iron straps and a glow from the forge inside.
-    b.box(m.dark_stone, (0.35, front - 0.05, 0.68), (1.0, 0.12, 1.36), bevel=0.03)
-    b.box(m.coals, (0.35, front - 0.08, 0.6), (0.72, 0.04, 1.12), bevel=0.0)
-    for x in (0.08, 0.62):  # doors swung open
-        b.box(m.wood, (x + (-0.22 if x < 0.35 else 0.22), front - 0.3, 0.58), (0.05, 0.4, 1.1), bevel=0.01)
-    window(b, m, -1.2, front - 0.02, 0.85, w=0.3, h=0.4)
-    banner(b, m, -0.55, front, 1.35, w=0.32, h=0.8)
-    # Tall stone chimney at the right end, glowing at the top.
-    cx, cy = 1.45, hy + 0.3
-    b.box(m.stone, (cx, cy, 1.9), (0.62, 0.62, 3.8), bevel=0.03)
-    b.box(m.dark_stone, (cx, cy, 3.85), (0.74, 0.74, 0.18), bevel=0.02)
-    b.box(m.coals, (cx, cy, 3.95), (0.4, 0.4, 0.04), bevel=0.0)
-    # The open smithy shed on the left front: posts, a sloping plank roof, a stone hearth of
-    # glowing coals, a bellows.
-    sx, sy = -1.05, front - 0.75
-    for px, py in ((sx - 0.6, sy - 0.45), (sx + 0.6, sy - 0.45)):
-        b.rod(m.timber, (px, py, 0.0), (px, py, 1.25), 0.05, verts=8)
-    b.box(m.roof, (sx, sy + 0.05, 1.42), (1.5, 1.25, 0.08), bevel=0.02, rot=(-0.35, 0, 0))
-    b.box(m.dark_stone, (sx - 0.1, sy + 0.15, 0.3), (0.8, 0.6, 0.6), bevel=0.03)
-    b.box(m.coals, (sx - 0.1, sy + 0.15, 0.61), (0.6, 0.42, 0.04), bevel=0.0)
-    b.blob(m.flame, (sx - 0.1, sy + 0.15, 0.66), (0.14, 0.1, 0.06))
-    b.blob(m.leather if hasattr(m, "leather") else m.wood, (sx + 0.42, sy + 0.2, 0.45), (0.16, 0.12, 0.08))  # bellows
-    # The yard: anvil, armor stand, a team shield, weapon rack, quench trough, barrels.
-    anvil(b, m, 0.15, -1.0)
-    armor_stand(b, m, 1.25, -0.85)
-    b.rod(m.banner, (1.55, -1.55, 0.3), (1.6, -1.62, 0.3), 0.26, verts=20, bevel=0.02)  # shield on the ground, leaning
-    b.box(m.wood, (-1.2, -1.75, 0.18), (0.8, 0.36, 0.36), bevel=0.02)
-    b.box(m.water, (-1.2, -1.75, 0.34), (0.68, 0.26, 0.04), bevel=0.0)
-    weapon_rack(b, m, 0.6, front - 0.45, w=0.7)
-    barrel(b, m, 1.75, front - 0.35, r=0.16, h=0.42)
-    crate(b, m, -0.35, -1.75, s=0.3, rot=0.3)
-    return [(-0.2, hy, hw, hd)], [(-0.2, hy, hw, hd), (cx, cy, 0.62, 0.62)]
+    g.box(m.turf, (0, 0, 0.02), (W - 0.1, D - 0.1, 0.04), bevel=0.02)
+    g.box(m.cobble, (0, -0.35, 0.035), (W - 0.4, D - 1.0, 0.05), bevel=0.04)
+    # The furnace, in the middle of everything.
+    fx, fy = -0.12, 0.72
+    b.box(m.dark_stone, (fx, fy + 0.35, 0.16), (1.62, 1.5, 0.32), bevel=0.04)
+    frustum(b, m.redbrick, fx, fy + 0.35, 0.25, 1.75, 1.5, 1.22)
+    frustum(b, m.redbrick, fx, fy + 0.42, 1.7, 2.35, 1.22, 0.74)
+    frustum(b, m.redbrick, fx, fy + 0.42, 2.3, 4.0, 0.72, 0.56)
+    for z, w in ((1.72, 1.32), (2.36, 0.84), (3.2, 0.74), (4.0, 0.72)):
+        b.box(m.dark_stone, (fx, fy + (0.35 if z < 2 else 0.42), z), (w, w, 0.1), bevel=0.02)
+    b.box(m.soot, (fx, fy + 0.42, 4.06), (0.44, 0.44, 0.04), bevel=0.0)
+    b.box(m.coals, (fx, fy + 0.42, 4.08), (0.34, 0.34, 0.03), bevel=0.0)
+    ff = fy - 0.4
+    for e in (-1, 1):                                                        # iron straps
+        b.box(m.iron, (fx + e * 0.6, ff + 0.0, 0.95), (0.08, 0.07, 1.4), bevel=0.01, rot=(-0.09, 0, 0))
+    b.box(m.iron, (fx, ff + 0.03, 1.5), (1.32, 0.06, 0.09), bevel=0.01)
+    b.box(m.gateway, (fx, ff - 0.02, 0.62), (0.86, 0.1, 0.7), bevel=0.0)
+    b.rod(m.gateway, (fx, ff - 0.07, 0.96), (fx, ff + 0.04, 0.96), 0.43, verts=22)
+    b.blob(m.coals, (fx, ff - 0.05, 0.52), (0.37, 0.12, 0.26))
+    b.blob(m.flame, (fx, ff - 0.08, 0.5), (0.24, 0.09, 0.2))
+    for k in range(6):
+        x = fx - 0.3 + 0.12 * k
+        b.cone(m.flame if k % 2 else m.coals, (x, ff - 0.09, 0.55), (x + 0.03, ff - 0.09, 0.92 + 0.12 * math.sin(k * 2.0)), 0.075, verts=7)
+    for k in range(9):
+        a = math.pi * k / 8
+        b.box(m.pale_stone, (fx + 0.5 * math.cos(a), ff - 0.06, 0.96 + 0.5 * math.sin(a)), (0.14, 0.12, 0.17), bevel=0.012, rot=(0, -a, 0))
+    b.box(m.dark_stone, (fx, ff - 0.24, 0.17), (1.15, 0.42, 0.3), bevel=0.03)
+    for k in range(7):                                                       # a horn and hot iron lying on the hearthstone
+        b.blob(m.coals, (fx - 0.42 + 0.14 * k, ff - 0.24 + 0.05 * math.sin(k * 2.2), 0.33), (0.07, 0.06, 0.04))
+    b.box(m.coals, (fx + 0.12, ff - 0.36, 0.35), (0.07, 0.42, 0.04), bevel=0.0, rot=(0, 0, 0.35))
+    # The smithy, left: shakes, open to the yard.
+    sx, sy = -1.38, 0.95
+    b.box(m.stone, (sx, sy + 0.72, 0.65), (1.3, 0.24, 1.3), bevel=0.02)
+    b.box(m.stone, (sx - 0.6, sy + 0.1, 0.45), (0.2, 1.3, 0.9), bevel=0.02)
+    for y in (sy - 0.55, sy + 0.1):
+        b.rod(m.timber, (sx - 0.58, y, 0), (sx - 0.58, y, 1.38), 0.06, verts=8)
+    b.rod(m.timber, (sx + 0.5, sy - 0.55, 0), (sx + 0.5, sy - 0.55, 1.38), 0.06, verts=8)
+    b.box(m.timber, (sx, sy - 0.56, 1.36), (1.4, 0.12, 0.12), bevel=0.01)
+    courses(b, m.shake, (sx, sy + 0.08, 1.4), 1.28, 1.45, 0.78, over=0.14, rows=7, gable=m.planks, ridge=m.timber, trim=m.timber)
+    # its bellows, breathing into the furnace
+    b.box(m.wood, (sx + 0.32, sy - 0.12, 0.5), (0.5, 0.42, 0.06), bevel=0.02, rot=(0, 0.2, 0))
+    b.box(m.hide, (sx + 0.32, sy - 0.12, 0.42), (0.46, 0.38, 0.14), bevel=0.05, rot=(0, 0.1, 0))
+    b.box(m.wood, (sx + 0.32, sy - 0.12, 0.33), (0.5, 0.42, 0.05), bevel=0.02)
+    # The shop, right: timbered, under the team's tiles, finished work hung out along the front.
+    hx, hy, hw, hd = 1.24, 1.2, 1.35, 1.6
+    hf = hy - hd / 2
+    b.box(m.dark_stone, (hx, hy, 0.12), (hw + 0.1, hd + 0.1, 0.24), bevel=0.03)
+    b.box(m.stone, (hx, hy, 0.55), (hw, hd, 1.1), bevel=0.02)
+    quoins(b, m.pale_stone, hx + hw / 2, hf, 0.2, 1.1, 0.16)
+    b.box(m.plaster, (hx, hy, 1.42), (hw + 0.12, hd + 0.12, 0.66), bevel=0.02)
+    half_timber(b, m, hx - hw / 2 - 0.06, hx + hw / 2 + 0.06, hf - 0.08, 1.1, 1.75, 4)
+    courses(b, m.roof_y, (hx, hy, 1.75), hd + 0.12, hw + 0.12, 0.95, axis="y", over=0.17, rows=6, gable=m.plaster, ridge=m.timber, trim=m.timber, finial=m.gold)
+    lit_window(b, m, hx, hf - 0.08, 2.02, w=0.17, h=0.26)
+    b.box(m.wood, (hx - 0.3, hf - 0.03, 0.5), (0.42, 0.06, 0.84), bevel=0.01)
+    for z in (0.3, 0.68):
+        b.box(m.iron, (hx - 0.3, hf - 0.07, z), (0.42, 0.02, 0.05), bevel=0.0)
+    for k in range(5):                                                       # a striped awning over the counter
+        b.box(m.banner if k % 2 == 0 else m.white, (hx + 0.06 + 0.155 * k, hf - 0.24, 1.03), (0.155, 0.5, 0.04), bevel=0.0, rot=(0.45, 0, 0))
+    b.box(m.wood, (hx + 0.36, hf - 0.24, 0.42), (0.76, 0.3, 0.07), bevel=0.01)
+    b.box(m.planks, (hx + 0.36, hf - 0.2, 0.2), (0.7, 0.2, 0.4), bevel=0.01)
+    for k in range(3):
+        b.blob(m.steel, (hx + 0.12 + 0.24 * k, hf - 0.26, 0.55), (0.09, 0.09, 0.1))            # helms in a row
+        b.blob(m.banner, (hx + 0.12 + 0.24 * k, hf - 0.24, 0.65), (0.03, 0.07, 0.05))
+    # The sign, a sword the length of a man hung from its post, and everything standing about the yard.
+    b.rod(m.timber, (1.72, -1.05, 0), (1.72, -1.05, 1.95), 0.06, verts=8)
+    b.rod(m.timber, (1.78, -1.05, 1.86), (0.92, -1.05, 1.86), 0.05, verts=8)
+    b.rod(m.timber, (1.72, -1.05, 1.45), (1.4, -1.05, 1.84), 0.03, verts=6)
+    b.box(m.steel, (1.24, -1.07, 1.2), (0.2, 0.05, 1.0), bevel=0.02)
+    b.cone(m.steel, (1.24, -1.07, 0.71), (1.24, -1.07, 0.45), 0.1, verts=4)
+    b.box(m.pale_stone, (1.24, -1.1, 1.2), (0.05, 0.03, 0.86), bevel=0.0)
+    b.box(m.gold, (1.24, -1.07, 1.7), (0.5, 0.09, 0.1), bevel=0.03)
+    b.rod(m.banner, (1.24, -1.07, 1.72), (1.24, -1.07, 1.98), 0.045, verts=8)
+    b.blob(m.gold, (1.24, -1.07, 2.02), (0.075, 0.075, 0.075))
+    ax, ay, k = ANVIL
+    q = Bigger(b, ax, ay, k)
+    q.rod(m.timber, (ax, ay, 0), (ax, ay, 0.2), 0.12, verts=12)
+    q.box(m.steel, (ax, ay, 0.25), (0.15, 0.09, 0.08), bevel=0.01)
+    q.box(m.steel, (ax, ay, 0.32), (0.28, 0.11, 0.06), bevel=0.015)
+    q.cone(m.steel, (ax + 0.12, ay, 0.32), (ax + 0.25, ay, 0.335), 0.035, verts=8)
+    if swing is not None:
+        smith(b, m, ax - 0.03, ay + 0.02, k, swing)
+    b.box(m.wood, (-0.95, -1.05, 0.2), (0.92, 0.42, 0.4), bevel=0.03, rot=(0, 0, 0.1))          # the quench
+    b.box(m.water, (-0.95, -1.05, 0.38), (0.8, 0.3, 0.05), bevel=0.0, rot=(0, 0, 0.1))
+    grindstone(b, m, -1.55, -0.45, 1.15)
+    armor_stand(b, m, -1.72, -1.5)
+    armor_stand(b, m, -1.25, -1.85)
+    weapon_rack(b, m, 0.0, -2.05, w=0.9)
+    for j in range(3):                                                       # shields leaning in a row
+        x = 1.0 + 0.36 * j
+        d = Vector((0.0, -0.1, 0.05))
+        b.rod(m.gold, (x, -1.95, 0.24), Vector((x, -1.95, 0.24)) + d * 0.5, 0.2, verts=20)
+        b.rod(m.banner, Vector((x, -1.95, 0.24)) + d * 0.3, Vector((x, -1.95, 0.24)) + d * 0.8, 0.165, verts=20)
+        b.blob(m.steel, Vector((x, -1.95, 0.24)) + d * 0.85, (0.055,) * 3)
+    for x, y, r_ in ((-1.9, 0.02, 0.17), (-1.78, -0.1, 0.12), (-1.66, 0.05, 0.15), (-1.86, -0.2, 0.1)):   # a heap of coal
+        b.blob(m.soot, (x, y, r_ * 0.6), (r_, r_ * 0.9, r_ * 0.75))
+    yard(b, m, W, D, 23, lambda x, y: abs(x) < 2.0 and -2.2 < y < 2.2, tufts=22, stones=6)
+    return [(fx, fy + 0.35, 1.5, 1.5), (hx, hy, hw, hd)], [(fx, fy + 0.35, 1.5, 1.5), (hx, hy, hw, hd), (sx, sy, 1.3, 1.5)]
 
 
 def beast_skull(b, m, x, y, z, s=1.0):
@@ -987,78 +1493,166 @@ def hay_bale(b, m, x, y, z=0.0, rot=0.0):
     b.box(m.straw, (x, y, z + 0.17), (0.6, 0.36, 0.34), bevel=0.05, rot=(0, 0, rot))
 
 
-def build_bestiary(b, g, m):
+def build_bestiary(b, g, m, nod=(0.0, 0.0, 0.0), gate=0.0, breath=0.0):
+    """Stables on one side, something else on the other. A long thatched stable with horses looking out
+    over their half-doors; a gatehouse in the team colour; and a domed den of black stone with claw
+    marks round its grate, scorched sand in front of it, a clutch of eggs on the coals. nod dips each
+    horse's head, gate lifts the grate and breath is how hot it burns behind it."""
     W, D = footprint(3)
-    g.box(m.dirt, (0, 0, 0.02), (W - 0.15, D - 0.15, 0.04), bevel=0.02)
-    hy, hw, hd = 1.55, 5.0, 2.6
+    g.box(m.turf, (0, 0, 0.02), (W - 0.15, D - 0.15, 0.04), bevel=0.02)
+    g.box(m.cobble, (0.0, 0.55, 0.035), (W - 0.8, 1.4, 0.05), bevel=0.04)
+    # The stable.
+    hx, hy, hw, hd = -1.5, 1.95, 3.2, 1.9
     front = hy - hd / 2
-    g.box(m.cobble, (0, hy, 0.05), (hw + 0.4, hd + 0.5, 0.06), bevel=0.02)
-    # The beast house: heavy dark stone below, black timber above, a steep team roof with a
-    # smoke vent on the ridge.
-    b.box(m.dark_stone, (0, hy, 0.9), (hw, hd, 1.8), bevel=0.03)
-    b.box(m.stone, (0, hy, 0.15), (hw + 0.12, hd + 0.12, 0.3), bevel=0.03)
-    b.box(m.planks, (0, hy, 2.15), (hw + 0.06, hd + 0.06, 0.7), bevel=0.02)
-    timber_frame(b, m, -hw / 2 - 0.03, hw / 2 + 0.03, front - 0.04, 1.8, 2.5, [-hw / 2, -1.5, 1.5, hw / 2])
-    gable_roof(b, m, (0, hy, 2.5), hw + 0.06, hd + 0.06, 1.35, overhang=0.25, gable_mat=m.planks)
-    b.box(m.dark_stone, (1.2, hy, 3.75), (0.5, 0.5, 0.8), bevel=0.03)
-    b.box(m.coals, (1.2, hy, 4.16), (0.32, 0.32, 0.04), bevel=0.0)
-    # The great gate: a tall stone arch, its iron portcullis half raised over a fire-lit pen.
-    gx = -0.2
-    b.box(m.stone, (gx, front - 0.08, 1.05), (1.9, 0.2, 2.1), bevel=0.04)
-    b.box(m.coals, (gx, front - 0.12, 0.8), (1.35, 0.04, 1.55), bevel=0.0)
-    b.rod(m.stone, (gx, front - 0.12, 1.6), (gx, front - 0.2, 1.6), 0.68, verts=24)   # arch head
-    b.rod(m.coals, (gx, front - 0.15, 1.6), (gx, front - 0.21, 1.6), 0.55, verts=24)
-    for k in range(7):  # portcullis bars
-        x = gx - 0.6 + k * 0.2
-        b.box(m.iron, (x, front - 0.24, 1.45), (0.05, 0.05, 1.1), bevel=0.0)
-    for z in (1.05, 1.5, 1.95):
-        b.box(m.iron, (gx, front - 0.26, z), (1.3, 0.05, 0.05), bevel=0.0)
-    beast_skull(b, m, gx, front - 0.2, 2.45, s=1.1)
-    for x in (gx - 1.25, gx + 1.25):
-        torch(b, m, x, front - 0.06, 1.4)
-    banner(b, m, 1.7, front, 1.7, w=0.4, h=1.0)
-    banner(b, m, -2.0, front, 1.7, w=0.4, h=1.0)
-    # The pen out front: a ring of heavy stakes round a scorched sand floor and a fire pit, a
-    # chained post, a trough, hay, bones.
-    py, pr = -1.55, 1.35
-    g.box(m.dirt, (0, py, 0.045), (2 * pr, 2 * pr * 0.9, 0.02), bevel=0.3)
-    for k in range(16):
-        a = k / 16 * math.tau
-        if -0.5 < math.sin(a) < 0.5 and math.cos(a) > 0.8:
-            continue  # the pen gate gap on the right
-        x, y = math.cos(a) * pr * 1.2, py + math.sin(a) * pr
-        b.rod(m.timber, (x, y, 0.0), (x * 1.03, y, 0.75 + 0.08 * (k % 2)), 0.07, verts=8)
-        b.cone(m.timber, (x * 1.03, y, 0.75 + 0.08 * (k % 2)), (x * 1.04, y, 0.9 + 0.08 * (k % 2)), 0.07, verts=8)
-    for z in (0.3, 0.6):
-        for k in range(16):
-            a0, a1 = k / 16 * math.tau, (k + 1) / 16 * math.tau
-            if (-0.5 < math.sin(a0) < 0.5 and math.cos(a0) > 0.8) or (-0.5 < math.sin(a1) < 0.5 and math.cos(a1) > 0.8):
-                continue
-            b.rod(m.wood, (math.cos(a0) * pr * 1.2, py + math.sin(a0) * pr, z), (math.cos(a1) * pr * 1.2, py + math.sin(a1) * pr, z), 0.035, verts=6)
-    # Fire pit: a ring of stones round glowing coals and a low flame.
+    b.box(m.dark_stone, (hx, hy, 0.14), (hw + 0.12, hd + 0.12, 0.28), bevel=0.03)
+    b.box(m.stone, (hx, hy, 0.5), (hw, hd, 1.0), bevel=0.02)
+    quoins(b, m.pale_stone, hx - hw / 2, front, 0.2, 1.0, 0.18)
+    b.box(m.planks, (hx, hy, 1.32), (hw + 0.08, hd + 0.08, 0.66), bevel=0.02)
+    thatched(b, m, (hx, hy, 1.64), hw + 0.1, hd + 0.02, 1.1, over=0.12)
+    for k in range(3):                                                       # the stalls
+        x = hx - 1.02 + 1.02 * k
+        b.box(m.timber, (x, front - 0.03, 0.86), (0.8, 0.09, 1.5), bevel=0.02)
+        b.box(m.gateway, (x, front - 0.06, 0.88), (0.64, 0.07, 1.36), bevel=0.0)
+        b.box(m.wood, (x, front - 0.13, 0.42), (0.66, 0.07, 0.72), bevel=0.015)
+        for e in (-1, 1):
+            b.rod(m.timber, (x - 0.28 * e, front - 0.175, 0.12), (x + 0.28 * e, front - 0.175, 0.72), 0.026, verts=5)
+        horse_head(b, m, x + 0.03 * (k - 1), front - 0.36, 0.9, nod[k], 1.0 if k != 1 else 0.94)
+        b.ring(m.iron, (x + 0.46, front - 0.07, 1.2), 0.075, 0.018, axis="Y")
+    for x in (hx - 0.52, hx + 0.52):                                         # lamps between them
+        torch(b, m, x, front - 0.04, 1.3)
+    # The gatehouse between the two.
+    gx, gy = 0.55, 1.85
+    b.box(m.stone, (gx, gy, 0.95), (1.05, 1.7, 1.9), bevel=0.02)
+    for e in (-1, 1):
+        quoins(b, m.pale_stone, gx + e * 0.52, gy - 0.85, 0.1, 1.9, 0.18)
+    b.box(m.plaster, (gx, gy, 2.25), (1.18, 1.82, 0.72), bevel=0.02)
+    half_timber(b, m, gx - 0.59, gx + 0.59, gy - 0.95, 1.9, 2.6, 4)
+    courses(b, m.roof_y, (gx, gy, 2.6), 1.9, 1.24, 1.05, axis="y", over=0.18, rows=6, gable=m.plaster, ridge=m.timber, trim=m.timber, finial=m.gold)
+    lit_window(b, m, gx, gy - 0.94, 2.24, w=0.17, h=0.3)
+    b.box(m.wood, (gx, gy - 0.88, 0.62), (0.62, 0.07, 1.1), bevel=0.02)
+    b.rod(m.wood, (gx, gy - 0.92, 1.15), (gx, gy - 0.85, 1.15), 0.31, verts=18)
+    for z in (0.35, 0.85):
+        b.box(m.iron, (gx, gy - 0.93, z), (0.62, 0.02, 0.05), bevel=0.0)
+    for k in range(7):
+        a = math.pi * k / 6
+        b.box(m.pale_stone, (gx + 0.38 * math.cos(a), gy - 0.89, 1.15 + 0.38 * math.sin(a)), (0.13, 0.11, 0.15), bevel=0.012, rot=(0, -a, 0))
+    hoof = [Vector((gx + 0.16 * math.sin(a), gy - 1.0, 2.98 - 0.18 * math.cos(a) * -1)) for a in (-2.5, -1.9, -1.2, -0.5, 0.0, 0.5, 1.2, 1.9, 2.5)]
+    for u, v in zip(hoof, hoof[1:]):                                         # a horseshoe in the gable
+        b.rod(m.gold, u, v, 0.045, verts=8)
+    # The den.
+    dx, dy, dr = 2.02, 1.72, 1.12
+    b.rod(m.dark_stone, (dx, dy, 0), (dx, dy, 1.0), dr + 0.08, verts=28)
+    b.rod(m.stone, (dx, dy, 0.95), (dx, dy, 1.1), dr + 0.14, verts=28)
+    b.blob(m.dark_stone, (dx, dy, 1.02), (dr, dr, 1.22))
+    for k in range(9):                                                       # ribs of iron over the dome
+        a = k / 9 * math.tau
+        pts = [Vector((dx + (dr + 0.02) * math.cos(e) * math.cos(a), dy + (dr + 0.02) * math.cos(e) * math.sin(a), 1.02 + 1.24 * math.sin(e))) for e in (0.0, 0.35, 0.7, 1.05, 1.35)]
+        for u, v in zip(pts, pts[1:]):
+            b.rod(m.iron, u, v, 0.035, verts=6)
+    b.cone(m.dark_stone, (dx, dy + 0.05, 2.05), (dx, dy + 0.05, 2.75), 0.44, verts=18, radius2=0.3)
+    b.rod(m.iron, (dx, dy + 0.05, 2.7), (dx, dy + 0.05, 2.79), 0.35, verts=18)
+    b.rod(m.coals, (dx, dy + 0.05, 2.78), (dx, dy + 0.05, 2.81), 0.24, verts=16)
+    for k in range(3):                                                       # spines set round the chimney
+        a = -2.6 + k * 1.03
+        b.cone(m.bone, (dx + 0.72 * math.cos(a), dy + 0.72 * math.sin(a), 1.95), (dx + 1.0 * math.cos(a), dy + 0.98 * math.sin(a), 2.55), 0.085, verts=9)
+    df = dy - dr - 0.12
+    b.box(m.stone, (dx, df + 0.12, 0.72), (1.5, 0.42, 1.44), bevel=0.04)
+    b.box(m.gateway, (dx, df - 0.1, 0.56), (1.0, 0.06, 0.96), bevel=0.0)
+    b.rod(m.gateway, (dx, df - 0.13, 1.02), (dx, df - 0.06, 1.02), 0.5, verts=24)
+    b.blob(m.coals, (dx, df - 0.1, 0.28), (0.44, 0.07, 0.2 + 0.24 * breath))
+    if breath > 0.3:
+        b.blob(m.flame, (dx, df - 0.12, 0.3), (0.3 * breath, 0.06, 0.3 * breath))
+    for e in (-1, 1):                                                        # eyes in there
+        b.blob(m.candle, (dx + 0.13 * e, df - 0.15, 0.86), (0.05, 0.02, 0.035))
+    for k in range(11):
+        a = math.pi * k / 10
+        b.box(m.pale_stone, (dx + 0.58 * math.cos(a), df - 0.12, 1.02 + 0.58 * math.sin(a)), (0.15, 0.13, 0.18), bevel=0.012, rot=(0, -a, 0))
+    up = 1.15 * gate
+    for k in range(6):                                                       # the grate, going up into the wall
+        x = dx - 0.42 + 0.168 * k
+        head = min(1.02 + math.sqrt(max(0.25 - (x - dx) ** 2, 0.0)), 1.5)
+        if head - (0.08 + up) > 0.05:
+            b.box(m.iron, (x, df - 0.18, (head + 0.08 + up) / 2), (0.055, 0.05, head - 0.08 - up), bevel=0.0)
+            b.cone(m.iron, (x, df - 0.18, 0.1 + up), (x, df - 0.18, up - 0.02), 0.04, verts=6)
+    for z in (0.42, 0.85, 1.22):
+        if z + up < 1.42:
+            half = 0.47 if z + up < 1.02 else math.sqrt(max(0.25 - (z + up - 1.02) ** 2, 0.01))
+            b.box(m.iron, (dx, df - 0.2, z + up), (2 * half, 0.04, 0.055), bevel=0.0)
+    beast_skull(b, m, dx, df - 0.05, 1.86, s=0.95)
+    for k in range(3):                                                       # claw marks scored in the stone
+        b.box(m.soot, (dx + 0.63 + 0.06 * k, df - 0.1, 0.78 - 0.05 * k), (0.022, 0.03, 0.44), bevel=0.0, rot=(0, 0.3, 0))
+    for x in (dx - 0.98, dx + 0.95):                                         # fire bowls either side
+        b.cone(m.iron, (x, df - 0.32, 0), (x, df - 0.32, 0.62), 0.1, verts=9, radius2=0.05)
+        b.cone(m.iron, (x, df - 0.32, 0.58), (x, df - 0.32, 0.76), 0.07, verts=12, radius2=0.2)
+        b.blob(m.coals, (x, df - 0.32, 0.76), (0.17, 0.17, 0.06))
+        for k in range(4):
+            a = k * 1.57
+            b.cone(m.flame, (x + 0.07 * math.cos(a), df - 0.32 + 0.07 * math.sin(a), 0.75), (x + 0.02 * math.cos(a), df - 0.32, 1.02 + 0.06 * (k % 2)), 0.07, verts=7)
+    # The scorched yard before the den, ringed with stakes and chain: the clutch on its bed of coals.
+    px, py = 1.72, -1.72
+    b.blob(m.sand, (px, py, 0.05), (1.36, 1.38, 0.05))
+    b.blob(m.soot, (px + 0.1, py + 0.35, 0.075), (0.8, 0.7, 0.03))
+    n = 15
+    ring = []
+    for k in range(n):
+        a = k / n * math.tau + 0.1
+        x, y = px + 1.38 * math.cos(a), py + 1.42 * math.sin(a)
+        if math.sin(a) > 0.86:                                               # the way in from the den
+            ring.append(None)
+            continue
+        h = 0.62 + 0.1 * (k % 2)
+        b.rod(m.timber, (x, y, 0), (x, y, h), 0.075, verts=9)
+        b.cone(m.iron, (x, y, h - 0.02), (x, y, h + 0.24), 0.07, verts=8)
+        ring.append(Vector((x, y, h - 0.12)))
+    for u, v in zip(ring, ring[1:] + ring[:1]):
+        if u is None or v is None:
+            continue
+        for q in range(6):
+            f0, f1 = q / 6, (q + 1) / 6
+            p0, p1 = (u.lerp(v, f) - Vector((0, 0, 0.13 * math.sin(math.pi * f))) for f in (f0, f1))
+            b.rod(m.iron, p0, p1, 0.024 if q % 2 else 0.034, verts=6)
     for k in range(9):
         a = k / 9 * math.tau
-        b.blob(m.rock, (-0.3 + math.cos(a) * 0.42, py + 0.1 + math.sin(a) * 0.36, 0.08), (0.13, 0.11, 0.09))
-    b.blob(m.coals, (-0.3, py + 0.1, 0.06), (0.36, 0.3, 0.05))
-    b.blob(m.flame, (-0.3, py + 0.1, 0.16), (0.16, 0.12, 0.12))
-    # Chain post with a heavy iron ring.
-    b.rod(m.timber, (0.65, py - 0.35, 0.0), (0.65, py - 0.35, 1.1), 0.09, verts=10)
-    b.ring(m.iron, (0.65, py - 0.43, 0.75), 0.13, 0.03, axis="Y")
+        b.blob(m.rock, (px - 0.1 + 0.52 * math.cos(a), py - 0.18 + 0.46 * math.sin(a), 0.1), (0.15, 0.13, 0.11), rot=(0, 0, a))
+    b.blob(m.coals, (px - 0.1, py - 0.18, 0.09), (0.45, 0.4, 0.07))
+    for x, y, h in ((-0.26, -0.12, 0.2), (0.05, -0.3, 0.21), (0.0, 0.0, 0.18)):
+        b.blob(m.scale_, (px + x, py + y, 0.1 + h), (0.145, 0.145, h))
+        for k in range(5):
+            b.blob(m.gold, (px + x + 0.12 * math.cos(k * 2.4), py + y - 0.09, 0.1 + h + 0.1 * math.sin(k * 2.4)), (0.026, 0.02, 0.026))
     for k in range(4):
-        b.ring(m.iron, (0.65 + 0.06 * k, py - 0.48 - 0.1 * k, 0.6 - 0.15 * k), 0.06, 0.018, axis="X" if k % 2 else "Y")
-    # Trough, hay, a pile of bones.
-    b.box(m.wood, (-1.0, py - 0.75, 0.15), (0.8, 0.32, 0.3), bevel=0.02, rot=(0, 0, 0.25))
-    b.box(m.water, (-1.0, py - 0.75, 0.29), (0.68, 0.22, 0.04), bevel=0.0, rot=(0, 0, 0.25))
-    hay_bale(b, m, 2.6, front - 0.45, rot=0.2)
-    hay_bale(b, m, 2.6, front - 0.45, z=0.34, rot=-0.1)
-    hay_bale(b, m, -2.7, front - 0.6, rot=-0.3)
-    for k in range(5):
-        a = k * 1.3
-        b.rod(m.bone, (0.4 + 0.25 * math.cos(a), py + 0.75 + 0.2 * math.sin(a), 0.06),
-              (0.4 - 0.2 * math.cos(a), py + 0.75 - 0.15 * math.sin(a), 0.08), 0.035, verts=8)
-    barrel(b, m, 2.9, front + 0.1, r=0.18, h=0.48)
-    crate(b, m, -2.75, front + 0.15, s=0.34, rot=0.3)
-    return [(0, hy, hw, hd)], [(0, hy, hw, hd)]
+        a = k * 1.4 + 0.4
+        u = Vector((px + 0.72, py - 0.75 + 0.1 * k, 0.09))
+        d = Vector((math.cos(a), 0.7 * math.sin(a), 0)) * 0.24
+        b.rod(m.bone, u - d, u + d, 0.034, verts=8)
+        for e in (-1, 1):
+            b.blob(m.bone, u + d * e, (0.06, 0.055, 0.05))
+    # The paddock: rails, a jump, hay, a trough.
+    x0, x1, y0, y1 = -3.05, -0.1, -3.25, 0.05
+    g.box(m.dirt, ((x0 + x1) / 2, (y0 + y1) / 2, 0.045), (x1 - x0, y1 - y0, 0.03), bevel=0.05)
+    for a, c in (((x0, y0), (x1, y0)), ((x0, y0), (x0, y1)), ((x1, y0), (x1, -1.15)), ((x0, y1), (-2.1, y1)), ((-1.1, y1), (x1, y1))):
+        fence_line(b, m, a, c, height=0.62, step=0.6)
+    for x in (-2.3, -1.25):                                                  # the jump, its bars striped
+        b.box(m.white, (x, -1.75, 0.35), (0.12, 0.5, 0.7), bevel=0.02)
+        b.blob(m.banner, (x, -1.75, 0.76), (0.1, 0.1, 0.1))
+    for z in (0.25, 0.5):
+        for k in range(6):
+            u = -2.24 + 0.93 * k / 6
+            b.rod(m.banner if (k + (z > 0.3)) % 2 else m.white, (u, -1.75, z), (u + 0.155, -1.75, z), 0.045, verts=9)
+    b.box(m.wood, (-0.62, -2.8, 0.17), (0.9, 0.36, 0.34), bevel=0.03, rot=(0, 0, -0.1))
+    b.box(m.water, (-0.62, -2.8, 0.32), (0.78, 0.25, 0.05), bevel=0.0, rot=(0, 0, -0.1))
+    for x, y, z, a in ((-2.72, -0.32, 0, 0.1), (-2.7, -0.72, 0, -0.1), (-2.7, -0.5, 0.33, 0.35)):
+        hay_bale(b, m, x, y, z, a)
+        for e in (-1, 1):
+            b.box(m.timber, (x + 0.15 * e * math.cos(a), y + 0.15 * e * math.sin(a), z + 0.17), (0.03, 0.375, 0.35), bevel=0.0, rot=(0, 0, a))
+    barrel(b, m, -0.4, -0.25, r=0.17, h=0.44)
+    for k in range(3):                                                       # saddles on the rail
+        x = -1.9 + 0.5 * k
+        b.blob(m.banner if k != 1 else m.wood, (x, y0, 0.66), (0.19, 0.22, 0.09))
+        b.blob(m.timber, (x, y0 + 0.02, 0.74), (0.13, 0.16, 0.07))
+    standard(b, m, 0.12, -3.2, 2.5, 0.55, 1.2)
+    standard(b, m, -3.1, 0.35, 2.3, 0.5, 1.1)
+    yard(b, m, W, D, 31, lambda x, y: (x0 < x < x1 and y0 < y < y1) or math.hypot(x - px, y - py) < 1.55 or (abs(x) < 3.15 and 0.1 < y < 2.95), tufts=34, stones=14)
+    return [(hx, hy, hw, hd), (gx, gy, 1.05, 1.7)], [(hx, hy, hw, hd), (gx, gy, 1.2, 1.9), (dx, dy, 2.4, 2.6)]
 
 
 BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "tower": build_tower,
@@ -1427,7 +2021,7 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (5.5, 0.6), "barracks": (10.0, 1.0), "tower": (12.5, 3.2), "armory": (10.0, 1.2), "watchtower": (8.5, 2.6), "bestiary": (15.0, 1.6)}
+    sizes = {"hq": (15.0, 1.6), "depot": (6.5, 1.0), "barracks": (11.0, 1.4), "tower": (14.0, 3.2), "armory": (11.5, 1.8), "watchtower": (9.5, 2.8), "bestiary": (15.0, 1.6)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue

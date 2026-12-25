@@ -20,6 +20,15 @@ const TYPES := {
 		"work": ["hq_work", 24, 1.5, false], "ready": ["hq_ready", 24, 1.7, "gate_opens"]},
 	"grove": {"frame": Vector2(300, 450), "anchor": Vector2(150.0, 315.1),
 		"work": ["grove_work", 40, 3.0, true], "ready": ["grove_ready", 20, 1.3, "grove_blooms"]},
+	# Human: two men sparring; the orrery turning; the armourer at his anvil; horses and something hotter.
+	"barracks": {"frame": Vector2(192, 290), "anchor": Vector2(96.0, 190.0),
+		"work": ["barracks_work", 40, 2.6, false], "ready": ["barracks_ready", 22, 1.5, "hall_opens"]},
+	"tower": {"frame": Vector2(192, 315), "anchor": Vector2(96.0, 215.0),
+		"work": ["tower_work", 48, 6.0, false], "ready": ["tower_ready", 22, 1.3, "bolt_lands"]},
+	"armory": {"frame": Vector2(192, 305), "anchor": Vector2(96.0, 205.3),
+		"work": ["armory_work", 32, 2.0, false], "ready": ["armory_ready", 20, 1.0, "furnace_roars"]},
+	"bestiary": {"frame": Vector2(284, 350), "anchor": Vector2(142.0, 205.0),
+		"work": ["bestiary_work", 40, 4.0, false], "ready": ["bestiary_ready", 22, 1.4, "grate_lifts"]},
 	# Faedrel: a wolf looking out of the den; the moon dripping into its well; the great bud
 	# stirring in its fairy ring; an old tree dozing.
 	"hollow": {"frame": Vector2(184, 285), "anchor": Vector2(92.0, 170.9),

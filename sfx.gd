@@ -88,6 +88,10 @@ const SOUNDS := {
 	"offering": [3, -5.0, 2000.0, 1.04],         # the Blood Offering
 	"gate_opens": [2, -15.0, 1500.0, 1.03],      # a Command Center's portcullis goes up, and drops again
 	"grove_blooms": [2, -14.0, 1500.0, 1.03],    # light climbs a Heartgrove as something comes out
+	"hall_opens": [3, -14.0, 1400.0, 1.04],      # a Barracks' doors are flung open
+	"bolt_lands": [3, -14.0, 1400.0, 1.03],      # a Mage arrives at a Wizard's Tower
+	"furnace_roars": [3, -13.0, 1400.0, 1.04],   # an Armory finishes an upgrade
+	"grate_lifts": [3, -13.0, 1500.0, 1.03],     # a Bestiary's grate goes up
 	"den_calls": [3, -14.0, 1400.0, 1.04],       # something bounds out of a Wildwood Hollow
 	"well_leaps": [3, -14.0, 1400.0, 1.04],      # a Moonwell's water stands up
 	"gate_flares": [3, -14.0, 1400.0, 1.03],     # the great flower of an Enchanted Grove opens

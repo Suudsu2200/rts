@@ -454,7 +454,7 @@ const BUILDINGS := {
 	"watchtower": {"name": "Watchtower", "desc": "Base defense. Archers on its platform shoot at enemies in range.",
 		"hp": 360, "armor": 1, "size": 1, "cost": 125, "time": 35.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T", "requires": "barracks",
-		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 40.0},
+		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 34.0},
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Trains Mages; researches Dimensional Blink.",
 		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": ["mage"], "researches": ["blink"], "key": "W", "requires": "barracks"},
