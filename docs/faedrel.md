@@ -327,10 +327,12 @@ The race code is kept small so it merges cleanly with the menu work:
 
 The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. He isn't summoned; he answers.
 
-- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way a garden spreads from the
-  tree, moss first and flowers behind it, out to 224 px. Anyone who can see the tree can see how far it's got. When it's
-  full the tree opens and he walks out. **Each Elder Ancient can only do this once**; the garden stays. Cancelled part way,
-  it dies back. The garden is Bloom, so it widens the tree's own (128 px).
+- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into blossom:
+  roots and arms first, then up through the crown. Anyone who can see it can tell how far on it is. When it's all out the
+  tree opens and he comes through. **Each Elder Ancient can only do this once**; the blossom stays. Cancelled part way, it
+  drops. Nothing is put on the ground round the tree, and its Bloom doesn't change.
+- **Looks.** He's a spirit: you can see through him, less and less of him toward the hooves, and he gives off light. He
+  moves in long floating bounds and leaves a wake that lasts 1.25 s. Only his antlers are solid.
 - **Numbers.** 720 health, 2 armor, 34 damage every 1.7 s to every ground foe within 40 px of the one he hits, speed 96.
   He can't hit flyers. He walks through crowds, as the Baloth does, and carries the Bloom 120 px round him.
 - **Moonleap (D).** Over anything, up to 290 px. Foes within 62 px of where he lands take 30 and are rooted 1.4 s. 20 s.
@@ -338,4 +340,4 @@ The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. 
   can. It doesn't stop shots. 34 s. Path-finding doesn't know about it: whoever walks into it goes along to the nearer end.
 - The computer player calls him once it has 12 fighters and 650 minerals, and uses both abilities.
 
-Rules in `hart.gd`, the garden in `garden.gd`, art in `art/blender/hart.py` and `art/soft/garden.py`.
+Rules in `hart.gd`, the blossom in `blossom.gd`, art in `art/blender/hart.py` and `art/soft/blossom.py`.

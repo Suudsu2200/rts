@@ -1,5 +1,5 @@
 extends RefCounted
-## The White Hart: what he does. (How he looks and sounds is in unit_feel.gd; the garden that brings him is garden.gd.)
+## The White Hart: what he does. (How he looks and sounds is in unit_feel.gd; the blossom that brings him is blossom.gd.)
 ##
 ##   Coming in    he walks out from between the roots of the tree that called him, and rears. Till that's done (COME s)
 ##                he takes no orders.
@@ -16,6 +16,8 @@ const COME := 3.4            # s from the tree opening to his being anybody's
 const WALK := 0.56           # how much of that he spends walking out; then he rears
 const FLIGHT := 0.72         # s a Moonleap is in the air
 const LIFT := 74.0           # px up, at the top of a long one
+const FLOAT := 15.0          # px up, in the middle of an ordinary bound
+const STEPS := 2.0           # bounds it takes him to come in
 const CALL := 1.0            # s a Wildwood takes him
 const STAMP := 0.68          # how far through that his feet come down
 const THICK := 11.0          # px from the middle of a thicket to its edge
@@ -113,7 +115,10 @@ func leap(at: Vector2) -> void:
 ## How high he is off the ground, px.
 func height() -> float:
 	if leaping < 0.0:
-		return 0.0
+		if u._walk < 0.0 and not (coming > 0.0 and out() < 1.0):
+			return 0.0
+		var stride: float = fposmod(out() * STEPS, 1.0) if coming > 0.0 else u._walk
+		return FLOAT * pow(sin(clampf((stride - 0.26) / 0.74, 0.0, 1.0) * PI), 0.8)  # a bound: up, and in no hurry down
 	var k := minf(leaping / FLIGHT, 1.0)
 	return 4.0 * k * (1.0 - k) * LIFT * clampf(leap_from.distance_to(leap_to) / 220.0, 0.45, 1.0)
 

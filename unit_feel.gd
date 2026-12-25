@@ -144,6 +144,7 @@ const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
 const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
+const WAKE := 1.25         # s his wake hangs in the air
 const SILVERED := Color(0.86, 0.94, 1.0)   # moonlight, off the White Hart
 const PLANTED := 0.44      # how far through anchoring an Engine's claws hit the ground
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
@@ -184,6 +185,7 @@ var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
 var _high := false        # what it is attacking is in the air too
+var _wake := []           # where he's been, newest first: [where, how high, which way, the pose he was in, s ago]
 var _landing := 9.0      # s since the White Hart came down
 var _was := 0.0           # how far an Engine was from travelling to anchored, a tick ago
 var _swung := false       # this blow's whoosh has been heard
@@ -223,6 +225,8 @@ func _feet() -> Vector2:
 
 func tick(delta: float) -> void:
 	_landing += delta
+	if u._hart != null:
+		_leave_wake(delta)
 	if u.type_id == "engine":
 		_dig_in()
 	run = run + delta if u._moved else maxf(run - delta * 5.0, 0.0)
@@ -321,7 +325,7 @@ func anim() -> Array:
 			var c: float = 1.0 - h.calling / h.CALL
 			return ["call", clampf(c / h.STAMP * 0.7 if c < h.STAMP else 0.7 + 0.3 * (c - h.STAMP) / (1.0 - h.STAMP), 0.0, 0.999)]
 		if h.out() < 1.0:
-			return ["walk", fposmod(h.out() * 2.6, 1.0)]
+			return ["walk", fposmod(h.out() * h.STEPS, 1.0)]
 		var r: float = 1.0 - h.coming / (h.COME * (1.0 - h.WALK))
 		return ["call", clampf(r / 0.76 * 0.7 if r < 0.76 else 0.7 + 0.3 * (r - 0.76) / 0.24, 0.0, 0.999)]
 	if u._hart != null and _landing < 0.26:
@@ -663,6 +667,7 @@ func motion() -> Array:
 				var k: float = h.out()
 				off = (h.from_tree.position + h.DOOR - u.position) * (1.0 - k) if is_instance_valid(h.from_tree) else Vector2.ZERO
 				size = Vector2.ONE * lerpf(0.12, 1.0, smoothstep(0.02, 0.75, k))
+				off.y -= h.height() * size.y
 			elif h.leaping >= 0.0:
 				off = Vector2(0.0, -h.height())
 			elif _landing < 0.3:
@@ -672,8 +677,10 @@ func motion() -> Array:
 				off = fwd * -4.0 * back
 			elif hit > 0.02:
 				off = fwd * 9.0 * hit
-			elif u._walk < 0.0:
-				size = Vector2(1.0, 1.0 + 0.008 * sin(u._cast_clock * 1.4 + u._hover_phase))
+			elif u._walk >= 0.0:
+				off = Vector2(0.0, -h.height())
+			else:  # he's never quite standing on it
+				off = Vector2(0.0, -2.0 - 1.6 * sin(u._cast_clock * 1.3 + u._hover_phase))
 		"bear":
 			if u._bulwark.roaring > 0.0:
 				var through: float = 1.0 - u._bulwark.roaring / UnitTypes.ABILITIES.stand_fast.roar
@@ -776,10 +783,11 @@ func draw_under() -> void:
 			u._hart.draw_door(u)
 			u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var up: float = u._hart.height()
-		if up > 0.0:  # his shadow stays on the ground
+		if up > 0.0 and u._hart.out() >= 1.0:  # his shadow stays on the ground
 			u.draw_set_transform(_feet() - u.position, 0.0, Vector2(1.0, 0.45))
-			u.draw_circle(Vector2.ZERO, u.radius * (1.5 - up * 0.006), Color(0.0, 0.0, 0.0, 0.3))
+			u.draw_circle(Vector2.ZERO, u.radius * (1.5 - up * 0.006), Color(0.05, 0.1, 0.16, 0.2))
 			u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_draw_wake()
 	if u.type_id == "engine":
 		_draw_hearth()
 	if fed > 0.05:
@@ -1011,13 +1019,14 @@ func stepped(before: float, after: float) -> void:
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
-		"hart":  # not much to hear; flowers come up where he's been
-			if floori(before * 2.0) != floori(after * 2.0):
+		"hart":  # he touches down once a bound, as if on water; and goes, with a sigh
+			if floori(before) != floori(after):
 				u.game.sfx.play("hart_step", u.position)
-				for i in 2:
-					u.game._effects.append(FeatsFx.blossom(_feet() - u._facing * (10.0 - 22.0 * i) + u._facing.orthogonal() * randf_range(-7.0, 7.0), false))
-				if floori(after) != floori(before):
-					u.game._effects.append(BitsFx.ring(_feet() + u._facing * 6.0, 20.0, BitsFx.BLOOM, 0.7))
+				var touch: Vector2 = _feet() + u._facing * 12.0
+				u.game._effects.append(BitsFx.ring(touch, 17.0, SILVERED, 0.9))
+				u.game._effects.append(FeatsFx.blossom(touch + u._facing.orthogonal() * randf_range(-6.0, 6.0), false))
+			elif floori(before + 0.7) != floori(after + 0.7):
+				u.game.sfx.play("hart_float", u.position)
 		"bear":
 			if floori(before * 2.0) != floori(after * 2.0):
 				u.game.sfx.play("bear_step", u.position)
@@ -1250,13 +1259,67 @@ func landed(at: Vector2) -> void:
 			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))
 
 
-## The White Hart throws his head back on the way in, and the whole garden answers.
+## Where he's just been, while he's on the move.
+func _leave_wake(delta: float) -> void:
+	for w in _wake:
+		w[4] += delta
+	while not _wake.is_empty() and _wake[-1][4] > WAKE:
+		_wake.pop_back()
+	var h = u._hart
+	if h.coming > 0.0 and h.out() < 0.75:
+		return
+	if _wake.is_empty() or _wake[0][0].distance_squared_to(u.position) > 9.0:
+		_wake.push_front([u.position, h.height(), u._facing, u._anim_state(), 0.0])
+
+
+## Moonlight, left hanging in the air behind him: three ribbons of it winding round each other along the line of his
+## bounds, breaking up into sparks as they go; and he himself, twice over, fainter and fainter. All of it's behind him, and
+## thin enough to see through.
+func _draw_wake() -> void:
+	var glow := 0.85 + 0.15 * sin(u._cast_clock * 1.9)
+	var middle := Vector2(0.0, -u.radius * 0.9 - u._hart.height())
+	if u._hart.coming <= 0.0 or u._hart.out() >= 1.0:
+		for i in 4:  # the light he gives off
+			u.draw_circle(middle, u.radius * (3.1 - 0.62 * i), Color(0.55, 0.78, 1.0, 0.035 * glow))
+	var n := _wake.size()
+	if n < 3:
+		return
+	var foot: float = u.radius * float(spec.foot)
+	for ghost in [0.34, 0.17]:
+		for w in _wake:
+			if w[4] >= ghost:
+				var at: Vector2 = w[0] - u.position - Vector2(0.0, w[1])
+				if at.length() > 10.0:
+					UnitTypes.draw_body(u, u.type_id, at, u.radius, w[2], Color(u.color.lerp(SILVERED, 0.5), 0.2 if ghost < 0.2 else 0.11), 0.0, w[3][0], w[3][1], u.variant)
+				break
+	for strand in 3:
+		var hue: Color = [SILVERED, Color(0.55, 0.95, 0.95), Color(0.72, 0.7, 1.0)][strand]
+		var last := Vector2.ZERO
+		for i in n:
+			var w: Array = _wake[i]
+			var old: float = w[4] / WAKE
+			var wave := sin(w[4] * 5.0 + strand * TAU / 3.0 + w[0].x * 0.02) * (4.0 + 9.0 * old)
+			var at: Vector2 = w[0] - u.position - w[2] * 14.0 + Vector2(0.0, foot * 0.35 - w[1] - 8.0) + Vector2(0.0, wave)
+			if i > 0:
+				u.draw_line(last, at, Color(hue, 0.42 * (1.0 - old) * minf(i * 0.25, 1.0)), (4.2 if strand == 0 else 2.6) * (1.0 - old) + 0.6)
+			last = at
+	for i in range(1, n, 2):  # sparks, sinking
+		var w: Array = _wake[i]
+		var old: float = w[4] / WAKE
+		var seed_: float = w[0].x * 0.37 + w[0].y * 0.21
+		var at: Vector2 = w[0] - u.position + Vector2(sin(seed_) * 9.0, foot * 0.4 - w[1] - 10.0 + cos(seed_ * 1.7) * 13.0 + 12.0 * old)
+		var size := (1.0 - old) * (1.4 + 1.6 * absf(sin(w[4] * 9.0 + seed_)))
+		u.draw_line(at - Vector2(size * 1.6, 0.0), at + Vector2(size * 1.6, 0.0), Color(SILVERED, 0.8 * (1.0 - old)), 0.9)
+		u.draw_line(at - Vector2(0.0, size * 1.6), at + Vector2(0.0, size * 1.6), Color(SILVERED, 0.8 * (1.0 - old)), 0.9)
+
+
+## The White Hart throws his head back on the way in, and the tree answers.
 func bellowed() -> void:
 	if not _heard():
 		return
 	u.game.sfx.play("hart_call", u.position)
-	for i in 4:
-		var wave := BitsFx.ring(_feet(), 90.0 + 40.0 * i, SILVERED if i % 2 == 0 else BitsFx.BLOOM, 0.9)
+	for i in 2:
+		var wave := BitsFx.ring(_feet(), 46.0 + 26.0 * i, SILVERED if i % 2 == 0 else BitsFx.BLOOM, 0.9)
 		wave.t = -0.16 * i
 		u.game._effects.append(wave)
 	u.game._effects.append(BitsFx.burst("leaf", u.position - Vector2(0.0, 60.0), Vector2.ZERO, 0.0, 26, 130.0, 3.4, 1.5, u.color.lightened(0.2), u.color.darkened(0.2), 40.0, 26.0))

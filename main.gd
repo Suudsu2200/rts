@@ -22,7 +22,6 @@ const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const Hart = preload("res://hart.gd")
-const Garden = preload("res://garden.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
@@ -402,6 +401,10 @@ func _draw_bloom() -> void:
 		var r: float = u.bloom_reach()
 		if r <= 0.0 or not u.visible or u.dead:
 			continue
+		if u._hart != null:  # (only a breath of it, round him: there's a battle to see)
+			for k in 2:
+				bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.3), Color(0.1, 0.42, 0.22, 0.05))
+			continue
 		for k in 4:
 			bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.06 + 0.02 * k))
 		bloom_layer.draw_arc(u.position, r, now * 0.4, now * 0.4 + TAU, 64, Color(c, 0.2), 2.0)
@@ -410,9 +413,6 @@ func _draw_bloom() -> void:
 			var d := r * (0.35 + 0.6 * fposmod(i * 0.37 + now * 0.05, 1.0))
 			var tw := 0.5 + 0.5 * sin(now * 2.0 + i)
 			bloom_layer.draw_circle(u.position + Vector2.from_angle(a) * d, 1.2 + 0.6 * tw, Color(c, 0.15 + 0.3 * tw))
-	for b in buildings:
-		if b.garden > 0.0 and b.visible and _view_rect.grow(Garden.REACH).has_point(b.position):
-			Garden.draw(bloom_layer, b, now)
 	_draw_ground_fire()
 
 
@@ -764,7 +764,7 @@ func on_unit_trained(b, type_id: String) -> void:
 	var u = spawn_unit(p, type_id, pos, true)
 	if once:
 		b.hart_called = true
-		b.garden = 1.0
+		b.blossom = 1.0
 		u._hart.enter(b)
 		if u.player_id == HUMAN or is_visible_at(b.position):
 			sfx.play("hart_comes", b.position)

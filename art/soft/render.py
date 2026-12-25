@@ -267,12 +267,13 @@ class Builder:
             self.blob(mat, at + turn @ (inner * (np.array(c) * 2 - 1)), (r, r, r))
 
 
-    def mesh(self, verts, faces, colours, team, rough, emit=0.0):
+    def mesh(self, verts, faces, colours, team, rough, emit=0.0, clear=0.0, rim=0.0):
         """A lot of triangles at once: verts (n, 3), faces (m, 3), and for each face a colour and whether it's team
-        (whose colour should be about TEAM_GREY). emit: how much of its colour it gives off, for all or for each."""
+        (whose colour should be about TEAM_GREY). emit: how much of its colour it gives off, clear: how
+        much can be seen through it, rim: how much its edges glow; each for all of them, or for each."""
         pts = np.asarray(verts, float) - np.array(tuple(Vector(self._parent["at"])))
         a, b, c = (pts[faces[:, k]] for k in range(3))
-        part = (5, (colours, np.asarray(team), rough, emit), np.stack([a, b - a, c - a], 1), 0.0, 0.0, self._parent)
+        part = (5, (colours, np.asarray(team), rough, emit, clear, rim), np.stack([a, b - a, c - a], 1), 0.0, 0.0, self._parent)
         self.parts.append(part)
         if self._group is not None:
             self._group.append(part)
@@ -325,13 +326,13 @@ def shoot(b, size):
     prims = (Prim * (len(singles) + sum(len(p[2]) for p in meshes)))()
     at = len(singles)
     table = np.frombuffer(prims, FIELDS)
-    for _, (colours, team, rough, emit), tris, _, _, parent in meshes:
+    for _, (colours, team, rough, emit, clear, rim), tris, _, _, parent in meshes:
         w = parent.world()
         t = tris @ w[:3, :3].T
         t[:, 0] += w[:3, 3]
         rows = table[at:at + len(t)]
         at += len(t)
-        rows["kind"], rows["clip"], rows["rough"], rows["col"], rows["team"], rows["emit"] = 3, 1e9, rough, colours, team, emit
+        rows["kind"], rows["clip"], rows["rough"], rows["col"], rows["team"], rows["emit"], rows["r1"], rows["r0"] = 3, 1e9, rough, colours, team, emit, clear, rim
         rows["inv"][:, :9] = t.reshape(-1, 9)
         mid = t[:, 0] + (t[:, 1] + t[:, 2]) / 3
         rows["bc"] = mid

@@ -235,17 +235,17 @@ const TYPES := {
 		"cast": "gryphon_cast", "cast_frames": 8, "cast_time": 0.7, "cast_hit": 0.45,
 		"attack_sound": "gryphon_rake", "ability": "screech",
 		"cost": 300, "time": 50.0, "supply": 4, "key": "G"},
-	## The Faedrel's greatest: hart.gd has what he does, and garden.gd the garden that comes up round the Elder Ancient that's
+	## The Faedrel's greatest: hart.gd has what he does, and blossom.gd the blossom that comes out on the Elder Ancient that's
 	## calling him. once: a building only ever trains one. smash: his antlers catch every ground foe within that many px of
 	## the one he's after. bloom_aura: the Bloom goes where he goes. He walks through the crowd (phasing).
-	"hart": {"name": "White Hart", "desc": "The oldest thing in the wood. While he's on his way, a garden spreads from the Elder Ancient that called him, for anyone to see; each Ancient can only ever call him once. He carries the Bloom with him, and his antlers clear a path. Moonleap (D): over anything, rooting whoever he lands among. Wildwood (F): a thicket springs up that only your side can pass.",
+	"hart": {"name": "White Hart", "desc": "The oldest thing in the wood. While he's on his way, the Elder Ancient that called him comes into blossom, for anyone to see; each Ancient can only ever call him once. He carries the Bloom with him, and his antlers clear a path. Moonleap (D): over anything, rooting whoever he lands among. Wildwood (F): a thicket springs up that only your side can pass.",
 		"race": "faedrel", "once": true, "bloom_aura": 120.0, "no_air": true, "phasing": true,
 		"hp": 720, "armor": 2, "damage": 34, "cooldown": 1.7, "range": 22, "speed": 96, "sight": 320,
 		"smash": 40.0, "building_bonus": 0.5,
 		"radius": 15, "shape": "round", "barrel": [1.4, 0.4, 1],
 		"sprite": "hart", "sprite_scale": 2.100, "span": 6.0, "frame_px": 256, "portrait_scale": 0.75,
 		"death": "hart_death", "death_frames": 12,
-		"walk": "hart_walk", "walk_frames": 8, "walk_stride": 0.933,
+		"walk": "hart_walk", "walk_frames": 12, "walk_stride": 1.75,
 		"attack": "hart_attack", "attack_frames": 9, "attack_time": 0.9, "attack_hit": 0.4,
 		"leap": "hart_leap", "leap_frames": 8, "call": "hart_call", "call_frames": 10, "cast_time": 0.2, "cast_hit": 0.5,
 		"attack_sound": "hart_rake", "ability": "moonleap",
