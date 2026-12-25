@@ -25,6 +25,11 @@ const CLUTTER := [
 ]
 const PROP_WORLD := 5.2 * 18.0  # trees.py ORTHO Blender units at 18 px per unit (radius 9 = 0.5 units)
 const PROP_ANCHOR := Vector2(0.5, 0.6765)
+## Loose rocks and bushes on open ground: few, small and dimmed, so none is mistaken for a unit.
+const CLUTTER_CHANCE := 0.018
+const CLUTTER_TINT := Color(0.72, 0.74, 0.7)
+## Trees are dimmed too, so the woods read as a wall at the edge of the fight, not the brightest thing in it.
+const TREE_TINT := Color(0.74, 0.76, 0.74)
 const SHADOW_OFFSET := Vector2(13, 16)  # the key light is up and to the left
 
 const GROUND_SHADER := """
@@ -57,7 +62,7 @@ vec4 tex2(sampler2D t, vec2 world, float n) {
 vec4 hblend(vec4 a, vec4 b, float t) {
 	float ha = a.a + (1.0 - t) * 1.2;
 	float hb = b.a + t * 1.2;
-	float top = max(ha, hb) - 0.18;
+	float top = max(ha, hb) - 0.45;  // wide enough that edges are soft, not speckled
 	float wa = max(ha - top, 0.0);
 	float wb = max(hb - top, 0.0);
 	return (a * wa + b * wb) / (wa + wb);
@@ -85,11 +90,11 @@ void fragment() {
 	g = hblend(g, floor_, smoothstep(0.15, 0.75, m.g + (n - 0.5) * 0.4));
 	vec4 col = hblend(g, dirt, smoothstep(0.28, 0.62, m.r + (n - 0.5) * 0.3));
 	// Broad light and shade so the field isn't one flat colour; darker in the trees' shadow.
-	float shade = (0.9 + 0.2 * noise(world, 1800.0)) * mix(1.0, 0.62, smoothstep(0.1, 0.9, m.g));
+	float shade = (0.95 + 0.1 * noise(world, 1800.0)) * mix(1.0, 0.62, smoothstep(0.1, 0.9, m.g));
 
 	// Levels: higher ground catches more light.
 	float lv = m.b;
-	shade *= 0.74 + 0.38 * lv;
+	shade *= 0.80 + 0.30 * lv;
 	// Shadow cast by a cliff onto the ground below it (the key light is up and to the left).
 	float lv_here = texture(mask, UV).b;
 	float lv_ul = texture(mask, UV - vec2(0.55, 0.7) * mask_texel).b;
@@ -197,7 +202,7 @@ func _ready() -> void:
 func _draw_trees(canvas: Node2D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261208  # same forest every game
-	var placed := []  # [texture, base position, scale]
+	var placed := []  # [texture, base position, scale, tint (white if left out)]
 
 	for y in terrain.SIZE:
 		for x in terrain.SIZE:
@@ -209,7 +214,7 @@ func _draw_trees(canvas: Node2D) -> void:
 				# The canopy sits above the base, so the base goes a little below the cell centre.
 				var size: float = rng.randf_range(1.2, 1.5) * terrain.CELL / 40.0  # canopies overlap their neighbours: dense forest
 				var base := center + Vector2(rng.randf_range(-6, 6), 24.0 * size + rng.randf_range(-5, 5))
-				placed.append([kinds[rng.randi() % kinds.size()], base, size])
+				placed.append([kinds[rng.randi() % kinds.size()], base, size, TREE_TINT])
 			elif terrain.is_cliff_cell(c):
 				if rng.randf() < 0.3:  # boulders tumbled along the cliffs
 					var tex: Texture2D = CLUTTER[rng.randi() % 3]
@@ -217,10 +222,10 @@ func _draw_trees(canvas: Node2D) -> void:
 					placed.append([tex, base, rng.randf_range(0.55, 0.9)])
 			elif terrain.is_ramp_cell(c):
 				pass
-			elif not terrain.is_path_cell(c) and rng.randf() < 0.045 * pow(terrain.CELL / 40.0, 2.0):
+			elif not terrain.is_path_cell(c) and rng.randf() < CLUTTER_CHANCE * pow(terrain.CELL / 40.0, 2.0):
 				var tex: Texture2D = CLUTTER[rng.randi() % CLUTTER.size()]
 				var base := center + Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
-				placed.append([tex, base, rng.randf_range(0.45, 0.7)])
+				placed.append([tex, base, rng.randf_range(0.4, 0.55), CLUTTER_TINT])
 
 	# Shadows on the ground first, then the props from the top of the map down, so nearer ones
 	# overlap those behind.
@@ -228,7 +233,7 @@ func _draw_trees(canvas: Node2D) -> void:
 		_draw_prop(canvas, t[0], t[1] + SHADOW_OFFSET * t[2], t[2], Color(0, 0.02, 0, 0.32))
 	placed.sort_custom(func(a, b): return a[1].y < b[1].y)
 	for t in placed:
-		_draw_prop(canvas, t[0], t[1], t[2], Color.WHITE)
+		_draw_prop(canvas, t[0], t[1], t[2], t[3] if t.size() > 3 else Color.WHITE)
 	canvas.draw_rect(Rect2(Vector2.ZERO, map_size), Color(0.05, 0.1, 0.05), false, 6.0)
 
 
