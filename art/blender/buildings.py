@@ -1691,28 +1691,102 @@ BUILDINGS = {"hq": build_hq, "depot": build_depot, "barracks": build_barracks, "
 
 
 def build_crystals(b, m, rng, count_frac, scale):
-    """A crystal cluster on a bed of rock. Crystals are made biggest first, so keeping fewer of
-    them (count_frac) leaves the main spires, as if the small ones were mined away."""
-    W, D = footprint(1)
-    for _ in range(3):
-        p = (rng.uniform(-0.45, 0.45), rng.uniform(-0.5, 0.5), 0.02)
-        rock(b, m, p, rng.uniform(0.35, 0.5), rng)
-    crystals = []
-    n = rng.randint(8, 10)
-    for i in range(n):
-        t = i / (n - 1)
+    """A vein of crystal broken up through cracked rock: one great spire, a few leaning away from it, a
+    skirt of small ones and shards lying about. Mined down (count_frac), the big ones go first to stumps,
+    snapped off short and raw at the top, and the litter round them grows."""
+    footprint(1)
+    tones = [C.material("crystal_deep", (0.006, 0.075, 0.42), rough=0.15, emit=0.45), C.material("crystal_mid", (0.012, 0.22, 0.72), rough=0.15, emit=0.5),
+             C.material("crystal_light", (0.06, 0.42, 0.85), rough=0.15, emit=0.5)]
+    edge = C.material("crystal_edge", (0.35, 0.75, 1.0), rough=0.2, emit=0.62)
+    stone = [C.material("vein_rock", (0.085, 0.085, 0.1), rough=0.95), C.material("vein_rock_pale", (0.15, 0.15, 0.165), rough=0.95)]
+
+    def crag(x, y, r, tall):                              # an angular lump, broken rather than worn
+        n = 7
+        rings = []
+        for f, w in ((0.0, 1.0), (0.5, 0.86), (0.88, 0.5)):
+            rings.append([(x + math.cos(a) * r * w * q, y + math.sin(a) * r * w * q * 0.92, tall * f * rng.uniform(0.85, 1.1) - 0.04)
+                          for a, q in ((k * math.tau / n + rng.uniform(-0.2, 0.2), rng.uniform(0.82, 1.12)) for k in range(n))])
+        top = (x + rng.uniform(-0.15, 0.15) * r, y + rng.uniform(-0.15, 0.15) * r, tall)
+        verts = [q for ring in rings for q in ring] + [top]
+        for shade in (0, 1):
+            faces = []
+            for ring in range(2):
+                for k in range(n):
+                    if (k * 3 + ring) % 3 == shade or (shade == 0 and (k * 3 + ring) % 3 == 2):
+                        faces.append([ring * n + k, ring * n + (k + 1) % n, (ring + 1) * n + (k + 1) % n, (ring + 1) * n + k])
+            faces += [[2 * n + k, 2 * n + (k + 1) % n, 3 * n] for k in range(n) if (k % 2 == 0) == (shade == 1)]
+            mesh(b, stone[shade], verts, faces)
+
+    def shaft(x, y, r, h, lean, way, snapped=False):
+        """A six-sided crystal standing in the rock, each face its own shade, its edges catching the light."""
+        up = Vector((math.cos(way) * math.sin(lean), math.sin(way) * math.sin(lean), math.cos(lean)))
+        side = up.cross(Vector((0, 1, 0)) if abs(up.y) < 0.9 else Vector((1, 0, 0))).normalized()
+        across = up.cross(side)
+        spin = rng.uniform(0, math.tau)
+        at = Vector((x, y, -0.05))
+
+        def rim(f, w):
+            return [at + up * h * f + (side * math.cos(spin + k * math.tau / 6) + across * math.sin(spin + k * math.tau / 6)) * r * w * (1.0 if k % 2 else 0.86) for k in range(6)]
+        low, mid_ = rim(0.0, 0.74), rim(0.68, 1.0)
+        if snapped:                                       # a slanting break, raw and bright
+            high = [q + up * r * 0.7 * math.cos(k * math.tau / 6) for k, q in enumerate(rim(0.68, 0.98))]
+            verts, tip = low + high, None
+        else:
+            tip = at + up * h + side * r * 0.22
+            verts = low + mid_ + [tip]
+        light = Vector((-0.45, -0.5, 0.75))
+        for tone in range(3):
+            faces = []
+            for k in range(6):
+                n = (side * math.cos(spin + (k + 0.5) * math.tau / 6) + across * math.sin(spin + (k + 0.5) * math.tau / 6))
+                lit = n.dot(light)
+                if (2 if lit > 0.45 else (1 if lit > -0.1 else 0)) == tone:
+                    faces.append([k, (k + 1) % 6, 6 + (k + 1) % 6, 6 + k])
+                if tip is not None and (2 if lit > 0.1 else 1) == tone:
+                    faces.append([6 + k, 6 + (k + 1) % 6, 12])
+            if faces:
+                mesh(b, tones[tone], verts, faces)
+        if snapped:
+            mesh(b, edge, high, [[0, 1, 2, 3, 4, 5]])
+        for k in range(6):
+            out = side * math.cos(spin + k * math.tau / 6) + across * math.sin(spin + k * math.tau / 6)
+            if out.dot(light) > 0.1:
+                b.rod(edge, low[k].lerp(verts[6 + k], 0.25), verts[6 + k], 0.011, verts=5)
+                if tip is not None:
+                    b.rod(edge, verts[6 + k], tip, 0.011, verts=5)
+
+    spent = 1.0 - scale                                   # 0 when full, up to 0.3
+    stage = 0 if count_frac > 0.9 else (1 if count_frac > 0.4 else 2)
+    for k in range(6):
+        a = k * math.tau / 6 + rng.uniform(-0.3, 0.3)
+        d = rng.uniform(0.42, 0.6)
+        crag(math.cos(a) * d, math.sin(a) * d * 1.05, rng.uniform(0.22, 0.33), rng.uniform(0.14, 0.28))
+    crag(0.0, 0.05, 0.42, 0.34)
+    great = rng.uniform(0, math.tau)
+    shaft(0.0, 0.08, 0.25, (2.0, 1.3, 0.62)[stage], 0.1, great, snapped=stage > 0)
+    for k in range(4):
+        a = great + 0.7 + k * math.tau / 4 + rng.uniform(-0.25, 0.25)
+        big = rng.uniform(0.85, 1.2) * (1.0 - 0.09 * k)
+        gone = stage == 2 or (stage == 1 and k % 2 == 0)
+        shaft(math.cos(a) * 0.27, 0.05 + math.sin(a) * 0.29, 0.165 + 0.025 * (k % 2), 1.12 * big * (0.45 if gone else 1.0), rng.uniform(0.38, 0.6), a, snapped=gone)
+    for k in range(9):
+        a = k * 2.4 + rng.uniform(-0.2, 0.2)
+        d = rng.uniform(0.42, 0.68)
+        if k % 3 >= 3 - stage:
+            continue
+        shaft(math.cos(a) * d, math.sin(a) * d, rng.uniform(0.075, 0.11), rng.uniform(0.36, 0.62), rng.uniform(0.3, 0.7), a)
+    for k in range(5 + 3 * stage):                        # shards and gravel
         a = rng.uniform(0, math.tau)
-        d = 0.0 if i == 0 else rng.uniform(0.2, 0.7) * (0.6 + 0.4 * t)
-        size = (1.0 - 0.6 * t) * rng.uniform(0.85, 1.1)
-        crystals.append(((math.cos(a) * d * 0.85, math.sin(a) * d * 1.05), size, a, d))
-    keep = max(1, math.ceil(n * count_frac))
-    for (x, y), size, a, d in crystals[:keep]:
-        size *= scale
-        h = 1.3 * size
-        r = 0.17 * size + 0.04
-        tilt = 0.15 + d * 0.6
-        rot = (math.sin(a) * -tilt, math.cos(a) * tilt, rng.uniform(0, math.tau))
-        spire(b, m.crystal, (x, y, 0.0), r, h, rot)
+        d = rng.uniform(0.75, 1.02)
+        x, y = math.cos(a) * d, math.sin(a) * d
+        if k % 2:
+            crag(x, y, rng.uniform(0.05, 0.1), 0.07)
+        else:
+            c = rng.uniform(0, math.tau)
+            w = Vector((math.cos(c), math.sin(c), 0.12)) * rng.uniform(0.07, 0.12)
+            p = Vector((x, y, 0.05))
+            b.cone(tones[2], p, p + w, 0.035, verts=5)
+            b.cone(tones[1], p, p - w * 0.8, 0.035, verts=5)
 
 
 def spire(b, mat, loc, r, h, rot, sides=6):
