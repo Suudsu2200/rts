@@ -113,7 +113,81 @@ def stand(body, hips=None, knees=None):
     body.rotation_euler = (0, 0, 0)
 
 
+# --- Falling over ---------------------------------------------------------------------------
+
+def topple(b, facing, tip, back=True, lift=0.0, slide=0.4, aim=0.2, spin=0.0):
+    """Tips the whole figure over about its feet by `tip` radians, in a direction fixed on the screen: to
+    the side it faces, or (back) the other way, onto its back; and a little toward us by `aim`, so its
+    feet end up pointing away and it reads as lying down. lift raises it once it's down (half as thick
+    as it is); slide draws it back so a long body stays in the picture; spin turns it as it goes."""
+    turn = facing * math.tau / C.DIRECTIONS
+    right = math.cos(turn) > -0.01
+    fall = turn + (-aim if right != back else math.pi + aim)
+    c, s, cp, sp = math.cos(fall), math.sin(fall), math.cos(tip), math.sin(tip)
+    m00, m10 = c * c * cp + s * s, c * s * (cp - 1.0)
+    m20, m21, m22 = -sp * c, -sp * s, cp
+    b.tumble.rotation_euler = (math.atan2(m21, m22), math.asin(max(-1.0, min(1.0, -m20))), math.atan2(m10, m00) + spin)
+    down = min(abs(tip) / (math.pi / 2), 1.0)
+    b.tumble.location = (-c * slide * sp, -s * slide * sp, lift * down * down)
+
+
+def upright(b):
+    b.tumble.location, b.tumble.rotation_euler = (0, 0, 0), (0, 0, 0)
+
+
+# How a body goes down over a death: struck, its legs give, it hangs a moment on the way over, drops,
+# bounces once and is still. (t, tip, how far the knees have gone)
+DROP = [(0.0, 0.0, 0.0), (0.1, 0.12, 0.1), (0.24, 0.07, 0.75), (0.36, 0.22, 1.0), (0.48, 0.62, 0.9), (0.58, 1.18, 0.55),
+        (0.66, 1.6, 0.3), (0.76, 1.43, 0.42), (0.86, 1.56, 0.3), (1.0, 1.55, 0.3)]
+
+
+def give(hips, knees, body, hip_z, amount, split=0.35):
+    """The knees going: both fold, one more than the other, and the body sinks onto them."""
+    for s in hips:
+        k = amount * (1.0 if s == L else 1.0 - split)
+        hips[s].rotation_euler = (0, -0.75 * k, 0)
+        knees[s].rotation_euler = (0, 1.45 * k, 0)
+    body.location.z = -hip_z * 0.24 * amount
+
+
+def drop(t):
+    """(tip, how far its knees have gone, how far its arms are flung) for someone knocked down dead."""
+    tip, gone = keyframes(DROP, t)
+    fling = keyframes([(0.0, 0.0), (0.1, 0.55), (0.26, 0.3), (0.5, 0.9), (0.66, 1.2), (0.78, 0.85), (0.9, 1.0), (1.0, 1.0)], t)[0]
+    return tip, gone, fling
+
+
+def kneel(hips, knees, body, knee_z, amount):
+    """Down onto the knees: the shins fold back under it."""
+    stand(body, hips, knees)
+    for s in hips:
+        hips[s].rotation_euler = (0, -0.12 * amount * s, 0)
+        knees[s].rotation_euler = (0, 1.5 * amount, 0)
+    body.location.z = -(knee_z - 0.07) * amount
+
+
+def roll_over(b, facing, angle, thick, axis_z=0.0, hop=0.0, slide=0.0):
+    """Rolls a four-footed thing over sideways, about its own length, its feet going over toward the
+    top of the picture. thick is half its thickness (what it rests on); axis_z is how high the line it
+    turns about runs, if it isn't the ground."""
+    side = 1.0 if math.cos(facing * math.tau / C.DIRECTIONS) > -0.01 else -1.0
+    s, c = math.sin(angle), math.cos(angle)
+    b.tumble.rotation_euler = (side * angle, 0, 0)
+    if axis_z:                                     # turning about itself in the air
+        y, z = side * s * axis_z, axis_z * (1.0 - c)
+        z -= max(axis_z - thick, 0.0) * min(angle / 1.5, 1.0)
+    else:
+        y, z = side * s * (0.35 + slide), thick * s if angle < math.pi / 2 else thick * (1.0 - 1.35 * c)
+    b.tumble.location = (0, y, z + hop)
+
+
+def shrink(b, key, about, k):
+    """Scales the parts just rebuilt under `key` about a point."""
+    b.scale_group(key, about, k)
+
+
 def render(b, name):
+    upright(b)
     C.setup_stage(look_at=(0.0, 0.0, 0.95), ortho_scale=3.2)
     C.render_unit(
         b, name,
@@ -125,6 +199,8 @@ def render(b, name):
 
 def render_anim(b, name, frames, pose, span=1.0):
     """span: how much of the pose's 0..1 the frames cover (below 1 to leave off a still ending)."""
+    upright(b)
+
     def spanned(t, *facing):
         pose(t * span, *facing)
     spanned.per_facing = getattr(pose, "per_facing", False)

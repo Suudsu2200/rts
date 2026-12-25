@@ -46,30 +46,36 @@ def v(x, y, z):
     return Vector((x * S, y * S, z * S))
 
 
+hubs = {(ax, s): b.pivot("hub", (ax, s * TRACK, WHEEL_R)) for ax in AXLES for s in (-1, 1)}
+hull = b.pivot("hull", (AXLES[1], 0.0, WHEEL_R))        # everything but the wheels
+beam = b.pivot("beam", tuple(PIVOT), parent=hull)       # the throwing arm
+
+
 def wheels(spin=0.0):
     with b.rebuild("wheels"):
         for ax in AXLES:
             b.rod(m.iron, (ax, -TRACK - 0.08 * S, WHEEL_R), (ax, TRACK + 0.08 * S, WHEEL_R), 0.035 * S, verts=8)  # axle
             for s in (-1, 1):
                 c = Vector((ax, s * TRACK, WHEEL_R))
-                b.rod(timber, c - Vector((0, 0.05 * S, 0)), c + Vector((0, 0.05 * S, 0)), WHEEL_R, verts=20)
-                b.ring(m.rust, c + Vector((0, 0.055 * S * s, 0)), WHEEL_R * 0.97, 0.025 * S, axis="Y")   # iron tyre
-                b.ring(m.iron, c + Vector((0, 0.06 * S * s, 0)), WHEEL_R * 0.35, 0.02 * S, axis="Y")
-                b.blob(m.iron, c + Vector((0, 0.07 * S * s, 0)), (0.06 * S, 0.03 * S, 0.06 * S))       # hub
-                for k in range(6):                                           # spokes, turning
-                    a = spin + k * math.tau / 6
-                    d = Vector((math.cos(a), 0, math.sin(a)))
-                    b.rod(timber_hi, c + Vector((0, 0.06 * S * s, 0)) + d * 0.05 * S, c + Vector((0, 0.06 * S * s, 0)) + d * WHEEL_R * 0.9, 0.018 * S, verts=5)
-                for k in range(8):                                           # spikes round the rim
-                    a = spin + (k + 0.5) * math.tau / 8
-                    d = Vector((math.cos(a), 0, math.sin(a)))
-                    b.cone(m.iron, c + d * WHEEL_R * 0.95, c + d * (WHEEL_R + 0.08 * S), 0.025 * S, verts=4)
+                with b.under(hubs[(ax, s)]):
+                    b.rod(timber, c - Vector((0, 0.05 * S, 0)), c + Vector((0, 0.05 * S, 0)), WHEEL_R, verts=20)
+                    b.ring(m.rust, c + Vector((0, 0.055 * S * s, 0)), WHEEL_R * 0.97, 0.025 * S, axis="Y")   # iron tyre
+                    b.ring(m.iron, c + Vector((0, 0.06 * S * s, 0)), WHEEL_R * 0.35, 0.02 * S, axis="Y")
+                    b.blob(m.iron, c + Vector((0, 0.07 * S * s, 0)), (0.06 * S, 0.03 * S, 0.06 * S))       # hub
+                    for k in range(6):                                           # spokes, turning
+                        a = spin + k * math.tau / 6
+                        d = Vector((math.cos(a), 0, math.sin(a)))
+                        b.rod(timber_hi, c + Vector((0, 0.06 * S * s, 0)) + d * 0.05 * S, c + Vector((0, 0.06 * S * s, 0)) + d * WHEEL_R * 0.9, 0.018 * S, verts=5)
+                    for k in range(8):                                           # spikes round the rim
+                        a = spin + (k + 0.5) * math.tau / 8
+                        d = Vector((math.cos(a), 0, math.sin(a)))
+                        b.cone(m.iron, c + d * WHEEL_R * 0.95, c + d * (WHEEL_R + 0.08 * S), 0.025 * S, verts=4)
 
 
 def frame(jolt=0.0, recoil=0.0):
     """The chassis, uprights, crossbar, skull prow, banners and brazier. jolt bobs it on the
     road; recoil tips the front up as the arm slams the bar."""
-    with b.rebuild("frame"):
+    with b.rebuild("frame"), b.under(hull):
         lift = Vector((0, 0, 0.02 * S * jolt))
         def at(x, y, z):
             # Tip about the rear axle for recoil.
@@ -125,7 +131,7 @@ def frame(jolt=0.0, recoil=0.0):
 def arm(angle_deg, ball=1.0, recoil=0.0):
     """The throwing arm at an angle (degrees from forward, in the side plane), the bucket at its
     end with a fireball of size `ball` (0 = none)."""
-    with b.rebuild("arm"):
+    with b.rebuild("arm"), b.under(beam):
         a = math.radians(angle_deg)
         d = Vector((math.cos(a), 0.0, math.sin(a)))
         pv = PIVOT + Vector((0, 0, (PIVOT.x - AXLES[1]) * 0.12 * recoil))
@@ -178,10 +184,34 @@ def attack_pose(t):
     arm(ang, ball=ball, recoil=recoil)
 
 
+def death_pose(t, facing=0):
+    """It flies apart under its own strain: the arm snaps loose, a wheel goes, the near corner drops, the
+    others splay flat and the whole frame lands on its belly and burns."""
+    drop, heel, dive, snap, off = P.keyframes([
+        (0.00, 0.00, 0.00, 0.00, 0.0, 0.0), (0.10, -0.06, -0.06, -0.10, 0.15, 0.05), (0.24, 0.04, 0.10, -0.04, 0.5, 0.3), (0.38, 0.30, 0.22, 0.10, 0.9, 0.6),
+        (0.52, 0.75, 0.12, 0.16, 1.3, 0.85), (0.62, 1.06, -0.05, 0.05, 1.7, 1.0), (0.72, 0.88, 0.05, 0.03, 1.5, 1.08), (0.84, 1.00, 0.03, 0.05, 1.62, 1.0), (1.00, 1.00, 0.03, 0.05, 1.6, 1.0)], t)
+    wheels(-0.6 * off)
+    frame()
+    arm(REST, ball=max(0.0, 1.0 - 1.6 * t))
+    hull.location = (AXLES[1], 0.0, WHEEL_R - drop * 0.26 * S)
+    hull.rotation_euler = (heel, dive, 0.12 * off)
+    beam.rotation_euler = (0.35 * snap, 0.30 * snap, 0.55 * snap)
+    for i, ((ax, s), hub) in enumerate(hubs.items()):
+        f = max(0.0, min((off - 0.12 * i) / (1.0 - 0.12 * i), 1.1))
+        roll = 1.45 * f
+        hub.rotation_euler = (s * roll, 0, 0.3 * f * (1 if i % 2 else -1))
+        hub.location = (ax + 0.12 * f * (1 if ax > 0 else -1), s * (TRACK + 0.2 * S * f), WHEEL_R * abs(math.cos(roll)) + 0.07 * S * abs(math.sin(roll)))
+
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, "engine")
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "engine_walk", 8, walk_pose)
 P.render_anim(b, "engine_attack", 8, attack_pose)
+P.render_anim(b, "engine_death", 10, death_pose)
 print("DONE")

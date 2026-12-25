@@ -32,6 +32,7 @@ UPGRADED = "--upgraded" in sys.argv
 NAME = "treant_up" if UPGRADED else "treant"
 C.reset_scene()
 m = F.Mats()
+leafy = F.LeafTones()
 b = C.Builder("treant")
 whole = b.pivot("whole", (0.0, 0.0, 0.0))
 HIP_Z = 0.8
@@ -96,7 +97,7 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
             base = at(-0.06, 0.12 * s, z)
             tip = at(-0.2, 0.38 * s, z + 0.22)
             F.root(b, m.bark_light, [base, tip], 0.025, 0.008, verts=6)
-            b.blob(m.leaf, tip, (0.06, 0.06, 0.04))
+            F.leaves(b, leafy.green, tip, (0.06, 0.06, 0.045), seed=70 + s, count=7, size=0.1)
         if UPGRADED:  # iron-grey bark bands round the trunk, runes glowing on them
             for z, r in ((1.0, 0.2), (1.34, 0.18)):
                 b.rod(m.iron_bark, at(0.03, 0.0, z - 0.06), at(0.03, 0.0, z + 0.06), r, verts=14)
@@ -126,21 +127,24 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
                 b.blob(m.rune, elbow.lerp(hand, 0.48) + Vector((0, 0, 0.07)), (0.022,) * 3)
             p = elbow.lerp(hand, 0.4)  # a leafy twig off the forearm
             F.root(b, m.bark_light, [p, p + Vector((-0.06, 0.1 * s, 0.18))], 0.02, 0.008, verts=5)
-            b.blob(m.leaf, p + Vector((-0.06, 0.1 * s, 0.2)), (0.05, 0.05, 0.035))
+            F.leaves(b, leafy.green, p + Vector((-0.06, 0.1 * s, 0.2)), (0.06, 0.06, 0.045), seed=60 + s, count=7, size=0.1)
             claw_hand(hand, elbow, s)
         # Crown: the trunk splits into branches, clumps of leaves at their tips.
-        cs = Vector((-0.04 + 0.06 * sway, 0.05 * sway, 0.0))
+        cs = Vector((-0.04 + 0.06 * sway, 0.05 * sway, -0.26 * min(abs(lean - 0.12), 1.0)))     # it closes up as it bends
         top = at(0.03, 0.0, 1.82)
         for k in range(5):
             a = k / 5 * math.tau + math.pi / 5  # no branch straight out front, over the face
             out = Vector((math.cos(a), math.sin(a), 0.0))
-            tip = at(0.0 + out.x * 0.46, out.y * 0.5, 2.22 + 0.1 * (k % 2)) + cs
+            tip = at(-0.05 + out.x * 0.46, out.y * 0.54, 2.1 + 0.08 * (k % 2)) + cs
             pts = F.curve(top, tip, (0, 0, 0.1), n=3)
             F.root(b, m.bark, pts, 0.055, 0.018, verts=8)
             twig = pts[1] + out * 0.26 + Vector((0, 0, 0.2)) + cs * 0.5
             F.root(b, m.bark, [pts[1], twig], 0.028, 0.01, verts=6)
-            F.leaf_cluster(b, m.team if k % 2 == 0 else m.leaf, tip, 0.19, count=5, seed=11 + k)
-            F.leaf_cluster(b, m.leaf if k % 2 == 0 else m.team, twig, 0.11, count=3, seed=31 + k)
+            fling = min(abs(sway) * 0.45, 0.6)                     # thrown about, the leaves flare
+            front = 0.8 if out.x > 0 else 1.0                      # smaller over the face
+            F.leaves(b, leafy.team if k != 3 else leafy.green, tip + Vector((0, 0, 0.02)), (0.21 * front, 0.21 * front, 0.15), seed=11 + k, count=28, size=0.125, open_=fling)
+            F.leaves(b, leafy.green if k % 2 == 0 else leafy.team, twig, (0.12, 0.12, 0.08), seed=31 + k, count=12, size=0.1, open_=fling)
+        F.leaves(b, leafy.team, at(-0.12, 0.0, 2.2) + cs * 1.3, (0.2, 0.2, 0.14), seed=51, count=26, size=0.125, open_=min(abs(sway) * 0.45, 0.6))
         for k in range(5):  # a few glowing spores among the leaves
             a = k * 2.3
             b.blob(m.glow, at(math.cos(a) * 0.38, math.sin(a) * 0.42, 2.15 + 0.12 * math.sin(a * 3)) + cs, (0.022,) * 3)

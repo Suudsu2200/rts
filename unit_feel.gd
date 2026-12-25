@@ -84,14 +84,14 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
+	for sheet in ["death", "leap", "attack2"]:
+		if unit._tdef.has(sheet):
+			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
 		return null
 	var f = new()
 	f.u = unit
 	f.spec = TYPES[unit.type_id]
-	for sheet in ["death", "leap", "attack2"]:
-		if unit._tdef.has(sheet):
-			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	return f
 
 
@@ -586,7 +586,10 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 			var f := clampf(t / e.time, 0.0, 1.0)
 			var slid: float = 1.0 - pow(1.0 - clampf(t / (e.time * 1.5), 0.0, 1.0), 2.0)
 			var foot := Vector2(0.0, e.r * e.foot)
-			c.draw_set_transform(e.pos + foot + e.slide * slid, 0.0, Vector2.ONE)
+			var up := 0.0
+			if e.get("lift", 0.0) > 0.0:  # shot out of the air (falls.gd)
+				up = e.lift * (1.0 - pow(minf(t / e.lands, 1.0), 2.0))
+			c.draw_set_transform(e.pos + foot + e.slide * slid - Vector2(0.0, up), 0.0, Vector2.ONE)
 			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)), 0.0,
 					"death", minf(f, 0.999), e.variant)
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -19,8 +19,6 @@ import math
 import os
 import sys
 
-import bmesh
-import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,6 +44,10 @@ HIT = 0.45
 
 def raw_mesh(mat, verts, faces):
     """A part from raw vertices and faces (an open sheet: the wing's inner surface)."""
+    if hasattr(b, "sheet"):                              # art/soft/render.py, which needs no Blender
+        return b.sheet(mat, verts, faces)
+    import bmesh
+    import bpy
     me = bpy.data.meshes.new("part")
     me.from_pydata([tuple(v) for v in verts], [], faces)
     bm = bmesh.new()
@@ -201,6 +203,19 @@ def cast_pose(t):
           head_back=max(rear, 0.0) - 0.5 * max(-rear, 0.0), gape=gape, tail_sw=0.3 * rear)
 
 
+def death_pose(t, facing=0):
+    """Its wings are beaten up over its back by its own fall; it hits on its side, bounces, and one wing
+    comes down after the rest of it."""
+    drop, pitch, roll, beat, spread, gape, tail = P.keyframes([
+        (0.00, 0.25, 0.00, 0.00, 0.3, 1.00, 0.0, 0.0), (0.10, 0.36, 0.30, 0.10, -0.6, 1.05, 1.0, 1.0), (0.25, 0.24, -0.15, 0.35, 0.9, 0.95, 0.8, -1.0), (0.42, 0.08, -0.35, 0.8, 1.45, 0.8, 0.6, 1.0),
+        (0.56, -0.12, -0.10, 1.35, 1.5, 0.75, 0.5, 0.6), (0.66, -0.2, 0.05, 1.62, 0.6, 0.85, 0.9, -0.6), (0.76, -0.12, 0.0, 1.38, 0.9, 0.8, 0.4, 0.3), (0.88, -0.2, 0.0, 1.52, 0.35, 0.85, 0.3, 0.0), (1.00, -0.2, 0.0, 1.5, 0.3, 0.85, 0.3, 0.0)], t)
+    build(lift=drop, pitch=pitch, beat=beat, spread=spread, head_back=0.8 * max(pitch, 0.0) - 0.5 * min(roll, 1.0), gape=gape, tail_sw=tail)
+    P.roll_over(b, facing, roll, 0.3, axis_z=0.75 + drop)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, NAME)
 if "--still" in sys.argv:
@@ -208,4 +223,5 @@ if "--still" in sys.argv:
 P.render_anim(b, NAME + "_walk", 8, fly_pose)
 P.render_anim(b, NAME + "_attack", 6, attack_pose)
 P.render_anim(b, NAME + "_cast", 8, cast_pose)
+P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

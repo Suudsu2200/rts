@@ -26,6 +26,7 @@ import faedrel as F  # noqa: E402
 NAME = "tender"
 C.reset_scene()
 m = F.Mats()
+leafy = F.LeafTones()
 robe = C.material("tender_robe", (0.025, 0.06, 0.02), rough=0.95)
 robe_dark = C.material("tender_robe_dark", (0.012, 0.03, 0.01), rough=0.95)
 lichen = C.material("lichen", (0.32, 0.36, 0.28), rough=0.95)
@@ -60,7 +61,7 @@ with b.under(body):
     b.ring(m.glow_dim, (-0.04, 0.0, 0.47), 0.33, 0.012, axis="Z")
     # Stooped back and a mantle of team leaves over the shoulders.
     b.blob(robe, (-0.06, 0.0, 1.28), (0.2, 0.24, 0.2))
-    F.leaf_cluster(b, m.team, (-0.04, 0.0, 1.38), 0.26, count=9, seed=4, flat=0.45)
+    F.leaves(b, leafy.team, (-0.05, 0.0, 1.37), (0.24, 0.29, 0.13), seed=4, count=40, size=0.13)
     # Belt of braided root with a hanging seed pouch.
     b.ring(m.bark_light, (-0.01, 0.0, 0.98), 0.22, 0.025, axis="Z")
     b.blob(m.bark_light, (0.16, 0.15, 0.9), (0.06, 0.05, 0.08))
@@ -164,6 +165,23 @@ def attack_pose(t):
     arms(REST_L + Vector((0.15 * min(t / HIT, 1.0), 0, 0.15)), hand, direction, glow)
 
 
+def death_pose(t, facing=0):
+    """He leans on his staff, sinks down it to his knees, his head goes forward, and he lies down in the
+    moss: it isn't a fall so much as going to seed."""
+    down, tip, bow, glow = P.keyframes([
+        (0.00, 0.0, 0.00, 0.12, 1.0), (0.12, 0.25, -0.05, -0.05, 1.6), (0.30, 1.0, 0.00, 0.22, 1.3), (0.48, 1.0, 0.10, 0.34, 0.9),
+        (0.60, 1.0, 0.55, 0.30, 0.6), (0.72, 0.9, 1.52, 0.10, 0.3), (0.82, 0.9, 1.42, 0.12, 0.1), (0.92, 0.9, 1.52, 0.08, 0.0), (1.00, 0.9, 1.52, 0.08, 0.0)], t)
+    P.kneel(hips, knees, body, KNEE_Z, down)
+    body.rotation_euler = (0, bow, 0)
+    low = min(tip / 1.5, 1.0)
+    grip = REST_R.lerp(Vector((0.36, -0.2, 1.3)), down).lerp(Vector((0.1, -0.5, 1.2)), low)
+    arms(REST_L.lerp(Vector((0.34, -0.06, 1.12)), down).lerp(Vector((0.15, 0.45, 1.35)), low), grip, UPRIGHT.lerp(Vector((0.1, -0.35, 1.0)), low), glow)
+    P.topple(b, facing, tip, back=False, lift=0.27, slide=0.5)
+
+
+death_pose.per_facing = True
+
+
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 stand_pose()
 P.render(b, NAME)
@@ -171,4 +189,5 @@ if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 6, attack_pose)
+P.render_anim(b, NAME + "_death", 11, death_pose)
 print("DONE")

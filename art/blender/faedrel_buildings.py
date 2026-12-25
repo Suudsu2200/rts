@@ -121,6 +121,59 @@ def foliage(b, mats, center, radii, seed, leaves=60, size=0.2):
         b.blob(tone, p + droop * long * 0.3, (long * 0.62, long * 0.4, long * 0.17), rot=(0.0, math.asin(max(-1.0, min(1.0, -droop.z))), math.atan2(droop.y, droop.x)))
 
 
+def team_tones(m):
+    return [m.team_leaf_low, m.team_leaf_low, m.team_leaf, m.team_leaf, m.team_leaf_hi]
+
+
+def green_tones(m):
+    return [m.leaf_low, m.leaf_low, m.leaf_mid, m.leaf_hi]
+
+
+def bough(b, m, center, r, seed, leaves=46, size=0.22, sprigs=2, tones=None):
+    """One mass of a crown: team-coloured leaves with a sprig or two of green showing among them."""
+    c = Vector(center)
+    foliage(b, tones or team_tones(m), c, (r, r * 0.95, r * 0.62), seed=seed, leaves=leaves, size=size)
+    for q in range(sprigs):
+        a = seed * 1.7 + q * math.tau / max(sprigs, 1)
+        k = max(r * 0.36, 0.14)
+        foliage(b, green_tones(m), c + Vector((math.cos(a) * r * 0.85, math.sin(a) * r * 0.75, -0.06 * r)), (k, k, k * 0.66),
+                seed=seed * 3 + q, leaves=14, size=size * 0.75)
+
+
+def tussocks(b, m, center, radii, count, seed, size=0.2, lift=0.0, skip=None):
+    """Tufts of long grass scattered over a mound (or flat ground, with radii z 0)."""
+    rng = random.Random(seed)
+    c = Vector(center)
+    tones = green_tones(m)
+    for k in range(count):
+        f = math.sqrt((k + 0.5) / count) * 0.96
+        a = k * 2.39996
+        p = c + Vector((math.cos(a) * f * radii[0], math.sin(a) * f * radii[1], math.sqrt(1.0 - f * f) * radii[2] + lift))
+        if skip and skip(p):
+            continue
+        for _ in range(4):
+            d = Vector((rng.uniform(-0.8, 0.8), rng.uniform(-0.9, 0.5), 0.75)).normalized()
+            long = size * rng.uniform(0.7, 1.3)
+            b.cone(tones[min(int(rng.random() * 3) + 1, 3)], p - d * 0.04, p + d * long, long * 0.16, verts=5)
+
+
+def frond(b, m, top, low, out, seed, size=0.16, tones=None):
+    """A willow's hanging strand: a thin withy, paired leaves down it getting smaller, paler to the tip."""
+    rng = random.Random(seed)
+    tones = tones or team_tones(m)
+    n = max(int((Vector(top) - Vector(low)).length / (size * 0.72)), 3)
+    pts = F.curve(top, low, out, n=n)
+    F.root(b, m.leaf_mid, pts, 0.028, 0.012, verts=5)
+    for i, p in enumerate(pts[1:]):
+        f = (i + 1) / n
+        for s in (-1, 1):
+            a = rng.uniform(-0.6, 0.6) + (0.0 if s > 0 else math.pi)
+            d = Vector((math.cos(a) * 0.62, math.sin(a) * 0.62 - 0.12, -0.75)).normalized()
+            long = size * (1.15 - 0.5 * f) * rng.uniform(0.85, 1.15)
+            tone = tones[min(int((0.25 + 0.75 * f) * len(tones) + rng.uniform(-0.5, 0.5)), len(tones) - 1)]
+            b.blob(tone, p + d * long * 0.5, (long * 0.66, long * 0.32, long * 0.14), rot=(0.0, math.asin(-d.z), math.atan2(d.y, d.x)))
+
+
 def fairy_light(b, m, top, drop, tone, size=0.11):
     """A spore lantern hanging on a thread, with a little cap."""
     low = Vector(top) - Vector((0, 0, drop))
@@ -316,7 +369,11 @@ def build_hollow(b, g, m):
     # The den: a mound of earth under a cap of moss.
     b.blob(m.earth, (0, my, 0.4), (1.75, 1.45, 1.05))
     b.blob(m.moss, (0, my + 0.1, 0.75), (1.65, 1.35, 0.8))
-    b.blob(m.moss_light, (-0.4, my + 0.2, 1.35), (0.7, 0.6, 0.25))
+    tussocks(b, m, (0, my + 0.1, 0.75), (1.6, 1.3, 0.78), 95, seed=8, size=0.21, skip=lambda p: p.y < my - 0.75 and abs(p.x) < 0.85)
+    for k in range(9):  # daisies in it
+        a = 2.4 * k + 0.4
+        f = 0.35 + 0.06 * k
+        b.blob(m.flower, (1.6 * f * math.cos(a), my + 0.1 + 1.3 * f * math.sin(a), 0.86 + 0.76 * math.sqrt(1 - f * f)), (0.05, 0.05, 0.035))
     # The mouth, under an arch of two great twisted roots.
     fy = my - 1.3
     b.blob(m.dark, (0.05, fy + 0.15, 0.45), (0.62, 0.35, 0.55))
@@ -327,14 +384,20 @@ def build_hollow(b, g, m):
     for x in (-0.38, 0.4):  # team leaf banners hanging from the arch
         top = Vector((x, fy - 0.05, 1.35 - 0.25 * abs(x)))
         F.root(b, m.leaf, [top, top - Vector((0, 0, 0.15))], 0.015, 0.012, verts=5)
-        for k in range(4):
-            b.blob(m.team, top - Vector((0, 0.02, 0.22 + 0.16 * k)), (0.12 - 0.015 * k, 0.04, 0.1))
+        frond(b, m, top - Vector((0, 0.03, 0.05)), top - Vector((0, 0.05, 0.85)), (0, 0, 0), seed=int(x * 10) + 9, size=0.2)
     b.blob(m.glow, (-0.12, fy + 0.25, 0.35), (0.04, 0.03, 0.03))  # eyes glinting in the dark
     b.blob(m.glow, (0.1, fy + 0.25, 0.36), (0.04, 0.03, 0.03))
     # A young tree growing out of the mound's top.
-    tt = trunk(b, m.bark_tex, (0.4, my + 0.4, 1.3), (0.55, my + 0.5, 2.9), 0.2, 0.09, bend=(0.15, 0, 0))
-    F.leaf_cluster(b, m.team, tt[-1] + Vector((0, 0, 0.3)), 0.7, count=9, seed=2)
-    F.leaf_cluster(b, m.leaf, tt[-1] + Vector((-0.35, 0.2, 0.0)), 0.45, count=5, seed=6)
+    tt = trunk(b, m.bark_tex, (0.35, my + 0.45, 1.2), (0.2, my + 0.55, 2.75), 0.3, 0.16, bend=(0.15, 0, 0))
+    for k, (dx, dy, dz, r) in enumerate(((-0.95, 0.1, 0.25, 0.62), (1.0, 0.05, 0.1, 0.62), (-0.35, 0.65, 0.7, 0.66), (0.6, 0.6, 0.75, 0.62), (0.05, -0.15, 0.95, 0.72))):
+        at = tt[-1] + Vector((dx, dy, dz))
+        F.root(b, m.bark_tex, F.curve(tt[-1], at, (dx * 0.1, 0, 0.12), n=3), 0.13, 0.05, verts=9)
+        bough(b, m, at, r, seed=20 + k, leaves=44, size=0.23, sprigs=2)
+    for s in (-1, 1):  # roots of it gripping the mound
+        F.root(b, m.bark_tex, F.curve(tt[0] + Vector((0, 0, 0.15)), (0.35 + 1.25 * s, my - 0.25, 0.75), (0.1 * s, -0.1, 0.35), n=4), 0.17, 0.05, verts=9)
+    for k in range(7):  # ferns in the moss
+        a = 0.2 + k * 0.52
+        foliage(b, green_tones(m), (1.6 * math.cos(a), my + 1.25 * math.sin(a), 0.42), (0.34, 0.3, 0.24), seed=60 + k, leaves=16, size=0.22)
     # Claw-marked standing stones by the mouth, glowing mushrooms in the moss.
     for s, x in ((-1, -1.45), (1, 1.4)):
         b.box(m.old_stone, (x, fy + 0.1, 0.4), (0.32, 0.22, 0.85), bevel=0.06, rot=(0, 0.1 * s, 0.3 * s))
@@ -385,7 +448,16 @@ def build_moonwell(b, g, m):
     # The pool: a rim of old stone round glowing moonlit water.
     b.rod(m.old_stone, (0, py, 0.0), (0, py, 0.28), pr + 0.25, verts=32)
     b.rod(m.water_deep, (0, py, 0.2), (0, py, 0.3), pr, verts=32)
-    b.rod(m.water, (0, py, 0.3), (0, py, 0.32), pr * 0.7, verts=32)
+    b.rod(m.pool, (0, py, 0.3), (0, py, 0.315), pr * 0.86, verts=32)
+    for q, (rr, w) in enumerate(((0.62, 0.022), (0.4, 0.018))):  # ripples
+        b.ring(m.water, (-0.12, py - 0.05, 0.32), pr * rr, w, axis="Z")
+    b.rod(m.silver, (-0.12, py - 0.05, 0.3), (-0.12, py - 0.05, 0.325), pr * 0.2, verts=24)  # the moon in it
+    for k in range(18):  # the rim is laid stones, not a pipe
+        a = k / 18 * math.tau
+        b.box(m.old_stone, (math.cos(a) * (pr + 0.13), py + math.sin(a) * (pr + 0.13), 0.29 + 0.025 * ((k * 7) % 3)), (0.3, 0.36, 0.17), bevel=0.05, rot=(0, 0.05 * ((k % 3) - 1), a))
+    for k in range(5):  # lily pads
+        a = 3.6 + 0.62 * k
+        b.blob(m.leaf_hi, (math.cos(a) * pr * 0.72, py + math.sin(a) * pr * 0.7, 0.325), (0.12, 0.1, 0.015))
     for k in range(5):  # motes of light rising off it
         a = k * 1.3
         b.blob(m.silver, (math.cos(a) * 0.45, py + math.sin(a) * 0.4, 0.6 + 0.25 * k), (0.05,) * 3)
@@ -398,15 +470,27 @@ def build_moonwell(b, g, m):
         b.box(m.old_stone, (x, y, h / 2), (0.42, 0.26, h), bevel=0.08, rot=rot)
         b.box(m.rune, (x - math.cos(a) * 0.14, y - math.sin(a) * 0.14, h * 0.55), (0.07, 0.06, 0.4), bevel=0.0, rot=rot)
         b.blob(m.moss, (x, y, h - 0.02), (0.24, 0.16, 0.08))
-    # A weeping tree bowed over the pool from behind, its team leaves trailing down.
-    tt = trunk(b, m.bark_tex, (0.6, py + 1.75, 0.0), (0.1, py + 0.6, 3.0), 0.28, 0.12, bend=(0.4, 0.3, 0.3))
+    # A great willow bowed over the pool from behind, its strands trailing down round it like a curtain
+    # drawn back at the front, so the water shows.
+    tt = trunk(b, m.bark_tex, (0.75, py + 1.8, 0.0), (0.1, py + 1.05, 3.0), 0.34, 0.17, bend=(0.45, 0.25, 0.3))
+    buttress_roots(b, m, (0.75, py + 1.8, 0.0), 0.3, 5, 0.45, seed=22, z_top=0.5, thick=0.13)
     crown = tt[-1]
-    F.leaf_cluster(b, m.team, crown + Vector((0, 0, 0.2)), 0.85, count=9, seed=21, flat=0.5)
-    for k in range(9):  # trailing fronds of leaves
-        a = k / 9 * math.tau
-        top = crown + Vector((math.cos(a) * 0.7, math.sin(a) * 0.6, 0.0))
-        low = top + Vector((math.cos(a) * 0.15, math.sin(a) * 0.15, -1.1 - 0.3 * (k % 2)))
-        F.root(b, m.team if k % 2 else m.leaf, F.curve(top, low, (math.cos(a) * 0.15, math.sin(a) * 0.15, 0), n=3), 0.07, 0.03, verts=6)
+    for k, (dx, dy, dz, r) in enumerate(((-1.05, 0.15, 0.15, 0.66), (1.05, 0.2, 0.1, 0.66), (-0.5, 0.55, 0.45, 0.7), (0.55, 0.6, 0.45, 0.7), (0.0, -0.05, 0.62, 0.78))):
+        at = crown + Vector((dx, dy, dz))
+        F.root(b, m.bark_tex, F.curve(crown, at, (0, 0, 0.18), n=3), 0.13, 0.05, verts=9)
+        bough(b, m, at, r, seed=21 + k, leaves=48, size=0.22, sprigs=2 if k < 4 else 0)
+    for k in range(17):
+        a = math.pi * (-0.22 + 1.44 * k / 16)
+        ex, ey = math.cos(a), math.sin(a)
+        top = crown + Vector((ex * 1.45, ey * 0.95 + 0.15, 0.2))
+        drop = (1.15 + 0.45 * ((k * 5) % 3) / 2) * (1.0 if ey > 0 else 0.92)
+        green = k % 4 == 2
+        frond(b, m, top, top + Vector((ex * 0.18, ey * 0.12, -drop)), (ex * 0.14, ey * 0.1, 0.1), seed=300 + k, size=0.19,
+              tones=green_tones(m) if green else None)
+    for k, x in enumerate((-0.62, -0.2, 0.28, 0.7)):  # short ones over the water
+        top = crown + Vector((x, -0.62, 0.42))
+        frond(b, m, top, top + Vector((0, -0.06, -0.55 - 0.2 * (k % 2))), (0, -0.08, 0.05), seed=340 + k, size=0.17)
+    tussocks(b, m, (0, py, 0.05), (2.0, 2.45, 0.0), 60, seed=23, size=0.2, skip=lambda p: math.hypot(p.x, p.y - py) < 1.45)
     for k in range(7):  # moonflowers
         a = k / 7 * math.tau + 0.6
         p = Vector((math.cos(a) * 1.35, py + math.sin(a) * 1.4, 0.06))
@@ -427,13 +511,15 @@ def build_ancient(b, g, m):
     fy = ty - tr - 0.1
     b.blob(m.bark_tex, (0.0, fy + 0.1, 2.5), (0.95, 0.35, 0.22))           # brow
     for s in (-1, 1):
-        b.blob(m.dark, (0.42 * s, fy + 0.05, 2.18), (0.28, 0.15, 0.12))
-        b.box(m.glow, (0.42 * s, fy - 0.06, 2.18), (0.32, 0.03, 0.04), bevel=0.0, rot=(0, 0.12 * s, 0))
+        b.blob(m.dark, (0.46 * s, fy - 0.12, 2.12), (0.36, 0.24, 0.24), rot=(0, 0.2 * s, 0))
+        b.blob(m.glow, (0.44 * s, fy - 0.3, 2.17), (0.21, 0.09, 0.12), rot=(0, 0.2 * s, 0))
     F.root(b, m.bark_tex, [Vector((0, fy + 0.05, 2.3)), Vector((0, fy - 0.3, 1.85)), Vector((0.05, fy - 0.35, 1.6))], 0.2, 0.14, verts=12)
     b.blob(m.dark, (0.0, fy + 0.02, 1.25), (0.55, 0.15, 0.1))              # mouth
-    for k in range(7):
-        x = -0.6 + 0.2 * k
-        F.root(b, m.moss, F.curve((x, fy - 0.03, 1.12), (x * 1.1, fy - 0.15, 0.55 - 0.1 * (k % 2)), (0, -0.05, 0), n=2), 0.09, 0.03, verts=6)
+    for k in range(9):  # a beard of leaves, longest in the middle
+        x = -0.72 + 0.18 * k
+        frond(b, m, (x, fy - 0.06, 1.14 + 0.1 * abs(x)), (x * 1.05, fy - 0.26, 0.72 * abs(x) + 0.14), (0, -0.1, 0), seed=400 + k, size=0.19, tones=green_tones(m))
+    for s in (-1, 1):  # and brows of them
+        foliage(b, green_tones(m), (0.52 * s, fy + 0.05, 2.72), (0.5, 0.2, 0.16), seed=430 + s, leaves=22, size=0.18)
     # Great root-arms resting on the ground either side, gnarled fingers.
     for s in (-1, 1):
         sh = Vector((1.35 * s, ty - 0.4, 2.3))
@@ -449,15 +535,22 @@ def build_ancient(b, g, m):
         a = k / 7 * math.tau + 0.2
         tip = top + Vector((math.cos(a) * 1.9, math.sin(a) * 1.7, 1.4 + 0.5 * math.sin(a * 2)))
         F.root(b, m.bark_tex, F.curve(top, tip, (math.cos(a + 1) * 0.4, math.sin(a + 1) * 0.4, 0.4), n=4), 0.42, 0.08, verts=12)
-        F.leaf_cluster(b, m.team, tip + Vector((0, 0, 0.2)), 0.55, count=6, seed=40 + k)
-        b.blob(m.glow, tip + Vector((0.25, -0.2, -0.25)), (0.12, 0.12, 0.16))
-    F.leaf_cluster(b, m.leaf, top + Vector((0, 0.1, 0.9)), 0.9, count=8, seed=50)
+        F.root(b, m.bark_tex, F.curve(top.lerp(tip, 0.55), tip + Vector((0.4 * (-1) ** k, -0.2, 0.25)), (0, 0, 0.1), n=3), 0.15, 0.04, verts=9)
+        bough(b, m, tip + Vector((0, 0, 0.15)), 0.88 if math.sin(a) > -0.5 else 0.74, seed=40 + k, leaves=60, size=0.27, sprigs=3)
+        fairy_light(b, m, tip + Vector((0.3, -0.45, -0.15)), 0.4 + 0.15 * (k % 3), m.glow if k % 2 else m.amber)
+    for k, (dx, dy, dz, r) in enumerate(((-0.75, 0.5, 1.55, 0.9), (0.75, 0.55, 1.6, 0.9), (0.0, -0.1, 1.95, 0.95))):
+        bough(b, m, top + Vector((dx, dy, dz)), r, seed=50 + k, leaves=66, size=0.27, sprigs=2)
     # A broken ring of old stones and glowcaps round its feet.
     for k in range(5):
         a = -math.pi / 2 + (k - 2) * 0.55
         b.box(m.old_stone, (math.cos(a) * 3.0, ty + math.sin(a) * 2.7, 0.3), (0.35, 0.25, 0.6), bevel=0.06, rot=(0.05, 0.08, a))
     glowcaps(b, m, (-1.7, -1.6, 0.05), 7, seed=33, spread=0.6, size=0.15)
     glowcaps(b, m, (1.0, -2.6, 0.05), 5, seed=34, spread=0.5, size=0.13)
+    tussocks(b, m, (0, 0, 0.05), (3.0, 3.75, 0.0), 120, seed=35, size=0.24, skip=lambda p: math.hypot(p.x, p.y - ty) < 2.0)
+    for k in range(16):  # leaves it has let fall
+        a = 2.4 * k
+        rr = 1.9 + 0.09 * k
+        b.blob(m.team_leaf if k % 3 else m.team_leaf_hi, (rr * math.cos(a) * 0.85, ty - 0.9 + rr * math.sin(a), 0.08), (0.14, 0.09, 0.03), rot=(0, 0, a))
     rects = [(0, ty, 2 * tr + 0.8, 2 * tr + 0.8)]
     return rects, rects + [(0, ty, 6.0, 6.0)]
 
@@ -493,13 +586,13 @@ def build_enchanted(b, g, m):
             q = pts[1 + j % 4]
             b.blob(m.birch_mark, q + Vector((0, -0.06, 0.07 * j)), (0.06, 0.025, 0.016), rot=(0, 0, a))
         b.blob(m.moss, foot + Vector((0, 0, 0.06)), (0.22, 0.18, 0.08))
-        F.leaf_cluster(b, m.team, top + Vector((0, 0, 0.12)), 0.42, count=6, seed=70 + k)
-        F.leaf_cluster(b, m.leaf, top + out * 0.25 + Vector((0, 0, -0.1)), 0.28, count=4, seed=80 + k)
+        bough(b, m, top + Vector((0, 0, 0.12)), 0.6, seed=70 + k, leaves=44, size=0.19, sprigs=2)
+        bough(b, m, top + out * 0.32 + Vector((0, 0, -0.42)), 0.36, seed=80 + k, leaves=24, size=0.17, sprigs=0, tones=green_tones(m))
         # A thin bough reaching in toward the middle, the bower, with a light hanging from it.
         mid = pts[3]
         reach = mid.lerp(centre + Vector((0, 0, h + 0.1)), 0.7)
         F.root(b, m.birch, F.curve(mid, reach, (0, 0, 0.35), n=4), 0.045, 0.015, verts=8)
-        F.leaf_cluster(b, m.team, reach, 0.22, count=4, seed=100 + k)
+        bough(b, m, reach, 0.27, seed=100 + k, leaves=20, size=0.15, sprigs=0)
         low = reach + Vector((0, 0, -0.65 - 0.25 * (k % 2)))
         b.rod(m.leaf, reach, low, 0.012, verts=5)
         b.blob(m.violet if k % 2 else m.amber, low, (0.08, 0.08, 0.1))
@@ -516,7 +609,8 @@ def build_enchanted(b, g, m):
             pts.append(Vector((x + 0.07 * math.sin(f * 9) * s, fy + 0.05 * math.cos(f * 9), f * 2.1)))
         pts.append(Vector((0.0, fy, 2.25)))
         F.root(b, m.birch, pts, 0.13, 0.06, verts=12)
-    F.leaf_cluster(b, m.team, (0.0, fy, 2.35), 0.28, count=5, seed=95)
+    for x, r in ((-0.3, 0.27), (0.3, 0.27), (0.0, 0.34)):
+        bough(b, m, (x, fy, 2.3 + 0.1 * (x == 0)), r, seed=95 + int(x * 10), leaves=24, size=0.16, sprigs=1)
     for x in (-0.3, 0.32):  # vines with flowers trailing from the arch
         top = Vector((x, fy - 0.03, 2.05))
         F.root(b, m.leaf, F.curve(top, top - Vector((0, 0, 0.7 + 0.2 * (x > 0))), (0.05, -0.02, 0), n=3), 0.02, 0.012, verts=5)
@@ -532,6 +626,7 @@ def build_enchanted(b, g, m):
         d = (tip - base).normalized()
         b.blob(m.silver, tip + d * 0.14, (0.06, 0.03, 0.18), rot=(0.25, -0.05 * j, 0.0))
     glowcaps(b, m, (-1.45, cy - 1.0, 0.04), 5, seed=66, spread=0.35, size=0.1)
+    tussocks(b, m, (0, 0, 0.05), (2.0, 2.45, 0.0), 70, seed=67, size=0.2, skip=lambda p: math.hypot(p.x, (p.y - cy) * 1.15) < 1.2)
     rects = [(0, cy - 0.2, 3.6, 3.2)]
     return rects, rects + [(0, cy, 3.8, 3.8)]
 

@@ -190,6 +190,21 @@ def cast_pose(t):
                 b.blob(m.glow, tip, (0.025,) * 3)
 
 
+def death_pose(t, facing=0):
+    """She goes down on her knees, head back, and folds over sideways like something cut."""
+    down, tip, fling = P.keyframes([
+        (0.00, 0.0, 0.00, 0.0), (0.10, 0.15, -0.1, 0.8), (0.24, 1.0, -0.02, 0.5), (0.38, 1.0, 0.08, 0.7),
+        (0.50, 0.95, 0.50, 1.0), (0.62, 0.8, 1.60, 1.2), (0.72, 0.8, 1.44, 0.85), (0.84, 0.75, 1.57, 1.0), (1.00, 0.75, 1.55, 1.0)], t)
+    P.kneel(hips, knees, body, KNEE_Z, down)
+    body.rotation_euler = (0, -0.14 * down * (1 - tip / 1.6), 0.25 * tip)
+    r = REST_R.lerp(Vector((-0.05, -0.55, 1.35)), fling)
+    arms(REST_L.lerp(Vector((0.1, 0.5, 1.6)), fling), r, UPRIGHT.lerp(Vector((0.1, -0.5, 1.0)), min(fling * min(t * 2, 1), 1.0)))
+    P.topple(b, facing, tip, back=False, lift=0.17, slide=0.5)
+
+
+death_pose.per_facing = True
+
+
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 stand_pose()
 P.render(b, NAME)
@@ -198,4 +213,5 @@ if "--still" in sys.argv:
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 6, attack_pose)
 P.render_anim(b, NAME + "_cast", 8, cast_pose)
+P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

@@ -178,16 +178,17 @@ class _Scope:
 class Builder:
     def __init__(self, name):
         self.root = Pivot()
+        self.tumble = Pivot(self.root)
         self.parts = []
-        self._parent = self.root
+        self._parent = self.tumble
         self._group = None
         self._groups = {}
 
     def pivot(self, name, at, parent=None):
-        return Pivot(parent or self.root, at) if parent is not None else self._top(at)
+        return Pivot(parent, at) if parent is not None else self._top(at)
 
     def _top(self, at):
-        p = Pivot(self.root, at)
+        p = Pivot(self.tumble, at)
         p.location = at
         return p
 
@@ -201,6 +202,15 @@ class Builder:
             self.parts = [p for p in self.parts if id(p) not in old]
             self._groups[key] = self._group = []
         return _Scope(enter, lambda: setattr(self, "_group", None))
+
+    def scale_group(self, key, about, k):
+        """Scales the parts made under `key` about a point (they must hang straight off the figure)."""
+        about = np.array(tuple(Vector(about)))
+        grow = affine(np.diag([k, k, k]), about * (1.0 - k))
+        new = [(kind, mat, grow @ m, r0, r1, parent) for kind, mat, m, r0, r1, parent in self._groups[key]]
+        old = {id(p) for p in self._groups[key]}
+        self.parts = [p for p in self.parts if id(p) not in old] + new
+        self._groups[key][:] = new
 
     def _add(self, kind, mat, m, r0=1.0, r1=1.0):
         m = np.asarray(m)
@@ -256,6 +266,18 @@ class Builder:
             self.blob(mat, at + turn @ (inner * (np.array(c) * 2 - 1)), (r, r, r))
 
 
+    def sheet(self, mat, verts, faces):
+        """An open sheet (a wing) as triangles, each kept as a 3 x 3: a corner and two edges."""
+        at = np.array(tuple(Vector(self._parent["at"])))
+        pts = [np.array(tuple(Vector(p))) - at for p in verts]
+        for f in faces:
+            for j, k in zip(f[1:], f[2:]):
+                part = (3, mat, np.stack([pts[f[0]], pts[j] - pts[f[0]], pts[k] - pts[f[0]]]), 0.0, 0.0, self._parent)
+                self.parts.append(part)
+                if self._group is not None:
+                    self._group.append(part)
+
+
 class Prim(ctypes.Structure):
     _fields_ = [("kind", ctypes.c_int), ("inv", ctypes.c_float * 12), ("r0", ctypes.c_float), ("r1", ctypes.c_float),
                 ("col", ctypes.c_float * 3), ("metal", ctypes.c_float), ("rough", ctypes.c_float), ("emit", ctypes.c_float),
@@ -289,6 +311,16 @@ def shoot(b, size):
     for p, (kind, mat, local, r0, r1, parent) in zip(prims, b.parts):
         if id(parent) not in worlds:
             worlds[id(parent)] = parent.world()
+        if kind == 3:                                    # a triangle: turned about, not inverted
+            w = worlds[id(parent)]
+            tri = np.stack([w[:3, :3] @ local[0] + w[:3, 3], w[:3, :3] @ local[1], w[:3, :3] @ local[2]])
+            p.kind, p.r0, p.r1, p.clip = 3, 0.0, 0.0, 1e9
+            p.inv[:] = tri.ravel().tolist() + [0.0, 0.0, 0.0]
+            p.col[:] = mat.rgb
+            p.metal, p.rough, p.emit, p.team = mat.metal, mat.rough, mat.emit, int(mat.team)
+            p.bc[:] = (tri[0] + (tri[1] + tri[2]) / 3).tolist()
+            p.br = float(max(np.linalg.norm(q - np.array(p.bc[:])) for q in (tri[0], tri[0] + tri[1], tri[0] + tri[2]))) * 1.001
+            continue
         m = worlds[id(parent)] @ local
         p.kind, p.r0, p.r1, p.clip = kind, r0, r1, 1e9
         p.inv[:] = np.linalg.inv(m)[:3].ravel().tolist()

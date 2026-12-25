@@ -205,6 +205,28 @@ def cast_pose(t):
     pose_arms(hand, up, free, glow=glow, spin=t * 2, both=lift > 0.15)
 
 
+def death_pose(t, facing=0):
+    """What held him up lets go: the crystal flares and gutters, he drops out of the air and over on his
+    back, and his hat, which had not been told, comes down a moment later."""
+    tip, gone, fling = P.drop(t)
+    stand_pose()
+    fall = P.keyframes([(0.0, 0.0), (0.12, 0.07), (0.3, -0.16), (1.0, -0.18)], t)[0]    # a jolt up, then the ground
+    body.location = (0, 0, fall)
+    body.rotation_euler = (0, 0.12 * gone * (1 - tip / 1.6), 0)
+    billow = P.keyframes([(0.0, 0.0), (0.12, -0.15), (0.3, 0.25), (0.6, 0.55), (0.76, -0.1), (1.0, 0.0)], t)[0]
+    robe.rotation_euler = (0, -billow, 0)
+    off, roll = P.keyframes([(0.0, 0.0, 0.0), (0.12, 0.1, -0.2), (0.32, 0.34, 0.35), (0.55, 0.52, 0.9), (0.75, 0.3, 1.5), (0.84, 0.36, 1.25), (0.93, 0.28, 1.45), (1.0, 0.28, 1.45)], t)
+    hat.location = (0.32 * min(t * 1.6, 1), 0.2 * min(t * 1.6, 1), 1.62 + off)
+    hat.rotation_euler = (0.25 * roll, 0.3 * roll, 0)
+    glow = P.keyframes([(0.0, 1.0), (0.12, 2.0), (0.4, 0.8), (0.7, 0.45), (1.0, 0.3)], t)[0]
+    f = min(fling, 1.0)
+    pose_arms(STAFF_HAND.lerp(Vector((0.08, -0.52, 1.1)), f), STAFF_UP.lerp(Vector((-0.05, -0.4, 1.0)), f), REST_HAND.lerp(Vector((0.08, 0.56, 1.5)), f), glow=glow, spin=t * 2, wisp=0.0)
+    P.topple(b, facing, tip, lift=0.2, slide=0.78)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 pose_arms(STAFF_HAND, STAFF_UP, REST_HAND)
 P.render(b, "mage")
@@ -213,4 +235,5 @@ if "--still" in sys.argv:  # just the standing sprite, for checking the model
 P.render_anim(b, "mage_walk", 8, glide_pose)
 P.render_anim(b, "mage_attack", 6, attack_pose)
 P.render_anim(b, "mage_cast", 8, cast_pose)
+P.render_anim(b, "mage_death", 10, death_pose)
 print("DONE")

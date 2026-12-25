@@ -181,6 +181,30 @@ def attack_pose(t):
     pose_arms(hand, blade)
 
 
+def death_pose(t, facing=0):
+    """The horse goes over on its side and he is thrown clear of the saddle, sabre and all; its legs
+    gallop once more on nothing, and its head goes down last."""
+    stand_pose()
+    tip, rear, out, neck_y, run = P.keyframes([
+        (0.00, 0.00, 0.00, 0.0, 0.0, 0.0), (0.12, 0.08, -0.34, 0.1, -0.35, 0.5), (0.25, 0.16, -0.40, 0.25, -0.45, 1.0), (0.38, 0.40, -0.12, 0.5, 0.15, 0.6),
+        (0.50, 0.95, 0.04, 0.8, 0.35, -0.5), (0.60, 1.62, 0.00, 1.0, -0.35, 0.7), (0.70, 1.46, 0.00, 1.05, 0.1, -0.6), (0.82, 1.58, 0.00, 1.0, -0.12, 0.3), (1.00, 1.56, 0.00, 1.0, 0.05, 0.0)], t)
+    for (s, end), (hip, knee) in legs.items():
+        w = run * (1 if (s > 0) == (end == "front") else -1)
+        hip.rotation_euler = (0.12 * s * out, (-0.9 if end == "front" and rear < -0.1 else 0.25 * (1 if end == "back" else -1)) * min(abs(rear) * 2 + out, 1.0) + 0.45 * w, 0)
+        knee.rotation_euler = (0, (0.9 if end == "front" else -0.6) * (0.4 * out + 0.5 * max(w, 0.0) + max(-rear, 0.0)), 0)
+    body.rotation_euler = (0, rear, 0)
+    body.location = (0, 0, -0.45 * min(rear, 0.0) * 0.45)
+    neck.rotation_euler = (0, neck_y, 0)
+    tail.rotation_euler = (0, -0.6 * (1 - out) + 0.1 * run, 0.3 * run)
+    rider.location = RIDER_AT + Vector((-0.12 * out, 0.0, 0.12 * out + 0.25 * math.sin(math.pi * min(out, 1.0))))
+    rider.rotation_euler = (0.0, -1.25 * out, 0.0)
+    pose_arms(REST_HAND.lerp(Vector((0.0, -0.5, 1.95)), out), REST_BLADE.lerp(Vector((0.1, -0.6, 0.8)), out), rein=Vector((0.32, 0.16, 1.35)).lerp(Vector((0.0, 0.52, 1.95)), out))
+    P.roll_over(b, facing, tip, 0.25, axis_z=0.0, slide=0.7)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 pose_arms(REST_HAND, REST_BLADE)
 P.render(b, "horseman")
@@ -188,4 +212,5 @@ if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "horseman_walk", 8, gallop_pose)
 P.render_anim(b, "horseman_attack", 6, attack_pose)
+P.render_anim(b, "horseman_death", 10, death_pose)
 print("DONE")

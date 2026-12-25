@@ -112,10 +112,22 @@ def attack_pose(t):
     build(t=t, lean=lean, l_hand=(0.25, 0.32, 0.65), r_hand=rh, glow=glow)
 
 
+def death_pose(t, facing=0):
+    """It burns itself up: throws its arms wide and blazes twice as high, then there's nothing left to
+    burn, and it falls in on its knot of embers."""
+    s, z, wide, lean = P.keyframes([(0.0, 1.0, 0.0, 0.0, 0.0), (0.14, 0.9, -0.08, -0.4, 0.5), (0.3, 1.28, 0.2, 1.0, -0.5), (0.42, 1.34, 0.24, 1.1, -0.6), (0.58, 0.85, 0.05, 0.6, 0.0), (0.74, 0.45, -0.05, 0.0, 0.2), (0.88, 0.24, -0.08, 0.0, 0.0), (1.0, 0.12, -0.1, 0.0, 0.0)], t)
+    build(t=(t * 2) % 1.0, lean=lean, rise=z, l_hand=(0.12, 0.3 + 0.24 * wide, 0.75 + 0.5 * wide + z), r_hand=(0.12, -0.3 - 0.24 * wide, 0.75 + 0.5 * wide + z))
+    P.shrink(b, "all", (0.0, 0.0, 0.12), s)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, "wildfire")
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "wildfire_walk", 8, walk_pose)
 P.render_anim(b, "wildfire_attack", 6, attack_pose)
+P.render_anim(b, "wildfire_death", 9, death_pose)
 print("DONE")

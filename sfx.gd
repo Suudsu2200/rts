@@ -89,6 +89,26 @@ const SOUNDS := {
 	"gate_opens": [2, -15.0, 1500.0, 1.03],      # a Command Center's portcullis goes up, and drops again
 	"grove_blooms": [2, -14.0, 1500.0, 1.03],    # light climbs a Heartgrove as something comes out
 	"maw_birth": [2, -11.0, 1700.0, 1.05],       # a Hellmaw's lake erupts and something climbs out
+	"man_fall": [4, -11.0, 1500.0, 1.05],  # units going down (falls.gd): a Worker
+	"robe_fall": [3, -11.0, 1500.0, 1.05],  # a Cleric or a Mage
+	"goblin_fall": [4, -12.0, 1400.0, 1.06],
+	"rat_fall": [4, -15.0, 1100.0, 1.08],
+	"shroom_fall": [3, -12.0, 1400.0, 1.05],
+	"leaf_fall": [3, -11.0, 1500.0, 1.05],
+	"tender_fall": [2, -11.0, 1500.0, 1.04],
+	"fae_fall": [3, -13.0, 1300.0, 1.06],
+	"wisp_out": [3, -13.0, 1300.0, 1.06],
+	"gryphon_fall": [3, -9.0, 1700.0, 1.04],
+	"beast_fall": [3, -8.0, 1800.0, 1.04],  # a Salamander
+	"engine_wreck": [3, -8.0, 1900.0, 1.04],
+	"wildfire_out": [3, -12.0, 1500.0, 1.05],  # (its blast has a sound of its own)
+	"pyre_fall": [3, -11.0, 1500.0, 1.04],
+	"brood_fall": [3, -9.0, 1700.0, 1.04],
+	"husk_fall": [4, -17.0, 1000.0, 1.08],  # a Spiderling
+	"litter_out": [3, -15.0, 1300.0, 1.06],      # Gnawers scrabble up out of a Warren
+	"egg_bursts": [3, -14.0, 1300.0, 1.05],      # a Nest's great egg splits
+	"blood_rises": [3, -14.0, 1400.0, 1.04],     # a Blood Altar's bowl goes up in a column
+	"forge_roars": [3, -13.0, 1500.0, 1.04],     # the Blasted Works' furnace opens
 	"pit_summon": [3, -8.0, 1800.0, 1.04],       # a Drudge is thrown into the pit
 	"soul_claw": [6, -10.0, 1300.0, 1.08],       # a Souldrinker rakes its claws
 	"soul_sip": [4, -12.0, 1300.0, 1.06],        # and swallows a soul

@@ -75,8 +75,11 @@ class Builder:
     def __init__(self, name):
         self.root = bpy.data.objects.new(name, None)
         bpy.context.scene.collection.objects.link(self.root)
+        self.tumble = bpy.data.objects.new(name + "_tumble", None)  # the whole figure, for falling over (people.topple)
+        bpy.context.scene.collection.objects.link(self.tumble)
+        self.tumble.parent = self.root
         self.parts = []
-        self._parent = self.root
+        self._parent = self.tumble
         self._parent_at = Vector()
         self._group = None      # list collecting parts made inside `with b.rebuild(...)`
         self._groups = {}
@@ -107,7 +110,7 @@ class Builder:
         inside `with b.under(pivot):` turn with it; turn it with pivot.rotation_euler."""
         e = bpy.data.objects.new(name, None)
         bpy.context.scene.collection.objects.link(e)
-        e.parent = parent or self.root
+        e.parent = parent or self.tumble
         base = Vector(parent["at"]) if parent is not None else Vector()
         e.location = Vector(at) - base
         e["at"] = tuple(at)
@@ -125,6 +128,13 @@ class Builder:
             def __exit__(self, *exc):
                 builder._parent, builder._parent_at = self.saved
         return _Under()
+
+    def scale_group(self, key, about, k):
+        """Scales the parts made under `key` about a point (they must hang straight off the figure)."""
+        about = Vector(about)
+        for o in self._groups[key]:
+            o.location = about + (o.location - about) * k
+            o.scale = o.scale * k
 
     def _finish(self, o, mat, bevel=0.0, smooth=True):
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)

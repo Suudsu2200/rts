@@ -114,6 +114,23 @@ def work_pose(t):
     pick(hand, ang)
 
 
+def death_pose(t, facing=0):
+    """Bowled over: down on its back so hard its feet fly up, and then they flop too."""
+    tip, gone, fling = P.drop(t)
+    kick = P.keyframes([(0.0, 0.0), (0.5, 0.2), (0.62, 1.0), (0.74, 1.15), (0.86, 0.35), (0.94, 0.5), (1.0, 0.42)], t)[0]
+    P.give(hips, knees, body, HIP_Z, gone * (1 - 0.7 * kick))
+    for s in hips:
+        hips[s].rotation_euler = (0.25 * s * kick, -1.25 * kick * (1.0 if s > 0 else 0.75), 0)
+    body.rotation_euler = (0, 0.15 * (1 - fling), 0)
+    build_body(lean=0.3 - 0.6 * min(fling, 1.0), grin=min(fling, 1.0))
+    arms(Vector((0.18, 0.24, 0.45)).lerp(Vector((0.02, 0.44, 0.92)), fling), Vector((0.22, -0.22, 0.5)).lerp(Vector((0.02, -0.46, 0.84)), fling))
+    pick(Vector((0.22, -0.22, 0.5)).lerp(Vector((-0.06, -0.56, 0.7)), fling), 0.5 - 0.5 * fling)
+    P.topple(b, facing, tip, lift=0.2, slide=0.32)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, "drudge")
 if "--still" in sys.argv:
@@ -121,4 +138,5 @@ if "--still" in sys.argv:
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 P.render_anim(b, "drudge_walk", 8, walk_pose)
 P.render_anim(b, "drudge_work", 8, work_pose)
+P.render_anim(b, "drudge_death", 9, death_pose)
 print("DONE")

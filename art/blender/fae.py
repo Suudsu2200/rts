@@ -116,10 +116,27 @@ def attack_pose(t):
     build(bob=0.03 * math.sin(a * 2), tilt=lean, beat=math.cos(a * 3), hand=h, mote=mote, stream=0.3)
 
 
+def death_pose(t, facing=0):
+    """Her light goes out and she falls the way a leaf does: a swing one way, a swing the other, down."""
+    bob, tilt, beat, mote, stream, swing = P.keyframes([
+        (0.00, 0.0, 0.15, 0.6, 1.0, 0.0, 0.0), (0.12, 0.10, -0.35, 1.2, 1.9, 0.4, 0.0), (0.28, 0.02, 0.10, 0.9, 0.9, 0.8, 0.55), (0.46, -0.10, 0.55, 1.2, 0.5, 1.0, -0.6),
+        (0.62, -0.24, 1.10, 0.9, 0.25, 0.9, 0.35), (0.76, -0.50, 1.50, -0.2, 0.05, 0.3, 0.0), (0.86, -0.46, 1.42, 0.15, 0.001, 0.1, 0.0), (1.00, -0.50, 1.48, -0.25, 0.001, 0.0, 0.0)], t)
+    build(bob=bob - 0.22 * max(t - 0.6, 0) / 0.4, tilt=tilt, beat=beat, mote=mote, stream=stream, hand=None)
+    turn = facing * math.tau / C.DIRECTIONS                       # she comes round as she falls, to lie across the picture
+    lie = 0.3 if math.cos(turn) > -0.01 else math.pi - 0.3
+    round_ = math.remainder(turn - lie, math.tau) * min(max((t - 0.15) / 0.6, 0.0), 1.0)
+    b.tumble.rotation_euler = (swing * 0.55, 0, swing * 0.5 + round_)
+    b.tumble.location = (0, -0.28 * swing, 0.1 * abs(swing))
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 6, attack_pose)
+P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

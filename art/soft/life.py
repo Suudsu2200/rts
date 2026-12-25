@@ -6,11 +6,15 @@
   grove_work   a loop, 40 frames: light breathing through every lantern, window and rune, motes
                spiralling up from the pool, petals coming down
   grove_ready  once, 20 frames: light wells out of the door and climbs the tree to its crown
+  warren_*     Gnawers pop out of the burrows, look about and duck; dirt flies as a litter comes out
+  nest_*       the great egg beats like a heart while spiderlings circle it; it bursts
+  altar_*      the blood heaves and drifts up to the sigil; a column of it stands on the altar
+  works_*      the ram is hauled up and dropped on the block; the furnace roars
 
 Where something moves (the smith, the portcullis) the building's own model is rendered again with
 it moved, and what changed is kept. Light is found the same way: the model rendered with nothing
 but its glowing parts, so what a leaf hides stays hidden. Needs what buildings.py needs:
-    python art/soft/life.py [hq] [grove] [--out dir]
+    python art/soft/life.py [hq] [grove] [warren] [nest] [altar] [works] [--out dir]
 """
 import math
 import os
@@ -294,6 +298,246 @@ def grove(B, C, out):
     save(frames, "grove_ready", out)
 
 
+# --- The Horde ----------------------------------------------------------------------------------
+
+def horde():
+    argv, sys.argv = sys.argv, ["abyssal_buildings.py", "--", "nothing"]
+    A = runpy.run_path(os.path.join(R.UNITS, "abyssal_buildings.py"), run_name="horde")
+    sys.argv = argv
+    return A
+
+
+def specks(s, at, t, count, seed, arc, speed, lift, fall, size, rgb, tails=3, life=1.0):
+    """Things thrown out of a point: t 0..1 through their flight. Light, to be added."""
+    q = np.random.default_rng(seed)
+    out = np.zeros((s.h, s.w, 3), np.float32)
+    if 0 <= t < life:
+        for _ in range(count):
+            a, v, up = q.uniform(*arc), q.uniform(*speed), q.uniform(*lift)
+            for k in range(tails):
+                p = max(t - 0.025 * k, 0)
+                out += tone(s.spot(at[0] + math.cos(a) * v * p, at[1] + math.sin(a) * v * 0.6 * p - up * p + fall * p * p, size * (1 - 0.18 * k)) * (1 - t / life) ** 0.7 * (1 - 0.25 * k), rgb)
+    return out
+
+
+def clods(s, at, t, count, seed, arc, speed, lift, fall, size, rgb):
+    """The same, but solid: dirt, not light."""
+    q = np.random.default_rng(seed)
+    out = np.zeros((s.h, s.w, 4), np.float32)
+    for _ in range(count):
+        a, v, up, r = q.uniform(*arc), q.uniform(*speed), q.uniform(*lift), size * q.uniform(0.6, 1.3)
+        x, y = at[0] + math.cos(a) * v * t, at[1] + math.sin(a) * v * 0.6 * t - up * t + fall * t * t
+        d = np.hypot(s.X - x, s.Y - y)
+        m = np.clip(r - d + 0.5, 0, 1) * min((1 - t) * 4, 1)
+        lit = 0.75 + 0.45 * np.clip((y - s.Y) / r, -1, 1)
+        out = over(np.concatenate([np.array(rgb) * lit[..., None], m[..., None]], -1), out)
+    return out
+
+
+def puff(s, at, t, count, seed, reach, size, rgb, strong=0.45):
+    """Dust or smoke rolling outward."""
+    q = np.random.default_rng(seed)
+    a = np.zeros((s.h, s.w), np.float32)
+    if 0 <= t <= 1:
+        for _ in range(count):
+            w, v = q.uniform(0, math.tau), q.uniform(0.4, 1.0)
+            go = reach * v * (1 - (1 - t) ** 2)
+            a = 1 - (1 - a) * (1 - strong * (1 - t) ** 1.3 * s.spot(at[0] + math.cos(w) * go, at[1] + math.sin(w) * go * 0.55 - 6 * t, size * (0.6 + 0.9 * t), 0.8))
+    return np.concatenate([np.full((s.h, s.w, 3), rgb), a[..., None]], -1)
+
+
+def column(s, stacks, t, height, strong=0.4, grey=0.2):
+    """Smoke going up from chimneys, round the loop."""
+    a = np.zeros((s.h, s.w), np.float32)
+    for i, (x, y) in enumerate(stacks):
+        for j in range(8):
+            p = (t + j / 8 + 0.3 * i) % 1.0
+            a = 1 - (1 - a) * (1 - strong * math.sin(min(p * 1.12 + 0.08, 1) * math.pi) ** 0.8 * s.spot(x + 12 * p + 3.5 * math.sin(math.tau * (p * 1.3 + 0.37 * j)), y - height * p, 5 + 12 * p, 0.85))
+    return np.concatenate([np.full((s.h, s.w, 3), grey), a[..., None]], -1)
+
+
+def pop(t):
+    """Up out of a hole with a start: past where it means to be, back, a long look, and gone."""
+    if t < 0.0 or t > 1.0:
+        return 0.0
+    if t < 0.1:
+        return 1.14 * (t / 0.1) ** 0.6
+    if t < 0.2:
+        return 1.14 - 0.14 * math.sin((t - 0.1) / 0.1 * math.pi / 2)
+    if t < 0.84:
+        return 1.0 + 0.04 * math.sin((t - 0.2) * 30)
+    if t < 0.9:
+        return 1.0 + 0.07 * (t - 0.84) / 0.06                                   # a stretch before it ducks
+    return max(1.07 * (1 - (t - 0.9) / 0.1), 0.0)
+
+
+def warren(B, C, out):
+    A = horde()
+    s = Set(B, C, A["build_warren"], A["Mats"], 10.0, 1.0, (92, 118, 184, 232))
+    print("warren anchor", s.anchor)
+    starts = [0.0, 0.42, 0.68, 0.2, 0.83]
+    last = [0.46, 0.4, 0.5, 0.34, 0.36]
+    n, frames, memo = 36, [], {}
+    for k in range(n):
+        t = k / n
+        up = [round(pop(((t - a) % 1.0) / d), 2) for a, d in zip(starts, last)]
+        key = tuple(up)
+        if key not in memo:
+            memo[key] = s.changed(peek=up, eyes=1.0 if k % 18 not in (7, 8) else 0.0)
+        crumbs = np.zeros((s.h, s.w, 4), np.float32)
+        for i, (x, z, _r) in enumerate(A["BURROWS"]):
+            q = ((t - starts[i]) % 1.0) / 0.2
+            if q < 1:
+                crumbs = over(clods(s, s.at(x, -1.0 + 0.75 * z, z), q, 5, 50 + i, (0.2, 2.9), (8, 22), (4, 16), 26, 1.9, (0.2, 0.15, 0.1)), crumbs)
+        frames.append(over(crumbs, memo[key]))
+    save(frames, "warren_work", out)
+    door = s.at(0, -1.45, 0.1)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        out_ = [round(max(0.0, min(1.0, 1.15 - abs(t - 0.28 - 0.05 * i) * 4.2)), 1) for i in range(5)]
+        layer = s.changed(peek=out_, eyes=1.0 if t < 0.5 else 0.0)
+        layer = over(puff(s, door, t, 16, 3, 46, 13, (0.3, 0.24, 0.17), 0.5), layer)
+        frames.append(over(clods(s, door, t, 26, 4, (0.1, 3.0), (20, 68), (25, 80), 105, 3.4, (0.22, 0.16, 0.1)), layer))
+    save(frames, "warren_ready", out)
+
+
+def nest(B, C, out):
+    A = horde()
+    s = Set(B, C, A["build_nest"], A["Mats"], 10.0, 1.0, (92, 146, 184, 262))
+    print("nest anchor", s.anchor)
+    shine = s.glow()
+    bloom = blur(shine, 4.0) * 1.0 + blur(shine, 11.0) * 1.5
+    x, y, z = A["BROOD_EGG"]
+    egg = s.at(x, y, z)
+    n, frames = 28, []
+    for k in range(n):
+        t = k / n
+        beat = math.exp(-((t - 0.16) / 0.055) ** 2) + 0.62 * math.exp(-((t - 0.36) / 0.065) ** 2)       # lub, dub
+        layer = s.changed(swell=round(beat, 2), crawl=[(j + t) / 5 for j in range(5)])
+        rays = bloom * (0.28 + 0.8 * beat) + tone(s.spot(*egg, 22, 0.95) * 0.34 * beat, (0.78, 1.0, 0.36))
+        frames.append(over(layer, light(rays)) if beat < 0.02 else over(light(rays * 0.8), over(layer, light(rays))))
+    save(frames, "nest_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        grow = 2.6 * (t / 0.22) ** 2 if t < 0.22 else max(2.6 * (1 - (t - 0.22) / 0.07), -1.2) if t < 0.36 else -1.2 * (1 - (t - 0.36) / 0.64) ** 2
+        layer = s.changed(swell=round(grow, 1))                                                       # it strains, bursts and hangs slack
+        since = (t - 0.22) / 0.78
+        rays = tone(s.spot(*egg, 24 + 30 * t, 0.9) * (0.9 * (t / 0.22) if t < 0.22 else 0.9 * (1 - since) ** 2), (0.8, 1.0, 0.4))
+        if since > 0:
+            ring = 12 + 74 * (1 - (1 - since) ** 2)
+            d = np.hypot(s.X - egg[0], (s.Y - egg[1] - 6) / SIN)
+            rays = rays + tone(np.exp(-((d - ring) / (5 * (1 - since) + 1.5)) ** 2) * (1 - since) ** 1.3 * 0.7, (0.7, 1.0, 0.3))
+            layer = over(clods(s, egg, since, 30, 6, (0, math.tau), (18, 72), (30, 95), 125, 2.9, (0.5, 0.78, 0.13)), layer)
+        frames.append(over(light(rays), layer))
+    save(frames, "nest_ready", out)
+
+
+def altar(B, C, out):
+    A = horde()
+    s = Set(B, C, A["build_altar"], A["Mats"], 10.0, 1.2, (92, 150, 184, 262))
+    print("altar anchor", s.anchor)
+    shine = s.glow()
+    bloom = blur(shine, 3.0) * 1.0 + blur(shine, 9.0) * 1.5
+    basin, sigil, ground = s.at(0, 0.2, 1.4), s.at(0, 1.15, 2.35), s.at(0, 0.2, 0.05)
+    red = (1.0, 0.1, 0.06)
+    r = np.random.default_rng(15)
+    drops = [(r.uniform(), r.uniform(-1, 1), r.uniform(0, math.tau), r.uniform(1.7, 2.8)) for _ in range(20)]
+    spin = np.arctan2((s.Y - ground[1]) / SIN, s.X - ground[0])
+    dist = np.hypot(s.X - ground[0], (s.Y - ground[1]) / SIN) / 40.0
+    alone, _ = s.stage.shoot(s.model()[0].shapes, [], [0, 0, 1, 1])
+    bare = 1 - np.clip(blur(s.cut(alone)[..., 3], 0.8), 0, 1)                                          # the ground round the steps
+    n, frames, memo = 30, [], {}
+    for k in range(n):
+        t = k / n
+        heave = round(0.5 + 0.5 * math.sin(math.tau * t), 1)
+        if heave not in memo:
+            memo[heave] = s.changed(blood=heave)
+        rays = bloom * (0.45 + 0.5 * (0.5 + 0.5 * math.sin(math.tau * t - 0.8)))
+        runes = np.exp(-((dist - 2.02) / 0.05) ** 2) + np.exp(-((dist - 2.0) / 0.13) ** 2) * (np.cos(spin * 9 + math.tau * t) > 0.55)
+        rays = rays + tone(runes * bare * 0.75, (1.0, 0.3, 0.08))
+        for ph, side, sway, size in drops:
+            p = (t + ph) % 1.0
+            x = basin[0] + side * 17 * (1 - p) ** 0.7 + 5 * math.sin(sway + p * 8) * (1 - p)
+            y = basin[1] + (sigil[1] - basin[1]) * p ** 1.4                                         # slow off the blood, quick into the sigil
+            for tail in range(3):
+                rays = rays + tone(s.spot(x, y + 2.4 * tail * (0.4 + p), size * (1 - 0.25 * tail)) * min(p * 8, 1) * min((1 - p) * 8, 1) * (1 - 0.3 * tail), red)
+        frames.append(over(light(rays), memo[heave]))
+    save(frames, "altar_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        draw = min(t / 0.2, 1.0)                                                                     # everything goes down into the basin...
+        blast = max((t - 0.2) / 0.8, 0.0)                                                           # ...and comes back up
+        rays = bloom * (0.6 + 1.2 * draw) * (1 - blast)
+        if blast == 0:
+            rays = rays + tone(np.exp(-((dist - 2.0 * (1 - draw) - 0.35) / 0.14) ** 2) * 0.8 * draw, red) + tone(s.spot(*basin, 16) * draw, (1.0, 0.25, 0.1))
+        else:
+            wide = (15 + 5 * math.sin(blast * 9)) * (1 - blast) ** 0.6 + 1
+            top = basin[1] - 150 * (1 - (1 - min(blast / 0.35, 1)) ** 2)
+            beam = np.exp(-((s.X - basin[0]) / wide) ** 2) * np.clip((s.Y - top) / 30, 0, 1) * np.clip((basin[1] + 8 - s.Y) / 6, 0, 1)
+            core = np.exp(-((s.X - basin[0]) / (wide * 0.42)) ** 2) * np.clip((s.Y - top) / 30, 0, 1) * np.clip((basin[1] + 5 - s.Y) / 6, 0, 1)
+            rays = rays + tone(beam * 0.95 * (1 - blast) ** 0.5, red) + tone(core * (1 - blast) ** 0.8, (1.0, 0.72, 0.5))
+            ring = 0.5 + 1.75 * (1 - (1 - blast) ** 2)
+            rays = rays + tone(np.exp(-((dist - ring) / 0.12) ** 2) * (1 - blast) ** 1.2 * 0.9, (1.0, 0.24, 0.08)) + tone(s.spot(*sigil, 26) * (1 - blast) ** 1.5 * 0.8, (1.0, 0.5, 0.15))
+            rays = rays + specks(s, basin, blast, 24, 9, (0, math.tau), (16, 62), (35, 105), 120, 2.3, red)
+        frames.append(over(light(rays), s.changed(blood=round(draw * (1 - blast), 1))))
+    save(frames, "altar_ready", out)
+
+
+def works(B, C, out):
+    A = horde()
+    s = Set(B, C, A["build_works"], A["Mats"], 16.0, 2.0, (140, 214, 280, 376))
+    print("works anchor", s.anchor)
+    shine = s.glow()
+    bloom = blur(shine, 3.0) * 0.9 + blur(shine, 10.0) * 1.5
+    r = np.random.default_rng(6)
+    wild = blur(r.uniform(-1, 1, (s.h, s.w)), 10.0)
+    wild = wild / np.abs(wild).max() * math.tau * 2
+    cy = 0.85
+    block, mouth = s.at(1.05, cy - 2.6, 0.42), s.at(-0.3, cy - 1.4, 0.5)
+    stacks = [s.at(1.35, cy + 1.05, 4.7), s.at(-1.95, cy + 1.15, 3.8)]
+
+    def ram(t):
+        """Down: a bounce, then hauled up link by link, a hang at the top, and let go."""
+        if t < 0.08:
+            return 0.0
+        if t < 0.17:
+            return 0.07 * math.sin((t - 0.08) / 0.09 * math.pi)
+        if t < 0.74:
+            q = (t - 0.17) / 0.57 * 6
+            return (int(q) + min((q % 1.0) / 0.55, 1.0) ** 0.7) / 6
+        if t < 0.88:
+            return 1.0 + 0.03 * math.sin((t - 0.74) / 0.14 * math.pi)
+        return 1.0 - ((t - 0.88) / 0.12) ** 2
+
+    n, frames, memo = 30, [], {}
+    for k in range(n):
+        t = k / n
+        up = round(ram(t), 2)
+        if up not in memo:
+            memo[up] = s.changed(hammer=up)
+        flick = 0.5 + 0.2 * np.sin(math.tau * 2 * t + wild) + 0.14 * np.sin(math.tau * 5 * t + wild * 1.6)
+        hit = math.exp(-t * 15)
+        rays = bloom * flick[..., None] + tone(s.spot(*block, 46, 0.7) * 0.5 * hit, (1.0, 0.62, 0.2))
+        sparks = specks(s, block, t / 0.5, 26, 7, (-0.4, 3.5), (30, 92), (22, 78), 100, 2.1, (1.0, 0.72, 0.28)) + tone(s.spot(*block, 11, 0.7) * hit, (1.0, 0.9, 0.6))
+        layer = over(puff(s, block, t / 0.45, 10, 5, 40, 10, (0.24, 0.2, 0.18), 0.4) if t < 0.45 else np.zeros((s.h, s.w, 4)), over(memo[up], light(rays)))
+        frames.append(over(column(s, stacks, t, 66), over(light(sparks), layer)))
+    save(frames, "works_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        roar = math.sin(min(t / 0.55, 1) * math.pi) ** 0.7                                          # the furnace blows out over the yard
+        down = np.maximum(s.Y - mouth[1], 0)
+        jet = np.exp(-((s.X - mouth[0] + 5 * np.sin(down / 9 - t * 26)) / (9 + 0.42 * down)) ** 2) * np.clip(down / 5, 0, 1) * np.exp(-(down / (18 + 66 * roar)) ** 3)
+        rays = tone(jet * roar, (1.0, 0.4, 0.07)) + tone(np.clip(jet - 0.35, 0, 1) * 1.5 * roar, (1.0, 0.85, 0.45)) + bloom * (0.4 + 1.3 * roar) * (1 - t)
+        rays = rays + tone(s.spot(*mouth, 60, 0.7) * 0.4 * roar, (1.0, 0.45, 0.12)) + specks(s, mouth, t, 30, 8, (0.2, 2.9), (30, 130), (20, 90), 120, 2.2, (1.0, 0.66, 0.24))
+        steam = puff(s, (mouth[0], mouth[1] + 50), (t - 0.25) / 0.75, 14, 9, 70, 18, (0.55, 0.52, 0.5), 0.4)
+        frames.append(over(steam, light(rays)))
+    save(frames, "works_ready", out)
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     B, C = S.load()
@@ -307,4 +551,7 @@ if __name__ == "__main__":
         castle(B, C, out)
     if not args or "grove" in args:
         grove(B, C, out)
+    for name, make in (("warren", warren), ("nest", nest), ("altar", altar), ("works", works)):
+        if not args or name in args:
+            make(B, C, out)
     print("DONE")

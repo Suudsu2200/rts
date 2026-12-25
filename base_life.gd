@@ -20,6 +20,16 @@ const TYPES := {
 		"work": ["hq_work", 24, 1.5, false], "ready": ["hq_ready", 24, 1.7, "gate_opens"]},
 	"grove": {"frame": Vector2(300, 450), "anchor": Vector2(150.0, 315.1),
 		"work": ["grove_work", 40, 3.0, true], "ready": ["grove_ready", 20, 1.3, "grove_blooms"]},
+	# Abyssal: rats in and out of the burrows; the great egg's double heartbeat; the bowl boiling up
+	# to the eye; the ram hauled up slowly and dropped.
+	"warren": {"frame": Vector2(184, 232), "anchor": Vector2(92.0, 118.9),
+		"work": ["warren_work", 36, 2.6, false], "ready": ["warren_ready", 20, 0.95, "litter_out"]},
+	"nest": {"frame": Vector2(184, 262), "anchor": Vector2(92.0, 146.9),
+		"work": ["nest_work", 28, 1.6, false], "ready": ["nest_ready", 20, 1.0, "egg_bursts"]},
+	"altar": {"frame": Vector2(184, 262), "anchor": Vector2(92.0, 150.5),
+		"work": ["altar_work", 30, 2.6, true], "ready": ["altar_ready", 20, 1.1, "blood_rises"]},
+	"works": {"frame": Vector2(280, 376), "anchor": Vector2(140.0, 214.9),
+		"work": ["works_work", 30, 1.7, false], "ready": ["works_ready", 20, 1.0, "forge_roars"]},
 }
 const COLS := 6                       # frames to a row in every sheet
 const UNIT_PX := 40.0                 # texture px per unit of the building models

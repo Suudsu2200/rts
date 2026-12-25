@@ -133,6 +133,23 @@ def work_pose(t):
     arms(l, r)
 
 
+def death_pose(t, facing=0):
+    """It squashes flat with the blow, springs back up, and rolls over on its cap, which bounces."""
+    tip, squash, tilt, fling, puff = P.keyframes([
+        (0.00, 0.00, 0.0, 0.0, 0.0, 0.0), (0.10, 0.00, 1.9, 0.1, 0.4, 0.0), (0.22, 0.05, -0.9, -0.4, 1.0, 0.0), (0.36, 0.30, -0.3, -0.7, 1.0, 0.0),
+        (0.50, 0.95, 0.0, -0.9, 0.9, 0.0), (0.62, 1.85, 1.0, 0.8, 0.7, 0.4), (0.74, 1.55, -0.3, -0.3, 0.9, 0.8), (0.87, 1.80, 0.3, 0.2, 0.6, 1.0), (1.00, 1.76, 0.0, 0.0, 0.6, 1.0)], t)
+    P.stand(body, hips, knees)
+    kick = max(0.0, tip - 0.6)
+    for s in hips:
+        hips[s].rotation_euler = (0, -0.5 * kick * (1.0 if s > 0 else 0.6), 0)
+    build_body(squash=squash, cap_tilt=tilt)
+    arms(REST_L.lerp(Vector((0.1, 0.44, 1.02)), fling), REST_R.lerp(Vector((0.1, -0.44, 1.02)), fling))
+    P.topple(b, facing, tip, lift=0.34, slide=0.45)
+
+
+death_pose.per_facing = True
+
+
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 stand_pose()
 P.render(b, "mycolid")
@@ -140,4 +157,5 @@ if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "mycolid_walk", 8, walk_pose)
 P.render_anim(b, "mycolid_work", 8, work_pose)
+P.render_anim(b, "mycolid_death", 9, death_pose)
 print("DONE")

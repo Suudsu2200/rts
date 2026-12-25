@@ -30,6 +30,7 @@ iron = C.material("iron", (0.4, 0.4, 0.42), metal=1.0, rough=0.5)
 b = C.Builder("worker")
 HIP_Z, KNEE_Z = 0.80, 0.46
 body = b.pivot("body", (0.0, 0.0, 0.0))
+hat = b.pivot("hat", (0.0, 0.0, 1.57), parent=body)
 
 
 def thigh(y):
@@ -62,6 +63,7 @@ with b.under(body):
     b.blob(m.skin, (0.16, 0.0, 1.47), (0.04, 0.035, 0.04))
     b.blob(beard, (0.10, 0.0, 1.37), (0.10, 0.13, 0.11))
     b.blob(beard, (0.06, 0.0, 1.32), (0.09, 0.11, 0.07))
+with b.under(hat):
     b.cone(straw, (0.0, 0.0, 1.57), (0.0, 0.0, 1.61), 0.34, verts=32, radius2=0.30, smooth=True)  # brim
     b.ring(straw_dark, (0.0, 0.0, 1.585), 0.335, 0.012, axis="Z")
     b.cone(straw, (0.0, 0.0, 1.59), (0.0, 0.0, 1.74), 0.15, verts=24, radius2=0.11, smooth=True)  # crown
@@ -131,10 +133,28 @@ def walk_pose(t):
          l_pole=(-0.6, 0.3, -0.4))
 
 
+def death_pose(t, facing=0):
+    """Struck: his hat jumps, his knees go, and he lands flat on his back with his arms flung out. The
+    hat comes down after him."""
+    tip, gone, fling = P.drop(t)
+    P.give(hips, knees, body, HIP_Z, gone)
+    body.rotation_euler = (0, 0.25 * gone * (1 - tip / 1.6), 0)
+    grip = CARRY_GRIP.lerp(Vector((0.05, -0.62, 1.2)), fling)
+    hold(grip, CARRY_HAFT.lerp(Vector((0.15, -0.75, 0.5)), fling), left_hand=Vector((0.04, 0.34, 0.86)).lerp(Vector((0.05, 0.66, 1.45)), fling), l_pole=(-0.6, 0.3, -0.4))
+    off, turn = P.keyframes([(0.0, 0.0, 0.0), (0.1, 0.16, -0.2), (0.3, 0.42, 0.5), (0.5, 0.5, 1.1), (0.68, 0.34, 1.75), (0.78, 0.38, 1.45), (0.9, 0.34, 1.6), (1.0, 0.34, 1.6)], t)
+    hat.location = (0.22 * min(t * 3, 1), 0.12 * min(t * 3, 1), 1.57 + off)
+    hat.rotation_euler = (0.2 * turn, -turn * 0.15, 0)
+    P.topple(b, facing, tip, lift=0.2, slide=0.62)
+
+
+death_pose.per_facing = True
+
+
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 P.stand(body, hips, knees)
 hold(CARRY_GRIP, CARRY_HAFT, left_hand=Vector((0.04, 0.34, 0.86)), l_pole=(-0.6, 0.3, -0.4))
 P.render(b, "worker")
 P.render_anim(b, "worker_walk", 8, walk_pose)
 P.render_anim(b, "worker_work", 8, work_pose)
+P.render_anim(b, "worker_death", 9, death_pose)
 print("DONE")

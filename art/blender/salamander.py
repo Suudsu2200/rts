@@ -20,9 +20,7 @@ import math
 import os
 import sys
 
-import bmesh
-import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
@@ -50,6 +48,10 @@ b = C.Builder("salamander")
 
 def raw_mesh(mat, verts, faces):
     """A part from raw vertices and faces (both sides lit: the wing membranes are open sheets)."""
+    if hasattr(b, "sheet"):                              # art/soft/render.py, which needs no Blender
+        return b.sheet(mat, verts, faces)
+    import bmesh
+    import bpy
     me = bpy.data.meshes.new("part")
     me.from_pydata([tuple(v) for v in verts], [], faces)
     bm = bmesh.new()
@@ -277,10 +279,34 @@ def attack_pose(t):
             build_wings(pts, 0.7 - 1.0 * rear * 0.5 + 0.3 * math.sin(t * math.tau))
 
 
+def death_pose(t, facing=0):
+    """It rears and coughs up the last of its fire, comes down on its chin, and heels over on its side,
+    the embers along its back going out. (Winged, it drops out of the sky and lies under its wings.)"""
+    rear, sink, roll, mouth, glow, wave = P.keyframes([
+        (0.00, 0.0, 0.00, 0.00, 0.0, 1.0, 0.0), (0.14, 0.9, 0.00, 0.06, 1.0, 1.7, 0.5), (0.26, 1.05, 0.0, 0.10, 1.0, 1.9, 1.0), (0.40, 0.1, 0.10, 0.15, 0.7, 1.1, -0.6),
+        (0.52, -0.25, 0.20, 0.45, 0.5, 0.8, 0.8), (0.66, 0.0, 0.14, 1.75, 0.35, 0.5, -0.8), (0.76, 0.0, 0.14, 1.42, 0.5, 0.35, 0.4), (0.88, 0.0, 0.14, 1.62, 0.4, 0.15, 0.1), (1.00, 0.0, 0.14, 1.60, 0.4, 0.05, 0.1)], t)
+    pts = spine_points(lambda i: 0.1 * wave * math.sin(i * 0.7), rear=rear, lift=-sink, tail_lift=0.12 * abs(wave) * (t < 0.6))
+    limp = min(roll / 1.5, 1.0)
+    feet = {k: Vector(v).lerp(Vector((v[0] + (0.12 if k[1] == "front" else -0.12), v[1] * 0.8, -0.1)), limp) for k, v in STAND_FEET.items()}
+    if UPGRADED:
+        pts = spine_points(lambda i: 0.12 * wave * math.sin(i * 0.7), rear=0.4 * rear, lift=-0.12 * min(t / 0.5, 1), tail_lift=0.0)
+        beat = P.keyframes([(0.0, 0.5), (0.15, 1.1), (0.5, 1.25), (0.62, -0.5), (0.72, 0.05), (0.85, -0.3), (1.0, -0.28)], t)[0]
+        flat = {k: (v[0], v[1] * (1 + 0.35 * min(t / 0.6, 1)), 0.0) for k, v in STAND_FEET.items()}
+        pose(pts, flat, mouth, glow, beat)
+        P.upright(b)
+    else:
+        pose(pts, feet, mouth, glow)
+        P.roll_over(b, facing, roll, 0.24)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, fly_pose if UPGRADED else walk_pose)
 P.render_anim(b, NAME + "_attack", 6, attack_pose)
+P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

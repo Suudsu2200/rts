@@ -55,6 +55,31 @@ def leaf_cluster(b, mat, center, radius, count=7, seed=1, flat=0.7):
         b.blob(mat, c + d * radius * 0.65, (r, r * rng.uniform(0.8, 1.1), r * flat))
 
 
+class LeafTones:
+    """The tones a clump of real leaves is built from, shaded underside to sunlit top."""
+    def __init__(self):
+        self.team = [C.material("team_leaf_%d" % k, (v, v, v), rough=0.75, team=True) for k, v in enumerate((0.09, 0.19, 0.38, 0.78))]
+        self.green = [C.material("leaf_%d" % k, c, rough=0.75) for k, c in enumerate(((0.014, 0.045, 0.01), (0.03, 0.095, 0.018), (0.055, 0.16, 0.028), (0.12, 0.28, 0.05)))]
+
+
+def leaves(b, tones, center, radii, seed, count=26, size=0.12, heart=0.8, open_=0.0):
+    """A clump of real leaves for a unit: a dark heart and pointed blades lying over it like shingles.
+    open_ (0..1) flares them out and up, as when the clump is thrown about."""
+    rng = random.Random(seed)
+    c = Vector(center)
+    b.blob(tones[0], c, tuple(r * heart for r in radii))
+    for k in range(count):
+        h = 1.0 - 1.6 * (k + 0.5) / count
+        a = k * 2.39996 + rng.uniform(-0.25, 0.25)
+        q = math.sqrt(max(1.0 - h * h, 0.0))
+        n = Vector((q * math.cos(a), q * math.sin(a), h))
+        p = c + Vector((n.x * radii[0], n.y * radii[1], n.z * radii[2])) * (rng.uniform(0.85, 1.0) + 0.25 * open_)
+        d = (Vector((n.x, n.y, 0)) * 0.9 + n * (0.35 + open_) + Vector((rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), -0.5 + 0.8 * open_))).normalized()
+        long = size * rng.uniform(0.8, 1.3)
+        tone = tones[min(max(int((h + 0.6) / 1.6 * len(tones) + rng.uniform(-0.6, 0.6)), 0), len(tones) - 1)]
+        b.blob(tone, p + d * long * 0.3, (long * 0.62, long * 0.38, long * 0.17), rot=(0.0, math.asin(max(-1.0, min(1.0, -d.z))), math.atan2(d.y, d.x)))
+
+
 def root(b, mat, pts, r0, r1, verts=8):
     """A tapering root or branch through a list of points, radius r0 at the start to r1."""
     n = len(pts) - 1
@@ -91,6 +116,8 @@ def mushroom(b, cap_mat, stem_mat, base, height, cap_r, tilt=(0.0, 0.0), gill_ma
 def sheet(b, mat, verts, faces, thick=0.012):
     """An open sheet from raw vertices and faces (wings, leaves): solidified a little so both
     sides render."""
+    if hasattr(b, "sheet"):                              # art/soft/render.py, which needs no Blender
+        return b.sheet(mat, verts, faces)
     import bmesh
     import bpy
     me = bpy.data.meshes.new("part")

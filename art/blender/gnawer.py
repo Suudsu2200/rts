@@ -175,10 +175,25 @@ def attack_pose(t):
     build(arch=0.3 + 0.3 * rear, rear=rear, reach=reach, gape=gape, tail=0.6 * rear)
 
 
+def death_pose(t, facing=0):
+    """A squeak, a hop, and it rolls over on its back with its paws in the air. One foot kicks."""
+    roll, arch, gape, tail, kick = P.keyframes([
+        (0.00, 0.00, 0.3, 0.0, 0.4, 0.0), (0.10, 0.00, 1.0, 1.0, -1.0, 0.0), (0.24, 0.55, 0.8, 0.8, 1.0, 0.0), (0.38, 1.60, 0.6, 0.6, 1.4, 0.3),
+        (0.50, 2.95, 0.3, 0.5, 0.6, 1.0), (0.62, 2.45, 0.2, 0.4, -0.8, -0.6), (0.74, 2.75, 0.2, 0.4, 0.4, 0.8), (0.88, 2.62, 0.2, 0.4, 0.0, -0.2), (1.00, 2.65, 0.2, 0.4, 0.0, 0.0)], t)
+    curl = min(roll / 2.6, 1.0)
+    feet = {(s, e): (0.05 * curl * (1 if e == "back" else -1) + 0.07 * kick * (e == "back" and s > 0), 0.1 * curl) for s in (-1, 1) for e in ("front", "back")}
+    build(arch=arch, gape=gape, tail=tail, feet=feet)
+    P.roll_over(b, facing, roll, 0.27, hop=0.2 * math.sin(math.pi * min(t / 0.45, 1.0)))
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, "gnawer")
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "gnawer_walk", 8, walk_pose)
 P.render_anim(b, "gnawer_attack", 6, attack_pose)
+P.render_anim(b, "gnawer_death", 9, death_pose)
 print("DONE")

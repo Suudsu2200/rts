@@ -77,6 +77,15 @@ def build_body(lean=0.0, glow=1.0, knife=False):
             b.blob(m.fire_dim, (0.12, 0.0, 0.8), (0.02, 0.02, 0.02))
 
 
+def pyre(size, up):
+    """Hellfire climbing over him from the hem."""
+    with b.rebuild("pyre"), b.under(body):
+        for k in range(12 if size > 0.02 else 0):
+            a, z = k * 2.4, 0.1 + 0.8 * up * ((k * 5) % 12) / 12
+            p = Vector((0.2 * math.cos(a), 0.2 * math.sin(a), z))
+            b.cone(m.fire if k % 2 else m.fire_dim, p, p + Vector((0.09 * math.cos(a), 0.09 * math.sin(a), 0.34)) * size, 0.085 * size, verts=8, smooth=True)
+
+
 def staff(hand, top_dir=(0.1, 0.0, 1.0), glow=1.0):
     """The staff through the hand: down to the ground-ish, up to a horned skull with a coal."""
     with b.rebuild("staff"), b.under(body):
@@ -170,6 +179,33 @@ def cast_pose(t):
     knife_in(l)
 
 
+def death_pose(t, facing=0):
+    """The pact is called in: he drops to his knees with the staff thrown up, his own fire climbs him,
+    and he pitches onto his face and burns down to a glow."""
+    down, reach, tip, fire, up = P.keyframes([
+        (0.00, 0.0, 0.0, 0.00, 0.0, 0.0),
+        (0.10, 0.2, 0.4, -0.12, 0.5, 0.2),
+        (0.22, 1.0, 1.0, -0.05, 0.8, 0.4),     # on his knees
+        (0.42, 1.0, 1.1, 0.06, 1.25, 1.0),     # held there, alight
+        (0.54, 1.0, 0.7, 0.55, 1.3, 1.0),
+        (0.66, 0.9, 0.3, 1.58, 1.1, 1.0),      # on his face
+        (0.76, 0.9, 0.4, 1.44, 0.8, 1.0),
+        (0.88, 0.9, 0.3, 1.55, 0.45, 0.9),
+        (1.00, 0.9, 0.3, 1.55, 0.2, 0.8),
+    ], t)
+    P.kneel(hips, knees, body, KNEE_Z, down)
+    build_body(lean=0.5 * tip)
+    r = Vector((0.22, -0.28, 0.72)).lerp(Vector((0.18, -0.34, 1.32)), reach)
+    arms(Vector((0.15, 0.25, 0.7)).lerp(Vector((0.18, 0.4, 1.36)), reach), r)
+    staff(r, Vector((0.1, 0.0, 1.0)).lerp(Vector((0.35, -0.3, 1.0)), reach), glow=0.15 + 0.95 * min(fire, 1.0) if t > 0.1 else 1.0)
+    no_knife()
+    pyre(fire, up)
+    P.topple(b, facing, tip, back=False, lift=0.24, slide=0.36)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, "hellpriest")
 if "--still" in sys.argv:
@@ -178,4 +214,5 @@ print("WALK_STRIDE", P.walk_stride(HIP_Z))
 P.render_anim(b, "hellpriest_walk", 8, walk_pose)
 P.render_anim(b, "hellpriest_attack", 6, attack_pose)
 P.render_anim(b, "hellpriest_cast", 8, cast_pose)
+P.render_anim(b, "hellpriest_death", 11, death_pose)
 print("DONE")

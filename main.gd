@@ -15,6 +15,7 @@ const Sfx = preload("res://sfx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
+const Falls = preload("res://falls.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
@@ -2013,6 +2014,9 @@ func on_unit_killed(u, killer_id: int) -> void:
 	elif u._feel != null:
 		u._feel.fall()
 	elif u.player_id == HUMAN or is_visible_at(u.position):
+		if Falls.has(u):
+			Falls.fall(u)
+			return
 		_add_effect("death", u.position, u.color, 0.4)
 		_add_debris(u.position, u.color, u.radius)
 		sfx.play("death", u.position, 10.0 / u.radius)
@@ -4426,6 +4430,8 @@ func _draw_overlay_now() -> void:
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
+			"motes", "shed":
+				Falls.draw(overlay, e)
 			"bite":
 				WolfFx.draw(overlay, e)
 			"summon":  # the Baloth rises: a blinding column and a shockwave

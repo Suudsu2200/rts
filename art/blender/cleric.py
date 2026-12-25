@@ -151,10 +151,37 @@ def stand_pose():
     robe.rotation_euler = (0, 0, 0)
 
 
+def death_pose(t, facing=0):
+    """She sways, the light goes up out of her hand and away, and she falls back after it, slowly
+    and then all at once, her robe settling last."""
+    tip, gone, fling = P.drop(t)
+    stand_pose()
+    body.location = (0, 0, -0.05 * gone)
+    body.rotation_euler = (0.05 * math.sin(t * 9.0) * (1 - t), 0.1 * gone * (1 - tip / 1.6), 0)
+    billow = P.keyframes([(0.0, 0.0), (0.2, 0.1), (0.5, 0.42), (0.66, 0.5), (0.78, -0.12), (0.9, 0.05), (1.0, 0.0)], t)[0]
+    robe.rotation_euler = (0, -billow, 0)
+    for s in (P.L, P.R):
+        feet[s].location = (0.08 + 0.12 * gone + 0.3 * billow, 0.09 * s, 0.04)
+    hand = REST_HAND.lerp(Vector((0.2, 0.42, 1.62)), min(fling, 1.0))
+    light_arm(hand, 0.0001)
+    if t < 0.72:                                             # the light, leaving
+        with b.rebuild("soul"), b.under(body):
+            b.blob(holy, hand + Vector((0.1 + 0.35 * t, 0.0, 0.05 + 0.9 * t)), (max(0.075 * (1 - t / 0.72), 0.005),) * 3)
+    else:
+        with b.rebuild("soul"):
+            pass
+    staff_arm(STAFF_HAND.lerp(Vector((0.12, -0.5, 1.0)), min(fling, 1.0)), STAFF_UP.lerp(Vector((-0.05, -0.35, 1.0)), min(fling, 1.0)))
+    P.topple(b, facing, tip, lift=0.22, slide=0.72)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 light_arm(REST_HAND, 0.045)
 staff_arm(STAFF_HAND)
 P.render(b, NAME)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_cast", 6, cast_pose)
+P.render_anim(b, NAME + "_death", 9, death_pose)
 print("DONE")
