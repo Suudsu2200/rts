@@ -57,6 +57,15 @@ const TYPES := {
 	## (He won't go down in front of them: he sets his sword in the ground and kneels behind it, and the crown goes out.)
 	"paragon_swordsman": {"time": 2.5, "lands": 1.05, "slide": 0.0, "dust": 4, "sound": "paragon_fall", "lie": 2.4, "lift": 6.0,
 		"motes": [22, 1.45, Color(0.72, 0.84, 1.0), 26.0, 13.0, 1.4, 1.7]},
+	## (He lets it go, and it's only light that was holding the cloak up.)
+	"paragon_archer": {"time": 2.4, "lands": 1.9, "slide": 0.0, "dust": 2, "sound": "paragon_gone", "lie": 2.2, "lift": 6.0,
+		"motes": [30, 0.7, Color(0.8, 0.9, 1.0), 44.0, 16.0, 1.5, 1.8]},
+	## (He's left drawn in stars, and they go out.)
+	"paragon_mage": {"time": 3.0, "lands": 3.0, "slide": 0.0, "dust": 0, "sound": "stars_out", "lie": 0.2, "lift": 6.0,
+		"motes": [14, 1.0, Color(0.72, 0.84, 1.0), 20.0, 26.0, 1.3, 2.0]},
+	## (Her wings close round her, and open on nobody.)
+	"paragon_cleric": {"time": 3.2, "lands": 3.2, "slide": 0.0, "dust": 0, "sound": "wings_close", "lie": 1.6, "lift": 6.0,
+		"feathers": [12, 1.9, Color(0.8, 0.9, 1.0)], "motes": [26, 1.7, Color(0.85, 0.92, 1.0), 40.0, 14.0, 1.5, 1.8]},
 	"imp": {"time": 0.9, "lands": 0.58, "slide": 0.0, "dust": 2, "sound": "imp_fall",
 		"motes": [10, 0.05, Color(1.0, 0.5, 0.12), 20.0, 12.0, 1.4, 1.0]},
 	"gorewheel": {"time": 1.3, "lands": 0.6, "slide": 0.0, "dust": 11, "sound": "wheel_fall", "shake": 0.4,

@@ -14,6 +14,7 @@ const BLOOM := Color(0.45, 1.0, 0.72)
 const FAE := Color(0.62, 1.0, 0.8)
 const PINK := Color(1.0, 0.62, 0.88)
 const GOLD := Color(1.0, 0.8, 0.35)
+const ARGENT := Color(0.62, 0.77, 1.0)
 const SPORE := Color(0.45, 1.0, 0.8)
 
 
@@ -169,6 +170,10 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 			"flame", "skull":
 				var heat := COAL.lerp(FLAME, minf(a * 1.6, 1.0)).lerp(HOT, maxf(a * 2.0 - 1.0, 0.0))
 				tear(c, pt[0] + sway - Vector2(0.0, 5.0 * (1.0 - a)), -going * 15.0 * a + Vector2(0.0, -3.0), 3.4 * a, Color(heat, 0.45 * a))
+			"star":  # a Paragon Mage's
+				tear(c, pt[0], -going * 20.0 * a, 7.5 * a, Color(ARGENT, 0.28 * a))
+				if n % 2 == 0:
+					star(c, pt[0] + sway * 2.6, 3.4 * a, n, Color(ARGENT.lightened(0.6), a))
 			"ichor":
 				if n % 2 == 0:
 					c.draw_circle(pt[0] + sway + Vector2(0.0, 9.0 * (1.0 - a) * (1.0 - a)), 2.3 * a, Color(ICHOR, 0.85 * a))
@@ -183,6 +188,13 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 	if not flying:
 		return
 	match e.look:
+		"star":
+			for i in 4:
+				c.draw_circle(at, 15.0 - 3.2 * i, Color(ARGENT, 0.13))
+			tear(c, at, -going * 34.0, 9.0, Color(ARGENT, 0.6))
+			tear(c, at, -going * 22.0, 5.5, Color(1.0, 1.0, 1.0, 0.9))
+			star(c, at, 14.0, e.t * 14.0, ARGENT.lightened(0.5))
+			star(c, at, 10.0, 0.6 - e.t * 14.0, Color.WHITE)
 		"flame", "skull":
 			var lick := 1.0 + 0.2 * sin(e.t * 61.0)
 			if e.get("small", false):  # an Imp's

@@ -23,6 +23,7 @@ const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const Hart = preload("res://hart.gd")
 const Paragon = preload("res://paragon.gd")
+const ParagonFeats = preload("res://paragon_feats.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
@@ -361,7 +362,10 @@ func _draw_ground_fire() -> void:
 			if in_view(e.pos):
 				FeatsFx.draw(bloom_layer, e)
 			continue
-		if e.kind == "entangle" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+		if e.kind == "argent":
+			if _view_rect.grow(120.0).has_point(e.pos):
+				ParagonFeats.draw_ground(self, bloom_layer, e)
+		elif e.kind == "entangle" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			SpellFx.entangle_ground(bloom_layer, e)
 		elif e.kind == "boulder" and in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
 			GolemStone.draw_ground(bloom_layer, e)
@@ -462,6 +466,8 @@ func _physics_process(delta: float) -> void:
 			if not e.landed and e.t >= e.flight:
 				e.landed = true
 				landed.append(e)
+		elif e.kind == "argent":
+			ParagonFeats.step(self, e, delta)
 		elif e.kind == "boulder":
 			stones.append(e)
 		elif e.kind == "hellfire" and e.t >= 0.0:  # (before that it's still falling: fire_beast.gd)
@@ -1088,7 +1094,7 @@ func _ai_tick(p: Player) -> void:
 
 	elif rax.size() >= 4 and has_building(p.id, "bestiary") and not mine_b.any(func(b): return b.type_id == "vigil") and p.minerals >= 450:
 		_ai_build(p, "vigil", workers)
-	# The crown goes to whichever idle Swordsman is nearest it.
+	# The crown goes to whichever idle Swordsman, Archer, Mage or Cleric is nearest it.
 	for v in mine_b.filter(func(b): return b._vigil != null and not b.constructing and b._vigil.charged()):
 		if not army.any(func(u): return u.order == Unit.Order.CROWN):
 			Paragon.send(self, army.filter(func(u): return u.is_idle()), v)
@@ -1332,6 +1338,8 @@ func _ai_cast(army: Array) -> void:
 						mid += f.position / foes.size()
 					if mid.distance_to(u.position) > 80.0:
 						u.command_cast(mid)
+			continue
+		if ParagonFeats.ai(self, u):
 			continue
 		if u._hart != null:
 			# He leaps on a crowd of four or more; and raises a thicket behind three or more who are close, to keep them there.
@@ -2898,6 +2906,9 @@ func on_cast_started(u, at: Vector2) -> void:
 			sfx.play("offering_charge", u.position)
 		elif u.ability == "lead":
 			sfx.play("lead_call", u.position)
+		elif u.ability in ParagonFeats.IDS:
+			if ParagonFeats.CALLS.has(u.ability):
+				sfx.play(ParagonFeats.CALLS[u.ability], u.position)
 		elif not u.ability in ["screech", "moonleap"]:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
@@ -2911,6 +2922,9 @@ func cast_ability(u, id: String, at: Vector2) -> void:
 		return
 	if id == "lead":
 		u._crown.lead(at)
+		return
+	if id in ParagonFeats.IDS:
+		ParagonFeats.cast(self, u, id, at)
 		return
 	if id == "screech":
 		_screech(u, at, ab)
@@ -3299,8 +3313,16 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					lc.cool = paragons.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = lc
+			for id in ParagonFeats.IDS:
+				var able := selection.filter(func(u): return is_instance_valid(u) and u.ability == id)
+				if not able.is_empty():
+					var ab: Dictionary = UnitTypes.ABILITIES[id]
+					var ready := able.filter(func(u): return u.ability_ready())
+					b[7] = _btn(id, ab.key, ParagonFeats.text(id), "" if id == "hold_vigil" else id, not ready.is_empty())
+					if ready.is_empty():
+						b[7].cool = able.map(func(u): return u.ability_cd).min() / ab.cooldown
 			if not has_worker and selection.any(func(u): return is_instance_valid(u) and u._tdef.has("paragon")) and _ready_vigil() != null:
-				b[3] = _btn("crown", "R", "Take the crown: the nearest Swordsman you have selected goes to the Argent Vigil, and comes out a Paragon", "")
+				b[3] = _btn("crown", "R", "Take the crown: the nearest Swordsman, Archer, Mage or Cleric you have selected goes to the Argent Vigil, and comes out a Paragon", "")
 			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
 			if not gryphons.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -3321,7 +3343,7 @@ func card_buttons() -> Array:
 				var all_anchored := engines.all(func(u): return u.rooted)
 				b[7] = _btn("anchor", ab.key, ("Pull up the stakes (%s s) to move again" % _speed_text(ab.pack) if all_anchored else \
 						"Anchor: dig its claws in (%s s). It can only shoot anchored, and can't move; +%d armor" % [_speed_text(ab.deploy), ab.armor]), "")
-			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage")
+			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u._tdef.get("blinks", false))
 			if me.upgrades.has("blink") and not blinkers.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.blink
 				var ready := blinkers.filter(func(u): return u.blink_ready())
@@ -3415,11 +3437,17 @@ func run_card_command(id: String) -> void:
 				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.95, 0.8))
 		"crown":
 			_call_to_crown()
-		"starfall", "entangle", "screech", "offering", "moonleap", "lead":
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
 				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.6, 1.0))
+		"hold_vigil":  # (no aiming it: it's where she stands)
+			for u in selection:
+				if is_valid_target(u) and u.ability == id and u.ability_ready():
+					u.command_cast(u.position)
+					_acknowledge([u])
+					break
 		"immolate":
 			var flames := selection.filter(func(u): return is_valid_target(u) and u.ability == "immolate")
 			_acknowledge(flames)
@@ -3596,7 +3624,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_acknowledge([hart])
 			if shift and _pick_hart(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering", "moonleap", "lead":
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -4597,6 +4625,8 @@ func _draw_overlay_now() -> void:
 				var tail: Vector2 = e.pos.lerp(e.to, maxf((k - 0.3) / 0.7, 0.0))
 				overlay.draw_line(tail, tip, Color(e.color, 0.35 * (1.0 - k)), 7.0)
 				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
+			"argent":
+				ParagonFeats.draw(self, overlay, e)
 			"spirit":
 				Hart.draw_spirit(overlay, e)
 			"quake", "leaves", "footfall", "timber":
@@ -4745,6 +4775,10 @@ func _draw_overlay_now() -> void:
 				overlay.draw_colored_polygon(cone, Color(ab.color, 0.14))
 				cone.append(from)
 				overlay.draw_polyline(cone, Color(ab.color, 0.85), 2.0 * z)
+		elif target_mode == "dawnshot":
+			var caster = _pick_caster(mouse, "dawnshot")
+			if caster != null:
+				ParagonFeats.draw_aim(overlay, caster.position, mouse, z)
 		elif UnitTypes.ABILITIES.has(target_mode):
 			# The area it will hit, and the range ring of the caster that would cast it.
 			var ab: Dictionary = UnitTypes.ABILITIES[target_mode]

@@ -110,12 +110,29 @@ const SOUNDS := {
 	"boulder_land": [4, -10.0, 2400.0, 1.05],    # it comes down
 	"boulder_hit": [5, -12.0, 1500.0, 1.08],    # goes over somebody
 	"boulder_break": [4, -11.0, 1700.0, 1.06],  # and breaks up
-	"vigil_fire": [3, -15.0, 1500.0, 1.02],     # one of the Argent Vigil's fires catches
-	"vigil_ready": [1, -10.0, 3200.0, 1.0],     # and the last of them
+	"vigil_ready": [1, -10.0, 3200.0, 1.0],     # the last of the Argent Vigil's fires is lit
 	"crowning": [1, -8.0, 3600.0, 1.0],         # a soldier kneels, and gets up a Paragon
 	"paragon_glide": [3, -23.0, 900.0, 1.06],   # he goes by, not touching the ground
 	"lead_call": [2, -14.0, 1500.0, 1.03],      # his sword goes up
 	"lead_charge": [2, -8.0, 3000.0, 1.02],     # and that way
+	"paragon_swing": [4, -13.0, 1700.0, 1.04],  # a Paragon Swordsman's cut on its way
+	"paragon_blow": [4, -6.0, 2400.0, 1.04],    # and home
+	"paragon_draw": [3, -17.0, 1300.0, 1.03],   # a Paragon Archer draws
+	"paragon_shot": [4, -8.0, 2300.0, 1.04],
+	"paragon_shot_hit": [4, -10.0, 1900.0, 1.05],
+	"star_gather": [3, -15.0, 1500.0, 1.03],    # a Paragon Mage's star fills
+	"star_thrown": [4, -11.0, 1800.0, 1.04],
+	"star_bursts": [4, -7.0, 2400.0, 1.04],
+	"dawnshot_draw": [1, -10.0, 2600.0, 1.0],   # Dawnshot
+	"dawnshot": [2, -4.0, 4000.0, 1.0],
+	"star_called": [1, -10.0, 2800.0, 1.0],     # Fallen Star: he takes hold of it
+	"star_falls": [2, -8.0, 3200.0, 1.0],
+	"star_lands": [2, -3.0, 4500.0, 1.0],
+	"smite": [4, -9.0, 2000.0, 1.04],           # the light comes down on whoever's near a Paragon Cleric
+	"hold_vigil": [1, -7.0, 3200.0, 1.0],
+	"paragon_gone": [2, -8.0, 2800.0, 1.0],     # the Archer's end
+	"stars_out": [2, -8.0, 2800.0, 1.0],        # the Mage's
+	"wings_close": [2, -8.0, 2800.0, 1.0],      # the Cleric's
 	"paragon_fall": [2, -8.0, 2800.0, 1.0],     # he kneels, and the crown goes out
 	"hart_comes": [1, -9.0, 4000.0, 1.0],       # an Elder Ancient opens, and there's light in it
 	"hart_call": [3, -8.0, 4200.0, 1.02],       # the White Hart throws his head back

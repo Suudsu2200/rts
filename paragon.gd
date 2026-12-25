@@ -8,7 +8,7 @@ extends RefCounted
 ##                Vigil keeps it; after that it's spent, and the fires start again.
 ##   Paragon      the same unit still, with the same kills, as another type ("paragon" in unit_types.gd says which).
 ##                He goes a few inches off the ground from then on. That's only how he looks: he's on foot, for every rule.
-##   Cleave       a Paragon Swordsman's blow lands on everyone in front of him: all of it on whoever he was striking, and
+##   Cleave       (paragon_feats.gd has the Archer's, the Mage's and the Cleric's.) A Paragon Swordsman's blow lands on everyone in front of him: all of it on whoever he was striking, and
 ##                `cleave` of it on the rest.
 ##   Lead the Charge  (UnitTypes.ABILITIES.lead) he and all your soldiers near him make for the spot, fighting whatever
 ##                they meet; for `time` s they run `speed` faster and strike `haste` faster.
@@ -18,6 +18,7 @@ extends RefCounted
 const UnitTypes = preload("res://unit_types.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const Vigil = preload("res://vigil.gd")
+const Feats = preload("res://paragon_feats.gd")
 
 enum { NONE, IN, KNEEL, CROWNING, RISE, OUT }
 const PACE := 40.0           # px/s, going in
@@ -35,6 +36,7 @@ const ARGENT := Color(0.62, 0.77, 1.0)
 const PALE := Color(0.92, 0.96, 1.0)
 const LILAC := Color(0.76, 0.7, 1.0)
 const LIFT := 6.0            # px he is off the ground
+const CROWNED_AT := {"paragon_swordsman": 0.56, "paragon_archer": 0.5, "paragon_mage": 0.45, "paragon_cleric": 0.41}   # how far up from his middle the crown is, in units of his model
 const WAKE := 0.8            # s what he leaves behind him lasts
 
 var u
@@ -45,6 +47,9 @@ var _from := Vector2.ZERO
 var _wake := []              # where he's been, newest first: [where, s ago]
 var _low := 0.0              # px from his middle down to his feet, before
 var _small := 1.0            # how big he was, against how big he'll be
+var _smite := 1.0            # s until the light next falls for a Cleric
+var _tended := []            # and who she's mending, besides the one she's turned to
+var _tend_look := 0.0
 
 
 static func make(unit):
@@ -111,6 +116,7 @@ static func approach(o, delta: float) -> void:
 	b._vigil.claim = o
 	o.order = 0  # (IDLE: what he's told from here on, he does afterwards)
 	o._crown = w
+	o.z_index = 1  # (he's further back than the middle of it, and mustn't be drawn behind it)
 
 
 ## One logic step. True while he's taking the crown, when he does nothing else.
@@ -118,8 +124,15 @@ func tick(delta: float) -> bool:
 	if u._tdef.has("crowned"):
 		_leave_wake(delta)
 	if phase == NONE:
+		if u._tdef.has("smite"):
+			_smite -= delta
+			if _smite <= 0.0:
+				_smite = u._tdef.smite_every if Feats.smite(u) else 0.2
+			if not u._healing:
+				_tended.clear()
 		return false
 	if phase in [IN, KNEEL] and not u.game.is_valid_target(vigil):
+		u.z_index = 0
 		u._crown = null  # it's been knocked down round him: he never got it
 		return false
 	t += delta
@@ -151,12 +164,13 @@ func tick(delta: float) -> bool:
 				_next(OUT)
 				_from = u.position
 		OUT:
-			var to: Vector2 = _from + Vector2(0.0, 48.0 + u.radius)
+			var to: Vector2 = _from + Vector2(0.0, 60.0 + u.radius)
 			_walk(_from, to, PACE_OUT)
 			if int(t * 3.0) != int((t - delta) * 3.0):
 				_touch(u.position + Vector2(0.0, 16.0), 11.0)
 			if t * PACE_OUT >= _from.distance_to(to):
 				phase = NONE
+				u.z_index = 0
 				u.position = u.game.terrain.nearest_open(u.position)
 	return phase != NONE
 
@@ -187,7 +201,7 @@ func _ascend() -> void:
 	var p = game.players[u.player_id]
 	var was: Dictionary = u._tdef
 	var to: String = was.paragon
-	_small = u.radius * float(was.get("sprite_scale", 1.0)) * 6.4 / float(was.get("span", 3.2))   # px to a unit of the model
+	_small = _size()
 	_low = 0.95 * 0.5736 * _small
 	p.supply_used += int(UnitTypes.get_type(to).supply) - u.supply
 	u.set_type(to)
@@ -228,11 +242,31 @@ static func cleave(o, struck) -> int:
 		var d: Vector2 = f.position - o.position
 		if d.length() - f.radius - o.radius > info.cleave_reach or absf(dir.angle_to(d)) > info.cleave_angle:
 			continue
-		f.jolt(d.normalized() * 7.0)
+		f.hitstop((d.normalized() + dir).normalized() * 15.0)
 		f.take_damage(o.attack_damage(f) * info.cleave, o.player_id)
 		if f.dead:
 			kills += 1
 	return kills
+
+
+## A Cleric's: whoever else near her is hurt gets it too, up to `tends` of them (unit.gd _heal).
+func tend(delta: float) -> void:
+	_tend_look -= delta
+	if _tend_look <= 0.0:
+		_tend_look = 0.25
+		_tended.clear()
+		var hurt: Array = u.game.units_near(u.position, u.heal_range * 1.42 + 20.0).filter(func(o): return o != u and o != u.target and o.player_id == u.player_id \
+				and not o.dead and o.hp < o.max_hp and u.gap_to(o) <= u.heal_range)
+		while _tended.size() < int(u._tdef.tends) + u.heal_targets - 1 and not hurt.is_empty():
+			var worst = hurt[0]
+			for o in hurt:
+				if o.hp / o.max_hp < worst.hp / worst.max_hp:
+					worst = o
+			_tended.append(worst)
+			hurt.erase(worst)
+	_tended = _tended.filter(func(o): return u.game.is_valid_target(o) and o.hp < o.max_hp)
+	for o in _tended:
+		o.hp = minf(o.hp + u.heal_rate * delta, o.max_hp)
 
 
 ## Lead the Charge.
@@ -269,6 +303,11 @@ func lift() -> float:
 	return LIFT + 1.5 * sin(u._cast_clock * 1.7)
 
 
+## px to a unit of his model.
+func _size() -> float:
+	return u.radius * float(u._tdef.get("sprite_scale", 1.0)) * 6.4 / float(u._tdef.get("span", 3.2))
+
+
 func _leave_wake(delta: float) -> void:
 	for w in _wake:
 		w[1] += delta
@@ -283,16 +322,17 @@ func _leave_wake(delta: float) -> void:
 func draw_under() -> void:
 	if hidden() or not u._tdef.has("crowned"):
 		return
-	var feet := Vector2(0.0, u.radius * 1.42)
+	var big: float = _size() / 30.0
+	var feet := Vector2(0.0, u._tdef.look * 0.5736 * _size())
 	u.draw_set_transform(feet, 0.0, Vector2(1.0, 0.5))
 	for i in 3:
-		u.draw_circle(Vector2.ZERO, 13.0 - 2.5 * i, Color(0.03, 0.05, 0.1, 0.09))
+		u.draw_circle(Vector2.ZERO, (13.0 - 2.5 * i) * big, Color(0.03, 0.05, 0.1, 0.09))
 	var breath := 0.9 + 0.1 * sin(u._cast_clock * 1.7)
 	for i in 6:  # on the ground round him
-		u.draw_circle(Vector2.ZERO, (31.0 - 4.2 * i) * breath, Color(ARGENT, 0.026))
+		u.draw_circle(Vector2.ZERO, (33.0 - 4.4 * i) * big * breath, Color(ARGENT, 0.026))
 	u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for i in 5:  # and round himself
-		u.draw_circle(Vector2(0.0, -4.0 - LIFT), 27.0 - 4.0 * i, Color(ARGENT, 0.03 * breath))
+		u.draw_circle(Vector2(0.0, -4.0 - LIFT), (28.0 - 4.0 * i) * big, Color(ARGENT, 0.032 * breath))
 	var n := _wake.size()
 	for i in n - 1:
 		var a: Array = _wake[i]
@@ -309,7 +349,7 @@ func draw_under() -> void:
 func draw_over(body: Vector2) -> bool:
 	if not hidden():
 		if u._tdef.has("crowned"):
-			var at := body + Vector2(0.0, -u.radius * 1.28)
+			var at: Vector2 = body + Vector2(0.0, -_size() * CROWNED_AT.get(u.type_id, 0.5))
 			for i in 4:  # the crown's light, on him
 				u.draw_circle(at, 8.5 - 1.9 * i, Color(ARGENT, 0.05 + 0.012 * sin(u._cast_clock * 2.3 + i)))
 			for i in 7:  # specks of it, going round him and up
@@ -320,7 +360,7 @@ func draw_over(body: Vector2) -> bool:
 	if phase == RISE:
 		_draw_rise()
 		return true
-	var pace: float = u.radius * float(u._tdef.get("sprite_scale", 1.0)) * 6.4 / float(u._tdef.get("span", 3.2))
+	var pace := _size()
 	var k := clampf(t / KNEELS, 0.0, 0.999) if phase == KNEEL else 0.999
 	var wide := pace * 3.2
 	var from: Vector2 = vigil.position + Vigil.CROWN_AT - u.position if is_instance_valid(vigil) else Vector2(0.0, -26.0)
@@ -341,8 +381,9 @@ func _draw_rise() -> void:
 	var span: float = u._tdef.span
 	var full: float = u.radius * float(u._tdef.sprite_scale) * 6.4 / span
 	var pace := lerpf(_small, full, smoothstep(0.06, 0.6, k))
-	var foot: float = lerpf(_low, 1.08 * 0.5736 * full, smoothstep(0.5, 1.0, k))
-	var at := Vector2(0.0, foot - 1.08 * 0.5736 * pace - lift() * smoothstep(0.58, 0.95, k))
+	var look: float = u._tdef.look * 0.5736
+	var foot: float = lerpf(_low, look * full, smoothstep(0.5, 1.0, k))
+	var at := Vector2(0.0, foot - look * pace - lift() * smoothstep(0.58, 0.95, k))
 	var light := (1.0 - smoothstep(0.0, 0.55, k)) + 0.7 * smoothstep(0.62, 0.74, k) * (1.0 - smoothstep(0.8, 1.0, k))
 	for i in 7:
 		u.draw_circle(at, (34.0 - 4.2 * i) * (0.75 + 0.25 * light), Color(ARGENT, 0.05 * light))

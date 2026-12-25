@@ -8,6 +8,7 @@ const FireBeast = preload("res://fire_beast.gd")
 const Bulwark = preload("res://bulwark.gd")
 const Hart = preload("res://hart.gd")
 const Paragon = preload("res://paragon.gd")
+const ParagonFeats = preload("res://paragon_feats.gd")
 const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
@@ -127,6 +128,8 @@ var _hart = null         # the White Hart, and what he's in the middle of (hart.
 var _crown = null        # a soldier taking the crown at the Argent Vigil, or wearing it (paragon.gd)
 var crown_at = null      # the Vigil he's on his way to (Order.CROWN)
 var surge := 0.0         # s left of being led in a charge by a Paragon
+var held_on := 0.0       # s left of being kept from dying by one (paragon_feats.gd: Hold the Vigil)
+var _spared := 0.0       # s until it's shown again that it was
 var _bulwark = null      # a Bear, and whom he's guarding (bulwark.gd)
 var guarded := 0.0       # s left of being looked after by a Bear, and which one
 var guarded_by = null
@@ -616,7 +619,7 @@ func command_blink(to: Vector2) -> void:
 
 
 func blink_ready() -> bool:
-	return type_id == "mage" and blink_cd <= 0.0 and order != Order.BLINK \
+	return _tdef.get("blinks", false) and blink_cd <= 0.0 and order != Order.BLINK \
 			and game.players[player_id].upgrades.has("blink")
 
 
@@ -717,8 +720,16 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	_retarget = minf(_retarget, 0.05)  # hit: look round for who's doing it straight away
 	if _feel != null:
 		_feel.hurt()
+	_hold_on()
 	if hp <= 0.0:
 		die(attacker_id)
+
+
+## Inside a held Vigil nothing takes the last of it.
+func _hold_on() -> void:
+	if held_on > 0.0 and hp < 1.0:
+		hp = 1.0
+		ParagonFeats.spared(self)
 
 
 ## A Broodmother's ichor: festering for `time` s; dying meanwhile, it bursts into her Spiderlings.
@@ -823,6 +834,7 @@ func _physics_process(delta: float) -> void:
 		_burn_time = maxf(_burn_time - delta, 0.0)
 		if not (game.invincible and player_id == game.HUMAN):
 			hp -= _burn_dps * delta
+			_hold_on()
 			if hp <= 0.0:
 				die(_burn_by)
 				return
@@ -845,6 +857,8 @@ func _physics_process(delta: float) -> void:
 		return  # charging: nothing else matters
 	guarded = maxf(guarded - delta, 0.0)
 	surge = maxf(surge - delta, 0.0)
+	held_on = maxf(held_on - delta, 0.0)
+	_spared = maxf(_spared - delta, 0.0)
 	if _crown != null and _crown.tick(delta):
 		_advance_walk(delta)
 		queue_redraw()
@@ -1282,6 +1296,8 @@ func _engage(delta: float) -> void:
 			kills += game.sweep(self, target)
 		if _tdef.has("cleave"):
 			kills += Paragon.cleave(self, target)
+		if _tdef.has("pierce"):
+			kills += ParagonFeats.pierce(self, target)
 		if UnitTypes.get_type(type_id).has("impale"):
 			kills += game.impale(self, target)
 
@@ -1306,6 +1322,8 @@ func _land_orb() -> void:
 		kills += 1
 	if info.has("bounce") and bounces > 0:
 		kills += game.bounce(self, t, _shot_to, bounces)
+	if info.has("burst_reach"):
+		kills += ParagonFeats.star_burst(self, t, _shot_to)
 
 
 ## Clerics: walk into reach of `target` and heal it until it's full.
@@ -1319,10 +1337,12 @@ func _heal(delta: float) -> void:
 		_navigate(target.position, delta)
 		return
 	_facing = (target.position - position).normalized()
-	var rate := heal_rate * (heal_factor if heal_targets > 1 else 1.0)
+	var rate := heal_rate * (heal_factor if heal_targets > 1 and not _tdef.has("tends") else 1.0)
 	target.hp = minf(target.hp + rate * delta, target.max_hp)
 	_healing = true
-	if heal_targets > 1:  # Blessed Silver: a second wounded ally in reach gets healed too
+	if _tdef.has("tends"):
+		_crown.tend(delta)
+	elif heal_targets > 1:  # Blessed Silver: a second wounded ally in reach gets healed too
 		var ok: bool = game.is_valid_target(_heal2) and _heal2 != target and _heal2.player_id == player_id \
 				and _heal2.hp < _heal2.max_hp and gap_to(_heal2) <= heal_range
 		if not ok:
@@ -1793,7 +1813,7 @@ func _draw() -> void:
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
 		_draw_blessings(body)
-	if type_id == "mage" and game.players[player_id].upgrades.has("blink"):
+	if _tdef.get("blinks", false) and game.players[player_id].upgrades.has("blink"):
 		_draw_blink_motes(body)
 	if race == "abyssal":
 		_draw_abyssal(body)
@@ -1825,7 +1845,7 @@ func _draw() -> void:
 	var arrow: bool = _tdef.get("shot_style", "") in ["arrow", "thorn"]
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
-		if arrow or _tdef.get("shot_style", "") in ["orb", "fire"]:
+		if arrow or _tdef.get("shot_style", "") in ["orb", "fire", "light"]:
 			pass  # arrows and orbs fly in world space: main.gd's "arrow" and "orb" effects
 		else:
 			var shot: Color = _tdef.get("shot_color", Color(1.0, 0.95, 0.6))

@@ -21,8 +21,8 @@ const LOOK := 0.5            # s between looks for whoever has the crown
 const BRAZIERS := [Vector2(-39.2, -18.3), Vector2(28.5, -34.7), Vector2(-10.4, -40.2), Vector2(39.2, -29.6), Vector2(-28.5, -42.4), Vector2(4.3, -54.8)]
 ## And where each one's light is seen in the water.
 const MIRRORED := [Vector2(-20.1, -17.5), Vector2(14.7, -16.1), Vector2(-5.3, -14.6), Vector2(20.1, -10.7), Vector2(-14.7, -9.9), Vector2(2.2, -5.3)]
-const DAIS := Vector2(0.0, 2.8)      # the flat stone in the pool, where he kneels
-const CROWN_AT := Vector2(3.0, -25.0) # where the crown hangs, over the open water before the lady's hands
+const DAIS := Vector2(0.0, -9.0)     # the flat stone in the pool, where he kneels
+const CROWN_AT := Vector2(3.0, -33.0) # where the crown hangs, over the open water before the lady's hands
 const WATER := Vector2(3.0, -11.0)   # and what it's over
 const CROWN_WIDE := 23.0             # how wide its frame is drawn there
 const RISES := 1.8                   # s it takes to come up
@@ -44,8 +44,9 @@ var _time := randf() * 10.0
 static func make(id: String):
 	if id != "vigil":
 		return null
-	for sheet in ["swordsman_kneel", "swordsman_up_kneel", "paragon_swordsman_rise"]:
-		UnitTypes.side_sheet(sheet)  # loaded now, not in the middle of a match
+	for who in ["swordsman", "archer", "mage", "cleric"]:
+		for sheet in [who + "_kneel", "paragon_" + who + "_rise"] + ([who + "_up_kneel"] if who != "mage" else []):
+			UnitTypes.side_sheet(sheet)  # loaded now, not in the middle of a match
 	var w = new()
 	for i in FIRES:
 		w._burn.append(0.0)
@@ -132,7 +133,6 @@ func _seen(b) -> bool:
 func _catches(b, i: int) -> void:
 	var game = b.game
 	if b.player_id == game.HUMAN or game.is_visible_at(b.position):
-		game.sfx.play("vigil_fire", b.position, 1.0 + 0.04 * i)
 		game._effects.append(BitsFx.burst("dot", b.position + BRAZIERS[i], Vector2.UP, 0.8, 5, 24.0, 0.9, 1.3, PALE, ARGENT, -20.0, 2.0))
 	if lit >= FIRES:
 		if b.player_id == game.HUMAN or game.is_visible_at(b.position):

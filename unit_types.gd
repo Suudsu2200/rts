@@ -27,7 +27,7 @@ const TYPES := {
 		"attack": "archer_attack", "attack_frames": 7, "attack_time": 0.61,
 		"death": "archer_death", "death_frames": 8,
 		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
-		"cost": 75, "time": 26.0, "supply": 1, "key": "A"},
+		"cost": 75, "time": 26.0, "supply": 1, "key": "A", "paragon": "paragon_archer"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
 		"hp": 135, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
 		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
@@ -40,18 +40,59 @@ const TYPES := {
 	## Never trained: a Swordsman who has been crowned. was: whose upgrades he still has. cleave: how much of a blow lands on
 	## everyone else within cleave_reach px and cleave_angle radians either side of the way he's facing. cost: only for
 	## weighing up armies.
-	"paragon_swordsman": {"name": "Paragon", "desc": "A Swordsman who took the crown at the Argent Vigil. His blade goes through everyone in front of him. Lead the Charge (F): he and every soldier near him go for the spot together, faster than they've ever moved. There's only ever one; when he falls, the Vigil starts lighting its fires again.",
-		"crowned": true, "was": "swordsman",
-		"hp": 520, "armor": 3, "damage": 28, "cooldown": 1.25, "range": 10, "speed": 92, "sight": 280,
-		"cleave": 0.7, "cleave_reach": 26.0, "cleave_angle": 1.25,
-		"radius": 13, "shape": "octagon", "barrel": [1.3, 0.45, 1],
-		"sprite": "paragon_swordsman", "sprite_scale": 1.4, "span": 3.9, "frame_px": 256, "portrait_scale": 1.0,
+	"paragon_swordsman": {"name": "Paragon Swordsman", "desc": "A Swordsman who took the crown at the Argent Vigil. Every cut lands on everyone in front of him, and throws them. Lead the Charge (F): he and every soldier near him go for the spot together, faster than they've ever moved. There's only ever one Paragon; when he falls, the Vigil starts lighting its fires again.",
+		"crowned": true, "was": "swordsman", "look": 1.08,
+		"hp": 680, "armor": 3, "damage": 46, "cooldown": 1.55, "range": 12, "speed": 90, "sight": 300,
+		"cleave": 0.8, "cleave_reach": 38.0, "cleave_angle": 1.3, "building_bonus": 0.5,
+		"radius": 14, "shape": "octagon", "barrel": [1.3, 0.45, 1],
+		"sprite": "paragon_swordsman", "sprite_scale": 1.59, "span": 3.9, "frame_px": 256, "portrait_scale": 1.0,
 		"walk": "paragon_swordsman_walk", "walk_frames": 12, "walk_stride": 3.0,
 		"death": "paragon_swordsman_death", "death_frames": 18,
 		"attack": "paragon_swordsman_attack", "attack_frames": 12, "attack_time": 0.95, "attack_hit": 0.4167,
 		"cast": "paragon_swordsman_cast", "cast_frames": 12, "cast_time": 1.15, "cast_hit": 0.74,
-		"attack_sound": "sword", "ability": "lead",
-		"cost": 700, "time": 30.0, "supply": 6, "key": "P"},
+		"attack_sound": "paragon_blow", "ability": "lead",
+		"cost": 900, "time": 30.0, "supply": 7, "key": "P"},
+	## (paragon_feats.gd has these three.) pierce: px his arrows go on past whoever they hit; pierce_share: how much of the
+	## damage everyone else on the line takes.
+	"paragon_archer": {"name": "Paragon Archer", "desc": "An Archer who took the crown at the Argent Vigil. His arrows are light, and don't stop at the first one they hit. Dawnshot (F): one long draw, and everything on the line is gone. There's only ever one Paragon; when he falls, the Vigil starts lighting its fires again.",
+		"crowned": true, "was": "archer", "look": 1.08,
+		"hp": 440, "armor": 1, "damage": 42, "cooldown": 1.4, "range": 185, "speed": 86, "sight": 330,
+		"pierce": 110.0, "pierce_share": 0.75,
+		"radius": 12, "shape": "octagon", "barrel": [1.9, 0.28, 1],
+		"sprite": "paragon_archer", "sprite_scale": 1.83, "span": 3.9, "frame_px": 256, "portrait_scale": 1.0, "muzzle": Vector3(1.04, -0.1, 0.45),
+		"walk": "paragon_archer_walk", "walk_frames": 12, "walk_stride": 3.4,
+		"death": "paragon_archer_death", "death_frames": 16,
+		"attack": "paragon_archer_attack", "attack_frames": 7, "attack_time": 1.0,
+		"cast": "paragon_archer_cast", "cast_frames": 16, "cast_time": 2.2, "cast_hit": 0.72,
+		"shot_style": "light", "shot_time": 0.05, "attack_sound": "paragon_shot", "impact_sound": "paragon_shot_hit", "ability": "dawnshot",
+		"cost": 900, "time": 30.0, "supply": 6, "key": "P"},
+	## burst_share of his damage goes to everyone within burst_reach px of whoever his star hit.
+	"paragon_mage": {"name": "Paragon Mage", "desc": "A Mage who took the crown at the Argent Vigil. Worlds go round him, and what he throws are stars: they burst. Fallen Star (F): he takes hold of a real one, and pulls it down. There's only ever one Paragon; when he falls, the Vigil starts lighting its fires again.",
+		"crowned": true, "was": "mage", "look": 1.16, "blinks": true,
+		"hp": 400, "armor": 1, "damage": 56, "cooldown": 2.1, "range": 175, "speed": 78, "sight": 320,
+		"burst_reach": 44.0, "burst_share": 0.7,
+		"radius": 12, "shape": "round", "barrel": [1.2, 0.3, 1],
+		"sprite": "paragon_mage", "sprite_scale": 1.78, "span": 3.9, "frame_px": 256, "portrait_scale": 1.0, "muzzle": Vector3(1.5, 0.26, 1.16),
+		"walk": "paragon_mage_walk", "walk_frames": 12, "walk_stride": 5.0,
+		"death": "paragon_mage_death", "death_frames": 16,
+		"attack": "paragon_mage_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.4,
+		"cast": "paragon_mage_cast", "cast_frames": 16, "cast_time": 2.0, "cast_hit": 0.62,
+		"shot_style": "orb", "shot_look": "star", "shot_time": 0.42, "attack_sound": "star_thrown", "impact_sound": "star_bursts", "ability": "fallen_star",
+		"cost": 900, "time": 30.0, "supply": 7, "key": "P"},
+	## tends: how many she mends besides the one she's turned to. smite: what the light does for her.
+	"paragon_cleric": {"name": "Paragon Cleric", "desc": "A Cleric who took the crown at the Argent Vigil. She mends four at once, and never lifts a hand to anyone; the light comes down on whoever gets near her. Hold the Vigil (F): for a few seconds nobody of hers can die. There's only ever one Paragon; when she falls, the Vigil starts lighting its fires again.",
+		"crowned": true, "was": "cleric", "look": 1.16,
+		"hp": 480, "armor": 2, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 84, "sight": 320,
+		"heal": 14.0, "heal_range": 100, "heal_color": Color(0.66, 0.8, 1.0), "tends": 3,
+		"smite": 40.0, "smite_every": 2.2, "smite_range": 135.0, "smite_reach": 28.0,
+		"radius": 12, "shape": "round", "barrel": [1.0, 0.3, 1],
+		"sprite": "paragon_cleric", "sprite_scale": 1.91, "span": 4.2, "frame_px": 256, "portrait_scale": 1.0, "muzzle": Vector3(0.7, -0.2, 0.6),
+		"walk": "paragon_cleric_walk", "walk_frames": 12, "walk_stride": 5.0,
+		"death": "paragon_cleric_death", "death_frames": 18,
+		"attack": "paragon_cleric_heal", "attack_frames": 12, "attack_time": 1.7,
+		"cast": "paragon_cleric_cast", "cast_frames": 16, "cast_time": 2.4, "cast_hit": 0.28,
+		"ability": "hold_vigil",
+		"cost": 900, "time": 30.0, "supply": 6, "key": "P"},
 	## heal is hp per second; heal_range is edge to edge, like range.
 	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
 		"hp": 75, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
@@ -61,7 +102,7 @@ const TYPES := {
 		"death": "cleric_death", "death_frames": 12,
 		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
 		"attack": "cleric_cast", "attack_frames": 10, "attack_time": 1.2,
-		"cost": 90, "time": 25.0, "supply": 1, "key": "C"},
+		"cost": 90, "time": 25.0, "supply": 1, "key": "C", "paragon": "paragon_cleric"},
 	## The glass cannon: slow and frail, but his orbs hit hard and Starfall wrecks clumps.
 	## hover: floats above the ground (drawn lifted and bobbing over a shadow).
 	## shot_style "orb": a slow homing orb; its damage lands when the orb does.
@@ -76,7 +117,7 @@ const TYPES := {
 		"attack": "mage_attack", "attack_frames": 10, "attack_time": 0.7, "attack_hit": 0.4,
 		"cast": "mage_cast", "cast_frames": 10, "cast_time": 0.9, "cast_hit": 0.75,
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
-		"ability": "starfall",
+		"ability": "starfall", "blinks": true, "paragon": "paragon_mage",
 		"cost": 200, "time": 28.0, "supply": 2, "key": "M"},
 	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it breathes
 	## fire. shot_style "breath": a stream that pours for breath_time s in breath_pulses pulses, adding
@@ -507,6 +548,13 @@ const ABILITIES := {
 	## with him to the spot, fighting what they meet; for `time` s they run `speed` faster and strike `haste` faster.
 	"lead": {"name": "Lead the Charge", "key": "F", "range": 420.0, "radius": 130.0, "time": 5.0, "speed": 0.5, "haste": 0.3,
 		"cooldown": 30.0, "color": Color(0.66, 0.8, 1.0)},
+	## The other Paragons' (paragon_feats.gd). radius: half the width of Dawnshot's line. buildings: how much of the damage they take.
+	"dawnshot": {"name": "Dawnshot", "key": "F", "range": 2000.0, "radius": 13.0, "length": 540.0, "damage": 130.0, "buildings": 0.5,
+		"cooldown": 28.0, "color": Color(0.66, 0.8, 1.0)},
+	"fallen_star": {"name": "Fallen Star", "key": "F", "range": 260.0, "radius": 92.0, "damage": 150.0, "buildings": 0.5, "delay": 1.9,
+		"cooldown": 40.0, "color": Color(0.66, 0.8, 1.0)},
+	"hold_vigil": {"name": "Hold the Vigil", "key": "F", "range": 99999.0, "radius": 115.0, "time": 4.0,
+		"cooldown": 45.0, "color": Color(0.66, 0.8, 1.0)},
 	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
 	## every enemy ground unit in it for root_time seconds (they can still fight), doing damage.
 	"entangle": {"name": "Entangle", "key": "D", "range": 180.0, "radius": 60.0, "damage": 10.0,
@@ -576,7 +624,7 @@ const BUILDINGS := {
 		"trains": ["horseman", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 
 	## unique: a player can only have one. (vigil.gd has its fires.)
-	"vigil": {"name": "Argent Vigil", "desc": "A forgotten shrine round a silver pool, where six fires are kept. They light one at a time; when all six burn, a crown rises from the water, and a Swordsman sent out to kneel there gets up a Paragon. The fires go out as he's crowned, and don't light again until he's dead. You can have only one.",
+	"vigil": {"name": "Argent Vigil", "desc": "A forgotten shrine round a silver pool, where six fires are kept. They light one at a time; when all six burn, a crown rises from the water, and a Swordsman, Archer, Mage or Cleric sent out to kneel there gets up a Paragon. The fires go out as the crown's taken, and don't light again until the Paragon's dead. You can have only one.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 350, "time": 70.0, "supply": 0, "sight": 260, "unique": true,
 		"trains": [], "key": "V", "requires": "armory"},
 

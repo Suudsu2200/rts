@@ -41,6 +41,7 @@ const WolfFx = preload("res://wolf_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
+const ParagonFeats = preload("res://paragon_feats.gd")
 
 ## foot: how far below the centre its feet are drawn, in radii. lead: seconds before a blow lands
 ## that it starts to draw back; run_lead: the same while it's still running in (0: it just runs).
@@ -50,9 +51,16 @@ const TYPES := {
 	"swordsman": {"foot": 1.3, "lead": 0.34, "run_lead": 0.2,
 		"before": [[0.25, 1], [0.5, 2], [0.86, 3], [1.0, 4]],
 		"after": [[0.13, 5], [0.2, 6], [0.34, 7], [0.42, 8], [0.5, 9], [0.58, 10]]},
-	"paragon_swordsman": {"foot": 1.45, "lead": 0.46, "run_lead": 0.3,
-		"before": [[0.25, 1], [0.5, 2], [0.88, 3], [1.0, 4]],
-		"after": [[0.15, 5], [0.23, 6], [0.38, 7], [0.48, 8], [0.58, 9], [0.7, 10]]},
+	"paragon_swordsman": {"foot": 1.62, "lead": 0.6, "run_lead": 0.42,
+		"before": [[0.2, 1], [0.4, 2], [0.92, 3], [1.0, 4]],
+		"after": [[0.2, 5], [0.3, 6], [0.48, 7], [0.6, 8], [0.72, 9], [0.84, 10]]},
+	"paragon_archer": {"foot": 1.86, "lead": 0.66, "run_lead": 0.4,
+		"before": [[0.2, 3], [0.38, 4], [0.62, 5], [1.0, 6]],
+		"after": [[0.16, 0], [0.28, 1], [0.4, 2]]},
+	"paragon_mage": {"foot": 1.94, "lead": 0.8, "run_lead": 0.0,
+		"before": [[0.2, 1], [0.44, 2], [1.0, 3]],
+		"after": [[0.16, 4], [0.27, 5], [0.39, 6], [0.52, 7], [0.66, 8], [0.82, 9]]},
+	"paragon_cleric": {"foot": 1.94, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (nor does she)
 	"centaur": {"foot": 1.95, "lead": 0.45, "run_lead": 0.0,
 		"before": [[0.12, 0], [0.4, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.13, 4], [0.22, 5], [0.34, 6], [0.46, 7], [0.55, 8]]},
@@ -145,7 +153,7 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "paragon_mage": ["star_gather", 0.74], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
 const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const WAKE := 1.25         # s his wake hangs in the air
@@ -283,8 +291,6 @@ func tick(delta: float) -> void:
 		if _heard():
 			if u.type_id == "swordsman":
 				u.game.sfx.play("blade_swing", u.position, 0.8 if blows % 3 == 2 else 1.0)
-			elif u.type_id == "paragon_swordsman":
-				u.game.sfx.play("blade_swing", u.position, 0.7)
 			elif u.type_id == "souldrinker" and u._moved:
 				u.game.sfx.play("claw_leap", u.position)
 
@@ -439,13 +445,27 @@ func motion() -> Array:
 		"paragon_swordsman":  # he never quite touches the ground; and he leans into where he's going
 			off = Vector2(0.0, -u._crown.lift())
 			if back > 0.0:
-				off += fwd * -4.0 * back
-				lean = -0.05 * back * side
-			elif hit > 0.02:
-				off += fwd * (13.0 if heavy else 10.0) * hit
-				lean = 0.07 * hit * side
+				off += fwd * -7.0 * back + Vector2(0.0, -4.0 * back)
+				lean = -0.08 * back * side
+			elif u._attack_age < 0.9:  # and all of him goes in behind it
+				var slow := exp(-u._attack_age * 5.0)
+				off += fwd * 17.0 * slow + Vector2(0.0, 5.0 * hit)
+				lean = 0.11 * slow * side
+				size = Vector2(1.0 + 0.05 * hit, 1.0 - 0.05 * hit)
 			if _block > 0.0:
 				off -= fwd * 2.0 * pow(_block / BLOCK_GAP, 2.0)
+		"paragon_archer", "paragon_mage", "paragon_cleric":
+			off = Vector2(0.0, -u._crown.lift())
+			var blown := exp(-u._attack_age * 5.0) if u._tdef.damage > 0 else 0.0
+			if back > 0.0:  # up, and holding it, just
+				off += fwd * -3.5 * back + Vector2(0.0, -5.0 * back)
+				if _p > 0.6:
+					off += Vector2(sin(u._cast_clock * 71.0), cos(u._cast_clock * 83.0)) * 1.3 * (_p - 0.6)
+			elif blown > 0.02:  # the kick of it
+				off += fwd * -12.0 * blown * smoothstep(0.0, 0.05, u._attack_age) + Vector2(0.0, -4.0 * hit)
+				lean = -0.07 * blown * side
+			elif u._healing:
+				off.y -= 2.0 + 1.5 * sin(u._cast_clock * 2.6)
 		"swordsman":
 			if back > 0.0:
 				off = fwd * -3.0 * back
@@ -844,6 +864,9 @@ func draw_over(body: Vector2) -> void:
 	elif u.type_id == "mage":
 		if _p > 0.0 and u._cast_t < 0.0:
 			FeatsFx.gather(u, body, _p)
+	elif u.type_id == "paragon_mage":
+		if _p > 0.0 and u._cast_t < 0.0:
+			ParagonFeats.gather(u, body, _p)
 	elif u.type_id == "wildfire":
 		_draw_embers(body)
 	elif u.type_id == "gorewheel":
@@ -873,11 +896,14 @@ func draw_over(body: Vector2) -> void:
 			for i in 5:
 				var ph := fposmod(u._cast_clock * 1.8 + i / 5.0, 1.0)
 				BitsFx.tear(u, cage + Vector2(sin(i * 2.4 + ph * 4.0) * 5.0, -4.0 - 13.0 * ph), Vector2(0.0, -6.0 * (1.0 - ph)), 2.3 * (1.0 - ph) * _p, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.8))
-	elif u.type_id == "cleric":
+	elif u.type_id in ["cleric", "paragon_cleric"]:
 		if u._healing and u.target != null:
 			_bless(body, u.target, 0.0)
 		if u._healing2 and u.game.is_valid_target(u._heal2):
 			_bless(body, u._heal2, 1.7)  # out of step with the first
+		if u._healing and u._crown != null:
+			for i in u._crown._tended.size():
+				_bless(body, u._crown._tended[i], 1.7 * (i + 1))
 	elif u.type_id == "engine":
 		if anchored() > 0.8:  # (on the road its fires are banked)
 			FeatsFx.embers(u, body, maxf(_p, 0.0))
@@ -895,7 +921,7 @@ func draw_over(body: Vector2) -> void:
 
 func _bless(body: Vector2, ally, phase: float) -> void:
 	var to: Vector2 = ally.pick_point() - u.position
-	FeatsFx.blessing(u, body + FeatsFx.on_model(u, Vector3(0.58, -0.15, 0.46)), to, ally.radius, u._cast_clock + phase, FeatsFx.SILVER if u.heal_targets > 1 else FeatsFx.GRACE)
+	FeatsFx.blessing(u, body + FeatsFx.on_model(u, Vector3(0.58, -0.15, 0.46)), to, ally.radius, u._cast_clock + phase, FeatsFx.SILVER if u.heal_targets > 1 or u._crown != null else FeatsFx.GRACE)
 
 
 ## Sparks going up off a Wildfire, or streaming out behind it on the move; and the light of what it's
@@ -1037,7 +1063,7 @@ func stepped(before: float, after: float) -> void:
 		"swordsman":
 			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 				u.game.sfx.play("plate_step", u.position)
-		"paragon_swordsman":  # no footsteps
+		"paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric":  # no footsteps
 			if floori(before) != floori(after):
 				u.game.sfx.play("paragon_glide", u.position)
 		"centaur":
@@ -1135,13 +1161,10 @@ func struck(target) -> void:
 			if not target.is_building:
 				target.jolt(dir * (8.0 if heavy else 4.0))
 		"paragon_swordsman":  # one long flat cut, with the vigil's light in it
-			if heavy:
-				game.sfx.play("sword_heavy", u.position, 0.92)
-			for i in 2:
-				game._effects.append(slash(u.position + Vector2(0.0, -3.0), dir, 1.0, 1, u.radius + u._tdef.cleave_reach - 3.0 - 7.0 * i, 6.5 - 2.5 * i, GILT if i == 0 else STEEL))
-			game._effects.append(spray(at, dir, (11 if heavy else 7) if armoured else 4, HOT if armoured else STEEL, 105.0))
-			if not target.is_building:
-				target.jolt(dir * (11.0 if heavy else 7.0))
+			ParagonFeats.strike(u, target, at, dir)
+			game._effects.append(spray(at, dir, 12 if armoured else 5, HOT if armoured else STEEL, 150.0))
+		"paragon_archer", "paragon_mage":
+			ParagonFeats.strike(u, target, at, dir)
 		"centaur":
 			if heavy:  # the whole charge arrives at once
 				game.sfx.play("lance_charge", u.position)
@@ -1279,6 +1302,8 @@ func landed(at: Vector2) -> void:
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	match u.type_id:
+		"paragon_mage":
+			ParagonFeats.landed(u, at)
 		"imp":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 6, 60.0, 2.5, 0.4, BitsFx.HOT, BitsFx.COAL, -70.0))
 		"fae":

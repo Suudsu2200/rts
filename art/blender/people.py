@@ -137,6 +137,15 @@ def planted(waist, k, bow, grip=(0.52, -0.1, 1.24)):
     return Vector((x * c - z * s, grip[1], x * s + z * c + waist)), Vector((s, 0.0, -c))
 
 
+def grounded(p, down, spread=0.75):
+    """Cloth on someone who's `down` lower than when it was cut: what would go through the ground lies out along it."""
+    under = down + 0.04 - p.z
+    if down <= 0.0 or under <= 0.0:
+        return p
+    r = max(math.hypot(p.x, p.y), 0.05)
+    return Vector((p.x * (1 + spread * under / r), p.y * (1 + spread * under / r), down + 0.04 + 0.03 * math.sin(r * 23.0) * min(under * 4, 1)))
+
+
 def strand(b, mat, pts, radii, tip=True):
     """A lock of hair, a pleat or a run of plate through pts, tapering through radii."""
     for i in range(len(pts) - 1):

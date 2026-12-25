@@ -155,7 +155,7 @@ func _draw_single_unit(u) -> void:
 	if u.ability != "":
 		var ab: Dictionary = UnitTypes.ABILITIES[u.ability]
 		stats.append([ab.name, "ready  (%s)" % ab.key if u.ability_cd <= 0.0 else "%d s" % ceili(u.ability_cd)])
-	if u.type_id == "mage" and game.players[u.player_id].upgrades.has("blink"):
+	if u._tdef.get("blinks", false) and game.players[u.player_id].upgrades.has("blink"):
 		stats.append(["Blink", "ready  (D)" if u.blink_cd <= 0.0 else "%d s" % ceili(u.blink_cd)])
 	var col_w := 200.0
 	for i in stats.size():
@@ -204,7 +204,7 @@ func _draw_building(b) -> void:
 			var done: Array = info.researches.filter(func(id): return game.players[b.player_id].upgrades.has(id)).map(func(id): return UnitTypes.UPGRADES[id].name)
 			notes.append("Researched: " + (", ".join(done) if not done.is_empty() else "nothing yet"))
 		if b._vigil != null:
-			notes.append("Your Paragon wears the crown" if b._vigil.bearer != null and is_instance_valid(b._vigil.bearer) else "Fires lit: %d of %d%s" % [floori(b._vigil.lit), b._vigil.FIRES, "     Right-click it with a Swordsman" if b._vigil.charged() else ""])
+			notes.append("Your Paragon wears the crown" if b._vigil.bearer != null and is_instance_valid(b._vigil.bearer) else "Fires lit: %d of %d%s" % [floori(b._vigil.lit), b._vigil.FIRES, "     Right-click it with a Swordsman, Archer, Mage or Cleric" if b._vigil.charged() else ""])
 		if info.trains.size() > 0:
 			notes.append("Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"))
 		_text(Vector2(x, y), "     ".join(notes), 12, Color(1, 1, 1, 0.5))

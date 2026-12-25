@@ -8,13 +8,15 @@ He floats: the robe ends above the ground (the game draws his shadow and a faint
 bobs him gently), so he glides where the others walk. How he moves and what the air does round him as
 he casts is in unit_feel.gd and mage_fx.gd.
 
-Renders the standing sprite plus four animations:
+Renders the standing sprite plus five animations:
   mage_walk    8 frames: the glide. He leans into it and everything he wears streams back.
   mage_attack  10 frames: the staff is drawn back low as the crystal fills (1, 2), held there, brimming
                (3), thrust out (4: the orb leaves), and he's carried back by it and settles (5 to 9).
   mage_cast    10 frames: Starfall. Both hands raise the staff high, the crystal blazes, then he
                sweeps it down toward the target as the stars fall.
   mage_death   10 frames.
+  mage_kneel   24 frames, 256 px, 6 to a row, from the front only: he comes down out of the air, onto his knees, and leans
+               on his staff, at the Argent Vigil (paragon.gd)
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/mage.py
@@ -51,6 +53,7 @@ robe = b.pivot("robe", (0.0, 0.0, 1.0), parent=body)   # the skirt swings from t
 book_at = b.pivot("book", (0.0, 0.0, 0.0), parent=body)
 hat = b.pivot("hat", (0.0, 0.0, 1.62), parent=body)
 
+DOWN = [0.0]  # how much lower he's come than that (kneel_pose): his robes lie out along the ground
 HEM_Z = 0.2  # the robe ends about this far above the ground: he floats
 
 
@@ -80,14 +83,15 @@ def cloth(phase=0.0, wind=0.0, flare=0.0):
                 back = -0.3 * wind * f ** 1.6
                 rip = 0.05 * math.sin(f * 4.5 - w + a * 2) * f * (0.45 + wind)
                 pts.append(Vector((c * (r + rip) + back, s * (r + rip), 1.04 - long * f + 0.2 * flare * f * f + 0.10 * wind * f * f)))
+            pts = [P.grounded(q, DOWN[0]) for q in pts]
             strand(robe_mat if k % 2 else robe_dark, pts, [0.05, 0.058, 0.066, 0.072, 0.066, 0.02])
             hem = pts[4]                                              # a silver hem, a rune over every third pleat
             b.blob(silver, hem + Vector((c * 0.035, s * 0.035, 0.0)), (0.045, 0.045, 0.018))
             if k % 3 == 1:
                 b.blob(rune, pts[3].lerp(pts[4], 0.35) + Vector((c * 0.065, s * 0.065, 0.0)), (0.022, 0.022, 0.036))
         for s in (-1, 1):                                             # the robe parts in front over a paler lining
-            strand(silver, [Vector((0.17, 0.035 * s, 1.0)), Vector((0.25 + 0.08 * flare, 0.075 * s, 0.68)), Vector((0.33 + 0.12 * flare - 0.2 * wind, 0.12 * s, 0.34 + 0.1 * flare))], [0.016, 0.017, 0.018], tip=False)
-        strand(lining, [Vector((0.15, 0, 1.0)), Vector((0.225 + 0.08 * flare, 0, 0.66)), Vector((0.29 + 0.12 * flare - 0.22 * wind, 0, 0.26 + 0.1 * flare))], [0.05, 0.075, 0.09], tip=False)
+            strand(silver, [Vector((0.17, 0.035 * s, 1.0)), Vector((0.25 + 0.08 * flare, 0.075 * s, 0.68)), Vector((0.33 + 0.12 * flare - 0.2 * wind, 0.12 * s, 0.34 + 0.1 * flare + max(DOWN[0] - 0.3, 0)))], [0.016, 0.017, 0.018], tip=False)
+        strand(lining, [Vector((0.15, 0, 1.0)), Vector((0.225 + 0.08 * flare, 0, 0.66)), Vector((0.29 + 0.12 * flare - 0.22 * wind, 0, 0.26 + 0.1 * flare + max(DOWN[0] - 0.22, 0)))], [0.05, 0.075, 0.09], tip=False)
     with b.rebuild("cape"), b.under(body):
         for k in range(9):                                            # a cape in the team colour, split into tails
             y = (k - 4) / 4
@@ -97,6 +101,7 @@ def cloth(phase=0.0, wind=0.0, flare=0.0):
                 rip = math.sin(f * 5.5 - w + y * 1.6) * (0.025 + 0.1 * wind) * f
                 pts.append(Vector((-0.13 - 0.05 * (1 - y * y) - 0.16 * f - 0.42 * wind * f ** 1.4 - 0.16 * flare * f - rip,
                                    y * (0.19 + 0.13 * f + 0.06 * flare * f), 1.38 - (0.88 + 0.1 * (k % 2)) * f * (1 - 0.28 * wind) + 0.12 * flare * f * f)))
+            pts = [P.grounded(q, DOWN[0]) for q in pts]
             strand(m.team, pts, [0.04, 0.043, 0.046, 0.046, 0.042])
         for k in range(5):                                            # his beard
             y = (k - 2) * 0.03
@@ -314,6 +319,25 @@ def cast_pose(t):
     pose_arms(hand, up, free, glow=glow, spin=t * 2, both=lift > 0.15, tome=BOOK + Vector((0.05, 0.1, 0.2)) * up_, flutter=(t * 4) % 1.0)
 
 
+def lowered(k, bow, phase=0.15, wind=0.08, glow=1.0, spin=0.0):
+    """k: 0 in the air, 1 down on his knees; bow: bent over his staff, both hands on it."""
+    stand_pose()
+    DOWN[0] = 0.46 * k
+    body.location = (0, 0, -DOWN[0])
+    body.rotation_euler = (0, 0.22 * bow, 0)
+    hat.rotation_euler = (0, 0.12 * bow, 0)
+    cloth(phase, wind=wind)
+    hand = STAFF_HAND.lerp(Vector((0.36, -0.05, 0.99 + DOWN[0])), k)
+    tip = 0.22 * bow
+    pose_arms(hand, STAFF_UP.lerp(Vector((-math.sin(tip), 0.0, math.cos(tip))), k), REST_HAND.lerp(hand + Vector((0.0, 0.07, -0.13)), k), glow=glow, spin=spin, both=k > 0.5, tome=BOOK + Vector((-0.02, 0.1, 0.06)) * k, flutter=0.35)
+    DOWN[0] = 0.0
+
+
+def kneel_pose(t):
+    k, bow = P.keyframes([(0.0, 0.0, 0.0), (0.12, 0.0, 0.0), (0.7, 1.0, 0.4), (1.0, 1.0, 1.0)], t)
+    lowered(k * k * (3 - 2 * k), bow, 0.15 + 0.6 * t, 0.08, 1.0, t)
+
+
 def death_pose(t, facing=0):
     """His magic takes him with it. The crystal flares, he's drawn up thin and round and round into a point of
     light, and that goes out. His hat hadn't been told: it hangs there a moment. Then it comes down, and the
@@ -368,4 +392,10 @@ P.render_anim(b, "mage_walk", 8, glide_pose)
 P.render_anim(b, "mage_attack", 10, attack_pose)
 P.render_anim(b, "mage_cast", 10, cast_pose)
 P.render_anim(b, "mage_death", 12, death_pose)
+if hasattr(C, "shoot_sheet"):
+    P.whole(b)
+    book_at.location, book_at.rotation_euler = (0, 0, 0), (0, 0, 0)
+    with b.rebuild("star"):
+        pass
+    C.shoot_sheet(b, "mage_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

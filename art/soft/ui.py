@@ -530,6 +530,44 @@ def i_lead(b):
     _crown(b, 0.36, 0.5)
 
 
+def i_dawnshot(b):
+    """One arrow, straight up the middle, and the air opening round it."""
+    d, o = V((0.707, 0.707, 0.0)), V((-0.707, 0.707, 0.0))
+    b.strand("g_white", [d * -0.95 + V((0, 0, 0.1)), d * 0.98 + V((0, 0, 0.1))], [0.06, 0.09], tip=True)
+    b.strand("steel", [d * 0.5 + o * 0.36 + V((0, 0, 0.12)), d * 1.08 + V((0, 0, 0.12))], [0.05, 0.13])
+    b.strand("steel", [d * 0.5 - o * 0.36 + V((0, 0, 0.12)), d * 1.08 + V((0, 0, 0.12))], [0.05, 0.13])
+    for at, r in ((-0.55, 0.62), (-0.08, 0.46), (0.3, 0.3)):
+        b.strand("steel", [d * (at + 0.26 * r * math.cos(q)) + o * r * math.sin(q) for q in (k * math.tau / 20 for k in range(21))], [0.045] * 21)
+
+
+def i_fallen_star(b):
+    """It's coming down here."""
+    at = V((-0.2, -0.28, 0.2))
+    for k in range(8):
+        a = k * math.pi / 4 + 0.2
+        w = V((math.cos(a), math.sin(a), 0.0))
+        b.strand("g_white", [at, at + w * (0.62 if k % 2 == 0 else 0.36)], [0.15, 0.02], tip=True)
+    b.blob(mat("g_white"), at, (0.2, 0.2, 0.2))
+    up = V((0.707, 0.707, 0.0))
+    side = V((-0.707, 0.707, 0.0))
+    for off, far, wide in ((0.0, 1.35, 0.13), (0.24, 1.0, 0.08), (-0.24, 1.0, 0.08)):
+        b.strand("steel", [at + side * off + up * 0.3, at + side * off * 0.5 + up * far], [wide, 0.02], tip=True)
+    b.strand("steel", [V((-0.2 + 0.85 * math.cos(q), -0.62 + 0.3 * math.sin(q), -0.1)) for q in (k * math.tau / 24 for k in range(25))], [0.045] * 25)
+
+
+def i_hold_vigil(b):
+    """Wings, held open over a ring of flames."""
+    for s in (-1, 1):
+        for k in range(6):
+            a = 1.15 - 0.3 * k
+            w = V((s * math.cos(a), math.sin(a), 0.0))
+            b.strand("g_white" if k % 2 == 0 else "steel", [V((s * 0.1, 0.02 - 0.03 * k, 0.02 * k)), V((s * 0.1, 0.02, 0.02 * k)) + w * (0.95 - 0.08 * k)], [0.05, 0.12 - 0.008 * k, 0.02][:2], tip=True)
+    for k in range(5):
+        x = -0.72 + 0.36 * k
+        y = -0.86 + 0.14 * (abs(k - 2) / 2.0) ** 2
+        b.strand("g_white", [V((x, y, 0.2)), V((x + 0.02, y + 0.15, 0.2)), V((x, y + 0.36, 0.2))], [0.09, 0.075, 0.01], tip=True)
+
+
 def i_stand_fast(b):
     """A shield with a bear's paw on it."""
     rim = [(-0.72, 0.78), (0.0, 0.92), (0.72, 0.78), (0.68, 0.0), (0.4, -0.58), (0.0, -0.95), (-0.4, -0.58), (-0.68, 0.0)]

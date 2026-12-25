@@ -71,6 +71,9 @@ def film(name,g,T,z=4.4,cam=(0,-6),at=(),label=None,stills=(),out=None,bars=Fals
             if not bars and hasattr(u,'max_hp'):h=u.hp;m=u.max_hp;u.max_hp=min(m,h);guard(u._draw);u.max_hp=m
             else:guard(u._draw)
         guard(g._draw_overlay)
+        sk=float(getattr(g,'_shake',0) or 0)
+        if sk>0.01:
+            r=np.random.RandomState(f);dx,dy=(r.rand(2)*2-1)*sk*sk*8.0*z;im=cv2.warpAffine(im,np.float32([[1,0,dx],[0,1,dy]]),(W_,H_),borderMode=cv2.BORDER_REPLICATE);g._shake=max(sk-dt*2.2,0)
         if label:label(im,t)
         k=min(f,N-f,8)/8
         if k<1:im=(im*k).astype(np.uint8)

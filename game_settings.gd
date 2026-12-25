@@ -14,7 +14,7 @@ const RACES := {
 		"traits": ["Sturdy infantry and strong upgrades from the Armory",
 				"Mages, Salamanders and Horsemen for every kind of fight",
 				"Dimensional Blink: Mages carry the army across the field"],
-		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "horseman", "bear", "salamander", "paragon_swordsman"],
+		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "horseman", "bear", "salamander", "paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric"],
 		"crest": [Color(0.18, 0.32, 0.7), Color(0.95, 0.8, 0.4)],
 	},
 	"faedrel": {
