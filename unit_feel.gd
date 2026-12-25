@@ -167,7 +167,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2"]:
+	for sheet in ["death", "leap", "attack2", "free"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -275,6 +275,8 @@ func _drawn_back() -> float:
 ## The animation to show now and how far into it, [name, phase], or [] for whatever it would show
 ## anyway.
 func anim() -> Array:
+	if u.rush_left > 0.0 and u._tdef.has("free"):  # a Wildfire, loose
+		return ["free", fposmod(u._cast_clock * 1.9, 1.0)]
 	if u.type_id == "souldrinker" and u._moved and _p >= 0.0 and u._attack_age > spec.after[0][0]:
 		return ["leap", clampf(_p, 0.0, 0.999)]
 	if u.type_id == "worker" and u._working:
@@ -442,6 +444,8 @@ func motion() -> Array:
 				lean = 0.014 * sin(u._cast_clock * 1.3 + u._hover_phase)
 		"wildfire":
 			var bob := Vector2(0.0, -1.5 - 1.5 * sin(u._cast_clock * 3.1 + u._hover_phase))
+			if u.rush_left > 0.0:  # flat out
+				return [bob * 2.0, 0.14 * side, Vector2(1.0, 1.0 + 0.05 * sin(u._cast_clock * 31.0))]
 			if back > 0.0:  # it rears up over what it's holding
 				off = bob + fwd * -4.0 * back + Vector2(0.0, -4.0 * back)
 				lean = -0.09 * back * side
@@ -705,6 +709,15 @@ func _bless(body: Vector2, ally, phase: float) -> void:
 ## Sparks going up off a Wildfire, or streaming out behind it on the move; and the light of what it's
 ## about to throw.
 func _draw_embers(body: Vector2) -> void:
+	var heat: float = 0.0 if u._fire == null else u._fire.heat / 5.0
+	if u.rush_left > 0.0:
+		heat = 1.0
+	if heat > 0.0:  # stoked: light off its irons, and a shimmer over it
+		_glow(body - Vector2(0.0, u.radius * 0.6), u.radius * (1.3 + 0.7 * heat) * (1.0 + 0.05 * sin(u._cast_clock * 23.0)), Color(1.0, 0.35, 0.05, 0.07 * heat))
+		for i in int(8.0 * heat):
+			var ph := fposmod(u._cast_clock * 1.5 + i * 0.618, 1.0)
+			var lick: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 1.1, 4.0 - 24.0 * ph) - u._facing * 18.0 * ph * clampf(run * 4.0, 0.0, 1.0)
+			BitsFx.tear(u, lick, Vector2(sin(u._cast_clock * 9.0 + i) * 2.0, -7.0) * (1.0 - ph), 2.6 * (1.0 - ph), Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.7 * (1.0 - ph)))
 	var drift: Vector2 = u._facing * -26.0 * clampf(run * 4.0, 0.0, 1.0)
 	for i in 7:
 		var ph := fposmod(u._cast_clock * (0.9 + 0.13 * (i % 3)) + i * 0.618, 1.0)
@@ -1045,6 +1058,18 @@ func landed(at: Vector2) -> void:
 		"wildfire":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 10, 70.0, 3.4, 0.5, BitsFx.HOT, BitsFx.COAL, -90.0))
 			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))
+
+
+## A Wildfire's irons go.
+func unchained() -> void:
+	if not u.game.in_view(u.position):
+		return
+	var iron := Color(0.5, 0.48, 0.5)
+	for way in [Vector2.RIGHT, Vector2.UP, Vector2.LEFT, Vector2.DOWN]:
+		u.game._effects.append(FeatsFx.chips(u.position - Vector2(0.0, 10.0), way, 6, iron))
+	u.game._effects.append(BitsFx.burst("flame", u.position - Vector2(0.0, 6.0), Vector2.ZERO, 0.0, 18, 150.0, 4.6, 0.55, BitsFx.HOT, BitsFx.COAL, -70.0, 8.0))
+	u.game._effects.append(BitsFx.ring(_feet(), u._tdef.shrapnel_radius, BitsFx.FLAME, 0.35))
+	u.game._shake_at(u.position, 0.3)
 
 
 ## A Gorewheel goes over somebody on its way through.

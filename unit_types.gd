@@ -329,21 +329,25 @@ const TYPES := {
 		"attack": "gorewheel_attack", "attack_frames": 9, "attack_time": 0.7, "attack_hit": 0.45,
 		"attack_sound": "wheel_hit",
 		"cost": 200, "time": 34.0, "supply": 3, "key": "G"},
-	## rush: when it would die (or on Immolate) it flares up instead: rush_hp health, rush_time
-	## seconds, rush_speed times as fast, charging the nearest enemy unit. Reaching it, it bursts
-	## for blast damage within blast_radius; killed on the way, it just gutters out.
-	"wildfire": {"name": "Wildfire", "desc": "A flame elemental called up to stoke the forges, still in its irons, and let out for the day. Hurls fire. When it falls, or on Immolate (D), it flares up and charges the nearest foe for 2 s, bursting in a blast of fire if it gets there; killed before then, it gutters out.",
+	## stoke: attack speed (fraction) gained with each throw, up to bound_fire.gd HOTTEST. rush: when it would
+	## die (or on Unchain) its irons burst instead, for `shrapnel` damage within shrapnel_radius, and it runs loose:
+	## rush_hp health, rush_time seconds, rush_speed times as fast, at the nearest enemy unit. Reaching it, it goes
+	## up for blast damage within blast_radius, and blast_stoke more for each step it was stoked; killed on the way,
+	## it just gutters out.
+	"wildfire": {"name": "Wildfire", "desc": "A fire elemental that the Works keeps to stoke its forges, lent out in its irons, padlocked, dragging a ball. Each handful of fire it throws makes it hotter, and faster. It won't die in chains: beaten down, or told to (D), it bursts them, and for 3 s it's loose, running at the nearest foe to go up with it. The hotter it was, the worse for them.",
 		"race": "abyssal", "ability": "immolate",
-		"hp": 140, "armor": 0, "damage": 12, "cooldown": 1.3, "range": 130, "speed": 88, "sight": 250,
+		"hp": 130, "armor": 1, "damage": 12, "cooldown": 1.5, "range": 130, "speed": 76, "sight": 250,
+		"stoke": 0.12, "shrapnel": 12.0, "shrapnel_radius": 38.0,
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.4, 1],
-		"sprite": "wildfire", "sprite_scale": 1.55, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.6, -0.1, 0.95), "hover": true,
+		"sprite": "wildfire", "sprite_scale": 1.55, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.6, 0.1, 0.95), "hover": true,
 		"death": "wildfire_death", "death_frames": 9,
 		"walk": "wildfire_walk", "walk_frames": 8, "walk_stride": 0.0,
+		"free": "wildfire_free", "free_frames": 8,
 		"attack": "wildfire_attack", "attack_frames": 9, "attack_time": 0.7, "attack_hit": 0.5,
 		"shot_style": "orb", "shot_look": "flame", "shot_time": 0.25, "shot_color": Color(1.0, 0.5, 0.1),
 		"attack_sound": "wildfire_throw", "impact_sound": "wildfire_hit",
-		"rush_hp": 60.0, "rush_time": 2.0, "rush_speed": 2.0, "blast": 45.0, "blast_radius": 60.0,
-		"cost": 125, "time": 28.0, "supply": 2, "key": "W"},
+		"rush_hp": 60.0, "rush_time": 3.0, "rush_speed": 2.3, "blast": 32.0, "blast_stoke": 6.0, "blast_radius": 60.0,
+		"cost": 150, "time": 28.0, "supply": 2, "key": "W"},
 	## infest: its spit festers in what it hits for this many seconds; anything (but a minion)
 	## that dies festering bursts into infest_count of infest_spawn for the Broodmother's side.
 	"broodmother": {"name": "Broodmother", "desc": "A bloated spider-thing from the deep pits. Slow and tough; spits festering ichor. Anything that dies within 4 s of a hit (but a Spiderling) bursts open, and two Spiderlings crawl out.",
@@ -474,7 +478,7 @@ const ABILITIES := {
 	## point). It dies, and every one of your units within radius px of it flies into a Bloodlust
 	## for `time` seconds: haste faster attacks, speed faster movement.
 	## The Wildfire's Immolate: it flares up and charges at once (see "rush" on the Wildfire).
-	"immolate": {"name": "Immolate", "key": "D", "cooldown": 0.0, "color": Color(1.0, 0.5, 0.1)},
+	"immolate": {"name": "Unchain", "key": "D", "cooldown": 0.0, "color": Color(1.0, 0.5, 0.1)},
 	## The Infernal Engine's Anchor: stakes driven in (deploy s before it can shoot; pack s to pull
 	## them up again before it can move), +armor while anchored.
 	"anchor": {"name": "Anchor", "key": "F", "self": true, "armor": 2.0, "regen": 0.0, "deploy": 1.5, "pack": 1.2,

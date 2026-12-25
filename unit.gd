@@ -5,6 +5,7 @@ extends Node2D
 const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
+const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
 
@@ -119,6 +120,7 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _fire = null         # a Wildfire's heat, and its irons (bound_fire.gd)
 var _wheel = null        # a Gorewheel that has hit somebody at speed, and what happens next (war_wheel.gd)
 var _beast = null        # a Salamander's breath and wake (fire_beast.gd)
 var _feel = null         # how it looks and sounds in motion (unit_feel.gd), for the types that have one
@@ -341,6 +343,7 @@ func set_type(id: String) -> void:
 	_feel = UnitFeel.make(self)
 	_beast = FireBeast.make(self)
 	_wheel = WarWheel.make(self)
+	_fire = BoundFire.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -697,6 +700,8 @@ func start_rush() -> void:
 	clear_queue()
 	order = Order.IDLE
 	target = game.nearest_enemy_unit(self, 700.0)
+	if _fire != null:
+		_fire.burst_irons()
 	game.on_rush_started(self)
 
 
@@ -886,6 +891,8 @@ func _physics_process(delta: float) -> void:
 	_advance_walk(delta)
 	if _beast != null:
 		_beast.tick(delta)
+	if _fire != null:
+		_fire.tick(delta)
 	if game.in_view(position):
 		queue_redraw()  # (off screen, the drawing can wait till it's back in view)  # (crowds are pushed apart for every unit at once: main.gd's _separate_all)
 
@@ -1168,6 +1175,9 @@ func _engage(delta: float) -> void:
 	if _cooldown <= 0.0:
 		_wound = false
 		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste)
+		if _fire != null:
+			_cooldown /= _fire.haste()
+			_fire.thrown()
 		_attack_age = 0.0
 		_shot_total = UnitTypes.get_type(type_id).get("shot_time", 0.08)
 		_shot_time = _shot_total
@@ -1525,12 +1535,6 @@ func _draw_abyssal(body: Vector2) -> void:
 			draw_line(body, body + Vector2(cos(ang), sin(ang) * 0.6) * radius * 1.2, Color(0.6, 1.0, 0.3, a * 0.6), 1.0)
 	if rush_left > 0.0:  # flaring: a roaring blaze round it and a fuse ring burning down
 		var frac := clampf(rush_left / UnitTypes.get_type(type_id).rush_time, 0.0, 1.0)
-		draw_circle(body, radius * (1.5 + 0.2 * sin(now * 30.0)), Color(1.0, 0.45, 0.05, 0.35))
-		draw_circle(body, radius * 0.9, Color(1.0, 0.85, 0.4, 0.4))
-		for k in 5:
-			var ph := fposmod(now * 3.0 + k / 5.0, 1.0)
-			var p := body - _facing * radius * (0.5 + ph * 1.8) + Vector2(sin(k * 2.3 + now * 8.0) * radius * 0.6, -ph * radius)
-			draw_circle(p, 3.0 * (1.0 - ph) + 0.6, Color(1.0, 0.6 - 0.4 * ph, 0.1, 0.9 * (1.0 - ph)))
 		draw_set_transform(Vector2(0, radius * 0.35), 0.0, Vector2(1.0, 0.55))
 		draw_arc(Vector2.ZERO, radius + 4.0, -PI / 2, -PI / 2 + TAU * frac, 20, Color(1.0, 0.9, 0.3, 0.9), 2.5)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -2713,7 +2713,9 @@ func nearest_enemy_unit(u, r: float):
 func on_rush_started(u) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		sfx.play("wildfire_flare", u.position)
-		_add_sparks(u.position, Color(1.0, 0.6, 0.1), 12, 0.5, 40.0)
+		sfx.play("irons_burst", u.position)
+		if u._feel != null:
+			u._feel.unchained()
 
 
 ## Its charge ran out of time before it reached anyone: it gutters out in a puff of smoke.
@@ -2728,7 +2730,7 @@ func wildfire_burst(u) -> void:
 	var r: float = t.blast_radius
 	for o in units_near(u.position, r + 20.0):
 		if o.player_id != u.player_id and not o.dead and o.position.distance_to(u.position) <= r + o.radius:
-			o.take_damage(t.blast, u.player_id)
+			o.take_damage(u._fire.blast() if u._fire != null else t.blast, u.player_id)
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		sfx.play("wildfire_burst", u.position)
 		_effects.append({"kind": "fire_burst", "pos": u.position, "radius": r, "color": Color.WHITE, "t": 0.0, "dur": 0.5})
@@ -3121,6 +3123,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
 	if t.has("roll"):
 		extra.append("its boulder rolls on for %d, over everyone in its way" % t.roll)
+	if t.has("stoke"):
+		extra.append("+%d%% attack speed with every throw, up to five" % roundi(t.stoke * 100.0))
 	if t.has("air_bonus"):
 		extra.append("+%d%% vs flyers" % roundi(t.air_bonus * 100.0))
 	if t.has("overrun"):
@@ -3203,7 +3207,7 @@ func card_buttons() -> Array:
 			var flames := selection.filter(func(u): return is_instance_valid(u) and u.ability == "immolate" and u.rush_left <= 0.0)
 			if not flames.is_empty():
 				var t: Dictionary = UnitTypes.TYPES.wildfire
-				b[6] = _btn("immolate", UnitTypes.ABILITIES.immolate.key, "Immolate: the Wildfire flares up (%d health) and charges the nearest foe for %d s, bursting for %d damage round it if it gets there. Killed first, it gutters out" % [t.rush_hp, t.rush_time, t.blast], "")
+				b[6] = _btn("immolate", UnitTypes.ABILITIES.immolate.key, "Unchain: its irons burst (%d damage to foes close by) and it runs loose for %d s with %d health, straight at the nearest foe, to go up with it: %d damage round it, and %d more for each step it's stoked. Killed first, it gutters out. It breaks loose by itself rather than die" % [t.shrapnel, t.rush_time, t.rush_hp, t.blast, t.blast_stoke], "")
 			var beasts := selection.filter(func(u): return is_instance_valid(u) and u.ability == "firewake")
 			if not beasts.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.firewake
@@ -4521,11 +4525,7 @@ func _draw_overlay_now() -> void:
 				var w := 30.0 * (1.0 - k)
 				overlay.draw_rect(Rect2(e.pos + Vector2(-w * 0.5, -260.0), Vector2(w, 260.0)), Color(e.color.lightened(0.6), 0.7 * (1.0 - k)))
 			"fire_burst":
-				var r: float = e.radius * lerpf(0.5, 1.2, sqrt(k))
-				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
-				overlay.draw_circle(Vector2.ZERO, r, Color(1.0, 0.45, 0.05, 0.4 * (1.0 - k)))
-				overlay.draw_circle(Vector2.ZERO, r * 0.55, Color(1.0, 0.85, 0.35, 0.6 * (1.0 - k) * (1.0 - k)))
-				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				BitsFx.blaze(overlay, e.pos, e.radius, k)
 			"starfall":
 				if e.owner == HUMAN or is_visible_at(e.pos):
 					_draw_starfall(e)
