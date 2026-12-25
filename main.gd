@@ -3177,7 +3177,7 @@ func card_buttons() -> Array:
 			if not beasts.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.firewake
 				var ready := beasts.filter(func(u): return u.ability_ready())
-				var fw := _btn("firewake", ab.key, "Firewake: for %d s the Salamander moves %d%% faster and leaves the ground burning behind it (%d s, %d damage a second). On foot, standing in fire heals it; winged, the fire falls wider. %d s cooldown" % [ab.time, ab.speed * 100, ab.burn, UnitTypes.TYPES.salamander.hellfire_dps, ab.cooldown], "", not ready.is_empty())
+				var fw := _btn("firewake", ab.key, "Firewake: for %d s the Salamander moves %d%% faster and leaves the ground burning behind it (%d s, %d damage a second). Winged, the fire falls wider. %d s cooldown" % [ab.time, ab.speed * 100, ab.burn, UnitTypes.TYPES.salamander.hellfire_dps, ab.cooldown], "", not ready.is_empty())
 				if ready.is_empty():
 					fw.cool = beasts.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = fw

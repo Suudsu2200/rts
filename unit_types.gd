@@ -66,10 +66,10 @@ const TYPES := {
 	## fire. shot_style "breath": a stream that pours for breath_time s in breath_pulses pulses, adding
 	## up to its damage, on its target and (at half) on foes in the way; all of them catch fire: burning
 	## units take burn_dps for burn_time seconds (armor doesn't help; a new hit restarts the burn).
-	## fireborn: it can't be set alight, and on foot, burning ground mends it fire_mend health a second.
+	## fireborn: it can't be set alight.
 	## hellfire_dps: what the ground its Firewake leaves burning does (fire_beast.gd has the rules).
 	## The Bestiary's Draconic Aspect gives it wings: it flies (see Unit.flying).
-	"salamander": {"name": "Salamander", "desc": "A furnace with legs. Slow, huge and hard to kill; breathes a stream of fire that burns everything in its way. Firewake (F): it surges forward and leaves the ground burning behind it. On foot, fire heals it.",
+	"salamander": {"name": "Salamander", "desc": "A furnace with legs. Slow, huge and hard to kill; breathes a stream of fire that burns everything in its way. Firewake (F): it surges forward and leaves the ground burning behind it.",
 		"hp": 300, "armor": 2, "damage": 17, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
 		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1], "requires": "tower",
 		"sprite": "salamander", "sprite_scale": 1.0, "frame_px": 256, "muzzle": Vector3(0.95, 0.0, 0.42),
@@ -77,7 +77,7 @@ const TYPES := {
 		"walk": "salamander_walk", "walk_frames": 10, "walk_stride": 1.5,
 		"attack": "salamander_attack", "attack_frames": 10, "attack_time": 1.0, "attack_hit": 0.0,
 		"shot_style": "breath", "breath_time": 0.8, "breath_pulses": 4, "breath_width": 15.0, "burn_dps": 5.0, "burn_time": 4.0,
-		"fireborn": true, "fire_mend": 12.0, "hellfire_dps": 10.0,
+		"fireborn": true, "hellfire_dps": 10.0,
 		"attack_sound": "fire_breath", "ability": "firewake",
 		"cost": 250, "time": 40.0, "supply": 4, "key": "S"},
 	## Light cavalry from the Bestiary: the fastest unit, a sabre that cuts deep into anything

@@ -8,10 +8,9 @@ extends RefCounted
 ##
 ## Its ability is Firewake (UnitTypes.ABILITIES.firewake): for `time` s it goes `speed` faster and leaves
 ## the ground burning behind it. Where the fire goes is up to whoever is steering.
-##   On foot  the fire is laid under it. It's fireborn: it can't be set alight, and standing in burning
-##            ground, anyone's, mends it. So it holds a gap by lying down in it.
-##   Winged   the fire is dropped, lands a moment later and spreads wider: a bombing run. It's no use to
-##            the Salamander itself up there.
+##   On foot  the fire is laid under it, at once: a wall across a gap. It's fireborn (it can't be set
+##            alight), so it can stand in the middle of it.
+##   Winged   the fire is dropped, lands a moment later and spreads wider: a bombing run.
 ##
 ## Everything runs on the logic step and nothing here is random except the drawing, so every player's
 ## game does the same thing.
@@ -67,15 +66,13 @@ func _point_on(target) -> Vector2:
 	return target.position
 
 
-## Its breath, its wake and its hide, every logic step (after it has moved).
+## Its breath and its wake, every logic step (after it has moved).
 func tick(delta: float) -> void:
 	_breath_tick(delta)
 	if wake > 0.0:
 		wake = maxf(wake - delta, 0.0)
 		if u.position.distance_to(_last) >= PATCH_GAP:
 			_lay(u.position)
-	if not u.flying and u.hp < u.max_hp and in_fire():
-		u.hp = minf(u.hp + float(u._tdef.fire_mend) * delta, u.max_hp)
 
 
 func _breath_tick(delta: float) -> void:
@@ -149,14 +146,6 @@ func _lay(at: Vector2) -> void:
 	u.game._effects.append({"kind": "hellfire", "pos": at, "radius": ab.air_radius if u.flying else ab.radius, "owner": u.player_id, "type": u.type_id,
 			"tick": 0.0, "seed": fposmod(at.x * 0.37 + at.y * 0.73, 100.0), "low": true, "dropped": u.flying,
 			"t": -DROP_TIME if u.flying else 0.0, "dur": ab.burn})
-
-
-## Whether it's standing in burning ground, whoever lit it.
-func in_fire() -> bool:
-	for e in u.game._effects:
-		if e.kind == "hellfire" and e.t >= 0.0 and u.position.distance_to(e.pos) <= e.radius + u.radius * 0.5:
-			return true
-	return false
 
 
 # --- Drawing --------------------------------------------------------------------------------------
