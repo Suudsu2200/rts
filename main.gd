@@ -20,6 +20,7 @@ const Falls = preload("res://falls.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const FireBeast = preload("res://fire_beast.gd")
 
@@ -354,7 +355,9 @@ func _draw_ground_fire() -> void:
 			if in_view(e.pos):
 				FeatsFx.draw(bloom_layer, e)
 			continue
-		if e.kind == "boulder" and in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
+		if e.kind == "entangle" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+			SpellFx.entangle_ground(bloom_layer, e)
+		elif e.kind == "boulder" and in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
 			GolemStone.draw_ground(bloom_layer, e)
 		elif e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			FireBeast.draw_patch(bloom_layer, e)
@@ -4397,44 +4400,6 @@ func _draw_starfall(e: Dictionary) -> void:
 		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Entangle: glowing seeds fall in a ring and pulse (the warning), then roots burst up out of
-## the ground, writhe while they hold, and sink back as they let go.
-func _draw_entangle(e: Dictionary) -> void:
-	var c: Color = e.color
-	var r: float = e.radius
-	var squash := Vector2(1.0, 0.8)
-	var z := 1.0 / camera.zoom.x
-	overlay.draw_set_transform(e.pos, 0.0, squash)
-	if e.t < e.delay:
-		var w: float = e.t / e.delay
-		overlay.draw_circle(Vector2.ZERO, r, Color(c, 0.06 + 0.1 * w))
-		overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(c, 0.4 + 0.5 * w), 1.5 + z)
-		for i in 10:
-			var p := Vector2.from_angle(i * TAU / 10.0 + e.t) * r * (0.35 + 0.55 * float(i % 3) / 2.0)
-			overlay.draw_circle(p, 1.5 + 1.5 * w, Color(c.lightened(0.4), 0.9))
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		return
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var age: float = e.t - e.delay
-	var hold: float = e.hold
-	var grow := clampf(age / 0.2, 0.0, 1.0)
-	var fade := clampf((hold - age) / 0.5, 0.0, 1.0)
-	overlay.draw_set_transform(e.pos, 0.0, squash)
-	overlay.draw_circle(Vector2.ZERO, r, Color(0.12, 0.28, 0.1, 0.3 * fade))
-	overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(c, 0.35 * fade), 1.5)
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for i in 14:  # roots: thick at the ground, curling up to a glowing tip
-		var h := float((i * 7919) % 100) / 100.0
-		var base: Vector2 = e.pos + Vector2.from_angle(i * 2.39996) * Vector2(1.0, 0.8) * r * sqrt(0.1 + 0.85 * h)
-		var height := (14.0 + 16.0 * h) * grow * fade
-		var sway := sin(e.t * 3.0 + i) * 3.0
-		var mid := base + Vector2(sway * 0.5 + (h - 0.5) * 6.0, -height * 0.55)
-		var tip := base + Vector2(sway, -height)
-		overlay.draw_polyline(PackedVector2Array([base, mid, tip]), Color(0.3, 0.2, 0.09, 0.95 * fade), 3.2)
-		overlay.draw_polyline(PackedVector2Array([mid, tip]), Color(0.45, 0.32, 0.15, 0.95 * fade), 1.6)
-		overlay.draw_circle(tip, 1.6, Color(c.lightened(0.3), 0.9 * fade))
-
-
 const MARK_TIME := 0.9
 const MARK_FLASHES := 3
 
@@ -4478,7 +4443,7 @@ func _draw_overlay_now() -> void:
 		var k: float = e.t / e.dur
 		match e.kind:
 			"move", "attack":
-				overlay.draw_arc(e.pos, lerpf(14.0, 3.0, k), 0.0, TAU, 16, Color(e.color, 1.0 - k), 2.0)
+				SpellFx.order(overlay, e.pos, e.color, k, e.kind == "attack")
 			"mark":
 				_draw_mark(e, k)
 			"arrow":
@@ -4531,7 +4496,7 @@ func _draw_overlay_now() -> void:
 					_draw_starfall(e)
 			"entangle":
 				if e.owner == HUMAN or is_visible_at(e.pos):
-					_draw_entangle(e)
+					SpellFx.entangle_over(overlay, e)
 			"blink":  # a violet flash collapsing where they left and bursting where they arrive
 				var ec: Color = UnitTypes.ABILITIES.blink.color
 				for spot in [[e.pos, 1.0 - k], [e.to, k]]:
@@ -4539,23 +4504,10 @@ func _draw_overlay_now() -> void:
 					overlay.draw_circle(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), Color(ec, 0.35 * (1.0 - k)))
 					overlay.draw_arc(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), 0.0, TAU, 40, Color(ec.lightened(0.4), 0.9 * (1.0 - k)), 2.5)
 					overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			"offering":  # a burst of blood and a red ring rushing out over the Bloodlusted
-				var r: float = e.radius * lerpf(0.2, 1.0, sqrt(k))
-				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
-				overlay.draw_circle(Vector2.ZERO, r, Color(e.color, 0.18 * (1.0 - k)))
-				overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 40, Color(e.color.lightened(0.2), 0.9 * (1.0 - k)), 3.0)
-				overlay.draw_circle(Vector2.ZERO, 10.0 * (1.0 - k) + 2.0, Color(0.5, 0.0, 0.0, 0.8 * (1.0 - k)))
-				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			"screech":  # arcs of sound rolling out across the cone, and the cone itself flashing
-				var a0: float = e.dir.angle() - e.angle
-				var a1: float = e.dir.angle() + e.angle
-				var cone := PackedVector2Array([e.pos])
-				for i in 13:
-					cone.append(e.pos + Vector2.from_angle(lerpf(a0, a1, i / 12.0)) * e.length)
-				overlay.draw_colored_polygon(cone, Color(e.color, 0.18 * (1.0 - k)))
-				for w in 3:
-					var r: float = e.length * clampf(k * 1.4 - w * 0.18, 0.05, 1.0)
-					overlay.draw_arc(e.pos, r, a0, a1, 16, Color(e.color.lightened(0.3), 0.8 * (1.0 - k)), 3.0 - w * 0.7)
+			"offering":
+				SpellFx.offering(overlay, e, k)
+			"screech":
+				SpellFx.screech(overlay, e, k)
 			"zap":  # a Fae's bolt leaping from foe to foe
 				var pts: PackedVector2Array = e.pts
 				for i in pts.size() - 1:
