@@ -511,9 +511,11 @@ COMBAT = {
     "boulder_land": (4, 0.9, [L(k5("Soft_heavy"), 0, 1.0, 0.65, 1500), L("fall:rock_hit_01", 0, 0.8, 0.75, 2200), L(["fall:rock_breaking_01", "fall:rock_breaking_02", "fall:rock_breaking_03", "fall:rock_breaking_01"], 0.02, 0.4, 0.8, 2200, decay=0.2), L(rumble(75, 34, 0.2), 0, 0.9)]),
     "boulder_hit": (5, 0.3, [L(k5("Punch_heavy"), 0, 0.8, 0.85, 1900), L(k5("Soft_heavy", 2), 0, 0.7, 0.9, 1800)]),
     "boulder_break": (4, 0.8, [L(["fall:rock_breaking_02", "fall:rock_breaking_03", "fall:rock_breaking_01", "fall:rock_breaking_02"], 0, 0.8, 0.95, 2600, decay=0.22), L(k5("Soft_medium"), 0, 0.6, 0.9, 1800)]),
-    "golem_fall": (3, 1.6, [L(["fall:rock_breaking_01", "fall:rock_breaking_02", "fall:rock_breaking_03"], 0.1, 0.7, 0.7, 2100, decay=0.3)]
-                   + [L(k5("Soft_heavy", q), 0.3 + at, 0.9 - 0.08 * q, 0.7 + 0.06 * q, 1600) for q, at in enumerate((0.0, 0.13, 0.24, 0.42, 0.5))]
-                   + [L(["fall:rock_falling_02", "fall:rock_falling_05", "fall:rock_falling_08"], 0.3, 0.6, 0.8, 2200, decay=0.5), L(indraw(0.4), 0, 0.3, 0.8, 1800, 90)]),
+    # Its light winds down and out; then the stones, one after another.
+    "golem_fall": (3, 2.0, [L(rumble(96, 30, 0.16), 0, 0.7), L(indraw(0.4), 0.02, 0.5, 0.7, 1700, 90)]
+                   + [L(k5("Soft_heavy" if g > 0.5 else "Soft_medium", q), at, g, sp, 1900, decay=0.09) for q, (at, g, sp) in enumerate(((0.71, 0.42, 1.15), (0.78, 0.42, 1.15), (0.90, 0.55, 0.95), (0.95, 0.55, 0.95), (1.08, 0.60, 1.00), (1.13, 0.60, 1.00), (1.21, 0.30, 1.00), (1.21, 0.55, 0.85), (1.22, 0.85, 0.72), (1.25, 0.30, 1.00), (1.25, 0.55, 0.85), (1.27, 0.85, 0.72), (1.31, 0.60, 0.95), (1.34, 1.00, 0.60), (1.35, 0.70, 0.75), (1.38, 1.00, 0.60), (1.40, 0.80, 0.75)))]
+                   + [L(["fall:rock_hit_01"], at, g, sp, 2600, 90, 0.06) for at, g, sp in ((0.87, 0.35, 1.1), (1.13, 0.5, 0.9), (1.36, 0.5, 0.85), (1.45, 0.6, 0.75))]
+                   + [L(["fall:rock_falling_02", "fall:rock_falling_05", "fall:rock_falling_08"], 1.2, 0.35, 0.8, 2200, decay=0.3)]),
     "imp_throw": (5, 0.32, [L(["air:Swish 6", "air:Swish 5", "air:Swish 4", "air:Swish 3", "air:Swish 2"], 0, 0.6, 1.2, 3400, 200, 0.1), L(flame(0.28, 1800), 0.02, 0.6)]),
     "imp_fall": (3, 0.95, [L(["beast:cute_02", "beast:cute_06", "beast:cute_04"], 0, 0.7, 0.95, 2800, decay=0.25), L(flaps(4, 0.08, 2.0), 0.05, 0.45, 1.0, 2800), L(k5("Soft_medium"), 0.62, 0.8, 1.0, 2000), L(flame(0.3, 1200), 0.64, 0.35)]),
     "wheel_roll": (4, 0.4, [L(rumble(64, 52, 0.1), 0, 0.8), L(["item:chain_02", "item:chain_03", "item:chain_02", "item:chain_03"], 0, 0.12, 0.8, 2600, decay=0.08), L(["foot:grass_000", "foot:grass_002", "foot:grass_004", "foot:grass_001"], 0, 0.4, 0.6, 2200)]),

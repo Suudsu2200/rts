@@ -11,7 +11,8 @@ Renders the standing sprite plus four sheets:
   golem_walk    8 frames
   golem_attack  12 frames: down (1), a fist in the ground (2), up with it (3), back with it (4), wound right round
                 behind it (5), let go (6), following it through (7, 8), and straightening up (9 to 11)
-  golem_death   12 frames: the light goes out of it, from the outside in, and it's a heap of stone again
+  golem_death   18 frames: the light goes out of it, from the outside in; it stands there, dead; and it comes apart a
+                stone at a time, each of them rolling a little way
   boulder_roll  8 frames, looping: the boulder by itself, rolling the way it faces (golem_stone.gd)
 
 Render from the repo root (Blender 3.0+):
@@ -158,9 +159,10 @@ def frame(z, roll=0.0):
     return x * c + y * s, y * c - x * s, z
 
 
-def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=(), painted=None, over=0.8, lights=(), bright=1.0):
+def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=(), painted=None, over=0.8, lights=(), bright=1.0, move=None):
     """One stone: size is its half-widths across, across and along. painted: which way its painted faces look.
-    lights: what's glowing near it (where, how big), which it's lit up by where it looks into the gap."""
+    lights: what's glowing near it (where, how big), which it's lit up by where it looks into the gap.
+    move: takes its corners and gives back where they've got to."""
     pts, tris, light, face, edge, rub = solid(seed, square, cuts, 4 if max(size) > 0.17 else 3)
     m = np.array([tuple(a) for a in frame(along, roll)]).T
     vs = (pts * np.array(size)) @ m.T + np.array(tuple(V(at)))
@@ -169,6 +171,8 @@ def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=()
         way = (face / np.array(size)) @ m.T
         way /= np.linalg.norm(way, axis=1)[:, None]
         team = (way @ np.array(tuple(V(painted).normalized())) > over) & (edge + 0.2 * rub > 0.2) & (rub > -0.7)
+    if move is not None:
+        vs = move(vs)
     if hasattr(b, "mesh"):
         c = vs[tris].mean(1)
         n = np.cross(vs[tris[:, 1]] - vs[tris[:, 0]], vs[tris[:, 2]] - vs[tris[:, 0]])
@@ -264,24 +268,23 @@ def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, nod=0.0):
     return out, lights, up, turn, head
 
 
-def lay(s, turn, lights=(), bright=1.0):
+def lay(s, turn, lights=(), bright=1.0, move=None):
     """Puts down one of stones()'s."""
     more = dict(SHAPES.get(s[2], {}))
     if s[2] in PAINT:
         more.update(painted=turn(*PAINT[s[2]][0]), over=PAINT[s[2]][1])
     elif s[2] in FOREARM:
         more.update(painted=V((0, 1.0 if s[2] == 81 + L else -1.0, 0.6)), over=0.75)
-    rock(s[0], s[1], 8 if s[2] == 9 else s[2], s[3], s[4], s[5], lights=lights, bright=bright, **more)
+    rock(s[0], s[1], 8 if s[2] == 9 else s[2], s[3], s[4], s[5], lights=lights, bright=bright, move=move, **more)
 
 
 def eyes(turn, head, light):
-    """Two slits, burning well down in the dark, under one heavy brow."""
+    """Two slits, burning well down in the dark."""
     b.blob(socket, head + turn(0.132, 0, 0.052), (0.045, 0.13, 0.04), rot=(0, 0.5, 0))
     for q in (-1, 1):
         inner, outer = head + turn(0.17, 0.036 * q, 0.05), head + turn(0.142, 0.1 * q, 0.082)
         if light > 0.3:
             P.strand(b, glow_hot, [inner, inner.lerp(outer, 0.5), outer], [0.021, 0.025, 0.013], tip=False)
-    rock(head + turn(0.07, 0, 0.112), (0.055, 0.16, 0.05), 144, 2, turn(0.4, 0, 1))
 
 
 def build(light=1.0, stone=None, **pose):
@@ -334,48 +337,66 @@ def attack_pose(t):
           feet={L: (V((0.02 + stride, 0.18, 0)), 0.0), R: (V((0.02 - 0.6 * stride, -0.18, 0)), 0.0)})
 
 
+DEATH = 1.75                                                                   # s (falls.gd has it too)
+FRAMES = 18
+# What lets go, in order: (which of stones(), which way it rolls, how far).
+DROPS = [((18, 19, 20), (0.3, -1.0), 0.16), ((12, 13, 14), (0.5, 1.0), 0.14), ((17,), (0.7, -0.8), 0.2), ((11,), (-0.4, 1.0), 0.2), ((16,), (-0.8, -0.6), 0.18), ((10,), (0.9, 0.5), 0.2),
+         ((15,), (-0.2, -1.0), 0.26), ((9,), (0.25, 1.0), 0.26), ((4,), (1.0, -0.15), 0.34), ((3,), (-1.0, 0.2), 0.42), ((2,), (0.35, 0.9), 0.26), ((1,), (0.1, -1.0), 0.26),
+         ((0,), (-1.0, -0.3), 0.16), ((5,), (0.9, 0.6), 0.16), ((7,), (0.6, -0.9), 0.18), ((6,), (-0.3, 1.0), 0.08), ((8,), (-0.5, -1.0), 0.08)]
+
+
+def tumbling(way, far, since):
+    """How a stone that let go `since` s ago has got to where it is: straight down, then over and over along `way`."""
+    way = np.array((*way, 0.0)) / math.hypot(*way)
+
+    def move(vs):
+        mid = vs.mean(0)
+        high = max(vs[:, 2].min(), 0.0)
+        down = math.sqrt(2 * high / 11.0)
+        drift = 0.3 * far * min(since / max(down, 0.05), 1.0)                   # (it's nudged off as it goes)
+        if since < down:
+            return vs + way * drift - np.array((0, 0, 5.5 * since * since))
+        k = 1 - (1 - min((since - down) / 0.38, 1.0)) ** 2
+        size = 0.5 * (vs.max(0) - vs.min(0)).mean()
+        a = k * far * 1.15 / size                                              # as far round as it's gone along
+        x, y, z = np.cross((0, 0, 1.0), way)
+        c, q = math.cos(a), math.sin(a)
+        turn = c * np.eye(3) + q * np.array(((0, -z, y), (z, 0, -x), (-y, x, 0))) + (1 - c) * np.outer((x, y, z), (x, y, z))
+        out = (vs - mid) @ turn.T + mid + way * (drift + 0.7 * far * k)
+        hop = 0.05 * min(high, 1.0) * max(math.sin(min((since - down) / 0.13, 1.0) * math.pi), 0.0)
+        out[:, 2] += hop - out[:, 2].min()                                     # it rolls on whatever part of it is lowest
+        return out
+    return move
+
+
 def death_pose(t, facing=0):
-    """The light flares, and goes, hands and feet first; and each stone, let go of, drops where it was, bounces and rolls."""
+    """The light stutters and goes, hands and feet first and the chest last. For a moment it stands there, a stack of
+    stones. Then they let go, one after another, quicker and quicker; each drops, and rolls a little way."""
+    now = t * DEATH
     with b.rebuild("all"):
-        out, lights, up, turn, head = stones(lean=0.1 - 0.25 * min(t / 0.2, 1.0), nod=-0.4 * min(t / 0.2, 1.0))
-        rng = random.Random(4)
-        shudder = 0.012 * math.sin(t * 90) if t < 0.25 else 0.0
-        order = sorted(range(len(out)), key=lambda k: -(V(out[k][0]) - V((0, 0, 0.95))).length)
-        when = {k: 0.14 + 0.2 * i / len(out) for i, k in enumerate(order)}      # the far ones first
+        out, lights, up, turn, head = stones(lean=0.1 + 0.1 * min(now / 0.4, 1.0), nod=0.5 * min(now / 0.4, 1.0))
+        far = [(V(p) - V((0, 0, 1.1))).length for p, _ in lights]
+        alive = []
+        for d in far:
+            off = 0.4 - 0.3 * d / max(far)                                     # when this one goes out
+            left = min(max((off - now) / 0.09, 0.0), 1.0)
+            alive.append(left * (1.0 if now < 0.05 or int(now * 21) % 2 == 0 else 0.55))
+        lit = [q for q, k in zip(lights, alive) if k > 0.05]
+        level = max(alive)
+        since = {}
+        for i, (which, way, roll) in enumerate(DROPS):
+            for k in which:
+                since[k] = (now - (0.47 + 0.76 * (i / (len(DROPS) - 1)) ** 0.85), way, roll)
         for k, s in enumerate(out):
-            at, size = V(s[0]), s[1]
-            go = t - when[k]
-            low = min(size) * 0.8
-            push = V((at.x, at.y, 0)) * rng.uniform(0.02, 0.3) + V((rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12), 0))
-            wobble, along, light = rng.uniform(-3, 3), V(s[4]).normalized(), 1.0
-            if go > 0:
-                fall = math.sqrt(max(at.z - low, 0.0) / 5.2)                  # how long it takes to reach the ground
-                light = 0.6 if go < 0.05 else (0.2 if go < 0.14 else 0.0)
-                f = min(go / max(fall, 0.02), 1.0)
-                z = at.z - (at.z - low) * f * f
-                if f >= 1.0:
-                    b1 = min((go - fall) / 0.16, 1.0)
-                    z = low + 0.12 * at.z * 4 * b1 * (1 - b1)
-                spread = min(go / (fall + 0.25), 1.0)
-                spread = 1 - (1 - spread) ** 2
-                at = V((at.x + push.x * spread, at.y + push.y * spread, z))
-                c, q = math.cos(wobble * spread * 0.5), math.sin(wobble * spread * 0.5)
-                along = V((along.x * c + along.z * q, along.y, along.z * c - along.x * q))
+            gone, way, roll = since[k]
+            if gone > 0:
+                lay(s, turn, move=tumbling(way, roll, gone))
             else:
-                at = at + V((shudder, -shudder, 0))
-            lay((at, size, s[2], s[3], along, s[5]), turn, lights if go <= 0.05 else (), light * (1 - min(max((t - 0.12) / 0.16, 0.0), 1.0)))
-        for p, r in lights:
-            gone = min(max((t - 0.12) / 0.16, 0.0), 1.0)
-            if gone < 1:
-                spark(p, r, (1.0 + 0.5 * math.sin(t * 40)) * (1 - gone))
-        if t < 0.3:
-            eyes(turn, head, 1.0 if t < 0.2 else 0.0)
-        if 0.12 < t < 0.6:                                                    # and what was in it gets out
-            f = (t - 0.12) / 0.48
-            for k in range(7):
-                a = k * 2.4 + f * 3
-                p = V((0.28 * f * math.cos(a), 0.28 * f * math.sin(a), 1.0 + 0.75 * f + 0.1 * (k % 3)))
-                b.blob(glow_hot, p, (0.055 * (1 - f),) * 3)
+                lay(s, turn, lit, level)
+        for (p, r), k in zip(lights, alive):
+            spark(p, r, k)
+        if since[4][0] <= 0:
+            eyes(turn, head, 1.0 if now < 0.36 else 0.0)
 
 
 def roll_pose(t):
@@ -389,6 +410,6 @@ if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "golem_walk", 8, walk_pose)
 P.render_anim(b, "golem_attack", 12, attack_pose)
-P.render_anim(b, "golem_death", 12, death_pose)
+P.render_anim(b, "golem_death", FRAMES, death_pose)
 P.render_anim(b, "boulder_roll", 8, roll_pose)
 print("DONE")

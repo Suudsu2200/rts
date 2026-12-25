@@ -44,8 +44,11 @@ const TYPES := {
 		"motes": [14, 0.55, Color(0.5, 0.95, 0.15), -26.0, 26.0, 2.0, 0.8]},
 	## (He doesn't fall either: he lies down.)
 	"bear": {"time": 1.7, "lands": 0.5, "slide": 0.0, "dust": 7, "sound": "bear_fall", "lie": 2.0},
-	"golem": {"time": 1.45, "lands": 0.62, "slide": 0.0, "dust": 15, "sound": "golem_fall", "shake": 0.5,
-		"motes": [24, 0.2, Color(0.66, 0.4, 1.0), 52.0, 22.0, 2.0, 1.8]},
+	## (His light goes out, then he comes down a stone at a time. patter: s at which one lands, and which way from him, in radii.)
+	"golem": {"time": 1.75, "lands": 1.25, "slide": 0.0, "dust": 0, "sound": "golem_fall", "shake": 0.3,
+		"patter": [[0.71, Vector2(0.4, 1.5)], [0.76, Vector2(0.4, -1.5)], [0.87, Vector2(0.4, 1.5)], [0.97, Vector2(0.0, -1.5)], [1.13, Vector2(0.0, 1.4)], [1.18, Vector2(0.0, -1.4)],
+			[1.29, Vector2(1.3, 0.0)], [1.36, Vector2(-1.2, 0.0)], [1.42, Vector2(0.3, 0.8)], [1.47, Vector2(0.0, -0.8)]],
+		"motes": [14, 0.32, Color(0.66, 0.4, 1.0), 34.0, 22.0, 1.7, 1.5]},
 	"imp": {"time": 0.9, "lands": 0.58, "slide": 0.0, "dust": 2, "sound": "imp_fall",
 		"motes": [10, 0.05, Color(1.0, 0.5, 0.12), 20.0, 12.0, 1.4, 1.0]},
 	"gorewheel": {"time": 1.3, "lands": 0.6, "slide": 0.0, "dust": 11, "sound": "wheel_fall", "shake": 0.4,
@@ -82,6 +85,12 @@ static func fall(u) -> void:
 			p[0] = p[0].rotated(randf() * TAU) * Vector2(1.0, 0.6)
 		dust.t = -f.lands
 		game._effects.append(dust)
+	if f.has("patter"):  # a puff where each piece of him lands
+		for p in f.patter:
+			var where: Vector2 = (u._facing * p[1].x + u._facing.orthogonal() * p[1].y) * u.radius
+			var puff := UnitFeel.plume(feet + where * Vector2(1.0, 0.7), Vector2.RIGHT.rotated(randf() * TAU), 3, 9.0, 0.5)
+			puff.t = -p[0]
+			game._effects.append(puff)
 	if f.has("motes"):
 		var m: Array = f.motes
 		game._effects.append(motes(u.position + back * 0.5, m[0], m[1], m[2], m[3], m[4], m[5], m[6]))
