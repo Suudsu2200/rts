@@ -177,6 +177,7 @@ var _swell := 0.0         # 1 as a soul goes down, fading
 var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
+var _high := false        # what it is attacking is in the air too
 var _swung := false       # this blow's whoosh has been heard
 var _wound_down := true   # an Engine's next shot has caught
 var _trail := []          # where a running wolf's eyes have been, newest first
@@ -226,6 +227,8 @@ func tick(delta: float) -> void:
 		if _heard():
 			u.game.sfx.play("soul_feed", u.position, 1.0 - 0.06 * fed)  # deeper the fuller it is
 	_p = _drawn_back()
+	if _p > 0.0 and is_instance_valid(u.target):
+		_high = not u.target.is_building and u.target.flying
 	if u.type_id == "wolf":
 		_leave_trail()
 	if u.type_id in ["centaur", "baloth"]:  # timed to the hit itself, coming in or standing
@@ -638,7 +641,15 @@ func motion() -> Array:
 			else:
 				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
 		"gryphon":
-			if _p > 0.0:  # up, a hang, and down
+			if _high and _p > 0.0:  # at another flyer: it rears back, and goes in level, talons first
+				var up := smoothstep(0.0, 0.5, _p)
+				var go := smoothstep(0.7, 1.0, _p)
+				off = fwd * (-10.0 * up + 21.0 * go) + Vector2(0.0, -9.0 * up + 9.0 * go * go)
+				lean = (-0.08 * up + 0.11 * go) * side
+			elif _high and u._attack_age < 0.7:  # and beats its way back out
+				off = fwd * 11.0 * exp(-u._attack_age * 5.0) + Vector2(0.0, -5.0 * sin(clampf(u._attack_age / 0.6, 0.0, 1.0) * PI))
+				lean = 0.05 * hit * side
+			elif _p > 0.0:  # up, a hang, and down
 				var up := smoothstep(0.0, 0.5, _p)
 				var go := smoothstep(0.7, 1.0, _p)
 				off = fwd * (-5.0 * up + 19.0 * go) + Vector2(0.0, -11.0 * up + 23.0 * go * go)
@@ -1067,6 +1078,12 @@ func struck(target) -> void:
 			var struck_at: Vector2 = target.pick_point() if not target.is_building else at + dir * 6.0
 			game._effects.append(FeatsFx.talons(struck_at, dir, 1.0 if blows % 2 == 0 else -1.0, 1.0))
 			game._effects.append(FeatsFx.feathers(u.position - Vector2(0.0, u.FLY_LIFT), 2 + randi() % 2, u.FLY_LIFT, u.color))
+			if not target.is_building and target.flying:  # up there it's a brawl: no ground to beat the wind off
+				if target.type_id == "gryphon":
+					game._effects.append(FeatsFx.feathers(struck_at, 3, target.FLY_LIFT, target.color))
+				game._effects.append(spray(struck_at, dir, 8, HOT, 110.0))
+				target.jolt(dir * 11.0 + Vector2(0.0, -2.0))
+				return
 			var wind := FeatsFx.gust(u.position + dir * 6.0 + Vector2(0.0, u.radius * 0.5), 34.0, 12)
 			wind.t = -0.2  # off the beat that lifts it clear
 			game._effects.append(wind)
