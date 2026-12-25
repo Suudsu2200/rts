@@ -264,6 +264,9 @@ def k5(name, first=0):
     return ["imp:%s_00%d" % (name, (first + i) % 5) for i in range(5)]
 
 
+METAL = ["imp:Metal_heavy_00%d" % i for i in range(4)]
+
+
 # --- Orders: short, dry, close. Heard hundreds of times a game, so nothing shrill or long --------
 
 ORDER = {
@@ -498,10 +501,10 @@ COMBAT = {
     "imp_fall": (3, 0.95, [L(["beast:cute_02", "beast:cute_06", "beast:cute_04"], 0, 0.7, 0.95, 2800, decay=0.25), L(flaps(4, 0.08, 2.0), 0.05, 0.45, 1.0, 2800), L(k5("Soft_medium"), 0.62, 0.8, 1.0, 2000), L(flame(0.3, 1200), 0.64, 0.35)]),
     "wheel_roll": (4, 0.4, [L(rumble(64, 52, 0.1), 0, 0.8), L(["item:chain_02", "item:chain_03", "item:chain_02", "item:chain_03"], 0, 0.12, 0.8, 2600, decay=0.08), L(["foot:grass_000", "foot:grass_002", "foot:grass_004", "foot:grass_001"], 0, 0.4, 0.6, 2200)]),
     "wheel_rev": (3, 0.5, [L(rumble(50, 95, 0.12), 0, 0.8), L(flame(0.42, 1700), 0.05, 0.7, 1.0, 2600, 90)]),
-    "wheel_hit": (5, 0.34, [L(k5("Metal_heavy"), 0, 0.5, 0.75, 2300, decay=0.06), L(k5("Soft_heavy"), 0, 0.9, 1.0, 2200), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0.02, 0.3, 0.7, 2800, 200, 0.08)]),
-    "wheel_charge": (3, 0.8, [L(k5("Soft_heavy"), 0, 1.0, 0.75, 1900), L(k5("Metal_heavy", 1), 0, 0.5, 0.6, 2000, decay=0.09), L(rumble(85, 40, 0.16), 0, 1.0), L(flame(0.5, 1500), 0.05, 0.55), L(["rpg:knifeSlice2", "rpg:knifeSlice"], 0.05, 0.3, 0.6, 2500, decay=0.12)]),
-    "wheel_fall": (3, 1.6, [L(k5("Metal_heavy"), 0, 0.5, 0.6, 1900, decay=0.1), L(["beast:cute_08", "beast:cute_02", "beast:cute_06"], 0.05, 0.6, 0.85, 2600)]
-                   + [L(k5("Metal_heavy", q), at, 0.42 * 0.86 ** q, 0.7 + 0.03 * q, 1700, decay=0.05) for q, at in enumerate((0.62, 0.8, 0.93, 1.02, 1.09, 1.14, 1.18))]
+    "wheel_hit": (5, 0.34, [L(METAL, 0, 0.5, 0.75, 2300, decay=0.06), L(k5("Soft_heavy"), 0, 0.9, 1.0, 2200), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0.02, 0.3, 0.7, 2800, 200, 0.08)]),
+    "wheel_charge": (3, 0.8, [L(k5("Soft_heavy"), 0, 1.0, 0.75, 1900), L(METAL[1:], 0, 0.5, 0.6, 2000, decay=0.09), L(rumble(85, 40, 0.16), 0, 1.0), L(flame(0.5, 1500), 0.05, 0.55), L(["rpg:knifeSlice2", "rpg:knifeSlice"], 0.05, 0.3, 0.6, 2500, decay=0.12)]),
+    "wheel_fall": (3, 1.6, [L(METAL, 0, 0.5, 0.6, 1900, decay=0.1), L(["beast:cute_08", "beast:cute_02", "beast:cute_06"], 0.05, 0.6, 0.85, 2600)]
+                   + [L(METAL[q % 4:q % 4 + 1], at, 0.42 * 0.86 ** q, 0.7 + 0.03 * q, 1700, decay=0.05) for q, at in enumerate((0.62, 0.8, 0.93, 1.02, 1.09, 1.14, 1.18))]
                    + [L(k5("Soft_heavy"), 0.62, 0.8, 0.9, 1800), L(rumble(60, 36, 0.14), 0.62, 0.7)]),
     "wildfire_gather": (3, 0.5, [L(indraw(0.44), 0, 0.9, 0.85, 2000, 90), L(flame(0.4, 1300), 0, 0.5, 1.0, 2000, 90)]),
     "mage_gather": (4, 0.6, [L(indraw(0.54), 0, 0.8, 1.0, 2600, 150), L(lambda rng, v: notes([311.1, 392.0, 466.2, 622.3], 0.12, 0.16, "flute")(rng, v), 0.04, 0.3, 1.0, 2600)]),

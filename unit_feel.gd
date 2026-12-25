@@ -22,6 +22,10 @@ extends RefCounted
 ##   Spiderling   the same, with too many legs
 ##   Broodmother  a slow, brimming horror: she rears, swells, and heaves it at you
 ##   Grove Tender  the oldest thing in the wood: nothing hurries him, and things grow where he's stood
+##   Imp          a brat with matches: it can't hang still, and throws itself nearly after what it throws
+##   Gorewheel    a runaway: the burners open, and then it's somebody else's problem
+##   Fae          a spark: here, there, and a star let go in between
+##   Wisp         a light in the trees, always just leaving
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -92,6 +96,16 @@ const TYPES := {
 	"tender": {"foot": 1.7, "lead": 0.6, "run_lead": 0.0,
 		"before": [[0.35, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.14, 4], [0.3, 5], [0.46, 6], [0.62, 7], [0.76, 8]]},
+	"imp": {"foot": 1.1, "lead": 0.4, "run_lead": 0.0,
+		"before": [[0.35, 1], [0.84, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.22, 5], [0.34, 6], [0.46, 7], [0.56, 8]]},
+	"gorewheel": {"foot": 1.2, "lead": 0.5, "run_lead": 0.0,
+		"before": [[0.4, 1], [0.88, 2], [1.0, 3]],
+		"after": [[0.12, 4], [0.24, 5], [0.38, 6], [0.5, 7], [0.62, 8]]},
+	"fae": {"foot": 1.1, "lead": 0.26, "run_lead": 0.0,
+		"before": [[0.5, 1], [1.0, 2]],
+		"after": [[0.09, 3], [0.19, 4], [0.28, 5]]},
+	"wisp": {"foot": 1.1, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (it never strikes)
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -104,8 +118,8 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42]}
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -491,6 +505,37 @@ func motion() -> Array:
 			else:
 				lean = 0.012 * sin(u._cast_clock * 0.9 + u._hover_phase)
 				size.y = 1.0 + 0.012 * sin(u._cast_clock * 1.3 + u._hover_phase)
+		"imp", "fae":
+			var clock: float = u._cast_clock + u._hover_phase * 3.0
+			var flit := Vector2(sin(clock * 1.9) * 2.6 + sin(clock * 5.3) * 0.9, sin(clock * 2.7) * 2.2)  # never in one place
+			off = flit * (0.4 if u._moved else 1.0)
+			if back > 0.0:
+				off += fwd * -4.0 * back + Vector2(0.0, -4.0 * back)
+				lean = -0.1 * back * side
+			elif hit > 0.02:
+				off += fwd * (8.0 if u.type_id == "imp" else 4.0) * hit
+				lean = 0.14 * hit * side
+			elif u._moved:
+				lean = 0.09 * side + 0.05 * sin(clock * 3.1)
+		"wisp":
+			var clock: float = u._cast_clock + u._hover_phase * 3.0
+			off = Vector2(sin(clock * 1.1) * 4.0, sin(clock * 1.7) * 3.0 + sin(clock * 0.6) * 1.5)
+			size *= 1.0 + 0.06 * sin(clock * 3.3)
+		"gorewheel":
+			var rattle := Vector2(sin(u._cast_clock * 71.0), cos(u._cast_clock * 83.0))
+			if u._wheel != null and u._wheel.rolling():  # over them all: every one a bump
+				off = Vector2(0.0, -4.0 * absf(sin(u._cast_clock * 21.0))) + rattle * 0.8
+				lean = 0.05 * side + 0.05 * sin(u._cast_clock * 21.0)
+			elif back > 0.0:  # held back against its own burners
+				off = fwd * -5.0 * back + rattle * 1.2 * _p
+			elif hit > 0.02:
+				off = fwd * 8.0 * hit + rattle * hit
+				size = Vector2(1.0 + 0.05 * hit, 1.0 - 0.06 * hit)
+			elif u._walk >= 0.0:
+				off = Vector2(0.0, -1.1 * absf(sin(u._walk * 2.0 * TAU))) + rattle * (0.7 if u.is_charging() else 0.25)
+				lean = 0.04 * side * clampf(run, 0.0, 1.0)
+			else:  # ticking over
+				off = rattle * 0.3
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -572,7 +617,7 @@ func draw_under() -> void:
 ## Drawn over its body: the air streaming off a charge that's ready to land; the souls a
 ## Souldrinker has drunk, still circling.
 func draw_over(body: Vector2) -> void:
-	if u.is_charging() and u._moved:
+	if u.type_id == "centaur" and u.is_charging() and u._moved:
 		for i in 5:
 			var ph := fposmod(u._cast_clock * 3.2 + i * 0.37, 1.0)
 			var across: Vector2 = u._facing.orthogonal() * (i - 2) * 7.0 + Vector2(0.0, -4.0)
@@ -587,6 +632,10 @@ func draw_over(body: Vector2) -> void:
 			FeatsFx.gather(u, body, _p)
 	elif u.type_id == "wildfire":
 		_draw_embers(body)
+	elif u.type_id == "gorewheel":
+		_draw_burners(body)
+	elif u.type_id in ["fae", "wisp", "imp"]:
+		_draw_sparkle(body)
 	elif u.type_id == "tender":
 		if _p > 0.0:  # the seed ripens
 			var seed_at: Vector2 = body + FeatsFx.on_model(u, Vector3(0.38, 0.25, 0.75).lerp(Vector3(-0.25, 0.3, 1.05), smoothstep(0.0, 0.6, _p)))
@@ -647,6 +696,40 @@ func _draw_embers(body: Vector2) -> void:
 			var ph := fposmod(u._cast_clock * 2.6 + i / 6.0, 1.0)
 			var from := Vector2.from_angle(i * 2.4 + 1.0) * (20.0 * (1.0 - ph))
 			BitsFx.tear(u, fist + from, from * 0.4, 1.7 * ph * _p, Color(BitsFx.HOT, ph * _p))
+
+
+## What comes off a small flyer: embers from an Imp, stars from a Fae, light from a Wisp; hanging in the air
+## behind them when they're on the move.
+func _draw_sparkle(body: Vector2) -> void:
+	var moving := clampf(run * 4.0, 0.0, 1.0)
+	var count := 9 if u.type_id == "wisp" else 6
+	for i in count:
+		var ph := fposmod(u._cast_clock * 0.8 + i / float(count), 1.0)
+		var key := i * 2.4 + floorf(u._cast_clock * 0.8 + i / float(count)) * 1.7
+		var at: Vector2 = body - u._facing * 46.0 * ph * moving + Vector2(sin(key) * 8.0, cos(key * 1.3) * 6.0 + 9.0 * ph)
+		var a := sin(ph * PI) * (0.35 + 0.65 * moving)
+		match u.type_id:
+			"imp":
+				u.draw_circle(at, 1.2 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), a))
+			"fae":
+				BitsFx.star(u, at, 2.6 * (1.0 - 0.5 * ph), seed + ph * 2.0, Color(BitsFx.PINK if i % 2 == 0 else BitsFx.FAE.lightened(0.4), a))
+			"wisp":
+				u.draw_circle(at, 3.4 * (1.0 - ph), Color(0.5, 0.85, 1.0, 0.16 * a))
+				u.draw_circle(at, 1.3 * (1.0 - ph) + 0.3, Color(0.8, 0.95, 1.0, 0.8 * a))
+
+
+## A Gorewheel's pipes: they roar once it has its run-up, and go on till it stops.
+func _draw_burners(body: Vector2) -> void:
+	var rolling: bool = u._wheel != null and u._wheel.rolling()
+	var roar := 1.0 if rolling or (u.is_charging() and u._moved) else maxf(_p, 0.0) * 0.7
+	if roar <= 0.02:
+		return
+	for side in [-0.18, 0.18]:
+		var pipe: Vector2 = body + FeatsFx.on_model(u, Vector3(-0.8, side, -0.17))
+		for i in 5:
+			var ph := fposmod(u._cast_clock * 3.4 + i / 5.0 + side, 1.0)
+			var way: Vector2 = -u._facing * 24.0 * roar + Vector2(sin(i * 2.4) * 3.0, -7.0)
+			BitsFx.tear(u, pipe + way * ph, way * 0.45 * (1.0 - ph), 4.2 * roar * (1.0 - ph), Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.75 * (1.0 - ph)))
 
 
 ## The fire in a Baloth's eyes: a glow over its face, and tongues of it streaming up and away, held
@@ -727,6 +810,12 @@ func stepped(before: float, after: float) -> void:
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
+		"gorewheel":
+			if floori(before * 1.0) != floori(after * 1.0):
+				u.game.sfx.play("wheel_roll", u.position, 1.15 if u.is_charging() else 1.0)
+				u.game._effects.append(plume(_feet() - u._facing * 14.0, -u._facing, 3, 15.0, 0.55))
+				if u.is_charging():
+					u.game._effects.append(BitsFx.burst("flame", _feet() - u._facing * 10.0, -u._facing, 0.8, 4, 20.0, 2.6, 0.5, BitsFx.HOT, BitsFx.COAL, -20.0, 9.0))
 		"tender":
 			if floori(before * 2.0) != floori(after * 2.0):  # a whole patch comes up behind him
 				for i in 3:
@@ -826,6 +915,21 @@ func struck(target) -> void:
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
+		"imp":
+			var fist: Vector2 = u.pick_point() + FeatsFx.on_model(u, Vector3(0.4, 0.1, 0.1))
+			game._effects.append(BitsFx.burst("flame", fist, dir, 0.5, 5, 80.0, 2.0, 0.3, BitsFx.HOT, BitsFx.COAL, -40.0, 2.0))
+		"fae":
+			var palm: Vector2 = u.pick_point() + FeatsFx.on_model(u, Vector3(0.4, 0.08, 0.1))
+			game._effects.append(BitsFx.burst("star", palm, dir, 0.9, 6, 80.0, 2.6, 0.4, Color.WHITE, BitsFx.PINK, 20.0, 2.0))
+		"gorewheel":
+			game._effects.append(spray(at + dir * 8.0, dir, 16 if heavy else 8, HOT, 150.0 if heavy else 100.0))
+			game._effects.append(plume(_feet() + dir * 10.0, dir, 9 if heavy else 4, 40.0 if heavy else 16.0, 0.7))
+			if heavy:
+				game.sfx.play("wheel_charge", u.position)
+				game._effects.append(BitsFx.burst("flame", at + dir * 6.0, dir, 1.1, 12, 150.0, 4.0, 0.5, BitsFx.HOT, BitsFx.COAL, -60.0, 8.0))
+				game._shake_at(u.position, 0.5)
+			if not target.is_building:
+				target.jolt(dir * (18.0 if heavy else 6.0) + Vector2(0.0, -4.0))
 		"tender":
 			var crook: Vector2 = u.position + FeatsFx.on_model(u, Vector3(1.0, 0.12, 0.3))
 			game._effects.append(BitsFx.burst("dot", crook, dir, 0.9, 8, 90.0, 1.2, 0.6, BitsFx.BLOOM.lightened(0.4), BitsFx.BLOOM, 40.0))
@@ -878,6 +982,10 @@ func landed(at: Vector2) -> void:
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	match u.type_id:
+		"imp":
+			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 6, 60.0, 2.5, 0.4, BitsFx.HOT, BitsFx.COAL, -70.0))
+		"fae":
+			u.game._effects.append(BitsFx.burst("star", at, Vector2.ZERO, 0.0, 7, 80.0, 3.2, 0.45, Color.WHITE, BitsFx.FAE, 0.0))
 		"tender":  # it bursts, and comes straight up as flowers
 			u.game._effects.append(BitsFx.ring(at + Vector2(0.0, 8.0), 24.0, BitsFx.BLOOM, 0.5))
 			u.game._effects.append(BitsFx.burst("leaf", at, Vector2.ZERO, 0.0, 10, 90.0, 3.2, 0.7, Color(0.45, 0.85, 0.35), Color(0.2, 0.45, 0.12), 60.0))
@@ -893,6 +1001,29 @@ func landed(at: Vector2) -> void:
 		"wildfire":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 10, 70.0, 3.4, 0.5, BitsFx.HOT, BitsFx.COAL, -90.0))
 			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))
+
+
+## A Gorewheel goes over somebody on its way through.
+func crossed(o) -> void:
+	if not _heard():
+		return
+	u.game.sfx.play("wheel_hit", o.position)
+	if u.game.in_view(o.position):
+		u.game._effects.append(spray(o.position, u._facing, 6, HOT, 110.0))
+		u.game._effects.append(plume(o.position + Vector2(0.0, 8.0), u._facing, 4, 22.0, 0.55))
+
+
+## And into something it can't go over.
+func crashed(dir: Vector2) -> void:
+	if not _heard():
+		return
+	u.game.sfx.play("wheel_charge", u.position)
+	if u.game.in_view(u.position):
+		var nose: Vector2 = u.position + dir * (u.radius + 8.0)
+		u.game._effects.append(spray(nose, -dir, 14, HOT, 130.0))
+		u.game._effects.append(FeatsFx.chips(nose, -dir, 7, Color(0.45, 0.42, 0.4)))
+		u.game._effects.append(FeatsFx.gust(_feet(), 34.0, 12))
+		u.game._shake_at(u.position, 0.4)
 
 
 ## It takes a hit: a Swordsman catches it on the shield.

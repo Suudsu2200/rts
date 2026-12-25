@@ -47,9 +47,9 @@ building rises over its listed time with no one tending it.
 | Skull Totem | `totem` | 1 | 100 | 20 | 300 | 8 supply |
 | Goblin Warren | `warren` | 2 | 150 | 40 | 900 | Gnawers; Rabid Fangs |
 | Bone Spire | `bonespire` | 1 | 125 | 32 | 380 | Defense: 11 damage, range 175. Needs a Warren |
-| Blood Altar | `altar` | 2 | 150 | 45 | 750 | Souldrinkers, Hellpriests; Death Frenzy, Infernal Pact. Needs a Warren |
+| Blood Altar | `altar` | 2 | 150 | 45 | 750 | Souldrinkers, Hellpriests, Imps; Death Frenzy, Infernal Pact. Needs a Warren |
 | Brood Nest | `nest` | 2 | 200 | 50 | 900 | Broodmothers. Needs an Altar |
-| Blasted Works | `works` | 3 | 200 | 60 | 1000 | Infernal Engines. Needs an Altar |
+| Blasted Works | `works` | 3 | 200 | 60 | 1000 | Infernal Engines, Gorewheels, Wildfires. Needs an Altar |
 
 ```
 Hellmaw ── Goblin Drudge
@@ -57,10 +57,10 @@ Skull Totem                  (supply)
 Goblin Warren ── Gnawer ×3
  │               researches Rabid Fangs
  ├── Bone Spire               (defense)
- └── Blood Altar ── Souldrinker, Hellpriest
+ └── Blood Altar ── Souldrinker, Hellpriest, Imp
       │             researches Death Frenzy, Infernal Pact
       ├── Brood Nest ── Broodmother (the dead she has spat on burst into Spiderlings)
-      └── Blasted Works ── Infernal Engine
+      └── Blasted Works ── Infernal Engine, Gorewheel, Wildfire
 ```
 
 ## Units
@@ -71,6 +71,9 @@ Goblin Warren ── Gnawer ×3
 | Gnawer | `gnawer` | 75 for 3 | 1 each | 35 | 6 / 0.8 s melee | Three per training, speed 125 |
 | Souldrinker | `souldrinker` | 125 | 2 | 230 | 15 / 1.0 s melee | Armor 1. Heals 14 whenever any unit dies within 150 px of it |
 | Hellpriest | `hellpriest` | 125 | 2 | 65 | 11 / 1.4 s, range 150 | Blood Offering; the Rite with the Infernal Pact |
+| Imp | `imp` | 75 | 1 | 48 | 8 / 1.0 s, range 115 | Flies, speed 122. +50% damage to flyers: the Horde's cheap answer to them |
+| Gorewheel | `gorewheel` | 200 | 3 | 220 | 20 / 1.6 s, melee | Armor 2, speed 128. After half a second's run its blow does +75%, and it doesn't stop: it rolls on over its target for 0.55 s at 1.45 times its pace, for 16 damage to every ground foe it crosses, then comes round again. It can't be steered while it rolls; walls, cliffs, buildings, stuns and roots stop it. Can't hit flyers (`war_wheel.gd`) |
+| Wildfire | `wildfire` | 125 | 2 | 140 | 12 / 1.3 s, range 130 | Killed (or told to, D), it flares up instead and charges the nearest foe for 2 s, bursting for 45 damage across 60 px if it gets there |
 | Infernal Engine | `engine` | 300 | 4 | 230 | 60 / 5.2 s, range 130 to 460 | Armor 1, speed 46. Can't shoot anything nearer than 130: unanchored and ordered onto a foe that close, it backs off first (a faint ember ring shows the dead zone when selected). Shoots only anchored (E: 1.5 s to dig in, +2 armor, can't move; 1.2 s to pack up). Its fireball flies 1.9 s and comes down where the target stood: 60 to 30 damage across 55 px, +50% to buildings, then hellfire for 4 s (radius 42) that burns foes 9 a second. Can't hit flyers; needs sight of a target up a cliff |
 | Broodmother | `broodmother` | 225 | 4 | 360 | 16 / 2.0 s, range 140 | Armor 1, slow. Its spit festers 4 s: anything dying festering (but a Spiderling) bursts into two Spiderlings |
 | Spiderling | `broodling` | n/a | 0 | 22 | 4 / 0.7 s melee | Lives 12 s |
@@ -119,4 +122,5 @@ Bone Spire at each base, and a Blasted Works once it has three Warrens and Altar
   in the thick of a fight, where the Bloodlust catches five or more of their comrades.
 - **The Rite:** with the Pact, three Hellpriests out of the fight become a Baloth.
 
-The Wildfire (`wildfire`) is shelved: its type, code and art are kept but nothing trains it.
+It sends up an Imp for every enemy flyer, and one besides for every five fighters; builds a Gorewheel for
+every five and a Wildfire for every seven.

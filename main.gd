@@ -1406,7 +1406,7 @@ func _ai_tick_abyssal(p: Player) -> void:
 	# The mix: Souldrinkers at the core, Gnawers swarming round them (two for every Souldrinker
 	# and a few more), a Hellpriest for every five fighters, a Broodmother for every seven and an
 	# Infernal Engine for every six. Queued units count.
-	var mix := {"gnawer": 0, "souldrinker": 0, "hellpriest": 0, "broodmother": 0, "engine": 0}
+	var mix := {"gnawer": 0, "souldrinker": 0, "hellpriest": 0, "broodmother": 0, "engine": 0, "imp": 0, "gorewheel": 0, "wildfire": 0}
 	for u in army:
 		if mix.has(u.type_id):
 			mix[u.type_id] += 1
@@ -1414,7 +1414,8 @@ func _ai_tick_abyssal(p: Player) -> void:
 		for q in b.queue:
 			if mix.has(q):
 				mix[q] += 3 if q == "gnawer" else 1
-	var total: int = mix.souldrinker + mix.hellpriest + mix.broodmother + mix.engine
+	var total: int = mix.souldrinker + mix.hellpriest + mix.broodmother + mix.engine + mix.gorewheel + mix.wildfire
+	var flyers := units.filter(func(u): return u.player_id != p.id and u.flying and not u.scout).size()
 	for b in mine_b:
 		if saving or not b.can_train() or b.queue.size() >= 2:
 			continue
@@ -1427,15 +1428,21 @@ func _ai_tick_abyssal(p: Player) -> void:
 				pick = "souldrinker"
 				if mix.hellpriest * 5 < total - 3:
 					pick = "hellpriest"
+				elif mix.imp < flyers + floori(total / 5.0):  # one for every flyer out there, and a few besides
+					pick = "imp"
 			"nest":
 				if mix.broodmother * 7 < total - 4 and p.minerals >= 275 and b.queue.is_empty():
 					pick = "broodmother"
 			"works":
 				if mix.engine * 6 < total - 2 and p.minerals >= 300 and b.queue.is_empty():
 					pick = "engine"
+				elif mix.gorewheel * 5 < total and p.minerals >= 250 and b.queue.is_empty():
+					pick = "gorewheel"
+				elif mix.wildfire * 7 < total - 3 and p.minerals >= 200 and b.queue.is_empty():
+					pick = "wildfire"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 3 if pick == "gnawer" else 1
-			if pick != "gnawer":
+			if pick != "gnawer" and pick != "imp":
 				total += 1
 
 	_ai_army(p, army, mine_b, AI_ABYSS_WAVE_EXTRA, [], true)
@@ -2066,7 +2073,7 @@ func on_unit_fired(u, _target) -> void:
 		_effects.append({"kind": "fire", "pos": from, "target": _target, "to": u._shot_to,
 				"flight": flight, "trail": [], "color": Color.WHITE, "t": 0.0, "dur": flight + FIRE_TRAIL_FADE})
 	elif t.get("shot_style", "") == "orb":
-		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
+		var from: Vector2 = (u.pick_point() if u.flying else u.position) + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
 		var flight: float = t.get("shot_time", 0.3)
 		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
 				"flight": flight, "bend": randf_range(-1.0, 1.0), "trail": [],
@@ -3101,6 +3108,10 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("rends all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
+	if t.has("air_bonus"):
+		extra.append("+%d%% vs flyers" % roundi(t.air_bonus * 100.0))
+	if t.has("overrun"):
+		extra.append("a charge rolls on over its target: %d to every foe it crosses" % t.overrun)
 	if t.has("charge_bonus"):
 		extra.append("+%d%% on the first blow of a charge" % roundi(t.charge_bonus * 100.0))
 	if t.has("impale"):

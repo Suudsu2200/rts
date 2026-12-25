@@ -152,6 +152,10 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 	match e.look:
 		"flame", "skull":
 			var lick := 1.0 + 0.2 * sin(e.t * 61.0)
+			if e.get("small", false):  # an Imp's
+				tear(c, at, -going * 12.0 * lick, 4.2, Color(FLAME, 0.95))
+				tear(c, at, -going * 7.0 * lick, 2.4, HOT)
+				return
 			tear(c, at, -going * 17.0 * lick, 6.2, Color(COAL, 0.6))
 			tear(c, at, -going * 13.0 * lick, 4.9, Color(FLAME, 0.95))
 			if e.look == "flame":

@@ -5,6 +5,7 @@ extends Node2D
 const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
+const WarWheel = preload("res://war_wheel.gd")
 
 enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
 
@@ -117,6 +118,7 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _wheel = null        # a Gorewheel that has hit somebody at speed, and what happens next (war_wheel.gd)
 var _beast = null        # a Salamander's breath and wake (fire_beast.gd)
 var _feel = null         # how it looks and sounds in motion (unit_feel.gd), for the types that have one
 var _wound := false      # wound up for a heavy blow (types with a windup): it's coming
@@ -220,6 +222,9 @@ func attack_damage(t) -> float:
 		return damage * (1.0 + building_bonus)
 	if unarmored_bonus > 0.0 and not t.is_building and t.armor <= 0.0:
 		return damage * (1.0 + unarmored_bonus)
+	var air: float = _tdef.get("air_bonus", 0.0)
+	if air > 0.0 and not t.is_building and t.flying:
+		return damage * (1.0 + air)
 	var armored: float = UnitTypes.get_type(type_id).get("armored_bonus", 0.0)
 	if armored > 0.0 and not t.is_building and t.armor >= 1.0:
 		return damage * (1.0 + armored)
@@ -334,6 +339,7 @@ func set_type(id: String) -> void:
 	_tdef = t
 	_feel = UnitFeel.make(self)
 	_beast = FireBeast.make(self)
+	_wheel = WarWheel.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -790,6 +796,10 @@ func _physics_process(delta: float) -> void:
 		_rush_tick(delta)
 		queue_redraw()
 		return  # charging: nothing else matters
+	if _wheel != null and _wheel.tick(delta):
+		_advance_walk(delta)
+		queue_redraw()
+		return  # rolling on over somebody: it can't stop
 	if _stunned > 0.0:
 		_stunned = maxf(_stunned - delta, 0.0)
 		queue_redraw()
@@ -1186,6 +1196,8 @@ func _engage(delta: float) -> void:
 		if is_charging():
 			dealt += damage * charge_bonus
 			_charge = 0.0  # spent: it has to pull back and run in again
+			if _wheel != null and not target.is_building:
+				_wheel.roll_on(target)
 		target.take_damage(dealt, player_id)
 		if slow > 0.0 and not target.is_building:
 			target.apply_slow(slow, slow_time)
