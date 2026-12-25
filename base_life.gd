@@ -20,14 +20,14 @@ const TYPES := {
 		"work": ["hq_work", 24, 1.5, false], "ready": ["hq_ready", 24, 1.7, "gate_opens"]},
 	"grove": {"frame": Vector2(300, 450), "anchor": Vector2(150.0, 315.1),
 		"work": ["grove_work", 40, 3.0, true], "ready": ["grove_ready", 20, 1.3, "grove_blooms"]},
-	# Faedrel: a wolf looking out of the den; the moon dripping into its well; lights chasing round the
-	# fairy ring; an old tree dozing.
+	# Faedrel: a wolf looking out of the den; the moon dripping into its well; the great bud
+	# stirring in its fairy ring; an old tree dozing.
 	"hollow": {"frame": Vector2(184, 285), "anchor": Vector2(92.0, 170.9),
 		"work": ["hollow_work", 36, 3.6, false], "ready": ["hollow_ready", 20, 1.2, "den_calls"]},
 	"moonwell": {"frame": Vector2(184, 311), "anchor": Vector2(92.0, 196.9),
 		"work": ["moonwell_work", 32, 2.7, true], "ready": ["moonwell_ready", 20, 1.2, "well_leaps"]},
-	"enchanted": {"frame": Vector2(184, 285), "anchor": Vector2(92.0, 170.5),
-		"work": ["enchanted_work", 32, 2.7, true], "ready": ["enchanted_ready", 20, 1.2, "gate_flares"]},
+	"enchanted": {"frame": Vector2(208, 312), "anchor": Vector2(104.0, 196.5),
+		"work": ["enchanted_work", 36, 3.4, false], "ready": ["enchanted_ready", 20, 1.2, "gate_flares"]},
 	"ancient": {"frame": Vector2(300, 475), "anchor": Vector2(150.0, 330.1),
 		"work": ["ancient_work", 40, 4.4, false], "ready": ["ancient_ready", 20, 1.5, "oak_wakes"]},
 	# Abyssal: rats in and out of the burrows; the great egg's double heartbeat; the bowl boiling up

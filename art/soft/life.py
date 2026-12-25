@@ -11,7 +11,7 @@
   altar_*      the blood heaves and drifts up to the sigil; a column of it stands on the altar
   hollow_*     a wolf looks out of the den and fireflies go round the hill; a howl, and leaves blow out
   moonwell_*   the moon's light falls on the water and the rings go out; the pool leaps up in a column
-  enchanted_*  lights chase round the fairy ring and the veil stirs; the gate flares and petals fly
+  enchanted_*  the great bud stirs, lights chase round the fairy ring, blossom falls; it bursts into flower
   ancient_*    its eyes open and close as it dozes, light in its leaves; it wakes, and shakes its crown
   works_*      the ram is hauled up and dropped on the block; the furnace roars
 
@@ -362,7 +362,7 @@ def ease(a, b, x):
 
 
 LEAF = ((0.12, 0.3, 0.06), (0.22, 0.46, 0.1), (0.4, 0.58, 0.16), (0.72, 0.68, 0.3))
-PETAL = ((0.98, 0.95, 1.0), (0.85, 0.72, 1.0), (0.98, 0.82, 0.92))
+BLOSSOM = ((0.98, 0.86, 0.91), (0.93, 0.58, 0.72), (0.99, 0.94, 0.95))
 
 
 def hollow(B, C, out):
@@ -451,40 +451,58 @@ def moonwell(B, C, out):
 
 def enchanted(B, C, out):
     F = forest()
-    s = Set(B, C, F["build_enchanted"], F["Mats"], 10.0, 1.2, (92, 170, 184, 285))
+    s = Set(B, C, F["build_enchanted"], F["Mats"], 10.0, 1.2, (104, 196, 208, 312))
     print("enchanted anchor", s.anchor)
-    bloom = halo(s.glow())
-    cy, fy = 0.25, -0.95
-    lights = [s.at(math.cos(k / 16 * math.tau) * 0.95, cy + math.sin(k / 16 * math.tau) * 0.8, 0.14) for k in range(16)]
-    gx, base = s.at(0, fy, 0.0)
-    tall = 1.86 * COS * 40
-    inside = np.clip(1.15 - ((s.X - gx) / 31) ** 2 - (np.maximum(base - s.Y, 0) / tall) ** 2.6, 0, 1) * 3 * np.clip(base + 1 - s.Y, 0, 1)
-    inside = np.clip(inside, 0, 1) * (1 - np.clip(s.changed(veil=0.0)[..., 3] * -1 + 1, 0, 1))       # only where the veil itself can be seen
-    n, frames = 32, []
+    cy = -0.1
+    heart = s.at(0, cy, 1.0)
+    ground = s.at(0, cy, 0.1)
+    lamps = halo(s.glow())
+    lights = [s.at(1.36 * math.cos(k / 20 * math.tau), cy + 1.28 * math.sin(k / 20 * math.tau), 0.16) for k in range(20)]
+    q = np.random.default_rng(23)
+    falling = [(q.uniform(), q.uniform(-92, 92), q.uniform(0, math.tau), q.uniform(0.8, 1.2), j % 3) for j in range(13)]
+
+    def petals(t):
+        """Blossom always coming down off the birches."""
+        layer = np.zeros((s.h, s.w, 4), np.float32)
+        for ph, x, sway, size, kind in falling:
+            p = (t + ph) % 1.0
+            px, py = s.anchor[0] + x + 9 * math.sin(sway + p * 6.3), s.at(0, 0, 0)[1] - 105 + 150 * p + 18 * math.sin(sway)
+            thin, turn = 0.3 + 0.7 * abs(math.sin(sway + p * 12)), sway + 1.3 * math.sin(p * 6.3)
+            c, d = math.cos(turn), math.sin(turn)
+            u, w = (s.X - px) * c + (s.Y - py) * d, (-(s.X - px) * d + (s.Y - py) * c) / thin
+            a = np.clip((1 - (u / (3.4 * size)) ** 2 - (w / (2.1 * size)) ** 2) * 2.5, 0, 1) * min(p * 8, 1) * min((1 - p) * 6, 1)
+            layer = over(np.concatenate([np.broadcast_to(np.array(BLOSSOM[kind], np.float32), (s.h, s.w, 3)), a[..., None]], -1), layer)
+        return layer
+
+    n, frames, memo = 36, [], {}
     for k in range(n):
         t = k / n
-        rays = bloom * (0.32 + 0.3 * math.sin(math.tau * t) ** 2)
-        for i, (x, y) in enumerate(lights):                                  # three lights chasing round the ring, tails behind them
-            d = min(((i / 16 - t - j / 3) % 1.0) for j in range(3))
-            glow = math.exp(-((1 / 3 - d) if d > 0.2 else d) * 16)
-            rays = rays + tone((s.spot(x, y, 2.6) + 0.35 * s.spot(x, y, 7.5)) * glow, (TEAL, VIOLET, MOON)[i % 3])
-        silk = 0.5 + 0.5 * np.sin((s.X - gx) / 5.5 + 2.2 * np.sin(math.tau * t + s.Y / 13.0)) * np.sin(s.Y / 9.0 + math.tau * t)
-        rays = rays + tone(inside * silk ** 2 * 0.62, (0.62, 0.72, 1.0)) + tone(s.spot(gx, base - 18, 34, 0.9) * 0.13, VIOLET)
-        rays = rays + flies(s, t, 10, 9, s.at(0, 0.5, 1.4), 56, 30, (TEAL, VIOLET, GOLD))
-        frames.append(light(np.maximum(rays, 0)))
+        # The bud stirring: two slow breaths, the second deeper, never quite opening.
+        o = round(0.13 * math.sin(math.pi * min(t / 0.42, 1)) ** 2 + 0.26 * math.sin(math.pi * min(max((t - 0.42) / 0.58, 0), 1)) ** 2, 2)
+        if o not in memo:
+            memo[o] = s.changed(open_=o)
+        rays = lamps * (0.3 + 0.25 * math.sin(math.tau * t) ** 2) + tone(s.spot(*heart, 24, 0.9) * (0.1 + 1.5 * o), (1.0, 0.78, 0.5))
+        for i, (x, y) in enumerate(lights):                                  # two lights chasing round the ring
+            d = min(((i / 20 - t - j / 2) % 1.0) for j in range(2))
+            glow = math.exp(-((0.5 - d) if d > 0.35 else d) * 15)
+            rays = rays + tone((s.spot(x, y, 2.4) + 0.32 * s.spot(x, y, 7)) * glow, ((1.0, 0.82, 0.5), (1.0, 0.66, 0.8))[i % 2])
+        rays = rays + flies(s, t, 9, 9, (ground[0], ground[1] - 26), 66, 34, (GOLD, (1.0, 0.7, 0.82), GOLD))
+        frames.append(over(petals(t), over(light(np.maximum(rays, 0)), memo[o])))
     save(frames, "enchanted_work", out)
     frames = []
     for k in range(20):
         t = k / 19
-        flare = (t / 0.2) ** 2 * 0.6 if t < 0.2 else math.exp(-((t - 0.24) / 0.3) ** 2)
-        rays = bloom * (0.4 + flare) + tone(inside * flare * 1.1, (0.86, 0.9, 1.0)) + tone(s.spot(gx, base - 16, 40, 0.9) * 0.5 * flare, (0.8, 0.72, 1.0))
-        down = np.maximum(s.Y - base, 0)                                     # light laid down the path in front of it
-        rays = rays + tone(np.exp(-((s.X - gx) / (26 + 0.45 * down)) ** 4) * (s.Y > base - 1) * np.exp(-down / 34) * 0.55 * flare, (0.8, 0.8, 1.0))
-        since = max((t - 0.2) / 0.8, 0)
-        for i, (x, y) in enumerate(lights):
-            rays = rays + tone(s.spot(x, y - 26 * since, 2.6) * (1 - since) * min(t * 9, 1), (TEAL, VIOLET, MOON)[i % 3])
-        layer = leaves(s, (gx, base - 22), since, 34, 17, (0.0, math.tau), (20, 88), (0, 42), 44, 2.1, PETAL) if since > 0 else np.zeros((s.h, s.w, 4), np.float32)
-        frames.append(over(layer, light(rays)))
+        # It shuts tight, bursts open past wide, settles, and folds itself up again.
+        o = round(1.12 * ease(0.1, 0.26, t) - 0.14 * ease(0.26, 0.36, t) - 0.98 * ease(0.6, 1.0, t), 2)
+        layer = s.changed(open_=max(o, 0.0))
+        flare = math.exp(-((t - 0.25) / 0.13) ** 2) + 0.45 * max(o, 0)
+        rays = lamps * (0.4 + 0.6 * flare) + tone(s.spot(heart[0], heart[1], 26 + 12 * flare, 0.9) * 0.6 * flare, (1.0, 0.8, 0.45)) + tone(s.spot(*heart, 62, 0.8) * 0.26 * flare, (1.0, 0.62, 0.74))
+        since = max((t - 0.18) / 0.82, 0)
+        if since > 0:
+            rays = rays + tone(ring(s, ground, 14 + 76 * (1 - (1 - since) ** 2), 1.8) * (1 - since) ** 1.5 * 0.6, (1.0, 0.72, 0.8))
+            rays = rays + specks(s, heart, since, 22, 31, (0, math.tau), (14, 60), (20, 70), 70, 1.7, (1.0, 0.84, 0.5))
+            layer = over(leaves(s, heart, since, 40, 17, (0.0, math.tau), (28, 98), (6, 58), 62, 2.2, BLOSSOM), layer)
+        frames.append(over(light(rays), layer))
     save(frames, "enchanted_ready", out)
 
 

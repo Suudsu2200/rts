@@ -475,7 +475,7 @@ const BUILDINGS := {
 		"race": "faedrel", "bloom": 128.0,
 		"hp": 810, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
 		"trains": ["wolf", "fae"], "researches": ["bloodmoon", "moonwings"], "key": "H"},
-	"enchanted": {"name": "Enchanted Grove", "desc": "A ring of silver trees round a fairy ring. Trains Dryads and Centaurs; researches Briarthorn. Needs a Wildwood Hollow.",
+	"enchanted": {"name": "Enchanted Grove", "desc": "Pink birches strung with pennants round a flower taller than a man. Trains Dryads and Centaurs; researches Briarthorn. Needs a Wildwood Hollow.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
 		"hp": 810, "armor": 1, "size": 2, "cost": 175, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": ["dryad", "centaur"], "researches": ["briarthorn"], "key": "N"},

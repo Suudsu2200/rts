@@ -90,7 +90,7 @@ const SOUNDS := {
 	"grove_blooms": [2, -14.0, 1500.0, 1.03],    # light climbs a Heartgrove as something comes out
 	"den_calls": [3, -14.0, 1400.0, 1.04],       # something bounds out of a Wildwood Hollow
 	"well_leaps": [3, -14.0, 1400.0, 1.04],      # a Moonwell's water stands up
-	"gate_flares": [3, -14.0, 1400.0, 1.03],     # the gate of an Enchanted Grove opens
+	"gate_flares": [3, -14.0, 1400.0, 1.03],     # the great flower of an Enchanted Grove opens
 	"oak_wakes": [2, -13.0, 1600.0, 1.03],       # an Elder Ancient opens its eyes
 	"maw_birth": [2, -11.0, 1700.0, 1.05],       # a Hellmaw's lake erupts and something climbs out
 	"man_fall": [4, -11.0, 1500.0, 1.05],  # units going down (falls.gd): a Worker
