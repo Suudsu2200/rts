@@ -13,6 +13,7 @@ extends RefCounted
 ##   Gryphon      a bird of prey: up, a hang in the air, and down with both feet
 ##   Infernal Engine  a siege gun: it strains, bucks the whole frame, and is wound back a notch at a time
 ##   Salamander   a furnace: it fills, slowly, until you can see the fire through it; then it lets go
+##   Dryad        the wood itself, throwing: a javelin with a whole step behind it, and flowers where she walked
 ##   Cleric       a saint: healing lifts her off her heels, and the light she gives takes its time getting there
 ##   Worker       a craftsman: every swing has his whole back in it, and the rock knows about it
 ## (What the air and ground do round those six is drawn by feats_fx.gd.)
@@ -63,6 +64,9 @@ const TYPES := {
 	"salamander": {"foot": 1.1, "lead": 0.62, "run_lead": 0.0,
 		"before": [[0.28, 1], [0.6, 2], [1.0, 3]],
 		"after": [[0.12, 4], [0.34, 5], [0.56, 6], [0.8, 7], [0.9, 8], [1.02, 9]]},
+	"dryad": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
+		"before": [[0.4, 1], [0.86, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.24, 5], [0.4, 6], [0.56, 7], [0.7, 8]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -76,7 +80,7 @@ const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
 const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker"]  # what feats_fx.gd draws for
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -381,6 +385,18 @@ func motion() -> Array:
 				size = Vector2(1.0 + 0.01 * sink, 1.0 - 0.025 * sink)
 			elif not u.flying:
 				size.y = 1.0 + 0.022 * sin(u._cast_clock * 1.6 + u._hover_phase)  # breathing, slow and deep
+		"dryad":
+			if back > 0.0:  # drawn back like a bough
+				off = fwd * -3.5 * back
+				lean = -0.06 * back * side
+			elif hit > 0.02:
+				off = fwd * 7.0 * hit
+				lean = 0.07 * hit * side
+			elif u._walk >= 0.0:  # she glides
+				off = Vector2(0.0, -1.0 * (0.5 - 0.5 * cos(u._walk * 2.0 * TAU)))
+				lean = 0.02 * sin(u._walk * TAU)
+			else:  # a birch in a light wind
+				lean = 0.014 * sin(u._cast_clock * 1.3 + u._hover_phase)
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -574,6 +590,9 @@ func stepped(before: float, after: float) -> void:
 			if floori(before) != floori(after):
 				u.game.sfx.play("gallop", u.position, 1.16)  # a lighter horse than a Centaur
 				u.game._effects.append(plume(_feet() - u._facing * 12.0, -u._facing, 3, 15.0, 0.5))
+		"dryad":
+			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
+				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
 		"engine":
 			if floori(before * 2.0) != floori(after * 2.0):
 				u.game.sfx.play("engine_roll", u.position)
@@ -657,6 +676,10 @@ func struck(target) -> void:
 			game._effects.append(spray(at, dir, 5, HOT if armoured else STEEL, 80.0))
 			if not target.is_building:
 				target.jolt(dir * 3.0)
+		"dryad":
+			game._effects.append(FeatsFx.loose_leaves(u.position - Vector2(0.0, u.radius), 3, u.radius, u.color))
+			if u.variant != "":  # and rose petals, with Briarthorn
+				game._effects.append(FeatsFx.loose_leaves(u.position - Vector2(0.0, u.radius) + dir * 8.0, 3, u.radius, Color(0.8, 0.08, 0.14)))
 		"mage":
 			game._effects.append(FeatsFx.shatter(u.position + Vector2(0.0, -4.0) + FeatsFx.on_model(u, Vector3(1.25, 0.12, 0.62)), dir))
 		"horseman":

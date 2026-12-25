@@ -7,6 +7,7 @@ extends RefCounted
 ##   Infernal Engine  fire, smoke and dust thrown out as it lets go; embers off its furnace
 ##   Cleric           the light she gives, winding its way over and coming up round whoever it's for
 ##   Worker           what comes off the rock
+##   Dryad            leaves shaken loose, and the flowers she leaves behind her
 ## Seen only: nothing here touches the game.
 
 const UnitTypes = preload("res://unit_types.gd")
@@ -163,6 +164,21 @@ static func feathers(at: Vector2, count: int, drop: float, team: Color) -> Dicti
 	return {"kind": "shed", "pos": at, "parts": parts, "color": Color.WHITE, "t": 0.0, "dur": 1.6}
 
 
+## Leaves (or petals) shaken off somebody (drawn by falls.gd).
+static func loose_leaves(at: Vector2, count: int, drop: float, color: Color) -> Dictionary:
+	var parts := []
+	for i in count:
+		parts.append([Vector2(randf_range(-9.0, 9.0), randf_range(-5.0, 5.0)), randf_range(10.0, 18.0) + drop, randf() * TAU, randf_range(0.7, 1.15),
+				color.lightened(randf_range(0.0, 0.3)).darkened(randf_range(0.0, 0.25))])
+	return {"kind": "shed", "pos": at, "parts": parts, "color": Color.WHITE, "t": 0.0, "dur": 1.5}
+
+
+## A flower opening in a footprint, and closing again. ("low": drawn on the ground, under everyone.)
+static func blossom(at: Vector2, rose: bool) -> Dictionary:
+	return {"kind": "feat", "what": "blossom", "low": true, "pos": at, "turn": randf() * TAU, "size": randf_range(0.8, 1.2),
+			"color": Color(0.9, 0.2, 0.28) if rose else [Color(0.96, 0.97, 0.9), Color(1.0, 0.86, 0.5), Color(0.75, 0.9, 1.0)][randi() % 3], "t": 0.0, "dur": 3.2}
+
+
 ## An Engine lets go: a tongue of fire after the shot, smoke rolling back off it.
 static func belch(at: Vector2, dir: Vector2) -> Dictionary:
 	var fire := []
@@ -192,6 +208,19 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 			_draw_sabre(c, e, k)
 		"talons":
 			_draw_talons(c, e, t)
+		"blossom":
+			var open := smoothstep(0.0, 0.09, k) * (1.0 - smoothstep(0.7, 1.0, k))
+			var r: float = 3.3 * e.size * open
+			if r > 0.3:
+				for i in 3:  # its own leaves first
+					var a: float = e.turn + 0.5 + i * TAU / 3.0
+					c.draw_line(e.pos, e.pos + Vector2(cos(a), sin(a) * FLAT) * r * 1.6, Color(0.3, 0.6, 0.2, 0.8 * open), 1.4)
+				for i in 5:
+					var a: float = e.turn + i * TAU / 5.0
+					var out_ := Vector2(cos(a), sin(a) * 0.7)
+					var side := out_.orthogonal() * 0.42
+					c.draw_colored_polygon(PackedVector2Array([e.pos, e.pos + (out_ * 0.6 + side) * r, e.pos + out_ * r * 1.15, e.pos + (out_ * 0.6 - side) * r]), Color(e.color, 0.95 * open))
+				c.draw_circle(e.pos, 0.9 * e.size * open, Color(1.0, 0.75, 0.2, open))
 		"chips":
 			for p in e.parts:
 				var f := minf(t / 0.34, 1.0)

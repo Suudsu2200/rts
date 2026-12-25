@@ -147,7 +147,7 @@ const TYPES := {
 		"sprite": "dryad", "sprite_scale": 1.1, "muzzle": Vector3(0.5, 0.1, 0.5),
 		"death": "dryad_death", "death_frames": 10,
 		"walk": "dryad_walk", "walk_frames": 8, "walk_stride": 1.467,
-		"attack": "dryad_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
+		"attack": "dryad_attack", "attack_frames": 9, "attack_time": 0.7, "attack_hit": 0.45,
 		"cast": "dryad_cast", "cast_frames": 8, "cast_time": 0.8, "cast_hit": 0.6,
 		"shot_style": "thorn", "shot_time": 0.16, "attack_sound": "thorn_throw", "impact_sound": "thorn_hit",
 		"ability": "entangle",

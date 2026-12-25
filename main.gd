@@ -345,9 +345,13 @@ func _seed_supply(pid: int, planned := true) -> int:
 	return total
 
 
-## Salamanders' fire, on the ground where it can't hide anyone standing in it.
+## Salamanders' fire, on the ground where it can't hide anyone standing in it (and a Dryad's flowers).
 func _draw_ground_fire() -> void:
 	for e in _effects:
+		if e.kind == "feat" and e.has("low"):
+			if in_view(e.pos):
+				FeatsFx.draw(bloom_layer, e)
+			continue
 		if e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			FireBeast.draw_patch(bloom_layer, e)
 	for u in units:
@@ -4466,7 +4470,8 @@ func _draw_overlay_now() -> void:
 			"quake", "leaves", "footfall", "timber":
 				TreefolkFx.draw(overlay, e)
 			"feat":
-				FeatsFx.draw(overlay, e)
+				if not e.has("low"):
+					FeatsFx.draw(overlay, e)
 			"slash", "spray", "plume", "fallen", "unbound":
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":

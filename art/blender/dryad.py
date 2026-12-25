@@ -1,22 +1,25 @@
-"""Dryad: a tall, willowy woman of living wood. Smooth bark skin with glowing teal veins, a long
-mane of team-coloured leaves falling down her back, a skirt of overlapping moss-green leaves and
-hanging vines, and a long thorn spear of pale living wood with a glowing tip.
+"""Dryad: a birch that got up and walked. Tall and slight, pale as moonlight, dark flecks in her bark and a
+thread of teal light under it; a crown of bare branches with leaves at the tips; a mane and a long trailing
+gown of leaves in the team colour over an underskirt of fresh green. She carries a spear she grew herself,
+and grows another when she's thrown it.
 
-Renders the standing sprite plus three animations:
-  dryad_walk    8 frames: a light, gliding walk, the leaf skirt swaying, the spear held upright.
-  dryad_attack  6 frames: she draws the spear back over her shoulder and hurls it (it leaves her
-                hand at t = HIT); a new spear grows back into her hand from a twist of vine.
-  dryad_cast    8 frames: Entangle. She sweeps both arms up, then drives them down, glowing
-                roots bursting up round her feet as the spell is released (t = 0.6).
+Renders the standing sprite plus four animations:
+  dryad_walk    8 frames: she hardly seems to step; the gown follows her
+  dryad_attack  9 frames: drawn back over her shoulder (1, 2), a step into it (3), and hurled with all of her
+                behind it (4: it leaves her hand); then a twist of vine in her palm becomes the next (6 to 8)
+  dryad_cast    8 frames: Entangle. She sweeps both arms up, then drives them down, roots bursting up round
+                her feet as the spell is released (t = 0.6).
+  dryad_death   10 frames
 
-With --upgraded (the Hollow's Briarthorn) red briar roses bloom in her hair, the spear is wound
-with thorny red briar and tipped with a rose; the sheets are named dryad_up*.
+With --upgraded (the Hollow's Briarthorn) red briar roses bloom in her crown and mane, and her spear is
+wound with red briar; the sheets are named dryad_up*.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/dryad.py [-- --upgraded]
 """
 import math
 import os
+import random
 import sys
 
 from mathutils import Vector
@@ -30,86 +33,121 @@ UPGRADED = "--upgraded" in sys.argv
 NAME = "dryad_up" if UPGRADED else "dryad"
 C.reset_scene()
 m = F.Mats()
-spear_wood = C.material("spear_wood", (0.5, 0.42, 0.28), rough=0.6)
+birch = C.material("birch", (0.62, 0.58, 0.5), rough=0.7)
+birch_shade = C.material("birch_shade", (0.34, 0.3, 0.25), rough=0.8)
+fleck = C.material("birch_fleck", (0.05, 0.04, 0.035), rough=0.9)
+twig = C.material("birch_twig", (0.24, 0.17, 0.12), rough=0.85)
+fresh = [C.material("fresh_leaf_%d" % k, c, rough=0.7) for k, c in enumerate(((0.06, 0.2, 0.03), (0.13, 0.34, 0.05), (0.3, 0.52, 0.1)))]
+team = [C.material("team_leaf_%d" % k, (v, v, v), rough=0.7, team=True) for k, v in enumerate((0.16, 0.36, 0.78))]
+spear_wood = C.material("spear_wood", (0.6, 0.5, 0.33), rough=0.6)
 b = C.Builder("dryad")
 HIP_Z, KNEE_Z = 0.9, 0.5
 body = b.pivot("body", (0.0, 0.0, 0.0))
-HIT = 0.45
 
 
 def thigh(y):
-    b.rod(m.skin_wood, (0.0, y, HIP_Z), (0.0, y, KNEE_Z), 0.065, verts=12)
+    b.cone(birch, (0.0, y, HIP_Z), (0.0, y, KNEE_Z), 0.07, verts=12, radius2=0.05, smooth=True)
 
 
 def shin(y):
-    b.blob(m.skin_wood, (0.0, y, KNEE_Z), (0.06,) * 3)
-    b.rod(m.skin_wood, (0.0, y, KNEE_Z), (0.0, y, 0.08), 0.05, verts=12)
-    b.blob(m.bark, (0.05, y, 0.04), (0.11, 0.05, 0.04))  # root-like feet
-    b.cone(m.bark, (0.1, y, 0.03), (0.2, y + 0.02, 0.0), 0.02, verts=5)
+    b.blob(birch, (0.0, y, KNEE_Z), (0.052,) * 3)
+    b.cone(birch, (0.0, y, KNEE_Z), (0.0, y, 0.08), 0.05, verts=12, radius2=0.036, smooth=True)
+    b.blob(birch_shade, (0.03, y, 0.05), (0.075, 0.045, 0.045))
+    for k in (-1, 0, 1):                                                       # toes like roots
+        P.strand(b, birch_shade, [Vector((0.06, y + 0.015 * k, 0.045)), Vector((0.13, y + 0.035 * k, 0.03)), Vector((0.21, y + 0.055 * k, 0.005))], [0.02, 0.014])
 
 
-hips, knees = P.leg_rig(b, body, 0.09, HIP_Z, KNEE_Z, thigh, shin)
+hips, knees = P.leg_rig(b, body, 0.075, HIP_Z, KNEE_Z, thigh, shin)
 
 with b.under(body):
-    # Slender torso of smooth bark with glowing veins.
-    b.blob(m.skin_wood, (0.0, 0.0, 1.05), (0.13, 0.17, 0.15))
-    b.blob(m.skin_wood, (0.01, 0.0, 1.27), (0.14, 0.2, 0.16))
-    b.blob(m.skin_wood, (0.0, 0.0, 1.42), (0.11, 0.22, 0.07))   # shoulders
+    b.cone(birch, (0.0, 0.0, 0.86), (0.0, 0.0, 1.06), 0.12, verts=16, radius2=0.08, smooth=True)
+    b.cone(birch, (0.0, 0.0, 1.06), (0.015, 0.0, 1.3), 0.08, verts=16, radius2=0.13, smooth=True)
+    b.blob(birch, (0.0, 0.0, 1.32), (0.1, 0.155, 0.085))
+    b.cone(birch, (0.0, 0.0, 1.36), (0.01, 0.0, 1.52), 0.045, verts=10, radius2=0.035, smooth=True)
+    b.blob(birch, (0.03, 0.0, 1.61), (0.082, 0.072, 0.1))
+    b.cone(birch, (0.05, 0.0, 1.57), (0.075, 0.0, 1.52), 0.05, verts=10, radius2=0.022, smooth=True)
     for s in (-1, 1):
-        b.rod(m.glow, (0.12, 0.06 * s, 0.98), (0.14, 0.1 * s, 1.3), 0.008, verts=5)
-    b.blob(m.leaf, (0.1, 0.0, 1.27), (0.06, 0.18, 0.08))         # leaf bodice
-    # Leaf skirt: overlapping leaves round the hips, vines trailing.
-    for k in range(12):
-        a = k / 12 * math.tau
-        p = Vector((math.cos(a) * 0.16, math.sin(a) * 0.16, 0.8))
-        b.blob(m.leaf if k % 3 else m.moss_light, p, (0.09, 0.07, 0.2), rot=(math.sin(a) * 0.4, -math.cos(a) * 0.4, a))
-    for k in range(4):
-        a = k / 4 * math.tau + 0.4
-        b.rod(m.leaf, (math.cos(a) * 0.15, math.sin(a) * 0.15, 0.85), (math.cos(a) * 0.19, math.sin(a) * 0.19, 0.45), 0.012, verts=5)
-    # Neck, face, the long leaf mane (team) and a few roses with Briarthorn.
-    b.rod(m.skin_wood, (0.0, 0.0, 1.44), (0.01, 0.0, 1.55), 0.045, verts=10)
-    b.blob(m.skin_wood, (0.03, 0.0, 1.64), (0.1, 0.085, 0.11))
+        b.blob(m.glow, (0.1, 0.032 * s, 1.62), (0.018, 0.018, 0.012))
+        b.blob(birch, (0.0, 0.155 * s, 1.34), (0.056, 0.052, 0.05))
+        b.rod(m.glow, (0.1, 0.03 * s, 1.08), (0.125, 0.07 * s, 1.28), 0.009, verts=5)
+    for x, y, z in ((0.075, -0.06, 0.98), (0.05, 0.075, 1.1), (0.11, 0.05, 1.33), (0.03, -0.13, 1.33)):
+        b.blob(fleck, (x, y, z), (0.025, 0.035, 0.01))
+    # A bodice of leaves, lapping upward.
+    for k in range(9):
+        a = (k - 4) * 0.42
+        F.blade(b, team[1 + k % 2], (0.09 * math.cos(a), 0.105 * math.sin(a), 1.12), (0.25 * math.cos(a), 0.3 * math.sin(a), 1.0), 0.2, 0.05, (math.cos(a), math.sin(a), 0.0))
+    # The crown: bare branches, forking, a leaf or two still on each.
     for s in (-1, 1):
-        b.blob(m.glow, (0.115, 0.035 * s, 1.66), (0.015, 0.014, 0.01))
-    b.blob(m.team, (-0.02, 0.0, 1.71), (0.11, 0.11, 0.07))     # crown of leaves
-    for k in range(9):  # the mane falling down her back and over her shoulders
-        y = (k - 4) * 0.045
-        top = Vector((-0.04, y, 1.72))
-        low = Vector((-0.16 - 0.01 * abs(k - 4), y * 1.15, 0.95 + 0.05 * abs(k - 4)))
-        F.root(b, m.team, F.curve(top, low, (-0.1, 0, 0.0), n=3), 0.055, 0.03)
-    for k in range(6):  # leaf points sticking up from the crown
-        a = k / 6 * math.tau
-        p = Vector((-0.02 + math.cos(a) * 0.08, math.sin(a) * 0.09, 1.73))
-        b.cone(m.team, p, p + Vector((math.cos(a) * 0.06 - 0.05, math.sin(a) * 0.06, 0.1)), 0.03, verts=5)
-    if UPGRADED:
-        for p in ((0.02, 0.1, 1.76), (-0.06, -0.09, 1.74), (-0.12, 0.05, 1.6), (-0.18, -0.12, 1.3)):
-            b.blob(m.rose, p, (0.04, 0.04, 0.035))
-            b.blob(m.rose, Vector(p) + Vector((0, 0, 0.02)), (0.025, 0.025, 0.025))
+        main = [Vector((-0.01, 0.05 * s, 1.68)), Vector((-0.04, 0.12 * s, 1.8)), Vector((-0.02, 0.2 * s, 1.9)), Vector((-0.06, 0.24 * s, 2.03))]
+        P.strand(b, twig, main, [0.026, 0.021, 0.016])
+        for at, end in ((main[1], (0.07, 0.15 * s, 1.93)), (main[2], (0.05, 0.3 * s, 1.98)), (main[1], (-0.15, 0.17 * s, 1.92))):
+            P.strand(b, twig, [at, at.lerp(Vector(end), 0.5) + Vector((0, 0, 0.012)), Vector(end)], [0.016, 0.012])
+            F.blade(b, team[2], end, Vector(end) - Vector((0, 0, 1.75)), 0.13, 0.042, (0.3, 0, 1))
+        F.blade(b, team[1], main[3], (-0.3, 0.2 * s, 0.8), 0.14, 0.045, (0.3, 0, 1))
+    if UPGRADED:                                                              # briar roses
+        for q, r in (((0.05, 0.09, 1.72), 0.05), ((0.04, -0.1, 1.71), 0.045), ((-0.03, 0.2, 1.9), 0.04), ((-0.13, -0.09, 1.62), 0.05), ((-0.02, -0.21, 1.9), 0.035)):
+            for k in range(5):
+                a = k * math.tau / 5
+                F.blade(b, m.rose, q, (math.cos(a), math.sin(a), 0.5), r * 1.5, r * 0.62, (0, 0, 1))
+            b.blob(m.amber, Vector(q) + Vector((0, 0, 0.012)), (r * 0.25,) * 3)
 
-L_SHOULDER, R_SHOULDER = Vector((0.0, 0.2, 1.42)), Vector((0.0, -0.2, 1.42))
+
+def foliage(phase=0.0, wind=0.0, sway=0.0, lift=0.0):
+    """Her mane and gown: wind (0..1) trails them behind her, sway swings them to her left, lift floats them
+    up (the spell), phase runs a ripple down them."""
+    w = phase * math.tau
+    rng = random.Random(3)
+    with b.rebuild("mane"), b.under(body):
+        b.blob(team[0], (-0.02, 0.0, 1.635), (0.088, 0.092, 0.095))
+        for row in range(6):                                                 # a mane of leaves, to the small of her back
+            f = row / 5
+            n = 7 if row < 4 else 5
+            for k in range(n):
+                y = (k - (n - 1) / 2) / ((n - 1) / 2)
+                rip = 0.035 * math.sin(w - f * 4 + y) * (0.3 + wind) * f
+                at = Vector((0.0 - 0.115 * math.sqrt(max(1 - 0.75 * y * y, 0)) - (0.05 + 0.3 * wind + 0.12 * lift) * f, y * (0.1 + 0.055 * f) + sway * f + rip, 1.7 - (0.62 - 0.22 * wind - 0.25 * lift) * f))
+                way = Vector((-0.45 - 0.9 * wind, y * 0.35 + rip * 3, -1.0 + 0.75 * wind + 0.6 * lift))
+                F.blade(b, team[min(2, rng.randrange(1, 4))] if row else team[2], at, way, 0.24 + 0.03 * (row % 2), 0.066, (-1, y * 0.5, 0.7))
+        for s in (-1, 1):                                                    # and over her shoulders
+            for k in range(3):
+                F.blade(b, team[1 + k % 2], (0.05 + 0.02 * k, 0.092 * s, 1.63 - 0.1 * k), (0.15, 0.2 * s, -1), 0.2, 0.05, (0.5, s, 0.4))
+    with b.rebuild("gown"), b.under(body):
+        for layer, (z0, long, spread_, n, mats) in enumerate(((0.93, 0.42, 0.62, 15, fresh), (0.98, 0.3, 0.42, 13, team))):
+            for ring in range(3 if layer == 0 else 2):
+                for k in range(n):
+                    a = (k + 0.5 * (ring % 2)) / n * math.tau
+                    c, s = math.cos(a), math.sin(a)
+                    back = max(-c, 0.0)                                      # longer behind: a train
+                    f = ring * (0.26 + 0.1 * back)
+                    r = 0.115 + (0.17 + 0.15 * back) * f + 0.03 * layer
+                    rip = 0.05 * math.sin(w + a * 2 - ring) * (0.3 + wind + lift) * f
+                    at = Vector((c * (r + rip) - 0.25 * wind * f, s * (r + rip) + sway * f, z0 - f * (0.72 - 0.35 * lift)))
+                    way = Vector((c * (0.32 + 0.5 * back + 0.6 * lift) - 0.6 * wind * (0.4 + f), s * (0.32 + 0.6 * lift) + sway, -1.0 + 0.55 * lift + 0.15 * back))
+                    F.blade(b, mats[(k + ring) % 3], at, way, long * (1.0 + 0.35 * back) * (1.0 if k % 2 else 0.88), 0.085, (c, s, 0.5))
+
+
+L_SHOULDER, R_SHOULDER = Vector((0.0, 0.17, 1.34)), Vector((0.0, -0.17, 1.34))
 ARM = 0.27
 
 
 def spear(grip, direction, grow=1.0):
-    """The thorn spear held at `grip`, pointing along `direction` (shaft 1.3 long). grow < 1 is
-    a new spear still growing out of her hand."""
+    """The thorn spear held at `grip`, pointing along `direction` (shaft 1.4 long). grow < 1 is
+    a new spear still growing out of her hand, the vine it's made of not yet drawn straight."""
     d = Vector(direction).normalized()
-    length = 1.3 * grow
-    tail, head = grip - d * 0.45 * grow, grip + d * (length - 0.45 * grow)
-    b.rod(spear_wood, tail, head, 0.018, verts=8)
-    b.cone(m.glow, head, head + d * 0.16 * grow, 0.035 * grow, verts=6)
-    for k in range(4):  # thorns along the shaft
-        p = tail.lerp(head, 0.2 + 0.2 * k)
-        side = d.cross(Vector((0, 0, 1))).normalized() * (1 if k % 2 else -1)
-        b.cone(spear_wood, p, p + side * 0.05 + d * 0.03, 0.01, verts=4)
-    if UPGRADED:
-        for k in range(6):  # red briar wound round it, roses near the head
-            a = k * 1.2
-            side = d.cross(Vector((0, 0, 1))).normalized()
-            up = d.cross(side).normalized()
-            p = tail.lerp(head, 0.15 + 0.13 * k) + (side * math.cos(a) + up * math.sin(a)) * 0.025
-            b.blob(m.rose if k % 2 else m.leaf, p, (0.02, 0.02, 0.02))
-        b.blob(m.rose, head - d * 0.05, (0.045, 0.045, 0.045))
+    side = d.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 0.1 else Vector((0, 1, 0))
+    up = d.cross(side).normalized()
+    length = 1.4 * grow
+    tail, head = grip - d * 0.5 * grow, grip + d * (length - 0.5 * grow)
+    curl = 0.09 * (1.0 - grow)
+    n = 8
+    pts = [tail.lerp(head, k / n) + (side * math.sin(k * 1.9) + up * math.cos(k * 1.9)) * curl for k in range(n + 1)]
+    P.strand(b, spear_wood, pts, [0.019] * (n + 1), tip=False)
+    P.strand(b, m.leaf if not UPGRADED else m.rose, [tail.lerp(head, k / 14) + (side * math.cos(k * 1.3) + up * math.sin(k * 1.3)) * 0.026 for k in range(15)], [0.009] * 15, tip=False)
+    b.cone(m.glow if not UPGRADED else m.blood, head, head + d * 0.24 * grow, 0.045 * grow, verts=6)     # a long thorn, and barbs behind it
+    for s in (-1, 1):
+        b.cone(m.glow_dim if not UPGRADED else m.rose, head + d * 0.03, head - d * 0.09 * grow + side * s * 0.075 * grow, 0.022 * grow, verts=5)
+        F.blade(b, team[2], head - d * 0.08, -d * 0.7 + side * s, 0.13 * grow, 0.036, up)
 
 
 def arms(l_hand, r_hand, spear_dir=None, grow=1.0, glow_hands=0.0):
@@ -117,48 +155,69 @@ def arms(l_hand, r_hand, spear_dir=None, grow=1.0, glow_hands=0.0):
         for s, sh, hand, pole in ((P.L, L_SHOULDER, l_hand, (0.0, 1.0, -0.5)), (P.R, R_SHOULDER, r_hand, (-0.4, -1.0, -0.3))):
             hand = Vector(hand)
             elbow = P.ik(sh, hand, ARM, ARM, pole)
-            b.rod(m.skin_wood, sh, elbow, 0.04, verts=10)
-            b.blob(m.skin_wood, elbow, (0.04,) * 3)
-            b.rod(m.skin_wood, elbow, hand, 0.035, verts=10)
-            b.blob(m.skin_wood, hand, (0.04,) * 3)
-            b.rod(m.glow, sh.lerp(elbow, 0.3), elbow.lerp(hand, 0.7), 0.007, verts=5)
+            b.cone(birch, sh, elbow, 0.043, verts=10, radius2=0.033, smooth=True)
+            b.blob(birch, elbow, (0.034,) * 3)
+            b.cone(birch, elbow, hand, 0.034, verts=10, radius2=0.024, smooth=True)
+            b.blob(birch, hand, (0.032,) * 3)
+            b.blob(fleck, sh.lerp(elbow, 0.55), (0.036, 0.036, 0.012))
+            b.rod(m.glow, elbow.lerp(hand, 0.15) + Vector((0.012, 0, 0.026)), elbow.lerp(hand, 0.8) + Vector((0.008, 0, 0.02)), 0.008, verts=5)
+            d = (hand - elbow).normalized()
+            for k in range(2):                                               # leaves at her wrists
+                F.blade(b, team[1 + k], elbow.lerp(hand, 0.62), -d * 0.6 + Vector((0, (k - 0.5) * 1.6, -0.5)), 0.14, 0.042, (0, 0, 1))
             if glow_hands > 0.0:
                 b.blob(m.glow, hand, (0.07 * glow_hands,) * 3)
         if spear_dir is not None and grow > 0.0:
             spear(Vector(r_hand), spear_dir, grow)
 
 
-REST_L = Vector((0.12, 0.27, 1.0))
-REST_R = Vector((0.18, -0.24, 1.05))
-UPRIGHT = Vector((0.15, 0.0, 1.0))
+REST_L = Vector((0.16, 0.27, 1.02))
+REST_R = Vector((0.22, -0.25, 1.05))
+UPRIGHT = Vector((0.16, 0.0, 1.0))
 
 
 def stand_pose():
     P.stand(body, hips, knees)
+    hips[P.L].rotation_euler = (0, -0.1, 0)
+    hips[P.R].rotation_euler = (0, 0.08, 0)
+    knees[P.R].rotation_euler = (0, 0.12, 0)
+    foliage(0.1, 0.04)
     arms(REST_L, REST_R, UPRIGHT)
 
 
 def walk_pose(t):
     P.walk_legs(body, hips, knees, HIP_Z, t)
-    sw = math.sin(t * math.tau)
-    arms(REST_L + Vector((0.12 * sw, 0, 0.02)), REST_R + Vector((-0.04 * sw, 0, 0)), UPRIGHT)
+    a = t * math.tau
+    sw = math.sin(a)
+    body.rotation_euler = (0.02 * math.cos(a), 0.09, 0.09 * sw)
+    foliage(t, 0.4, -0.03 * sw)
+    arms(REST_L + Vector((0.14 * sw, 0.03, 0.03)), REST_R + Vector((-0.04 * sw, 0, 0.012 * math.cos(2 * a))), UPRIGHT + Vector((0.12, 0, 0)))
+
+
+THROW = [   # spear hand, how far the spear points up, off hand, lean, turn, step, wind, grown
+    (REST_R, None, REST_L, 0.0, 0.0, 0.0, 0.04, 1.0),
+    (Vector((-0.04, -0.3, 1.42)), 0.35, Vector((0.32, 0.18, 1.3)), -0.08, -0.35, 0.1, 0.05, 1.0),
+    (Vector((-0.3, -0.27, 1.5)), 0.24, Vector((0.44, 0.1, 1.42)), -0.2, -0.65, 0.2, 0.0, 1.0),      # all the way back
+    (Vector((0.02, -0.3, 1.62)), 0.1, Vector((0.36, 0.2, 1.3)), 0.05, -0.1, 0.75, 0.2, 1.0),
+    (Vector((0.5, -0.06, 1.36)), None, Vector((0.05, 0.36, 1.1)), 0.36, 0.55, 1.0, 0.75, 0.0),       # gone
+    (Vector((0.4, 0.08, 1.05)), None, Vector((-0.1, 0.34, 1.12)), 0.32, 0.65, 0.9, 0.55, 0.0),
+    (Vector((0.38, -0.12, 1.02)), 0.6, Vector((0.04, 0.32, 1.05)), 0.16, 0.3, 0.55, 0.2, 0.25),      # the next one stirring
+    (Vector((0.32, -0.2, 1.05)), 1.4, Vector((0.1, 0.3, 1.03)), 0.07, 0.12, 0.25, 0.06, 0.6),
+    (Vector((0.25, -0.24, 1.05)), 3.5, REST_L, 0.02, 0.03, 0.08, 0.04, 0.9)]
 
 
 def attack_pose(t):
-    """Draw back over the shoulder, hurl (the spear leaves at HIT), a new one grows back."""
+    k = int(round(t * len(THROW)))
+    hand, up, off, lean, turn, step, wind, grow = THROW[k]
     P.stand(body, hips, knees)
-    hand, aim_up, lean, grow = P.keyframes([
-        (0.0, Vector((0.3, -0.18, 1.2)), 0.1, 0.0, 0.0),
-        (0.3, Vector((-0.25, -0.26, 1.6)), 0.25, -0.15, 1.0),   # drawn back
-        (HIT, Vector((0.48, -0.1, 1.45)), 0.0, 0.2, 1.0),       # hurled
-        (HIT + 0.01, Vector((0.5, -0.1, 1.42)), 0.0, 0.2, 0.0),
-        (0.8, Vector((0.3, -0.2, 1.2)), 0.1, 0.05, 0.4),        # a new one growing
-        (1.0, REST_R, 0.0, 0.0, 1.0),
-    ], t)
-    body.rotation_euler = (0, lean, 0.25 * math.sin(min(t / HIT, 1.0) * math.pi))
-    l_hand = Vector((0.4, 0.2, 1.35)) if t < HIT + 0.1 else REST_L  # the off hand points the aim
-    direction = Vector((1.0, 0.0, aim_up)) if t < 0.8 else UPRIGHT
-    arms(l_hand, hand, direction, grow)
+    hips[P.L].rotation_euler = (0, -0.1 - 0.5 * step, 0)
+    knees[P.L].rotation_euler = (0, 0.42 * step, 0)
+    hips[P.R].rotation_euler = (0, 0.08 + 0.42 * step, 0)
+    body.location = (0, 0, -0.05 * step)
+    body.rotation_euler = (0, lean, turn)
+    foliage(0.1 + 0.12 * k, wind, -0.10 * turn)
+    way = UPRIGHT if up is None else Vector((1.0, 0.0, up))
+    way = Vector((way.x * math.cos(-turn), way.x * math.sin(-turn), way.z))      # it points where it's going, however she's turned
+    arms(off, hand, way, grow)
 
 
 def cast_pose(t):
@@ -179,6 +238,7 @@ def cast_pose(t):
     body.rotation_euler = (0, 0.25 * d - 0.1 * u, 0)
     knees[P.L].rotation_euler = (0, 0.3 * d, 0)
     knees[P.R].rotation_euler = (0, 0.3 * d, 0)
+    foliage(t * 1.5, 0.1 * d, 0.0, 0.9 * u + 0.35 * d)
     arms(l, r, None, 0.0, glow_hands=glow)
     with b.rebuild("roots"):
         if roots > 0.0:
@@ -186,7 +246,7 @@ def cast_pose(t):
                 a = k / 7 * math.tau + 0.3
                 base = Vector((math.cos(a) * 0.35, math.sin(a) * 0.35, -0.05))
                 tip = base + Vector((math.cos(a) * 0.15, math.sin(a) * 0.15, 0.45 * roots))
-                F.root(b, m.bark, F.curve(base, tip, (math.cos(a + 1) * 0.08, math.sin(a + 1) * 0.08, 0), n=3), 0.05, 0.01)
+                P.strand(b, twig, F.curve(base, tip, (math.cos(a + 1) * 0.12, math.sin(a + 1) * 0.12, 0), n=4), [0.055, 0.045, 0.033, 0.02])
                 b.blob(m.glow, tip, (0.025,) * 3)
 
 
@@ -198,9 +258,12 @@ def death_pose(t, facing=0):
     P.kneel(hips, knees, body, KNEE_Z, down)
     body.rotation_euler = (0, -0.14 * down * (1 - tip / 1.6), 0.25 * tip)
     arms(REST_L.lerp(Vector((0.1, 0.5, 1.6)), fling), REST_R.lerp(Vector((0.05, -0.55, 1.45)), fling))
+    foliage(t * 1.4, 0.25 * math.sin(math.pi * min(t / 0.62, 1.0)), 0.1 * math.sin(t * 8) * (1 - t))
+    with b.rebuild("roots"):
+        pass
     with b.rebuild("loose"), b.under(b.ground):              # the spear stands a moment without her
-        spear(*P.let_go(t, facing, REST_R, UPRIGHT, 0.45, 1.01, down=0.5, stands=1.5, out=0.55, along=0.0))
-    P.topple(b, facing, tip, back=False, lift=0.17, slide=0.5)
+        spear(*P.let_go(t, facing, REST_R, UPRIGHT, 0.5, 1.14, down=0.5, stands=1.5, out=0.55, along=0.0))
+    P.topple(b, facing, tip, back=False, lift=0.17, slide=0.62)
 
 
 death_pose.per_facing = True
@@ -212,7 +275,7 @@ P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
-P.render_anim(b, NAME + "_attack", 6, attack_pose)
+P.render_anim(b, NAME + "_attack", 9, attack_pose)
 P.render_anim(b, NAME + "_cast", 8, cast_pose)
 P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

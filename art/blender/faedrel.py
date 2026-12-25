@@ -80,6 +80,24 @@ def leaves(b, tones, center, radii, seed, count=26, size=0.12, heart=0.8, open_=
         b.blob(tone, p + d * long * 0.3, (long * 0.62, long * 0.38, long * 0.17), rot=(0.0, math.asin(max(-1.0, min(1.0, -d.z))), math.atan2(d.y, d.x)))
 
 
+def blade(b, mat, at, way, long, wide, face=(0, 0, 1), curl=0.12):
+    """One real leaf: narrow at the stem, broad in the middle, drawn out to a point, creased along its rib and
+    curling over. face is roughly which way its upper side looks."""
+    at, way = Vector(at), Vector(way).normalized()
+    face = Vector(face)
+    side = way.cross(face)
+    side = side.normalized() if side.length > 0.05 else Vector((0, 1, 0))
+    up = side.cross(way).normalized()
+    shape = ((0.0, 0.06), (0.2, 0.62), (0.42, 1.0), (0.62, 0.72), (0.82, 0.3), (1.0, 0.0))
+    rib = [at + way * long * f + up * long * curl * math.sin(f * 2.6) - up * long * curl * 0.9 * f * f for f, _ in shape]
+    verts = list(rib)
+    for s in (-1, 1):
+        verts += [r + side * s * wide * w - up * wide * 0.32 * w for r, (_, w) in zip(rib, shape)]
+    n = len(shape)
+    faces = [[i, i + 1, n + i + 1, n + i] for i in range(n - 1)] + [[i, 2 * n + i, 2 * n + i + 1, i + 1] for i in range(n - 1)]
+    sheet(b, mat, verts, faces)
+
+
 def root(b, mat, pts, r0, r1, verts=8):
     """A tapering root or branch through a list of points, radius r0 at the start to r1."""
     n = len(pts) - 1
