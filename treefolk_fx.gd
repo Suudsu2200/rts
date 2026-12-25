@@ -68,8 +68,11 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 			for p in e.parts:
 				var f: float = clampf(k / p[3], 0.0, 1.0)
 				var pos: Vector2 = e.pos + p[0] + Vector2(sin(t * 5.0 + p[2]) * 5.0, -p[1] * (1.0 - f * f))
-				var turn := Vector2.from_angle(sin(t * 6.0 + p[2]) * 1.2)
-				c.draw_line(pos - turn * 2.0, pos + turn * 2.0, Color(p[4], 0.9 * (1.0 - maxf(k - 0.7, 0.0) / 0.3)), 2.0)
+				var turn := Vector2.from_angle(sin(t * 6.0 + p[2]) * 1.2 + p[2])
+				var side := turn.orthogonal() * (0.9 + 0.7 * absf(sin(t * 7.0 + p[2])))  # a leaf, turning over as it comes
+				var hue: Color = p[4]
+				hue.a = 0.95 * (1.0 - maxf(k - 0.7, 0.0) / 0.3)
+				c.draw_colored_polygon(PackedVector2Array([pos - turn * 2.6, pos - turn * 0.9 + side, pos + turn * 0.6 + side * 0.8, pos + turn * 3.6, pos + turn * 0.6 - side * 0.8, pos - turn * 0.9 - side]), hue)
 		"footfall":
 			for s in [-1.0, 1.0]:
 				c.draw_circle(e.pos + Vector2(s * (4.0 + 9.0 * sqrt(k)), -2.0 * k), 3.0 + 3.0 * k, Color(0.5, 0.42, 0.3, 0.22 * (1.0 - k)))
@@ -83,9 +86,14 @@ static func _draw_quake(c: CanvasItem, e: Dictionary, t: float) -> void:
 		var hole: Vector2 = at + e.slam
 		c.draw_set_transform(hole, 0.0, Vector2(1.0, SQUASH * 0.8))
 		c.draw_circle(Vector2.ZERO, 15.0, Color(0.05, 0.035, 0.02, 0.4 * (1.0 - clampf((t - 0.7) / 0.8, 0.0, 1.0))))
-		var ring := clampf(t / 0.32, 0.0, 1.0)
+		var ring := clampf(t / 0.4, 0.0, 1.0)
 		if ring < 1.0:
-			c.draw_arc(Vector2.ZERO, 12.0 + 44.0 * sqrt(ring), 0.0, TAU, 36, Color(0.72, 0.62, 0.45, 0.6 * (1.0 - ring)), 6.0 * (1.0 - ring) + 1.0)
+			c.draw_arc(Vector2.ZERO, 12.0 + 44.0 * sqrt(ring), 0.0, TAU, 40, Color(0.72, 0.62, 0.45, 0.4 * (1.0 - ring)), 2.2 * (1.0 - ring) + 0.4)
+			for i in 20:  # dust, rolling out ahead of it
+				var way := Vector2.from_angle(i * TAU / 20.0 + 0.2 * sin(i * 3.7))
+				var puff := (4.0 + 6.0 * ring) * (0.8 + 0.35 * sin(i * 2.3))
+				for soft in 3:
+					c.draw_circle(way * (13.0 + (40.0 + 9.0 * sin(i * 1.9)) * sqrt(ring)), puff * (1.0 - 0.25 * soft), Color(0.6, 0.51, 0.38, 0.17 * (1.0 - ring)))
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var scar := 1.0 - clampf((t - 0.5) / 1.0, 0.0, 1.0)
 	for root in e.roots:

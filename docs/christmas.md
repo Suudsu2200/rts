@@ -40,6 +40,16 @@ The numbers are guesses to start from. The computer players build one Bear for e
 ![The end of a match](pictures/match-end.jpg)
 ![Gryphon](pictures/gryphon.jpg)
 
+## Later the same day
+
+| Change | Commit |
+|---|---|
+| **Bug: the game wouldn't have loaded.** One line in the Fae's sparkle (`unit_feel.gd`, from the overnight branch) used a built-in function's name for a variable. Fixed here, on `overnight` and on `try-me` | `203c561` |
+| **Treefolk** in real, pointed leaves; leaf-shaped leaves and softer dust when it slams. **Infernal Engine**: a proper fireball, blast and burning ground, drawn under whoever stands in it | the commit after |
+
+Every unit has now been run through the game's own scripts outside Godot (`tools/stage`), with no script errors. That
+covers walking, attacking and dying, not abilities, terrain, the interface or a whole match.
+
 ## Undoing things
 
 - **All of it:** stay on `overnight`, or go back to it.
