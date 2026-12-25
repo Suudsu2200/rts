@@ -90,6 +90,16 @@ const SOUNDS := {
 	"brood_spit": [4, -11.0, 1400.0, 1.07],      # a Broodmother spits
 	"brood_hit": [4, -13.0, 1300.0, 1.08],       # the ichor splats
 	"hellbolt": [5, -11.0, 1500.0, 1.06],        # a Hellpriest hurls hellfire
+	"seed_ripen": [3, -19.0, 1200.0, 1.05],      # a Grove Tender's seed fills with light
+	"seed_throw": [4, -13.0, 1400.0, 1.06],      # and goes: a big branch let go
+	"seed_burst": [4, -14.0, 1300.0, 1.08],      # and bursts into leaf
+	"imp_throw": [5, -15.0, 1300.0, 1.09],       # an Imp hurls its handful
+	"imp_fall": [3, -13.0, 1300.0, 1.07],
+	"wheel_roll": [4, -19.0, 1000.0, 1.06],      # a Gorewheel turns over
+	"wheel_rev": [3, -14.0, 1400.0, 1.05],       # its burners open up
+	"wheel_hit": [5, -11.0, 1500.0, 1.07],       # it grinds at somebody
+	"wheel_charge": [3, -6.0, 2200.0, 1.04],     # or goes straight over them
+	"wheel_fall": [3, -8.0, 1900.0, 1.04],       # and rolls down like a dropped coin
 	"wildfire_gather": [3, -18.0, 1200.0, 1.06], # the fire runs down into its fist
 	"wildfire_throw": [5, -13.0, 1500.0, 1.07],  # a Wildfire hurls flame
 	"wildfire_hit": [5, -15.0, 1300.0, 1.08],    # the flame splashes

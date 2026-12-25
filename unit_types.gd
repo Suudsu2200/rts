@@ -215,12 +215,12 @@ const TYPES := {
 		"race": "faedrel", "bloom_aura": 110.0,
 		"hp": 130, "armor": 0, "damage": 14, "cooldown": 1.5, "range": 160, "speed": 78, "sight": 280,
 		"radius": 10, "shape": "round", "barrel": [1.5, 0.3, 1],
-		"sprite": "tender", "sprite_scale": 1.15, "muzzle": Vector3(0.55, -0.1, 1.45),
+		"sprite": "tender", "sprite_scale": 1.25, "frame_px": 256, "portrait_scale": 0.85, "muzzle": Vector3(1.0, 0.12, 1.2),
 		"death": "tender_death", "death_frames": 11,
 		"walk": "tender_walk", "walk_frames": 8, "walk_stride": 1.337,
-		"attack": "tender_attack", "attack_frames": 6, "attack_time": 0.8, "attack_hit": 0.5,
-		"shot_style": "orb", "shot_time": 0.26, "shot_color": Color(0.45, 1.0, 0.7),
-		"attack_sound": "fae_bolt", "impact_sound": "fae_hit",
+		"attack": "tender_attack", "attack_frames": 9, "attack_time": 0.8, "attack_hit": 0.5,
+		"shot_style": "orb", "shot_look": "seed", "shot_time": 0.26, "shot_color": Color(0.45, 1.0, 0.7),
+		"attack_sound": "seed_throw", "impact_sound": "seed_burst",
 		"cost": 150, "time": 30.0, "supply": 2, "key": "T"},
 	## A great eagle-lion. Flies from birth, big and tough, rakes ground and air alike; Battle
 	## Screech stuns every foe in a cone in front of it.

@@ -21,6 +21,7 @@ extends RefCounted
 ##   Gnawer       a rat with nothing left to lose: scuttle, spring, bite, and again before you've noticed
 ##   Spiderling   the same, with too many legs
 ##   Broodmother  a slow, brimming horror: she rears, swells, and heaves it at you
+##   Grove Tender  the oldest thing in the wood: nothing hurries him, and things grow where he's stood
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -88,6 +89,9 @@ const TYPES := {
 	"broodmother": {"foot": 1.2, "lead": 0.75, "run_lead": 0.0,
 		"before": [[0.25, 1], [0.5, 2], [0.8, 3], [1.0, 4]],
 		"after": [[0.12, 5], [0.26, 6], [0.4, 7], [0.54, 8], [0.7, 9]]},
+	"tender": {"foot": 1.7, "lead": 0.6, "run_lead": 0.0,
+		"before": [[0.35, 1], [0.86, 2], [1.0, 3]],
+		"after": [[0.14, 4], [0.3, 5], [0.46, 6], [0.62, 7], [0.76, 8]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -100,8 +104,8 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5]}
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -472,6 +476,21 @@ func motion() -> Array:
 				size = Vector2(1.0 + 0.05 * slow * cos(u._attack_age * 22.0), 1.0 - 0.06 * slow * cos(u._attack_age * 22.0))
 			else:  # brimming: she never stops shifting
 				size = Vector2(1.0 + 0.012 * sin(u._cast_clock * 2.1 + u._hover_phase), 1.0 - 0.012 * sin(u._cast_clock * 2.1 + u._hover_phase))
+		"tender":
+			if back > 0.0:  # like a branch being drawn down
+				off = fwd * -3.0 * back
+				lean = -0.05 * back * side
+				size = Vector2(1.0 - 0.015 * back, 1.0 + 0.03 * back)
+			elif hit > 0.02:
+				off = fwd * 5.0 * hit
+				lean = 0.06 * hit * side
+				size = Vector2(1.0 + 0.03 * hit, 1.0 - 0.04 * hit)
+			elif u._walk >= 0.0:  # he goes from one foot to the other, and thinks about it
+				lean = 0.04 * sin(u._walk * TAU)
+				off = Vector2(0.0, -1.1 * absf(sin(u._walk * TAU)))
+			else:
+				lean = 0.012 * sin(u._cast_clock * 0.9 + u._hover_phase)
+				size.y = 1.0 + 0.012 * sin(u._cast_clock * 1.3 + u._hover_phase)
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -568,6 +587,14 @@ func draw_over(body: Vector2) -> void:
 			FeatsFx.gather(u, body, _p)
 	elif u.type_id == "wildfire":
 		_draw_embers(body)
+	elif u.type_id == "tender":
+		if _p > 0.0:  # the seed ripens
+			var seed_at: Vector2 = body + FeatsFx.on_model(u, Vector3(0.38, 0.25, 0.75).lerp(Vector3(-0.25, 0.3, 1.05), smoothstep(0.0, 0.6, _p)))
+			_glow(seed_at, 8.0 * _p, Color(BitsFx.BLOOM, 0.16))
+			for i in 6:
+				var ph := fposmod(u._cast_clock * 1.6 + i / 6.0, 1.0)
+				var way := Vector2.from_angle(i * 2.4 + ph * 3.0) * 17.0 * (1.0 - ph)
+				u.draw_circle(seed_at + way, 1.3 * ph, Color(BitsFx.BLOOM.lightened(0.4), _p * ph))
 	elif u.type_id == "broodmother":
 		if _p > 0.3 or u._attack_age < 0.5:  # it runs out of the corners of her mouth
 			var maw: Vector2 = body + FeatsFx.on_model(u, Vector3(0.95, 0.0, -0.25))
@@ -700,6 +727,11 @@ func stepped(before: float, after: float) -> void:
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
+		"tender":
+			if floori(before * 2.0) != floori(after * 2.0):  # a whole patch comes up behind him
+				for i in 3:
+					u.game._effects.append(FeatsFx.blossom(_feet() - u._facing * randf_range(2.0, 12.0) + u._facing.orthogonal() * randf_range(-12.0, 12.0), false))
+				u.game._effects.append(BitsFx.ring(_feet(), 17.0, BitsFx.BLOOM, 0.8))
 		"engine":
 			if floori(before * 2.0) != floori(after * 2.0):
 				u.game.sfx.play("engine_roll", u.position)
@@ -794,6 +826,10 @@ func struck(target) -> void:
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
+		"tender":
+			var crook: Vector2 = u.position + FeatsFx.on_model(u, Vector3(1.0, 0.12, 0.3))
+			game._effects.append(BitsFx.burst("dot", crook, dir, 0.9, 8, 90.0, 1.2, 0.6, BitsFx.BLOOM.lightened(0.4), BitsFx.BLOOM, 40.0))
+			game._effects.append(FeatsFx.loose_leaves(u.position - Vector2(0.0, u.radius), 3, u.radius * 1.4, Color(0.3, 0.5, 0.15)))
 		"hellpriest":
 			var cage: Vector2 = u.position + FeatsFx.on_model(u, Vector3(1.0, 0.2, 0.15))
 			game._effects.append(BitsFx.burst("flame", cage, dir, 0.6, 8, 90.0, 3.0, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
@@ -842,6 +878,11 @@ func landed(at: Vector2) -> void:
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	match u.type_id:
+		"tender":  # it bursts, and comes straight up as flowers
+			u.game._effects.append(BitsFx.ring(at + Vector2(0.0, 8.0), 24.0, BitsFx.BLOOM, 0.5))
+			u.game._effects.append(BitsFx.burst("leaf", at, Vector2.ZERO, 0.0, 10, 90.0, 3.2, 0.7, Color(0.45, 0.85, 0.35), Color(0.2, 0.45, 0.12), 60.0))
+			for i in 4:
+				u.game._effects.append(FeatsFx.blossom(at + Vector2(randf_range(-14.0, 14.0), 9.0 + randf_range(-6.0, 6.0)), false))
 		"broodmother":
 			u.game._effects.append(BitsFx.puddle(at + Vector2(0.0, 9.0), 15.0, Color(BitsFx.ICHOR_DARK, 0.75), 3.6))
 			u.game._effects.append(BitsFx.puddle(at + Vector2(0.0, 9.0), 11.0, Color(BitsFx.ICHOR, 0.6), 3.2))

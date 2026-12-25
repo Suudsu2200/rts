@@ -293,6 +293,8 @@ ORDER = {
     "engine": [L(["wood:tools_01", "wood:tools_05", "wood:tools_09"], 0, 0.5, 0.75, 3000), L(k5("Metal_heavy"), 0.1, 0.8, 0.7, 2500), L(["rpg:creak2", "rpg:creak1", "rpg:creak2"], 0.08, 0.35, 0.6, 2000, decay=0.2)],
     "wildfire": [L(flame(0.35, 1500), 0, 0.9), L(["beast2:weird_07", "beast2:weird_08", "beast2:weird_09"], 0.02, 0.35, 0.8, 1800)],
     "broodmother": [L(["beast:burble_02", "beast:burp_02", "beast:burble_01"], 0, 0.8, 0.7, 2000, decay=0.25), L(["slime:slime_03", "slime:slime_06", "slime:slime_09"], 0.06, 0.4, 0.8, 2500)],
+    "imp": [L(["beast:cute_04", "beast:cute_02", "beast:cute_06"], 0, 0.8, 1.3, 3200, decay=0.16), L(flaps(2, 0.07, 1.8), 0, 0.4, 1.0, 3000)],
+    "gorewheel": [L(rumble(80, 60, 0.12), 0, 0.6), L("item:chain_02", 0, 0.16, 0.75, 3000), L(["beast:cute_08", "beast:cute_02", "beast:cute_08"], 0.08, 0.7, 0.95, 2800)],
     "broodling": [L(["beast:bug_01", "beast:bug_04", "beast2:bug_10"], 0, 0.6, 0.75, 2800)],
     "hellpriest": [L(["beast:troll_02", "beast:troll_03", "beast2:weird_08"], 0, 0.8, 0.85, 2300), L(k5("Bell_heavy"), 0.06, 0.3, 0.6, 1800, decay=0.2)],
 }
@@ -325,6 +327,8 @@ READY = {
     "gnawer": [DRUM(110), L("beast2:misc_19", 0, 0.7, 1.0, 2800), L("beast2:misc_21", 0.14, 0.6, 1.15, 2800), L("beast:misc_03", 0.27, 0.7, 1.1, 2800)],
     "souldrinker": [DRUM(65), L("beast:breath", 0, 0.5, 0.5, 2300), L("beast2:snore_02", 0.12, 0.9, 0.6, 1800), L("beast2:weird_06", 0.35, 0.35, 0.7, 2000)],
     "engine": [DRUM(70), L("wood:tools_01", 0, 0.5, 0.8, 3500), L("wood:tools_05", 0.14, 0.5, 0.75, 3500), L("rpg:creak2", 0.2, 0.45, 0.55, 2000), L("imp:Metal_heavy_002", 0.55, 0.9, 0.6), L(flame(0.6, 1200), 0.58, 0.6)],
+    "imp": [DRUM(105), L(flaps(3, 0.09, 1.7), 0, 0.5, 1.0, 3000), L("beast:cute_04", 0.12, 0.8, 1.3, 3200), L("beast:cute_06", 0.36, 0.6, 1.45, 3200), L(flame(0.3, 1700), 0.5, 0.4)],
+    "gorewheel": [DRUM(65), L(rumble(60, 90, 0.2), 0, 0.8), L(flame(0.7, 1500), 0.15, 0.6), L("item:chain_03", 0.1, 0.18, 0.7, 3000), L("beast:cute_08", 0.55, 0.8, 0.9, 2800)],
     "wildfire": [DRUM(100), L(flame(0.8, 2000), 0, 0.9), L("beast2:weird_07", 0.15, 0.4, 0.7, 1800)],
     "broodmother": [DRUM(60), L("beast:burble_01", 0, 0.8, 0.6, 2000), L("slime:slime_06", 0.25, 0.5, 0.7, 2600), L("beast:bug_04", 0.5, 0.22, 0.6, 2500)],
     "broodling": [L("beast:bug_01", 0, 0.6, 0.7, 2800), L("slime:slime_03", 0.02, 0.4, 1.1, 2800)],
@@ -425,7 +429,7 @@ COMBAT = {
     "wolf_bite": (6, 0.3, [L(["beast:barking_01", "beast2:monster_15", "beast2:misc_12", "beast2:misc_15", "beast2:monster_15", "beast:barking_01"], 0, 0.6, 1.0, 2800, 120, 0.09), L(k5("Punch_medium"), 0.03, 0.8, 1.1, 3500, decay=0.06)]),
     "squelch": (5, 0.22, [L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0, 0.6, 1.1, 2800, 100, 0.07), L(k5("Soft_medium"), 0, 0.8, 1.1)]),
     "thorn_hit": (5, 0.22, [L(k5("Wood_light", 2), 0, 0.8, 0.9, 3500), L(k5("Soft_medium"), 0, 0.6), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.01, 0.3, 1.2, 3500, decay=0.05)]),
-    "thorn_throw": (5, 0.26, [L(["air:Swish 6", "air:Swish 5", "air:Swish 4", "air:Swish 3", "air:Swish 2"], 0, 0.8, 1.15, 3800, 200, 0.1), L("rpg:creak3", 0, 0.3, 1.5, 3000, decay=0.05)]),
+    "thorn_throw": (5, 0.26, [L(["air:Swish 6", "air:Swish 5", "air:Swish 4", "air:Swish 3", "air:Swish 2"], 0, 0.8, 1.15, 3800, 200, 0.1)]),
     # The Treefolk. The slam is one event, all of it on the first sample: a trunk hitting the ground,
     # with a crack on top to cut through a battle and a long way down under it. Earth sighs back
     # after, quietly; nothing rattles. The windup creaks, then the air rushes in ahead of the fists:
@@ -487,6 +491,18 @@ COMBAT = {
     "sabre_cut": (6, 0.3, [L(point(1.15, 0.03), 0, 0.4, 1.0, 5000), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.8, 0.9, 4500, 250, 0.09), L(k5("Punch_medium"), 0, 0.8, 1.05, 2600, decay=0.07),
                            L(["knife:Big Knife - Scrape 4", "knife:Big Knife - Scrape 6", "knife:Big Knife - Scrape 8"], 0.004, 0.25, 0.6, 3400, 350, 0.05)]),
     # The Mage: air and light drawn in to a point (arcane_bolt lets them go)
+    "seed_ripen": (3, 0.6, [L(indraw(0.5), 0, 0.5, 1.15, 2400, 200), L(notes([392.0, 493.9, 587.3], 0.13, 0.16, "flute"), 0.05, 0.5, 1.0, 2600)]),
+    "seed_throw": (4, 0.4, [L(["air:Swish 3", "air:Swish 5", "air:Swish 2", "air:Swish 4"], 0, 0.9, 0.7, 2800, 120, 0.14), L(["foot:grass_000", "foot:grass_002", "foot:grass_004", "foot:grass_001"], 0.03, 0.4, 0.9, 3000)]),
+    "seed_burst": (4, 0.4, [L(k5("Soft_medium"), 0, 0.7, 1.05), L(["foot:grass_001", "foot:grass_003", "foot:grass_000", "foot:grass_002"], 0, 0.6, 0.85, 3200), L(notes([587.3, 880.0], 0.05, 0.12, "flute"), 0.02, 0.3, 1.0, 2800)]),
+    "imp_throw": (5, 0.32, [L(["air:Swish 6", "air:Swish 5", "air:Swish 4", "air:Swish 3", "air:Swish 2"], 0, 0.6, 1.2, 3400, 200, 0.1), L(flame(0.28, 1800), 0.02, 0.6)]),
+    "imp_fall": (3, 0.95, [L(["beast:cute_02", "beast:cute_06", "beast:cute_04"], 0, 0.7, 0.95, 2800, decay=0.25), L(flaps(4, 0.08, 2.0), 0.05, 0.45, 1.0, 2800), L(k5("Soft_medium"), 0.62, 0.8, 1.0, 2000), L(flame(0.3, 1200), 0.64, 0.35)]),
+    "wheel_roll": (4, 0.4, [L(rumble(64, 52, 0.1), 0, 0.8), L(["item:chain_02", "item:chain_03", "item:chain_02", "item:chain_03"], 0, 0.12, 0.8, 2600, decay=0.08), L(["foot:grass_000", "foot:grass_002", "foot:grass_004", "foot:grass_001"], 0, 0.4, 0.6, 2200)]),
+    "wheel_rev": (3, 0.5, [L(rumble(50, 95, 0.12), 0, 0.8), L(flame(0.42, 1700), 0.05, 0.7, 1.0, 2600, 90)]),
+    "wheel_hit": (5, 0.34, [L(k5("Metal_heavy"), 0, 0.5, 0.75, 2300, decay=0.06), L(k5("Soft_heavy"), 0, 0.9, 1.0, 2200), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0.02, 0.3, 0.7, 2800, 200, 0.08)]),
+    "wheel_charge": (3, 0.8, [L(k5("Soft_heavy"), 0, 1.0, 0.75, 1900), L(k5("Metal_heavy", 1), 0, 0.5, 0.6, 2000, decay=0.09), L(rumble(85, 40, 0.16), 0, 1.0), L(flame(0.5, 1500), 0.05, 0.55), L(["rpg:knifeSlice2", "rpg:knifeSlice"], 0.05, 0.3, 0.6, 2500, decay=0.12)]),
+    "wheel_fall": (3, 1.6, [L(k5("Metal_heavy"), 0, 0.5, 0.6, 1900, decay=0.1), L(["beast:cute_08", "beast:cute_02", "beast:cute_06"], 0.05, 0.6, 0.85, 2600)]
+                   + [L(k5("Metal_heavy", q), at, 0.42 * 0.86 ** q, 0.7 + 0.03 * q, 1700, decay=0.05) for q, at in enumerate((0.62, 0.8, 0.93, 1.02, 1.09, 1.14, 1.18))]
+                   + [L(k5("Soft_heavy"), 0.62, 0.8, 0.9, 1800), L(rumble(60, 36, 0.14), 0.62, 0.7)]),
     "wildfire_gather": (3, 0.5, [L(indraw(0.44), 0, 0.9, 0.85, 2000, 90), L(flame(0.4, 1300), 0, 0.5, 1.0, 2000, 90)]),
     "mage_gather": (4, 0.6, [L(indraw(0.54), 0, 0.8, 1.0, 2600, 150), L(lambda rng, v: notes([311.1, 392.0, 466.2, 622.3], 0.12, 0.16, "flute")(rng, v), 0.04, 0.3, 1.0, 2600)]),
     # The Gryphon: the air parting round it, then talons, and one great beat of its wings
