@@ -1,18 +1,19 @@
-"""Swordsman: a knight in steel plate over mail, a team surcoat, a great helm with a team plume,
-a team heater shield with a gold boss, and a longsword raised ready.
+"""Swordsman: a knight who has worn this armour for years. Fluted plate, rounded and fitted, over mail; a
+sallet with its visor down and a long plume; a tabard and a heavy cape in the team colour that swing and
+drag behind everything he does; a curved heater shield; a broad longsword. He stands like a swordsman,
+one foot forward and his weight low.
 
 Renders the standing sprite plus three animations:
-  swordsman_walk    8 frames: the walk cycle (legs hinged at hip and knee)
-  swordsman_attack  12 frames: from guard he winds up, sword cocked back over his right shoulder
-                    and body turned away, whips it out to his right and cuts across his front
-                    (landing at t = HIT), follows through past his left side, and comes back
-                    up to guard. A wide flat arc reads best from the high camera.
+  swordsman_walk    8 frames: the walk cycle, his shoulders turning against his hips
+  swordsman_attack  12 frames: from guard he winds up, sword cocked back over his right shoulder and body
+                    turned away, steps in as he whips it out to his right and cuts across his front (landing
+                    at t = HIT), follows through past his left side, and comes back up to guard.
   swordsman_death   9 frames: he reels back a step, totters as his knees go, and crashes flat on
                     his back in full plate (t = 0.6); his legs bounce, his sword is flung clear.
 
-With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall rectangular tower
-shield with a gold rim and a gold star, and his pauldrons are gilded, so the upgrade shows as
-a flash of gold; the sheets are named swordsman_up*.
+With --upgraded (the Armory's Tower Shield) the heater shield becomes a tall curved tower shield with a
+gold rim and a gold star, and his pauldrons are gilded, so the upgrade shows as a flash of gold; the
+sheets are named swordsman_up*.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/swordsman.py [-- --upgraded]
@@ -34,83 +35,176 @@ m = P.Mats()
 # Tower Shield's gilding: a deeper, more saturated gold than the shared one, with a faint glow
 # so it still reads as gold on the shadowed side at sprite size.
 trim = C.material("tower_gold", (1.0, 0.52, 0.0), metal=0.7, rough=0.2, emit=0.45)
+mail = C.material("mail", (0.2, 0.205, 0.225), metal=0.6, rough=0.6)
+blade_mat = C.material("blade", (0.75, 0.78, 0.85), metal=0.9, rough=0.22)
+plate_mat = C.material("plate", (0.72, 0.75, 0.82), metal=0.75, rough=0.36)
 b = C.Builder("swordsman")
-HIP_Z, KNEE_Z = 0.90, 0.56
+HIP_Z, KNEE_Z, WAIST = 0.90, 0.50, 1.0
 body = b.pivot("body", (0.0, 0.0, 0.0))
+torso = b.pivot("torso", (0.0, 0.0, WAIST), parent=body)  # everything above the belt turns on it
 
 
 def thigh(y):
-    b.box(m.dark_steel, (-0.01, y, 0.73), (0.22, 0.18, 0.34), bevel=0.07)    # mail
+    s = 1 if y > 0 else -1
+    b.cone(mail, (0.0, y * 0.9, 0.92), (0.0, y, 0.52), 0.105, verts=14, radius2=0.07, smooth=True)
+    b.cone(plate_mat, (0.025, y * 1.0, 0.82), (0.025, y, 0.56), 0.1, verts=14, radius2=0.074, smooth=True)     # cuisse
+    b.cone(m.gold, (0.025, y * 1.0, 0.835), (0.025, y * 1.0, 0.815), 0.102, verts=14, radius2=0.102)
 
 
 def shin(y):
-    b.blob(m.steel, (0.09, y, 0.57), (0.08, 0.08, 0.08))                      # knee cop
-    b.box(m.steel, (0.0, y, 0.37), (0.20, 0.17, 0.38), bevel=0.06)           # greave
-    b.box(m.steel, (0.06, y, 0.09), (0.34, 0.17, 0.18), bevel=0.05)          # sabaton
+    s = 1 if y > 0 else -1
+    b.blob(plate_mat, (0.03, y, 0.5), (0.085, 0.078, 0.085))                                      # knee cop, winged
+    b.cone(plate_mat, (0.03, y + 0.05 * s, 0.5), (-0.01, y + 0.13 * s, 0.52), 0.055, verts=10, radius2=0.02, smooth=True)
+    b.cone(plate_mat, (0.015, y, 0.45), (-0.005, y, 0.3), 0.07, verts=14, radius2=0.076, smooth=True)     # greave, with a calf to it
+    b.cone(plate_mat, (-0.005, y, 0.3), (0.0, y, 0.1), 0.076, verts=14, radius2=0.05, smooth=True)
+    b.blob(plate_mat, (0.0, y, 0.085), (0.062, 0.058, 0.06))
+    for q in range(3):                                                                            # lames of the sabaton
+        b.blob(plate_mat, (0.055 + 0.055 * q, y + 0.006 * q * s, 0.055 - 0.006 * q), (0.06, 0.056 - 0.006 * q, 0.05 - 0.007 * q))
+    b.cone(plate_mat, (0.17, y + 0.012 * s, 0.035), (0.25, y + 0.02 * s, 0.02), 0.038, verts=10, smooth=True)
 
 
-hips, knees = P.leg_rig(b, body, 0.17, HIP_Z, KNEE_Z, thigh, shin)
+hips, knees = P.leg_rig(b, body, 0.125, HIP_Z, KNEE_Z, thigh, shin)
 
 with b.under(body):
-    # Team surcoat: a skirt below the belt and a panel over the breastplate, with a gold emblem.
-    b.box(m.team, (0.0, 0.0, 0.80), (0.38, 0.50, 0.34), bevel=0.04)
-    b.box(m.leather, (0.0, 0.0, 0.98), (0.40, 0.52, 0.08), bevel=0.02)
-    b.box(m.steel, (0.0, 0.0, 1.22), (0.40, 0.58, 0.46), bevel=0.14)
-    b.box(m.team, (0.03, 0.0, 1.18), (0.40, 0.44, 0.38), bevel=0.08)
-    b.box(m.gold, (0.235, 0.0, 1.22), (0.02, 0.09, 0.09), bevel=0.0, rot=(0.785, 0, 0))
+    b.cone(mail, (0.0, 0.0, 0.8), (0.0, 0.0, 1.0), 0.185, verts=18, radius2=0.145, smooth=True)
 
-    # Layered steel pauldrons sloping down and out (gilded when upgraded).
+with b.under(torso):
+    # Waist, and a breastplate that swells and has a ridge down it.
+    b.cone(mail, (0.0, 0.0, 0.97), (0.0, 0.0, 1.12), 0.142, verts=16, radius2=0.155, smooth=True)
+    b.blob(plate_mat, (0.02, 0.0, 1.22), (0.165, 0.2, 0.2))
+    b.blob(plate_mat, (-0.03, 0.0, 1.29), (0.14, 0.215, 0.13))
+    b.cone(plate_mat, (0.175, 0.0, 1.3), (0.15, 0.0, 1.07), 0.022, verts=8, radius2=0.012, smooth=True)
+    b.cone(m.leather, (0.0, 0.0, 0.985), (0.0, 0.0, 1.04), 0.163, verts=18, radius2=0.156)
+    b.blob(m.gold, (0.16, 0.0, 1.01), (0.02, 0.045, 0.04))
+    # Gorget, and the sallet: a rounded skull sweeping to a tail, the visor drawn to a prow.
+    b.cone(plate_mat, (0.0, 0.0, 1.38), (0.01, 0.0, 1.47), 0.115, verts=16, radius2=0.085, smooth=True)
+    b.cone(m.gold, (0.0, 0.0, 1.385), (0.0, 0.0, 1.4), 0.119, verts=16, radius2=0.116)
+    b.blob(plate_mat, (0.0, 0.0, 1.61), (0.138, 0.124, 0.142))
+    b.cone(plate_mat, (-0.04, 0.0, 1.57), (-0.2, 0.0, 1.505), 0.118, verts=14, radius2=0.03, smooth=True)
+    b.blob(m.black, (0.085, 0.0, 1.6), (0.07, 0.1, 0.024))                                      # the sight
+    for s in (-1, 1):
+        b.cone(plate_mat, (0.03, 0.066 * s, 1.545), (0.165, 0.006 * s, 1.535), 0.062, verts=12, radius2=0.022, smooth=True)
+        b.cone(plate_mat, (0.05, 0.06 * s, 1.49), (0.15, 0.006 * s, 1.5), 0.05, verts=12, radius2=0.02, smooth=True)
+        b.cone(plate_mat, (0.035, 0.085 * s, 1.635), (0.135, 0.02 * s, 1.632), 0.026, verts=10, radius2=0.016, smooth=True)  # the brow over it
+        b.blob(m.gold, (0.01, 0.112 * s, 1.59), (0.022, 0.016, 0.022))
+    b.cone(plate_mat, (0.09, 0.0, 1.725), (-0.13, 0.0, 1.685), 0.02, verts=8, radius2=0.012, smooth=True)    # its comb
+    # Pauldrons: domes, one lame sliding under another, rolled at the edge.
     for s in (P.L, P.R):
-        for i in range(3):
-            b.box(trim if UPGRADED else m.steel, (-0.01, (0.30 + 0.035 * i) * s, 1.45 - 0.06 * i), (0.34 - 0.03 * i, 0.20, 0.07),
-                  bevel=0.03, rot=(-(0.45 + 0.1 * i) * s, 0, 0))
+        pm = trim if UPGRADED else plate_mat
+        b.blob(pm, (-0.005, 0.235 * s, 1.385), (0.118, 0.095, 0.085))
+        b.blob(pm, (-0.005, 0.285 * s, 1.33), (0.11, 0.074, 0.08))
+        b.blob(pm, (-0.005, 0.312 * s, 1.27), (0.095, 0.057, 0.066))
+        edge = [Vector((0.115 * math.sin(q), (0.27 + 0.045 * math.cos(q * 0.5)) * s, 1.30 - 0.0 * q)) for q in (-1.5 + 0.375 * n for n in range(9))]
+        P.strand(b, m.gold if not UPGRADED else plate_mat, edge, [0.013] * 9, tip=False)
 
-    # Great helm with a dark eye slit and a team plume sweeping back over the top.
-    b.rod(m.steel, (0.02, 0.0, 1.50), (0.02, 0.0, 1.76), 0.15, bevel=0.03)
-    b.blob(m.steel, (0.02, 0.0, 1.76), (0.15, 0.15, 0.06))
-    b.box(m.black, (0.165, 0.0, 1.66), (0.02, 0.20, 0.03), bevel=0.0)
-    b.box(m.steel, (0.17, 0.0, 1.59), (0.015, 0.025, 0.12), bevel=0.0)     # nasal ridge
-    for i in range(16):
-        t = i / 15.0
-        b.blob(m.team, (0.08 - 0.36 * t, 0.0, 1.84 - 0.14 * t * t), (0.065, 0.045 - 0.012 * t, 0.065 - 0.02 * t))
 
-    turn = 0.35
-    n = Vector((0.94, 0.34, 0.0))
-    if UPGRADED:
-        # Tower shield: a tall slightly curved rectangle from shin to shoulder, steel rim,
-        # team face, a gold ringed star.
-        c = Vector((0.40, 0.37, 1.02))
-        side = Vector((-0.34, 0.94, 0.0))
-        for k in (-1, 0, 1):  # three slats, the outer ones bent back a little: a curved face
-            o = c + side * (0.19 * k) - n * (0.035 * abs(k))
-            b.box(trim, o - n * 0.02, (0.04, 0.215, 0.92), bevel=0.02, rot=(0, 0, turn - 0.3 * k))
-            b.box(m.paint, o + n * 0.006, (0.04, 0.17, 0.85), bevel=0.015, rot=(0, 0, turn - 0.3 * k))
-        # The Warden's star: a gold ring with eight even points radiating through it round a
-        # raised boss, set a little above the middle of the shield.
-        up = Vector((0, 0, 1))
-        across = side.normalized()
-        star = c + n * 0.04 + up * 0.16
+def cloth(phase=0.0, wind=0.0, sway=0.0, flat=0.0):
+    """His cape, tabard and plume: wind (0..1) carries them back, sway throws them to his left, phase runs
+    the folds along them; flat lets them fall out round him (lying down)."""
+    w = phase * math.tau
+    with b.rebuild("cloth"):
+        with b.under(torso):
+            n, rows = 11, 7
+            for k in range(n):                                       # the cape, pinned at the shoulders
+                y = (k / (n - 1) - 0.5) * 2.0
+                pts = []
+                for r in range(rows + 1):
+                    f = r / rows
+                    rip = math.sin(f * 6.0 - w + y * 1.4) * (0.018 + 0.075 * wind) * f
+                    out = 0.115 + 0.045 * (1 - y * y) + (0.10 + 0.42 * wind) * f ** 1.3 + (0.024 if k % 2 else -0.012) * f + rip
+                    pts.append(Vector((-out + 0.1 * flat * f, y * (0.2 + (0.09 + 0.14 * flat) * f) + sway * f * f, 1.4 - (0.98 - 0.2 * wind) * f)))
+                P.strand(b, m.team, pts, [0.036 + 0.0014 * r for r in range(rows + 1)], tip=False)
+            for s in (-1, 1):
+                b.blob(m.gold, (0.055, 0.15 * s, 1.415), (0.028, 0.03, 0.028))
+            for k in range(7):                                       # the plume, a long horse-tail of feathers
+                y = (k - 3) / 3
+                pts = [Vector((-0.02, 0, 1.74)), Vector((-0.10, 0.018 * y, 1.82 - 0.02 * abs(y)))]
+                for r in range(1, 4):
+                    f = r / 3
+                    wav = 0.05 * math.sin(w - f * 3.0)
+                    pts.append(Vector((-0.12 - (0.2 + 0.13 * wind) * f, y * (0.018 + 0.045 * f) + wav * f + sway * 0.8 * f * f, 1.82 - 0.02 * abs(y) - (0.27 - 0.17 * wind) * f * f + 0.02 * f)))
+                P.strand(b, m.team, pts, [0.02, 0.036, 0.042, 0.036])
+        with b.under(body):                                          # the tabard, front and back
+            for fb in (1, -1):
+                for k in range(5):
+                    y = (k - 2) * 0.05
+                    swing = (0.05 * math.sin(w + (0 if fb > 0 else 2)) - 0.12 * wind) * 1.0
+                    long = 0.44 + 0.04 * (1 - abs(k - 2) / 2)
+                    P.strand(b, m.team, [Vector((0.155 * fb, y, 1.0)), Vector((0.195 * fb + swing * 0.4, y * 1.15 + sway * 0.2, 0.8)), Vector((0.205 * fb + swing, y * 1.35 + sway * 0.6, 1.0 - long))], [0.036, 0.04, 0.036], tip=False)
+                    b.cone(m.gold, (0.205 * fb + swing, y * 1.35 + sway * 0.6, 1.012 - long), (0.205 * fb + swing * 1.05, y * 1.38 + sway * 0.63, 0.965 - long), 0.038, verts=8, radius2=0.036)
+            for s in (-1, 1):                                        # tassets over the hips
+                for q in range(2):
+                    b.cone(plate_mat, (0.05 - 0.1 * q, 0.15 * s, 0.98), (0.06 - 0.12 * q, 0.205 * s, 0.79), 0.06, verts=10, radius2=0.066, smooth=True)
+        with b.under(torso):
+            for k in range(5):                                       # its bib, over the breastplate
+                y = (k - 2) * 0.05
+                P.strand(b, m.team, [Vector((0.115, y * 1.1, 1.38)), Vector((0.172 - 0.05 * abs(y) * 4, y * 1.1, 1.24)), Vector((0.158 - 0.03 * abs(y) * 4, y, 1.02))], [0.026, 0.034, 0.03], tip=False)
+            P.strand(b, m.gold, [Vector((0.2, 0.0, 1.31)), Vector((0.21, 0.0, 1.17))], [0.017, 0.012], tip=False)     # a sword on it, in gold
+            P.strand(b, m.gold, [Vector((0.195, -0.045, 1.275)), Vector((0.21, 0.0, 1.275)), Vector((0.195, 0.045, 1.275))], [0.013] * 3, tip=False)
+
+
+SHIELD_AT, SHIELD_TURN = Vector((0.36, 0.33, 1.12)), 0.35
+
+
+def shield(at, turn, tip=0.0):
+    """The shield on his left arm, facing `turn` to his left of straight ahead: a curved board, rimmed."""
+    n = Vector((math.cos(turn), math.sin(turn), 0.0))
+    side = Vector((-math.sin(turn), math.cos(turn), 0.0))
+    up = (Vector((0, 0, 1)) - n * tip).normalized()
+    hw, top, low = (0.27, 0.44, -0.5) if UPGRADED else (0.235, 0.27, -0.36)
+    cols, rows = 6, 8
+
+    def width(v):                                        # how wide it is at height v
+        if UPGRADED:
+            return hw
+        f = max(0.0, (top - 0.24 - v) / (top - 0.24 - low))
+        return hw * max(1.0 - f ** 2.1, 0.0)
+
+    def on(u, v, lift=0.0):
+        x = u * width(v)
+        crown = 0.035 * (1 - u * u) if v == top else 0.0
+        return at + side * x + up * (v + crown) + n * (lift - 1.9 * x * x - 0.12 * v * v)
+    heights = [top + (low - top) * r / rows for r in range(rows + 1)]
+    verts = [on(-1 + 2 * c / cols, v) for v in heights for c in range(cols + 1)]
+    faces = [[r * (cols + 1) + c, r * (cols + 1) + c + 1, (r + 1) * (cols + 1) + c + 1, (r + 1) * (cols + 1) + c] for r in range(rows) for c in range(cols)]
+    P.sheet(b, m.paint, verts, faces)
+    P.sheet(b, m.leather, [q - n * 0.022 for q in verts], faces)
+    rim = [on(-1 + 2 * c / cols, top) for c in range(cols + 1)] + [on(1, v) for v in heights[1:]] + [on(1 - 2 * c / cols, low) for c in range(1, cols + 1)] + [on(-1, v) for v in heights[::-1][1:]]
+    P.strand(b, trim if UPGRADED else plate_mat, [q - n * 0.008 for q in rim], [0.02] * len(rim), tip=False)
+    mid = 0.12 if UPGRADED else 0.05
+    if UPGRADED:                                         # the Warden's star
         for k in range(8):
-            d = across * math.cos(k * math.pi / 4 + math.pi / 8) + up * math.sin(k * math.pi / 4 + math.pi / 8)
-            b.rod(trim, star + d * 0.05, star + d * 0.2, 0.024, verts=6)
-        ring = [star + (across * math.cos(j * math.tau / 16) + up * math.sin(j * math.tau / 16)) * 0.12 for j in range(17)]
-        for p0, p1 in zip(ring, ring[1:]):
-            b.rod(trim, p0, p1, 0.02, verts=6)
-        b.blob(trim, star + n * 0.01, (0.05, 0.065, 0.065))
-    else:
-        # Heater shield on the left arm, angled forward and out.
-        c = Vector((0.38, 0.36, 1.12))
-        b.box(m.steel, c - n * 0.015, (0.04, 0.44, 0.50), bevel=0.02, rot=(0, 0, turn))
-        b.box(m.steel, c - n * 0.015 + Vector((0, 0, -0.23)), (0.04, 0.31, 0.31), bevel=0.02, rot=(0.785, 0, turn))
-        b.box(m.paint, c, (0.05, 0.40, 0.46), bevel=0.02, rot=(0, 0, turn))
-        b.box(m.paint, c + Vector((0, 0, -0.23)), (0.05, 0.28, 0.28), bevel=0.02, rot=(0.785, 0, turn))
-        b.blob(m.gold, c + n * 0.04 + Vector((0, 0, 0.02)), (0.04, 0.07, 0.07))  # boss
-    P.limb(b, m.dark_steel, m.steel, (0.0, 0.31, 1.36), (0.14, 0.42, 1.10), (0.30, 0.33, 1.14),
-           r_up=0.08, r_fore=0.075, joint=m.steel)
+            a = k * math.pi / 4 + math.pi / 8
+            c, s = math.cos(a), math.sin(a)
+            P.strand(b, trim, [on(c * 0.2, mid + s * 0.055, 0.02), on(c * 0.8, mid + s * 0.215, 0.02)], [0.026, 0.01], tip=False)
+        P.strand(b, trim, [on(math.cos(j * math.tau / 16) * 0.47, mid + math.sin(j * math.tau / 16) * 0.127, 0.02) for j in range(17)], [0.018] * 17, tip=False)
+    else:                                                # a chevron
+        P.strand(b, m.gold, [on(-0.92, -0.06, 0.012), on(0, 0.12, 0.016), on(0.92, -0.06, 0.012)], [0.02, 0.022, 0.02], tip=False)
+    b.blob(trim if UPGRADED else m.gold, on(0, mid, 0.02), (0.055, 0.055, 0.055))
+    return at - n * 0.05 - up * 0.02
+
+
+def plated(shoulder, elbow, hand):
+    b.cone(mail, shoulder, elbow, 0.07, verts=12, radius2=0.058, smooth=True)
+    b.cone(plate_mat, shoulder.lerp(elbow, 0.35), shoulder.lerp(elbow, 0.85), 0.075, verts=12, radius2=0.064, smooth=True)
+    b.blob(plate_mat, elbow, (0.072, 0.072, 0.072))
+    b.cone(plate_mat, elbow, elbow + (elbow - shoulder.lerp(hand, 0.5)).normalized() * 0.115, 0.05, verts=10, radius2=0.01, smooth=True)
+    b.cone(plate_mat, elbow, hand, 0.068, verts=12, radius2=0.048, smooth=True)
+    d = (hand - elbow).normalized()
+    b.cone(plate_mat, hand - d * 0.1, hand - d * 0.02, 0.078, verts=12, radius2=0.05, smooth=True)          # the flare of the gauntlet
+    b.blob(plate_mat, hand, (0.056, 0.053, 0.053))
+
+
+def shield_arm(at=SHIELD_AT, turn=SHIELD_TURN, tip=0.0):
+    with b.rebuild("shield"), b.under(torso):
+        hand = shield(Vector(at), turn, tip)
+        shoulder = Vector((0.0, 0.265, 1.34))
+        plated(shoulder, P.ik(shoulder, hand, 0.27, 0.27, (-0.5, 0.8, -0.7)), hand)
+
 
 # --- Sword arm: rebuilt for every pose -------------------------------------------------
 
-SHOULDER = Vector((0.0, -0.31, 1.36))
+SHOULDER = Vector((0.0, -0.265, 1.34))
 READY_HAND, READY_DIR = Vector((0.34, -0.30, 1.10)), Vector((0.55, -0.05, 0.83))
 
 
@@ -118,12 +212,17 @@ def sword(hand, blade):
     blade = Vector(blade).normalized()
     side = blade.cross(Vector((0, 0, 1)))
     side = side.normalized() if side.length > 0.1 else Vector((0, 1, 0))
-    b.blob(m.gold, hand - blade * 0.13, (0.04, 0.04, 0.04))                # pommel
-    b.rod(m.leather, hand - blade * 0.11, hand + blade * 0.05, 0.022)       # grip
+    flat = side.cross(blade).normalized()
+    b.blob(m.gold, hand - blade * 0.14, (0.042, 0.042, 0.042))             # pommel
+    b.rod(m.dark_leather, hand - blade * 0.12, hand + blade * 0.05, 0.023)  # grip
     guard = hand + blade * 0.07
-    b.rod(m.gold, guard - side * 0.12, guard + side * 0.12, 0.02)           # crossguard
-    b.rod(m.steel, hand + blade * 0.08, hand + blade * 0.80, 0.035, verts=4)  # blade
-    b.cone(m.steel, hand + blade * 0.80, hand + blade * 0.92, 0.035, verts=4)
+    P.strand(b, m.gold, [guard + side * 0.15 + blade * 0.03, guard + side * 0.06, guard - side * 0.06, guard - side * 0.15 + blade * 0.03], [0.022, 0.024, 0.024, 0.022], tip=False)
+    root, neck, point = hand + blade * 0.08, hand + blade * 0.8, hand + blade * 0.96
+    for f in (-1, 1):                                                      # broad, with a ridge to catch the light
+        P.sheet(b, blade_mat, [root + side * 0.05, neck + side * 0.036, point, neck - side * 0.036, root - side * 0.05, root + flat * 0.018 * f, neck + flat * 0.014 * f],
+                [[0, 1, 6, 5], [1, 2, 6], [2, 3, 6], [3, 4, 5, 6]])
+    for s in (-1, 1):
+        b.cone(blade_mat, root + side * 0.046 * s, neck + side * 0.033 * s, 0.008, verts=6, radius2=0.007)
 
 
 def sword_arm(hand, blade, dropped=None):
@@ -132,16 +231,21 @@ def sword_arm(hand, blade, dropped=None):
     with b.rebuild("sword"):
         if dropped is not None:
             sword(dropped, blade)
-        with b.under(body):
+        with b.under(torso):
             if dropped is None:
                 sword(hand, blade)
-            arm(hand)
+            plated(SHOULDER, P.ik(SHOULDER, hand, 0.29, 0.28, (-0.2, -1.0, -0.6)), hand)
 
 
-def arm(hand):
-    elbow = P.ik(SHOULDER, hand, 0.31, 0.29, (-0.2, -1.0, -0.6))
-    P.limb(b, m.dark_steel, m.steel, SHOULDER, elbow, hand, r_up=0.08, r_fore=0.075, joint=m.steel)
-    b.box(m.steel, hand, (0.12, 0.11, 0.10), bevel=0.03)                   # gauntlet
+def stance(step=0.0):
+    """One foot forward, knees soft; step (0..1) lunges onto it."""
+    P.stand(body, hips, knees)
+    torso.rotation_euler = (0, 0, 0)
+    hips[P.L].rotation_euler = (0.05, -0.22 - 0.34 * step, 0)
+    knees[P.L].rotation_euler = (0, 0.2 + 0.3 * step, 0)
+    hips[P.R].rotation_euler = (-0.05, 0.12 + 0.30 * step, 0)
+    knees[P.R].rotation_euler = (0, 0.14, 0)
+    body.location = (0, 0, -0.012 - 0.055 * step)
 
 
 # Attack keyframes: (t, sword hand, blade direction, body turn, forward lean).
@@ -159,10 +263,18 @@ ATTACK = [
 ]
 
 
+STEP = [(0.0, 0.0, 0.0, 0.0, 0.0), (0.25, -0.45, -0.14, 0.1, 0.0), (1 / 3, 0.4, -0.20, 0.35, 0.25), (HIT, 1.0, -0.1, 0.8, 1.0), (0.5, 1.0, 0.16, 0.6, 1.0),
+        (0.6, 0.9, 0.24, 0.35, 0.8), (0.8, 0.4, 0.1, 0.1, 0.35), (1.0, 0.0, 0.0, 0.0, 0.0)]   # t, step, cloth thrown to his left, wind, shield drawn in
+
+
 def attack_pose(t):
-    P.stand(body, hips, knees)
     hand, blade, turn, lean = P.keyframes(ATTACK, t)
-    body.rotation_euler = (0, lean, turn)
+    step, sway, wind, tuck = P.keyframes(STEP, t)
+    stance(step)
+    body.rotation_euler = (0, lean * 0.4, turn * 0.3)        # his shoulders lead, his hips follow
+    torso.rotation_euler = (0.05 * turn, lean * 0.9, turn * 0.7)
+    cloth(0.1 + t, 0.08 + wind, sway)
+    shield_arm(SHIELD_AT + Vector((-0.12 * tuck, 0.06 * tuck, -0.03 * tuck)), SHIELD_TURN + 0.5 * tuck, 0.1 * tuck)
     sword_arm(hand, blade)
 
 
@@ -171,6 +283,9 @@ def death_pose(t, facing=0):
     a man on his back with his head away from the camera, seen from this high up, looks like one
     standing."""
     P.stand(body, hips, knees)
+    torso.rotation_euler = (0, 0, 0)
+    cloth(t * 1.2, 0.35 * math.sin(math.pi * min(t / 0.6, 1.0)), 0.12 * math.sin(t * 9) * (1 - t), min(t / 0.6, 1.0))
+    shield_arm(SHIELD_AT.lerp(Vector((0.2, 0.52, 1.16)), min(t / 0.6, 1.0)), SHIELD_TURN + 0.5 * min(t / 0.6, 1.0))
     x, z, pitch, l_hip, l_knee, r_hip, r_knee = P.keyframes([   # x, z: where his hips are
         (0.0, 0.00, 0.90, -0.12, 0.00, 0.05, 0.00, 0.05),    # struck
         (0.1, -0.06, 0.88, -0.24, 0.35, 0.20, -0.25, 0.30),  # a step back to save himself
@@ -223,12 +338,19 @@ death_pose.per_facing = True
 
 def walk_pose(t):
     P.walk_legs(body, hips, knees, HIP_Z, t)
-    sword_arm(READY_HAND, READY_DIR)
+    a = t * math.tau
+    twist = math.sin(a)
+    torso.rotation_euler = (0.03 * math.cos(a), 0.07, -0.2 * twist)      # shoulders against hips
+    cloth(t, 0.42, -0.05 * twist)
+    shield_arm(SHIELD_AT + Vector((0.02 * twist, 0, 0.015 * math.cos(2 * a))), SHIELD_TURN)
+    sword_arm(READY_HAND + Vector((-0.03 - 0.05 * twist, 0.0, 0.02 * math.cos(2 * a))), READY_DIR + Vector((0.08 * twist, 0, 0)))
 
 
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 attack_pose(0.0)
 P.render(b, NAME)
+if "--still" in sys.argv:
+    sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 12, attack_pose)
 P.render_anim(b, NAME + "_death", 9, death_pose, span=0.9)

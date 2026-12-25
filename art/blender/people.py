@@ -113,6 +113,34 @@ def stand(body, hips=None, knees=None):
     body.rotation_euler = (0, 0, 0)
 
 
+def strand(b, mat, pts, radii, tip=True):
+    """A lock of hair, a pleat or a run of plate through pts, tapering through radii."""
+    for i in range(len(pts) - 1):
+        last = tip and i == len(pts) - 2
+        if (pts[i + 1] - pts[i]).length < 1e-4:
+            continue
+        b.cone(mat, pts[i], pts[i + 1], radii[i], verts=8, radius2=0.004 if last else radii[i + 1], smooth=True)
+        if not last:
+            b.blob(mat, pts[i + 1], (radii[i + 1],) * 3)
+
+
+def sheet(b, mat, verts, faces):
+    """A thin surface from raw vertices and faces."""
+    if hasattr(b, "sheet"):                              # art/soft/render.py, which needs no Blender
+        return b.sheet(mat, verts, faces)
+    import bpy
+    me = bpy.data.meshes.new("part")
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    o = bpy.data.objects.new("part", me)
+    bpy.context.scene.collection.objects.link(o)
+    for sel in bpy.context.selected_objects:
+        sel.select_set(False)
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    o.modifiers.new("thick", "SOLIDIFY").thickness = 0.02
+    return b._finish(o, mat, smooth=False)
+
+
 # --- Falling over ---------------------------------------------------------------------------
 
 def topple(b, facing, tip, back=True, lift=0.0, slide=0.4, aim=0.2, spin=0.0):
