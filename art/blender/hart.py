@@ -11,7 +11,7 @@ Renders the standing sprite plus five sheets:
                up and over to the left (5), and back (6 to 8)
   hart_leap    8 frames: down on his haunches (0, 1), away (2), over (3, 4), reaching for the ground (5), down (6), up (7)
   hart_call    10 frames: up on his hind legs with his head thrown back (3 to 6), and down with both forefeet (7)
-  hart_emerge  24 frames, 320 px, 6 to a row, seen from in front only: he walks out of a tree. Whatever of him is still
+  hart_emerge  72 frames, 320 px, 6 to a row, seen from in front only: he walks out of a tree. Whatever of him is still
                behind the bark (GATE) isn't drawn. His antlers are folded together to begin with, and open once they're out
   hart_death   16 frames: he looks up, begins to kneel, and comes apart into light from the tail forward. (The game sends
                a ghost of him off, and flowers come up where he was: hart.gd)
@@ -423,12 +423,32 @@ def death_pose(t, facing=0):
 GATE = -2.76    # where the bark is, in units behind where he ends up (hart.gd DEEP)
 
 
+def eased(keys, t):
+    """People.keyframes, but he doesn't start and stop at every key: a smooth curve through them that never overshoots."""
+    ts = [k[0] for k in keys]
+    n = min(max(sum(1 for q in ts if q <= t) - 1, 0), len(ts) - 2)
+    out = []
+    for c in range(1, len(keys[0])):
+        v = [k[c] for k in keys]
+        d = [(v[q + 1] - v[q]) / (ts[q + 1] - ts[q]) for q in range(len(v) - 1)]
+        m = [0.0] + [0.0 if d[q] * d[q + 1] <= 0 else 2 * d[q] * d[q + 1] / (d[q] + d[q + 1]) for q in range(len(d) - 1)] + [0.0]
+        h = ts[n + 1] - ts[n]
+        f = min(max((t - ts[n]) / h, 0.0), 1.0)
+        out.append(v[n] * (1 + 2 * f) * (1 - f) ** 2 + m[n] * h * f * (1 - f) ** 2 + v[n + 1] * f * f * (3 - 2 * f) + m[n + 1] * h * f * f * (f - 1))
+    return out
+
+
+EMERGE = [   # when, where he is, how low his head is, how far his antlers are open, how far their leaves are out, his moon
+    (0.00, -4.45, 1.0, 0.16, 0.0, 0.0), (0.15, -3.7, 1.0, 0.16, 0.0, 0.0),
+    (0.27, -2.74, 0.92, 0.17, 0.0, 0.0), (0.37, -2.62, 0.62, 0.18, 0.06, 0.1),      # one hoof down in the grass; he stops, and looks
+    (0.46, -2.38, 0.72, 0.2, 0.12, 0.2), (0.63, -1.6, 0.5, 0.3, 0.3, 0.4), (0.80, -0.78, 0.1, 0.72, 0.7, 0.8),
+    (0.91, -0.2, -0.06, 1.05, 1.0, 1.0), (1.00, 0.0, 0.0, 1.0, 1.0, 1.0)]
+
+
 def emerge_pose(t):
-    """Out of a tree: he comes nose first with his head down, unhurried, looks up as his shoulders clear it, and shakes his
-    antlers open."""
-    at, low, spread, grown, phase = P.keyframes([
-        (0.00, -4.35, 1.0, 0.16, 0.0, 0.0), (0.18, -3.55, 1.0, 0.16, 0.0, 0.0), (0.42, -2.4, 0.9, 0.18, 0.1, 0.1), (0.60, -1.5, 0.45, 0.3, 0.3, 0.4),
-        (0.76, -0.75, 0.05, 0.75, 0.7, 0.8), (0.88, -0.24, -0.06, 1.06, 1.0, 1.0), (1.00, 0.0, 0.0, 1.0, 1.0, 1.0)], t)
+    """Out of a tree, and in no hurry: he comes nose first with his head down, sets one hoof in the grass, and stops to look.
+    Then the rest of him follows a step at a time, and he lifts his head and shakes his antlers open."""
+    at, low, spread, grown, phase = eased(EMERGE, t)
     feet = {}
     for key, ph in ((("h", L), 0.0), (("f", L), 0.22), (("h", R), 0.5), (("f", R), 0.72)):    # a walk, one foot at a time
         w = (-at / 1.5 + ph) % 1.0
@@ -457,6 +477,9 @@ def emerge_pose(t):
     whole.location = (at, 0, 0)
 
 
+if "--emerge" in sys.argv:      # only that one (it takes a while)
+    C.shoot_sheet(b, "hart_emerge", 72, emerge_pose, 320, 6, 6.4, 2.45, 4, os.path.join(P.ROOT, "assets", "units"))
+    sys.exit(0)
 stand_pose()
 P.render(b, "hart")
 if "--still" in sys.argv:
@@ -467,5 +490,5 @@ P.render_anim(b, "hart_leap", 8, leap_pose)
 P.render_anim(b, "hart_call", 10, call_pose)
 P.render_anim(b, "hart_death", 16, death_pose)
 if hasattr(C, "shoot_sheet"):
-    C.shoot_sheet(b, "hart_emerge", 24, emerge_pose, 320, 6, 6.4, 2.45, 4, os.path.join(P.ROOT, "assets", "units"))
+    C.shoot_sheet(b, "hart_emerge", 72, emerge_pose, 320, 6, 6.4, 2.45, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

@@ -25,6 +25,7 @@ from make_sfx import SR, Mix, biquad, env, fm, n_of, noise, reverb, steel, stret
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CC0 = os.path.join(HERE, "samples", "cc0")
+HART_STEPS = [(1.95, 0.38), (2.6, 0.38), (3.37, 0.28), (3.7, 0.38), (4.1, 0.28), (4.41, 0.38), (4.81, 0.28), (5.07, 0.38)]    # s into his entrance, and how loud
 PACKS = {"imp": "kenney_impactsounds/Audio/impact", "foot": "kenney_impactsounds/Audio/footstep_",
          "rpg": "kenney_rpgaudio/Audio/", "beast": "80-CC0-creature-SFX/", "beast2": "80-CC0-creature-sfx-2/",
          "wood": "100-CC0-wood-metal-SFX/", "fall": "75-cc0-breaking-falling-hit-sfx/bfh1_",
@@ -519,8 +520,10 @@ COMBAT = {
                    + [L(["fall:rock_hit_01"], at, g, sp, 2600, 90, 0.06) for at, g, sp in ((0.87, 0.35, 1.1), (1.13, 0.5, 0.9), (1.36, 0.5, 0.85), (1.45, 0.6, 0.75))]
                    + [L(["fall:rock_falling_02", "fall:rock_falling_05", "fall:rock_falling_08"], 1.2, 0.35, 0.8, 2200, decay=0.3)]),
     # The White Hart: breath, hooves on turf, wood and leaves. He's quiet until he isn't.
-    "hart_comes": (1, 4.2, [L(notes([146.8, 220.0, 293.7, 440.0], 0.34, 1.1, "flute"), 0.1, 0.55, 1.0, 2400), L(rumble(46, 70, 0.9), 0, 0.6), L(lambda rng, v: S.soften(indraw(1.5)(rng, v), 1500), 0, 0.4, 0.8, 1500, 80),
-                            L("wood:wood_misc_07", 0.15, 0.3, 0.45, 1300), L(notes([587.3, 880.0], 0.4, 0.9, "flute"), 1.5, 0.3, 1.0, 2600)] + [L("foot:grass_00%d" % (q % 5), 0.75 + 0.36 * q, 0.4, 0.55, 1900) for q in range(4)] + [L("imp:Soft_heavy_00%d" % (q % 5), 0.75 + 0.36 * q, 0.35 + 0.1 * q, 0.7, 1500) for q in range(4)]),
+    "hart_comes": (1, 7.4, [L(notes([146.8, 220.0, 293.7, 440.0], 0.5, 1.5, "flute"), 0.1, 0.5, 1.0, 2400), L(rumble(46, 70, 1.4), 0, 0.5), L(lambda rng, v: S.soften(indraw(1.5)(rng, v), 1500), 0, 0.4, 0.8, 1500, 80),
+                            L("beast:breath", 2.75, 0.4, 0.45, 1500), L(notes([293.7, 440.0, 587.3], 0.6, 1.4, "flute"), 3.3, 0.34, 1.0, 2500), L(notes([587.3, 880.0], 0.5, 1.1, "flute"), 5.2, 0.28, 1.0, 2600)]
+                   # (his hooves: hart.gd STEPS)
+                   + [L("foot:grass_00%d" % (q % 5), t, 0.9 * v, 0.55, 1900) for q, (t, v) in enumerate(HART_STEPS)] + [L("imp:Soft_heavy_00%d" % (q % 5), t, v, 0.7, 1500) for q, (t, v) in enumerate(HART_STEPS)]),
     "hart_call": (3, 1.9, [L(["beast:howl", "beast:howl", "beast:howl"], 0, 0.9, 0.52, 2000), L(["beast2:roar_05", "beast2:roar_04", "beast2:roar_06"], 0.04, 0.5, 0.5, 1300, decay=0.5), L(notes([220.0, 293.7], 0.3, 0.7, "flute"), 0.05, 0.4, 1.0, 2000)]),
     "hart_step": (4, 0.35, [L(k5("Soft_medium"), 0, 0.8, 0.85, 1700), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003"], 0.01, 0.6, 0.7, 2600)]),
     "hart_float": (4, 0.9, [L(["air:Gentle Swish"] * 4, 0, 0.7, 0.5, 2300, 200), L(["beast:breath", "beast2:breath_02", "beast:breath", "beast2:breath_02"], 0.05, 0.35, 0.8, 2600, 300)]),

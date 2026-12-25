@@ -326,7 +326,7 @@ func anim() -> Array:
 			return ["call", clampf(c / h.STAMP * 0.7 if c < h.STAMP else 0.7 + 0.3 * (c - h.STAMP) / (1.0 - h.STAMP), 0.0, 0.999)]
 		if h.out() < 1.0:
 			return ["", 0.0]  # (hart.gd draws him walking out of the tree)
-		var r: float = 1.0 - h.coming / (h.COME * (1.0 - h.WALK))
+		var r: float = 1.0 - h.coming / h.REAR
 		return ["call", clampf(r / 0.76 * 0.7 if r < 0.76 else 0.7 + 0.3 * (r - 0.76) / 0.24, 0.0, 0.999)]
 	if u._hart != null and _landing < 0.26:
 		return ["leap", 0.76 if _landing < 0.16 else 0.89]

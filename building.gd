@@ -62,6 +62,8 @@ var _land := -1.0          # seconds until the arrow in flight lands (for its so
 var _land_at := Vector2.ZERO
 var grown := false         # a Faedrel building: it grows by itself (faster while tended)
 var blossom := 0.0         # an Elder Ancient calling the White Hart: how far into flower it's come (blossom.gd)
+var stirring := 0.0        # ... and how bright the light in it is; goes out once he's through
+var heartbeat := 0.0       # ... and where in a beat its heart is, 0 to 1. (These two are only looks.)
 var hart_called := false   # he has come out of this one, and won't again
 var withering := false     # a growing one off the Bloom: it stops growing till the Bloom is back
 var _aura_tick := 0.0      # a Moonwell's next healing pulse
@@ -241,6 +243,9 @@ func _physics_process(delta: float) -> void:
 			_heal_aura(delta)
 		if blossom > 0.0 and not hart_called and not queue.has("hart"):
 			blossom = maxf(blossom - Blossom.FADE * delta, 0.0)
+		if blossom > 0.0 or stirring > 0.0:
+			stirring = move_toward(stirring, blossom if queue.has("hart") else 0.0, delta * 0.3)
+			heartbeat = fposmod(heartbeat + delta * Blossom.pace(self), 1.0)
 		if can_attack():
 			_defend(delta)
 		elif not queue.is_empty():
@@ -278,7 +283,7 @@ func _draw() -> void:
 	var sprite := type_id
 	if constructing:
 		sprite += "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
-	draw_set_transform(_jolt * cos(_jolt_t * 60.0) * exp(-_jolt_t * 9.0), 0.0, Vector2.ONE)
+	draw_set_transform(_jolt * cos(_jolt_t * 60.0) * exp(-_jolt_t * 9.0) + Vector2(Blossom.shiver(self), 0.0), 0.0, Vector2.ONE)
 	var top := _draw_sprite(sprite)
 	if _life != null:
 		_life.draw(self, SPRITE_SCALE)
