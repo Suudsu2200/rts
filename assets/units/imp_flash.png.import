@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/imp_flash.png-a0873b7916a2f2d0fba035d9273dd65
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

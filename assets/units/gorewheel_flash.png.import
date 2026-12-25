@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/gorewheel_flash.png-9320a1957d13555085802ae58
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

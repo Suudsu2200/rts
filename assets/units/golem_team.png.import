@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/golem_team.png-8cd2a6226d1bcec57b66deb5d1399b
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

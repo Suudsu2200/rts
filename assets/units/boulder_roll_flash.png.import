@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/boulder_roll_flash.png-6784a137a22c72c290725f
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

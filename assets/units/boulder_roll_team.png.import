@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/boulder_roll_team.png-531b06978e75907d9d7b2fa
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
