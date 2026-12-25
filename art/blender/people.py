@@ -30,6 +30,7 @@ class Mats:
 
 
 SPAN = 3.2   # how many units across a frame is; a model that needs more room sets it (and its sprite_scale, to match)
+LOOK = 0.95  # and how high up the camera looks
 
 
 def limb(b, upper, fore, shoulder, elbow, hand, r_up=0.07, r_fore=0.065, joint=None, hand_mat=None,
@@ -254,7 +255,7 @@ def shrink(b, key, about, k):
 
 def render(b, name):
     upright(b)
-    C.setup_stage(look_at=(0.0, 0.0, 0.95), ortho_scale=SPAN)
+    C.setup_stage(look_at=(0.0, 0.0, LOOK), ortho_scale=SPAN)
     C.render_unit(
         b, name,
         out_dir=os.path.join(ROOT, "assets", "units"),

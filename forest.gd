@@ -2,14 +2,14 @@ extends Node2D
 ## Draws the map: grass ground with winding dirt paths (a shader height-blending the ground
 ## tileset from art/terrain/make_ground.py), raised ground lit brighter with rock cliff faces
 ## between levels and their shadows on the ground below, trees filling every forest cell, and
-## scattered rocks and bushes (and boulders along the cliffs). Props: art/blender/trees.py.
+## scattered rocks and bushes (and boulders along the cliffs). Props: art/blender/woods.py.
 
 const GRASS := preload("res://assets/terrain/grass.png")
 const GRASS_DRY := preload("res://assets/terrain/grass_dry.png")
 const DIRT := preload("res://assets/terrain/dirt.png")
 const FOREST_FLOOR := preload("res://assets/terrain/forest.png")
 const ROCK := preload("res://assets/terrain/rock.png")
-## Forest props rendered by art/blender/trees.py from the units' camera: one 256 px sprite each,
+## Forest props rendered by art/blender/woods.py from the units' camera: one 256 px sprite each,
 ## spanning PROP_WORLD world px, with the prop's base at PROP_ANCHOR in the frame.
 const TREES := [
 	preload("res://assets/terrain/tree_1.png"), preload("res://assets/terrain/tree_2.png"),
@@ -23,7 +23,7 @@ const CLUTTER := [
 	preload("res://assets/terrain/rock_3.png"), preload("res://assets/terrain/bush_1.png"),
 	preload("res://assets/terrain/bush_2.png"),
 ]
-const PROP_WORLD := 5.2 * 18.0  # trees.py ORTHO Blender units at 18 px per unit (radius 9 = 0.5 units)
+const PROP_WORLD := 5.2 * 18.0  # woods.py SPAN, Blender units at 18 px per unit (radius 9 = 0.5 units)
 const PROP_ANCHOR := Vector2(0.5, 0.6765)
 const SHADOW_OFFSET := Vector2(13, 16)  # the key light is up and to the left
 
