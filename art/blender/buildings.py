@@ -224,6 +224,8 @@ class Mats:
         self.steel = C.material("steel", (0.6, 0.62, 0.66), metal=1.0, rough=0.4)
         self.bone = C.material("bone", (0.72, 0.66, 0.52), rough=0.6)
         self.pale_stone = bricks("pale_stone", (0.4, 0.37, 0.31), (0.31, 0.285, 0.24), (0.15, 0.14, 0.12), 0.34, 0.17, mortar_size=0.012, bump=0.35)
+        self.skin = C.material("skin", (0.62, 0.38, 0.26), rough=0.6)
+        self.gateway = C.material("gateway", (0.03, 0.026, 0.024), rough=1.0)
         self.candle = C.material("candlelight", (1.0, 0.6, 0.2), emit=1.6)
         self.leaves = rough_surface("leaves", (0.02, 0.05, 0.012), (0.07, 0.16, 0.035), scale=9.0, bump=1.2)
         self.leaves_light = rough_surface("leaves_light", (0.04, 0.09, 0.02), (0.12, 0.23, 0.05), scale=9.0, bump=1.2)
@@ -473,14 +475,90 @@ def tree(b, m, x, y, s=1.0, seed=1):
         b.blob(m.leaves if k % 3 else m.leaves_light, (x + d * math.cos(a), y + d * math.sin(a), (0.5 + 0.06 * k) * s), (r, r, r * 0.85))
 
 
-def build_hq(b, g, m):
+FORGE = (0.02, -0.5, 1.75)   # where the smith works in the castle's yard, and how big
+
+
+class Bigger:
+    """Builds parts `k` times life size about a point on the ground."""
+
+    def __init__(self, b, x, y, k):
+        self.b, self.o, self.k = b, Vector((x, y, 0)), k
+
+    def __call__(self, p):
+        return self.o + (Vector(p) - self.o) * self.k
+
+    def box(self, mat, center, dims, bevel=0.03, rot=(0, 0, 0)):
+        self.b.box(mat, self(center), tuple(d * self.k for d in dims), bevel=bevel * self.k, rot=rot)
+
+    def blob(self, mat, center, radii, rot=(0, 0, 0)):
+        self.b.blob(mat, self(center), tuple(q * self.k for q in radii), rot=rot)
+
+    def rod(self, mat, a, c, radius, verts=16):
+        self.b.rod(mat, self(a), self(c), radius * self.k, verts=verts)
+
+    def cone(self, mat, a, c, radius, verts=12, radius2=0.0, smooth=False):
+        self.b.cone(mat, self(a), self(c), radius * self.k, verts=verts, radius2=radius2 * self.k, smooth=smooth)
+
+
+def forge(b, m, x, y, k):
+    """An open smithy: a brick hearth with a hood and chimney, an anvil on its block, a trough."""
+    b = Bigger(b, x, y, k)
+    b.box(m.dark_stone, (x - 0.42, y + 0.12, 0.2), (0.5, 0.42, 0.4), bevel=0.02)
+    b.blob(m.coals, (x - 0.4, y + 0.08, 0.41), (0.18, 0.14, 0.05))
+    b.box(m.dark_stone, (x - 0.42, y + 0.3, 0.6), (0.5, 0.1, 0.8), bevel=0.015)
+    b.cone(m.iron, (x - 0.42, y + 0.18, 0.78), (x - 0.42, y + 0.24, 1.12), 0.27, verts=4, radius2=0.12)
+    b.box(m.stone, (x - 0.42, y + 0.27, 1.3), (0.2, 0.18, 0.5), bevel=0.015)
+    b.rod(m.timber, (x, y - 0.02, 0), (x, y - 0.02, 0.2), 0.11, verts=12)
+    b.box(m.steel, (x, y - 0.02, 0.25), (0.15, 0.09, 0.08), bevel=0.01)
+    b.box(m.steel, (x, y - 0.02, 0.32), (0.27, 0.11, 0.06), bevel=0.015)
+    b.cone(m.steel, (x + 0.12, y - 0.02, 0.32), (x + 0.24, y - 0.02, 0.335), 0.035, verts=8)
+    b.rod(m.wood, (x + 0.52, y + 0.22, 0), (x + 0.52, y + 0.22, 0.2), 0.12, verts=12)
+    b.rod(m.water, (x + 0.52, y + 0.22, 0.17), (x + 0.52, y + 0.22, 0.205), 0.1, verts=12)
+
+
+def smith(b, m, x, y, k, swing):
+    """The smith at his anvil, seen working while the castle trains someone: swing 0 is the hammer
+    on the iron, 1 is it raised over his shoulder."""
+    b = Bigger(b, x, y, k)
+    x, y = x + 0.27, y + 0.1
+    lean = 0.12 * (1 - swing)
+    for s in (-1, 1):
+        b.rod(m.timber, (x + 0.03, y + 0.07 * s, 0.05), (x, y + 0.055 * s, 0.4), 0.05, verts=10)
+    b.cone(m.linen, (x, y, 0.38), (x - lean, y, 0.74), 0.11, verts=14, radius2=0.14, smooth=True)
+    b.box(m.wood, (x - 0.09 - lean * 0.5, y, 0.5), (0.05, 0.2, 0.36), bevel=0.015, rot=(0, -lean, 0))     # apron
+    b.blob(m.linen, (x - lean, y, 0.74), (0.12, 0.16, 0.08))
+    head = Vector((x - lean * 1.5 - 0.02, y, 0.9))
+    b.blob(m.skin, head, (0.085, 0.08, 0.095))
+    b.blob(m.timber, head + Vector((0.025, 0, 0.035)), (0.08, 0.082, 0.075))                              # hair
+    b.blob(m.timber, head + Vector((-0.055, 0, -0.06)), (0.045, 0.06, 0.055))                             # beard
+    tong = Vector((x - 0.23, y - 0.1, 0.38))                                                             # the work, held in tongs
+    b.rod(m.skin, (x - lean, y - 0.14, 0.72), (x - 0.12, y - 0.17, 0.5), 0.042, verts=10)
+    b.rod(m.skin, (x - 0.12, y - 0.17, 0.5), tong + Vector((0.05, 0, 0.03)), 0.036, verts=10)
+    b.rod(m.iron, tong + Vector((0.05, 0, 0.03)), (x - 0.3, y - 0.12, 0.365), 0.013, verts=6)
+    b.box(m.coals, (x - 0.33, y - 0.12, 0.365), (0.13, 0.04, 0.025), bevel=0.0)
+    sh = Vector((x - lean, y + 0.14, 0.74))                                                              # and the hammer arm
+    k, q = swing, 1 - swing
+    hand = Vector((x - 0.13, y - 0.03, 0.47)) * (q * q) + Vector((x - 0.27, y + 0.1, 0.98)) * (2 * q * k) + Vector((x + 0.03, y + 0.17, 1.07)) * (k * k)
+    elbow = sh.lerp(hand, 0.5) + Vector((0.05, 0.05, -0.05 + 0.03 * k))
+    b.rod(m.skin, sh, elbow, 0.046, verts=10)
+    b.rod(m.skin, elbow, hand, 0.038, verts=10)
+    b.blob(m.skin, hand, (0.042,) * 3)
+    d = (Vector((-0.86, -0.42, -0.22)) * q + Vector((0.3, 0.0, 1.0)) * k).normalized()
+    b.rod(m.wood, hand - d * 0.05, hand + d * 0.17, 0.016, verts=8)
+    side = d.cross(Vector((0, 1, 0))).normalized()
+    b.rod(m.steel, hand + d * 0.17 - side * 0.07, hand + d * 0.17 + side * 0.07, 0.045, verts=10)
+
+
+def build_hq(b, g, m, gate=0.0, swing=None):
     """A castle: a great keep with four turrets behind a walled court, the lord's hall on one side
-    and the chapel on the other, a twin-towered gatehouse, and the miners' yard in the middle."""
+    and the chapel on the other, a twin-towered gatehouse, and a yard in the middle with a well and
+    a forge. gate raises the portcullis (0..1) and swing puts the smith at his anvil: for the
+    animations over it (art/soft/life.py)."""
     W, D = footprint(3)
     g.box(m.cobble, (0, 0, 0.04), (W - 0.15, D - 0.15, 0.08), bevel=0.03)
     fx, fy, by, wall = 2.7, -2.75, 3.1, 1.25
     # The curtain wall, a walk along its top behind battlements.
-    for a, c in (((-fx, fy), (-1.05, fy)), ((1.05, fy), (fx, fy)), ((-fx, fy), (-fx, by)), ((fx, fy), (fx, by)), ((-fx, by), (fx, by))):
+    for a, c in (((-fx, fy), (-1.3, fy)), ((1.3, fy), (fx, fy)), ((-fx, fy), (-fx, by)), ((fx, fy), (fx, by)), ((-fx, by), (fx, by))):
         along = abs(c[0] - a[0]) > 0.1
         mid = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
         long = abs(c[0] - a[0]) + abs(c[1] - a[1])
@@ -491,8 +569,8 @@ def build_hq(b, g, m):
         out = 0.15 * (-1 if (a[1] < 0 if along else a[0] < 0) else 1)
         merlons(b, m.pale_stone, (a[0] + (0 if along else out), a[1] + (out if along else 0)), (c[0] + (0 if along else out), c[1] + (out if along else 0)), wall + 0.11)
     for s in (-1, 1):                                                                       # shields hung along the front wall
-        for k in range(3):
-            x = s * (1.42 + 0.34 * k)
+        for k in range(2):
+            x = s * (1.66 + 0.27 * k)
             b.blob(m.gold, (x, fy - 0.235, 0.78), (0.135, 0.03, 0.155))
             b.blob(m.banner, (x, fy - 0.25, 0.78), (0.11, 0.035, 0.13))
     # Towers at its corners.
@@ -500,37 +578,46 @@ def build_hq(b, g, m):
         round_tower(b, m, s * fx, fy, 0.56, 2.35, 1.45, flagged=False)
         round_tower(b, m, s * (fx - 0.05), by, 0.5, 2.7, 1.35)
         banner(b, m, s * fx, fy - 0.57, 1.72, w=0.34, h=0.8)
-    # The gatehouse.
+    # The gatehouse: one great gate.
+    gr, gz = 0.6, 1.02                                                                      # the arch: its radius, and where it springs from
     for s in (-1, 1):
-        x = s * 0.82
-        b.cone(m.dark_stone, (x, fy - 0.2, 0), (x, fy - 0.2, 0.45), 0.5, verts=20, radius2=0.4)
-        b.rod(m.stone, (x, fy - 0.2, 0), (x, fy - 0.2, 2.1), 0.4, verts=20)
-        b.cone(m.pale_stone, (x, fy - 0.2, 1.88), (x, fy - 0.2, 2.06), 0.4, verts=20, radius2=0.5)
-        b.rod(m.stone, (x, fy - 0.2, 2.05), (x, fy - 0.2, 2.18), 0.5, verts=20)
+        x = s * 1.08
+        b.cone(m.dark_stone, (x, fy - 0.2, 0), (x, fy - 0.2, 0.45), 0.52, verts=20, radius2=0.42)
+        b.rod(m.stone, (x, fy - 0.2, 0), (x, fy - 0.2, 2.15), 0.42, verts=20)
+        b.cone(m.pale_stone, (x, fy - 0.2, 1.93), (x, fy - 0.2, 2.11), 0.42, verts=20, radius2=0.53)
+        b.rod(m.stone, (x, fy - 0.2, 2.1), (x, fy - 0.2, 2.23), 0.53, verts=20)
         for k in range(9):
             a = k / 9 * math.tau
-            b.box(m.pale_stone, (x + 0.44 * math.cos(a), fy - 0.2 + 0.44 * math.sin(a), 2.27), (0.12, 0.16, 0.2), bevel=0.015, rot=(0, 0, a))
-        b.box(m.window, (x, fy - 0.6, 1.15), (0.08, 0.05, 0.34), bevel=0.0)
-        torch(b, m, x - s * 0.32, fy - 0.52, 0.98)
-    b.box(m.stone, (0, fy, 1.0), (1.3, 0.75, 2.0), bevel=0.02)
-    merlons(b, m.pale_stone, (-0.4, fy - 0.32), (0.4, fy - 0.32), 2.1, step=0.27)
-    b.box(m.window, (0, fy - 0.36, 0.55), (0.74, 0.08, 1.0), bevel=0.0)
-    b.rod(m.window, (0, fy - 0.4, 1.05), (0, fy - 0.3, 1.05), 0.37, verts=20)
-    for k in range(9):                                                                      # voussoirs round the arch
-        a = math.pi * k / 8
-        b.box(m.pale_stone, (0.43 * math.cos(a), fy - 0.4, 1.05 + 0.43 * math.sin(a)), (0.13, 0.1, 0.15), bevel=0.01, rot=(0, -a, 0))
-    for x in (-0.24, -0.08, 0.08, 0.24):                                                    # portcullis, raised
-        b.rod(m.iron, (x, fy - 0.42, 0.72), (x, fy - 0.42, 1.32), 0.02, verts=6)
-        b.cone(m.iron, (x, fy - 0.42, 0.73), (x, fy - 0.42, 0.62), 0.028, verts=6)
-    for z in (0.84, 1.02, 1.2):
-        b.rod(m.iron, (-0.34, fy - 0.42, z), (0.34, fy - 0.42, z), 0.016, verts=6)
-    b.box(m.banner, (0, fy - 0.41, 1.66), (0.52, 0.03, 0.36), bevel=0.01)
-    b.box(m.gold, (0, fy - 0.43, 1.68), (0.16, 0.03, 0.16), bevel=0.01, rot=(0, math.pi / 4, 0))
+            b.box(m.pale_stone, (x + 0.47 * math.cos(a), fy - 0.2 + 0.47 * math.sin(a), 2.33), (0.13, 0.18, 0.22), bevel=0.015, rot=(0, 0, a))
+        torch(b, m, x - s * 0.3, fy - 0.56, 1.12)
+    b.box(m.stone, (0, fy, 1.0), (1.8, 0.75, 2.0), bevel=0.02)
+    merlons(b, m.pale_stone, (-0.52, fy - 0.32), (0.52, fy - 0.32), 2.1, step=0.35)
+    b.box(m.gateway, (0, fy - 0.36, gz / 2), (gr * 2, 0.08, gz), bevel=0.0)
+    b.rod(m.gateway, (0, fy - 0.4, gz), (0, fy - 0.3, gz), gr, verts=28)
+    for k in range(11):                                                                     # voussoirs round the arch
+        a = math.pi * k / 10
+        b.box(m.pale_stone, ((gr + 0.07) * math.cos(a), fy - 0.42, gz + (gr + 0.07) * math.sin(a)), (0.16, 0.12, 0.19), bevel=0.012, rot=(0, -a, 0))
+    up = 1.45 * gate
+    for k in range(6):                                                                      # the portcullis
+        x = (k - 2.5) * 0.205
+        roof = gz + math.sqrt((gr - 0.02) ** 2 - x * x)
+        low = 0.14 + up
+        if roof > low + 0.02:
+            b.rod(m.steel, (x, fy - 0.44, low), (x, fy - 0.44, roof), 0.032, verts=8)
+        if low < roof:
+            b.cone(m.steel, (x, fy - 0.44, low + 0.02), (x, fy - 0.44, low - 0.13), 0.045, verts=6)
+    for k in range(6):
+        z = 0.34 + 0.25 * k + up
+        if z < gz + gr - 0.03:
+            half = math.sqrt((gr - 0.02) ** 2 - max(z - gz, 0) ** 2)
+            b.rod(m.steel, (-half, fy - 0.44, z), (half, fy - 0.44, z), 0.026, verts=8)
+    b.box(m.banner, (0, fy - 0.41, 1.83), (0.5, 0.03, 0.26), bevel=0.01)
+    b.box(m.gold, (0, fy - 0.43, 1.84), (0.13, 0.03, 0.13), bevel=0.01, rot=(0, math.pi / 4, 0))
     for k in range(3):                                                                      # the way up to it
-        b.box(m.planks_floor, (0, fy - 0.62 - 0.22 * k, 0.085), (0.98, 0.2, 0.07), bevel=0.01)
+        b.box(m.planks_floor, (0, fy - 0.62 - 0.22 * k, 0.085), (1.32, 0.2, 0.07), bevel=0.01)
 
     # The keep.
-    ky, kw, kh = 1.75, 2.5, 3.9
+    ky, kw, kh = 2.0, 2.4, 3.7
     b.box(m.dark_stone, (0, ky, 0.35), (kw + 0.2, kw + 0.2, 0.7), bevel=0.04)
     b.box(m.stone, (0, ky, kh / 2), (kw, kw, kh), bevel=0.03)
     for z in (1.55, 2.75):
@@ -546,7 +633,8 @@ def build_hq(b, g, m):
     b.box(m.pale_stone, (0, ky, kh + 1.24), (1.34, 1.34, 0.1), bevel=0.015)
     pyramid(b, m.roof_y, (0, ky, kh + 1.28), 0.74, 1.5)
     b.blob(m.gold, (0, ky, kh + 2.8), (0.07, 0.07, 0.1))
-    flag(b, m, (0, ky, kh + 2.8), 0.85, w=0.85, h=0.46)
+    b.rod(m.wood, (0, ky, kh + 2.7), (0, ky, kh + 4.05), 0.045, verts=8)                    # the flag on it waves: base_life.gd
+    b.blob(m.gold, (0, ky, kh + 4.1), (0.08, 0.08, 0.08))
     for x in (-0.3, 0.3):
         lit_window(b, m, x, ky - 0.61, kh + 0.82, w=0.15, h=0.36)
     for sx in (-1, 1):
@@ -565,61 +653,51 @@ def build_hq(b, g, m):
     b.box(m.pale_stone, (0, ky - kw / 2 - 0.05, 1.0), (0.86, 0.16, 1.1), bevel=0.03)
     b.box(m.wood, (0, ky - kw / 2 - 0.12, 0.92), (0.56, 0.08, 0.86), bevel=0.02)
     b.box(m.iron, (0, ky - kw / 2 - 0.17, 0.95), (0.54, 0.02, 0.05), bevel=0.0)
-    for k in range(4):
-        b.box(m.pale_stone, (0, ky - kw / 2 - 0.24 - 0.17 * k, 0.21 - 0.05 * k), (1.0 + 0.08 * k, 0.2, 0.42 - 0.1 * k), bevel=0.015)
+    b.box(m.pale_stone, (0, ky - kw / 2 - 0.2, 0.12), (1.0, 0.3, 0.24), bevel=0.015)
 
     # The hall, on the left: stone below, timber and plaster above.
-    hx, hy, hw, hd = -1.78, -0.35, 1.45, 1.75
+    hx, hy, hw, hd = -1.98, 0.35, 1.12, 1.7
     b.box(m.stone, (hx, hy, 0.5), (hw, hd, 1.0), bevel=0.02)
     b.box(m.plaster, (hx, hy, 1.3), (hw + 0.08, hd + 0.08, 0.64), bevel=0.02)
-    timber_frame(b, m, hx - hw / 2 - 0.04, hx + hw / 2 + 0.04, hy - hd / 2 - 0.05, 1.0, 1.62, [hx - hw / 2, hx - 0.24, hx + 0.24, hx + hw / 2])
+    timber_frame(b, m, hx - hw / 2 - 0.04, hx + hw / 2 + 0.04, hy - hd / 2 - 0.05, 1.0, 1.62, [hx - hw / 2, hx - 0.18, hx + 0.18, hx + hw / 2])
     gable_roof(b, m, (hx, hy, 1.62), hw + 0.08, hd + 0.08, 0.85, overhang=0.14, thick=0.09, gable_mat=m.plaster)
-    for x in (-0.48, 0.0, 0.48):
+    for x in (-0.36, 0.0, 0.36):
         b.box(m.candle, (hx + x, hy - hd / 2 - 0.06, 1.3), (0.2, 0.04, 0.26), bevel=0.0)
         b.box(m.timber, (hx + x, hy - hd / 2 - 0.08, 1.3), (0.025, 0.04, 0.26), bevel=0.0)
     b.box(m.wood, (hx + 0.1, hy - hd / 2 - 0.03, 0.38), (0.36, 0.06, 0.72), bevel=0.015)
-    b.box(m.stone, (hx - 0.45, hy + 0.35, 2.2), (0.26, 0.26, 1.2), bevel=0.015)              # chimney
-    b.box(m.pale_stone, (hx - 0.45, hy + 0.35, 2.8), (0.34, 0.34, 0.09), bevel=0.015)
+    b.box(m.stone, (hx - 0.3, hy + 0.35, 2.25), (0.26, 0.26, 1.2), bevel=0.015)              # chimney
+    b.box(m.pale_stone, (hx - 0.3, hy + 0.35, 2.85), (0.34, 0.34, 0.09), bevel=0.015)
     # The chapel, on the right: a round window and a bell.
-    cx, cy, cw, cd = 1.85, -0.25, 1.3, 1.55
+    cx, cy, cw, cd = 2.0, 0.4, 1.08, 1.5
     b.box(m.pale_stone, (cx, cy, 0.7), (cw, cd, 1.4), bevel=0.02)
     gable_roof(b, m, (cx, cy, 1.4), cw, cd, 0.95, overhang=0.13, thick=0.09, gable_mat=m.pale_stone)
-    for x in (-0.38, 0.38):
+    for x in (-0.33, 0.33):
         lit_window(b, m, cx + x, cy - cd / 2 - 0.02, 0.72, w=0.15, h=0.5)
     b.box(m.wood, (cx, cy - cd / 2 - 0.03, 0.4), (0.3, 0.05, 0.62), bevel=0.015)
-    b.box(m.stone, (cx + 0.36, cy + 0.1, 2.25), (0.42, 0.42, 1.0), bevel=0.02)
-    b.box(m.window, (cx + 0.36, cy - 0.12, 2.42), (0.22, 0.04, 0.34), bevel=0.0)
-    b.blob(m.gold, (cx + 0.36, cy - 0.14, 2.38), (0.08, 0.05, 0.1))
-    pyramid(b, m.roof_y, (cx + 0.36, cy + 0.1, 2.74), 0.29, 0.62)
+    b.box(m.stone, (cx + 0.3, cy + 0.1, 2.25), (0.42, 0.42, 1.0), bevel=0.02)
+    b.box(m.window, (cx + 0.3, cy - 0.12, 2.42), (0.22, 0.04, 0.34), bevel=0.0)
+    b.blob(m.gold, (cx + 0.3, cy - 0.14, 2.38), (0.08, 0.05, 0.1))
+    pyramid(b, m.roof_y, (cx + 0.3, cy + 0.1, 2.74), 0.29, 0.62)
 
-    # The yard: a well, a heap of cut crystal waiting to be stored, a cart, and what's lying about.
-    wx, wy = 0.0, -1.2
-    b.rod(m.pale_stone, (wx, wy, 0), (wx, wy, 0.32), 0.36, verts=16)
-    b.rod(m.water, (wx, wy, 0.3), (wx, wy, 0.335), 0.27, verts=16)
-    for s in (-1, 1):
-        b.rod(m.timber, (wx + s * 0.31, wy, 0.3), (wx + s * 0.31, wy, 0.92), 0.035, verts=8)
-    prism(b, m.roof, (wx, wy, 0.9), 0.95, 0.62, 0.3)
+    # The yard: the smithy in the middle of it, a heap of cut crystal waiting to be stored, crates.
     rng = random.Random(5)
-    for k in range(11):
-        x, y = 1.35 + rng.uniform(-0.28, 0.28), -1.75 + rng.uniform(-0.2, 0.22)
-        b.cone(m.crystal, (x, y, 0), (x + rng.uniform(-0.12, 0.12), y + rng.uniform(-0.05, 0.1), rng.uniform(0.25, 0.55)), rng.uniform(0.07, 0.12), verts=6)
-    crate(b, m, 0.82, -2.05, s=0.3, rot=0.3)
-    crate(b, m, 1.95, -1.75, s=0.34, rot=-0.2)
-    barrel(b, m, -0.8, -2.1, r=0.14, h=0.36)
-    barrel(b, m, -1.08, -2.02, r=0.14, h=0.36)
-    sack(b, m, -0.95, -1.78, r=0.14)
-    b.box(m.wood, (-1.75, -1.85, 0.32), (0.72, 0.42, 0.1), bevel=0.02, rot=(0, 0, 0.15))      # a cart of hay
-    b.blob(m.straw, (-1.75, -1.85, 0.44), (0.34, 0.2, 0.17))
-    for sx in (-1, 1):
-        b.rod(m.timber, (-1.75 + sx * 0.2, -2.09, 0.2), (-1.75 + sx * 0.2, -2.05, 0.2), 0.17, verts=14)
+    for k in range(13):
+        x, y = 2.05 + rng.uniform(-0.3, 0.3), -1.35 + rng.uniform(-0.2, 0.25)
+        b.cone(m.crystal, (x, y, 0), (x + rng.uniform(-0.14, 0.14), y + rng.uniform(-0.05, 0.12), rng.uniform(0.35, 0.8)), rng.uniform(0.1, 0.16), verts=6)
+    crate(b, m, -2.1, -1.35, s=0.46, rot=0.3)
+    crate(b, m, -1.62, -1.5, s=0.36, rot=-0.2)
+    crate(b, m, -2.08, -1.33, s=0.3, z=0.46, rot=0.8)
+    forge(b, m, *FORGE)
+    if swing is not None:
+        smith(b, m, *FORGE, swing)
     tree(b, m, -2.35, 1.35, 1.35, seed=3)
     tree(b, m, 2.3, 1.25, 1.25, seed=4)
     tree(b, m, -2.1, 2.2, 1.1, seed=5)
     tree(b, m, 2.05, 2.25, 1.2, seed=6)
     for s in (-1, 1):                                                                       # outside the gate
-        tree(b, m, s * 1.95, -3.4, 0.85, seed=8 + s)
+        tree(b, m, s * 2.1, -3.4, 0.85, seed=8 + s)
         for k in range(4):
-            b.blob(m.leaves if k % 2 else m.leaves_light, (s * (1.2 + 0.32 * k), -3.22, 0.1), (0.16, 0.12, 0.13))
+            b.blob(m.leaves if k % 2 else m.leaves_light, (s * (1.62 + 0.3 * k), -3.22, 0.1), (0.16, 0.12, 0.13))
     rects = [(0, ky, kw, kw)]
     return rects, rects + [(0, 0, 6.6, 6.6)]
 

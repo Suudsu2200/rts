@@ -86,6 +86,8 @@ const SOUNDS := {
 	"hellbolt_hit": [5, -12.0, 1300.0, 1.08],    # the hellfire bursts
 	"offering_charge": [3, -11.0, 1500.0, 1.03], # a Hellpriest raises the knife
 	"offering": [3, -5.0, 2000.0, 1.04],         # the Blood Offering
+	"gate_opens": [2, -15.0, 1500.0, 1.03],      # a Command Center's portcullis goes up, and drops again
+	"grove_blooms": [2, -14.0, 1500.0, 1.03],    # light climbs a Heartgrove as something comes out
 	"maw_birth": [2, -11.0, 1700.0, 1.05],       # a Hellmaw's lake erupts and something climbs out
 	"pit_summon": [3, -8.0, 1800.0, 1.04],       # a Drudge is thrown into the pit
 	"soul_claw": [6, -10.0, 1300.0, 1.08],       # a Souldrinker rakes its claws

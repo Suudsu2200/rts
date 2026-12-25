@@ -361,6 +361,13 @@ COMBAT = {
                            L(snarl, 0.012, 0.95, 1.0, 4200, 110)]),
     "wolf_run": (5, 0.34, [L(bound, 0, 1.0, 1.0, 2600)]),
     "wolf_fall": (3, 1.0, [L(["beast:hurt_02", "beast:hurt_04", "beast:hurt_01"], 0, 0.7, 0.85, 2600, decay=0.2), L(k5("Soft_medium"), 0.16, 0.4, 0.8), L(k5("Soft_heavy"), 0.38, 1.0, 0.8, 2200), L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0.39, 0.35, 0.5, 2600, 200)]),
+    # A castle's portcullis: iron sliding up in stone, muffled, and the weight of it set down again
+    # 1.46 s later, when base_life.gd's gate lands. No ratchet and no squeal: it plays all game long.
+    "gate_opens": (3, 1.9, [L(["item:chain_02", "item:chain_03", "item:chain_02"], 0, 0.3, 0.6, 1500, 120), L("air:Gentle Swish", 0.0, 0.5, 0.6, 1400), L(k5("Soft_medium"), 0, 0.3, 0.8, 1500),
+                            L(k5("Soft_heavy"), 1.46, 1.0, 0.7, 1800), L(k5("Wood_heavy"), 1.46, 0.5, 0.6, 1500, decay=0.09), L(rumble(70, 40, 0.07), 1.46, 0.4)]),
+    # The Heartgrove: leaves stirring from the roots up, a breath, three soft notes on a wooden flute.
+    "grove_blooms": (3, 1.6, [L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0.0, 0.35, 0.45, 2800, 250), L(["foot:grass_001", "foot:grass_003", "foot:grass_000"], 0.3, 0.4, 0.45, 3200, 300), L(["beast:breath", "beast2:breath_02", "beast:breath"], 0.05, 0.4, 0.6, 2200),
+                              L(notes([392.0, 493.9, 587.3], 0.17, 0.22, "flute"), 0.12, 0.6, 1.0, 2600)]),
     # A Hellmaw brings something up out of the fire: the lake heaves, a rush of flame, and it dies back.
     "maw_birth": (4, 1.1, [L(k5("Soft_heavy"), 0, 0.8, 0.6, 1800), L(rumble(66, 34, 0.14), 0, 0.5), L(flame(0.95, 1500), 0.0, 1.0, 1.0, 3600, 90), L(["bang:cannon_01", "bang:cannon_03", "bang:cannon_01", "bang:cannon_03"], 0.01, 0.35, 0.55, 1400, 60, 0.2),
                            L(["mud:mud_10", "mud:mud_14", "mud:mud_08", "mud:mud_05"], 0.12, 0.35, 0.5, 1800, 80), L(["beast:breath", "beast2:breath_02", "beast:breath", "beast2:breath_02"], 0.25, 0.35, 0.5, 1800)]),

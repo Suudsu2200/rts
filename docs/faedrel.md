@@ -46,6 +46,8 @@ as it grows.
   Teching and walling far from home does not.
 - The Bloom does nothing for units by itself. The Moonwell's blessings (Verdant Embrace, Wild
   Fervor, Mossguard) work on Faedrel units standing on it, so a blessed Bloom is worth defending.
+- While a Heartgrove trains, light breathes through its lanterns and its five rune stones light one
+  by one: how many are lit is how far along the unit is (`base_life.gd`).
 
 **Regrowth.** Finished Faedrel structures regrow 2 health a second, all the time.
 

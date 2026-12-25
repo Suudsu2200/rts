@@ -6,7 +6,7 @@
 
 Each is a field of heat, worked out for every pixel and then coloured. Needs numpy and Pillow:
     python art/soft/fire.py
-The places come from build_hellmaw in art/blender/abyssal_buildings.py; hellmaw_fire.gd draws them.
+The places come from build_hellmaw in art/blender/abyssal_buildings.py; base_life.gd draws them.
 """
 import math
 import os

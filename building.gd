@@ -6,7 +6,7 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 const Terrain = preload("res://terrain.gd")
-const HellmawFire = preload("res://hellmaw_fire.gd")
+const BaseLife = preload("res://base_life.gd")
 ## Sprites rendered by art/blender/buildings.py: <type>.png (with its ground pad and shadow),
 ## <type>_team.png (roofs, banners: modulated by the team colour) and <type>_flash.png (white,
 ## for the hit flash), plus construction stages <type>_build0..2 with the same three layers.
@@ -48,7 +48,7 @@ var rally_point := Vector2.ZERO
 var rally_mineral = null   # trained workers gather from this field
 var _jolt := Vector2.ZERO  # rocked by a heavy blow: drawn only, shuddering to a stop
 var _jolt_t := 0.0
-var _fire = null           # a Hellmaw's flames while it trains (hellmaw_fire.gd)
+var _life = null           # a main base at work: fire, a smith, lights (base_life.gd)
 var _hit_flash := 0.0      # 1 right after taking damage, fades fast
 
 # Defensive buildings (a "damage" in their stats): what they're shooting at.
@@ -72,8 +72,7 @@ var selected := false:
 func setup(id: String, top_left: Vector2i, complete: bool) -> void:
 	var t := UnitTypes.get_building(id)
 	type_id = id
-	if id == "hellmaw":
-		_fire = HellmawFire.new()
+	_life = BaseLife.make(id)
 	cell = top_left
 	size_cells = t.size
 	half = size_cells * Terrain.CELL * 0.5
@@ -210,8 +209,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_hit_flash = maxf(_hit_flash - delta / 0.12, 0.0)
 	_jolt_t += delta
-	if _fire != null:
-		_fire.tick(self, delta)
+	if _life != null:
+		_life.tick(self, delta)
 	if constructing:
 		var tended := _builder_working()
 		# (A Grove can go up anywhere, to start a new base: it grows off the Bloom too.)
@@ -245,8 +244,8 @@ func _physics_process(delta: float) -> void:
 					game.on_research_done(self, id)
 				else:
 					game.on_unit_trained(self, id)
-					if _fire != null:
-						_fire.born(self)
+					if _life != null:
+						_life.born(self)
 	queue_redraw()
 
 
@@ -269,8 +268,8 @@ func _draw() -> void:
 		sprite += "_build%d" % mini(int(build_progress * BUILD_STAGES), BUILD_STAGES - 1)
 	draw_set_transform(_jolt * cos(_jolt_t * 60.0) * exp(-_jolt_t * 9.0), 0.0, Vector2.ONE)
 	var top := _draw_sprite(sprite)
-	if _fire != null:
-		_fire.draw(self, SPRITE_SCALE)
+	if _life != null:
+		_life.draw(self, SPRITE_SCALE)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if constructing:
 		_draw_bar(Vector2(0, h + 8), build_progress, WITHER_COLOR if withering else Color(0.95, 0.8, 0.3))

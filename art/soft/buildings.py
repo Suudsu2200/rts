@@ -247,16 +247,8 @@ def install(B, C):
     B.crystal_material = lambda: R.Material("crystal", (0.02, 0.18, 0.6), rough=0.08, emit=1.1)
 
 
-def main():
-    args, out, still = sys.argv[1:], None, False
-    if "--out" in args:
-        i = args.index("--out")
-        out = args[i + 1]
-        del args[i:i + 2]
-    if "--still" in args:
-        still = True
-        args.remove("--still")
-    script, names = args[0], args[1:]
+def load():
+    """art/blender/buildings.py with the stand-ins in place, and `common`."""
     C = types.ModuleType("common")
     C.material = R.Material
     C.Builder, C.ELEVATION, C.DIRECTIONS = Builder, 55.0, R.DIRECTIONS
@@ -270,13 +262,27 @@ def main():
     maths.noise = types.ModuleType("mathutils.noise")
     sys.modules.update({"common": C, "mathutils": maths, "mathutils.noise": maths.noise, "bpy": types.ModuleType("bpy"), "bmesh": types.ModuleType("bmesh")})
     sys.path.insert(0, R.UNITS)
-    sys.argv = [script, "--", *names]
     import importlib.util
     spec = importlib.util.spec_from_file_location("buildings", os.path.join(R.UNITS, "buildings.py"))
     B = importlib.util.module_from_spec(spec)
     sys.modules["buildings"] = B
     spec.loader.exec_module(B)
     install(B, C)
+    return B, C
+
+
+def main():
+    args, out, still = sys.argv[1:], None, False
+    if "--out" in args:
+        i = args.index("--out")
+        out = args[i + 1]
+        del args[i:i + 2]
+    if "--still" in args:
+        still = True
+        args.remove("--still")
+    script, names = args[0], args[1:]
+    sys.argv = [script, "--", *names]
+    B, C = load()
     if still:
         B.STAGE_CUTS = ()
     if out:
