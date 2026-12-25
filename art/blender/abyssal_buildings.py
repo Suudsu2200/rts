@@ -6,16 +6,17 @@ stone, rusted iron, bone and hide, lit by hellfire, on pads of scorched, cracked
              of a black crag over a lake of fire ringed with the fangs of its lower jaw; ribs
              rise on either side with team hides stretched between them; obelisks with fire bowls
              and team banners at the front, on ground split by the heat
-  totem      the Skull Totem: a tall pole stacked with horned skulls, a brazier on top, a team
-             hide banner, and chains of little skulls round its foot
-  warren     the Goblin Warren: a mound of dirt and rubble burrowed full of holes, a crooked
-             doorway of planks under a team hide awning, rat holes, bones and refuse
-  altar      the Blood Altar: a stepped black stone dais with a slab running with blood, ringed
-             by horned obelisks with burning sigils and braziers, team banners
-  nest       the Brood Nest: a heap of webbed rubble and hide with egg sacs glowing green in
-             it, broken bones and spines sticking out, a team rag flying from a spike
-  bonespire  the Bone Spire: a jagged spire of fused vertebrae and ribs with a hellfire eye at
-             its crest, team rags tied round it
+  totem      the Skull Totem: three great skulls on a charred trunk, each with its own scowl, under a
+             crown of horns; a team hide hangs from it
+  warren     the Goblin Warren: a mound of spoil riddled with burrows, rats looking out, a giant
+             rat's skull over the way in under its ribs
+  altar      the Blood Altar: a stepped black dais, blood running down its channels from a full
+             bowl, four horns bent in over it and a burning eye between them
+  nest       the Brood Nest: eight chitin legs closing like fingers over a hollow of glowing eggs
+             round one great one, webbed together and hung with shrouded prey
+  bonespire  the Bone Spire: a spine standing on end with a horned skull wired on top
+  works      the Blasted Works: a riveted foundry with a demon skull for a furnace door, iron
+             running from its jaw to an anvil under a ram
 
 Construction stages <name>_build0..2 replace the Human scaffolding: the building claws its way
 up (cut off at the same heights as Human walls) out of a hellfire rift ringed by bone spikes.

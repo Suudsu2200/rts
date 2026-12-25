@@ -1,6 +1,7 @@
 extends RefCounted
 ## How a unit feels to watch and hear: timing, body motion, footsteps, blows and death, each type
 ## leaning into its own fantasy.
+## (Every other type's death is in falls.gd.)
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
 ##   Archer       a ranger: he glides, draws all the way back, holds a breath, and looses
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
