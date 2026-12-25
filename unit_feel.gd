@@ -15,6 +15,7 @@ extends RefCounted
 ##   Salamander   a furnace: it fills, slowly, until you can see the fire through it; then it lets go
 ##   Dryad        the wood itself, throwing: a javelin with a whole step behind it, and flowers where she walked
 ##   Cleric       a saint: healing lifts her off her heels, and the light she gives takes its time getting there
+##   Mycolid, Drudge  the same work with more heart than skill
 ##   Worker       a craftsman: every swing has his whole back in it, and the rock knows about it
 ##   Wildfire     a prisoner made of fire: it runs all of it down into one fist, and is dark for a moment after
 ##   Hellpriest   a very old goblin inside a very large religion: the staff goes up, back, over; what leaves it has teeth
@@ -111,12 +112,21 @@ const TYPES := {
 		"before": [[0.15, 1], [0.42, 2], [0.6, 3], [0.76, 4], [0.95, 5], [1.0, 6]],
 		"after": [[0.12, 6], [0.28, 7], [0.55, 8], [0.75, 9], [0.95, 10], [1.1, 11]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
+	"mycolid": {"foot": 1.4, "lead": 0.4, "run_lead": 0.0,
+		"before": [[0.3, 1], [0.55, 2], [0.9, 3], [1.0, 4]],
+		"after": [[0.12, 6], [0.24, 7], [0.36, 8], [0.46, 9], [0.56, 10]]},
+	"drudge": {"foot": 1.4, "lead": 0.4, "run_lead": 0.0,
+		"before": [[0.25, 1], [0.5, 2], [0.88, 3], [1.0, 4]],
+		"after": [[0.08, 6], [0.2, 7], [0.32, 8], [0.42, 9], [0.52, 10]]},
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
 		"after": [[0.05, 5], [0.2, 6], [0.3, 8], [0.4, 9], [0.5, 10], [0.6, 11]]},
 }
 ## The same swing at the rock face, by how far through it he is (it lands at 0.45): [until, frame].
 const TOIL := [[0.06, 0], [0.13, 1], [0.2, 2], [0.37, 3], [0.445, 4], [0.49, 5], [0.63, 6], [0.71, 8], [0.8, 9], [0.9, 10], [1.0, 11]]
+## ...and a Mycolid's fists or a Drudge's pick, which share one.
+const DRUDGERY := [[0.08, 0], [0.15, 1], [0.24, 2], [0.38, 3], [0.445, 4], [0.52, 6], [0.62, 7], [0.72, 8], [0.82, 9], [0.92, 10], [1.0, 11]]
+const LABOUR := ["worker", "mycolid", "drudge"]
 const CHARGE_TIME := 0.8   # s of galloping to look like a charge (unit.gd is_charging decides one)
 const STONE_TIME := 1.5    # s a Souldrinker takes to turn to stone and break
 const FALL_TIME := 0.8     # s a drawn death takes
@@ -124,7 +134,7 @@ const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
 const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem"]  # what feats_fx.gd draws for
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -280,9 +290,9 @@ func anim() -> Array:
 		return ["free", fposmod(u._cast_clock * 1.9, 1.0)]
 	if u.type_id == "souldrinker" and u._moved and _p >= 0.0 and u._attack_age > spec.after[0][0]:
 		return ["leap", clampf(_p, 0.0, 0.999)]
-	if u.type_id == "worker" and u._working:
+	if LABOUR.has(u.type_id) and u._working:
 		var through := _toil()
-		for step in TOIL:
+		for step in (TOIL if u.type_id == "worker" else DRUDGERY):
 			if through <= step[0]:
 				return ["attack", (step[1] + 0.5) / float(u._tdef.attack_frames)]
 	var frame := pose()
@@ -568,7 +578,7 @@ func motion() -> Array:
 				lean = 0.02 * sin(u._walk * TAU)
 			else:
 				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
-		"worker":
+		"worker", "mycolid", "drudge":
 			var struck := hit
 			if u._working:
 				var since: float = (_toil() - 0.45) * float(u._tdef.attack_time)
@@ -892,11 +902,14 @@ func stepped(before: float, after: float) -> void:
 
 ## A Worker's pick goes in at `at`, into crystal or a building going up.
 func toiled(at: Vector2) -> void:
-	if u.type_id != "worker" or not _seen():
+	if not LABOUR.has(u.type_id) or not _seen():
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	var point: Vector2 = u.position + way * (u.radius + 9.0) + Vector2(0.0, 3.0)
 	var crystal: bool = u.order == u.Order.GATHER
+	if u.type_id == "mycolid":  # it pounds: spores, and a ring in the grass
+		u.game._effects.append(BitsFx.burst("dot", point, Vector2.ZERO, 0.0, 7, 55.0, 1.3, 0.8, BitsFx.SPORE.lightened(0.4), BitsFx.SPORE, -40.0))
+		u.game._effects.append(BitsFx.ring(point, 13.0, BitsFx.SPORE, 0.35))
 	u.game._effects.append(FeatsFx.chips(point, -way, 6, FeatsFx.CRYSTAL if crystal else DUST.lightened(0.15)))
 	u.game._effects.append(spray(point, -way, 4, FeatsFx.CRYSTAL.lightened(0.5) if crystal else HOT, 75.0))
 	if not crystal:
@@ -997,7 +1010,7 @@ func struck(target) -> void:
 			game._effects.append(BitsFx.burst("flame", cage, dir, 0.6, 8, 90.0, 3.0, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("smoke", cage, dir, 0.7, 5, 50.0, 4.5, 0.7, FeatsFx.SMOKE, FeatsFx.SMOKE, -50.0))
 			game._effects.append(plume(_feet() + dir * 6.0, dir, 3, 10.0, 0.45))
-		"worker":
+		"worker", "mycolid", "drudge":
 			game._effects.append(spray(at, dir, 5, HOT if armoured else STEEL, 80.0))
 			if not target.is_building:
 				target.jolt(dir * 3.0)
