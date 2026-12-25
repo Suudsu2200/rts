@@ -29,7 +29,7 @@ static func race_of(b) -> String:
 
 ## b has just been hit, and had `before` hp until then: does it catch fire?
 static func hurt(b, before: float) -> void:
-	if b.constructing or b.dead:
+	if b.constructing or b.dead or b.hp <= 0.0:
 		return
 	var line: float = b.max_hp * BURNS
 	if before > line and b.hp <= line and (b.player_id == b.game.HUMAN or b.game.is_visible_at(b.position)):

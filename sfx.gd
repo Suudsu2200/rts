@@ -23,6 +23,10 @@ const SOUNDS := {
 	"clank": [4, -14.0, 1200.0, 1.08],      # worker strikes a foe
 	"heal": [3, -13.0, 1400.0, 1.02],       # cleric's blessing
 	"death": [6, -9.0, 1600.0, 1.08],       # a soldier falls
+	"victory_human": [1, -7.0, 4000.0, 1.0],    # the end of a match (finale.gd)
+	"victory_faedrel": [1, -7.0, 4000.0, 1.0],
+	"victory_abyssal": [1, -6.0, 4000.0, 1.0],
+	"defeat": [1, -8.0, 4000.0, 1.0],
 	"collapse_grove": [3, -6.0, 2600.0, 1.04],  # a Faedrel one: leaves, and wood going down
 	"collapse_pit": [3, -4.0, 2600.0, 1.04],    # an Abyssal one: the ground takes it
 	"building_burns": [3, -11.0, 1800.0, 1.05], # a badly hurt building catches fire
@@ -78,7 +82,7 @@ const SOUNDS := {
 	"engine_roll": [3, -21.0, 900.0, 1.08],      # its iron drums on the ground
 	"gallop": [4, -14.0, 1300.0, 1.06],          # one stride of a Centaur's hooves
 	"lance_whoosh": [4, -9.0, 1400.0, 1.05],     # the air before a Centaur's thrust
-	"lance_charge": [3, -3.0, 1900.0, 1.05],     # a charge going home
+	"lance_charge": [3, -5.0, 1900.0, 1.05],     # a charge going home
 	"centaur_fall": [3, -7.0, 1700.0, 1.05],
 	"claw_leap": [4, -14.0, 1200.0, 1.08],       # a Souldrinker springs
 	"soul_feed": [3, -9.0, 1400.0, 1.03],        # a soul goes down

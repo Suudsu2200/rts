@@ -18,6 +18,7 @@ const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
 const RuinFx = preload("res://ruin_fx.gd")
+const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const FeatsFx = preload("res://feats_fx.gd")
@@ -3629,11 +3630,14 @@ func _update_timer_hud(delta: float) -> void:
 
 
 func _end_game(title: String) -> void:
+	if game_over:
+		return
 	game_over = true
 	fog_enabled = false  # reveal the map
 	target_mode = ""
-	hud_center.text = "%s\nMinerals gathered: %d    Kills: %d\n\nPress R to play again" % [title, players[HUMAN].mined, players[HUMAN].kills]
-	hud_center.visible = true
+	var finale := Finale.new()
+	finale.start(self, title)
+	hud_center.get_parent().add_child(finale)
 
 
 # --- Fog of war ----------------------------------------------------------------
