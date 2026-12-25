@@ -298,7 +298,7 @@ const TYPES := {
 		"building_bonus": 0.5,
 		"radius": 16, "shape": "square", "barrel": [1.2, 0.5, 1],
 		"sprite": "golem", "sprite_scale": 1.3, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.85, 0.12, 1.4),
-		"death": "golem_death", "death_frames": 12,
+		"death": "golem_death", "death_frames": 18,
 		"walk": "golem_walk", "walk_frames": 8, "walk_stride": 0.8,
 		"attack": "golem_attack", "attack_frames": 12, "attack_time": 1.6, "attack_hit": 0.5,
 		"shot_style": "boulder", "shot_time": 0.65, "splash": 18.0, "roll": 150.0, "roll_speed": 270.0,
