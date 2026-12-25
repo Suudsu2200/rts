@@ -32,6 +32,7 @@ import faedrel as F  # noqa: E402
 UPGRADED = "--upgraded" in sys.argv
 NAME = "treant_up" if UPGRADED else "treant"
 C.reset_scene()
+P.SPAN = 3.6      # room for its reach
 m = F.Mats()
 leafy = F.LeafTones()
 b = C.Builder("treant")
@@ -94,7 +95,7 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
         for s, (f, lift) in ((1, feet[0]), (-1, feet[1])):
             hip = Vector((0.0, 0.16 * s, HIP_Z))
             foot = Vector((f, 0.22 * s, 0.05 + lift))
-            knee = hip.lerp(foot, 0.5) + Vector((0.1, 0.03 * s, 0.0))
+            knee = hip.lerp(foot, 0.5) + Vector((0.1 + 0.42 * lift, 0.03 * s, 0.34 * lift))
             F.root(b, m.bark, [hip, knee, foot], 0.11, 0.07, verts=10)
             for k in range(4):
                 a = (k - 1.5) * 0.6
@@ -186,24 +187,25 @@ def walk_pose(t):
 
 
 def attack_pose(t):
-    """A two-fisted slam: it rears back with both arms flung up over its crown, hangs there, and
-    brings the whole tree down on them. unit.gd's _heavy_pose picks the frames by feel (the blow
-    lands on frame 5), so they needn't be evenly spaced in time."""
-    lean, reach, height, spread, step, sway = P.keyframes([
-        (0.0, 0.12, 0.25, 0.78, 0.52, 0.00, 0.0),
-        (0.1, -0.02, 0.35, 1.55, 0.62, 0.05, -0.3),    # gathering
-        (0.2, -0.20, 0.08, 2.20, 0.42, 0.14, -0.7),    # up over the crown
-        (0.3, -0.33, -0.25, 2.24, 0.30, 0.20, -1.0),   # reared right back, and held
-        (0.4, 0.45, 1.05, 1.75, 0.24, 0.24, 1.2),      # coming down: the crown trails behind
-        (0.5, 1.02, 1.20, 0.16, 0.20, 0.28, -1.3),     # into the ground; the crown whips past
-        (0.6, 1.06, 1.16, 0.12, 0.24, 0.28, 0.6),      # driven in
-        (0.7, 0.80, 1.00, 0.30, 0.36, 0.24, 0.4),      # dragging free
-        (0.8, 0.45, 0.62, 0.55, 0.46, 0.14, -0.2),
-        (0.9, 0.22, 0.36, 0.72, 0.51, 0.05, 0.0),
-        (1.0, 0.12, 0.25, 0.78, 0.52, 0.00, 0.0),
+    """A stomp. It leans back on one leg with its arms out for balance, the other foot coming up as high as it will go,
+    roots and all; hangs there; and puts it down with the whole tree behind it. unit.gd's _heavy_pose picks the
+    frames by feel (the foot lands on frame 5), so they needn't be evenly spaced in time."""
+    lean, roll, fore, lift, back, reach, height, spread, sink, sway = P.keyframes([
+        (0.0, 0.12, 0.00, 0.00, 0.00, 0.00, 0.25, 0.78, 0.52, 0.00, 0.0),
+        (0.1, 0.06, 0.07, 0.06, 0.32, -0.04, 0.22, 1.05, 0.72, 0.02, -0.3),    # its weight goes over
+        (0.2, -0.10, 0.15, 0.10, 0.76, -0.08, 0.08, 1.45, 0.92, 0.00, -0.7),   # up it comes
+        (0.3, -0.24, 0.19, 0.14, 1.02, -0.10, -0.10, 1.78, 0.98, 0.00, -1.0),  # as high as it goes, and held
+        (0.4, 0.12, 0.04, 0.44, 0.40, -0.16, 0.05, 1.70, 0.95, 0.00, 1.1),     # coming down, the crown trailing
+        (0.5, 0.46, -0.10, 0.46, 0.00, -0.26, 0.10, 0.92, 0.88, 0.13, -1.3),   # into the ground; the crown whips past
+        (0.6, 0.50, -0.10, 0.46, 0.00, -0.26, 0.12, 0.74, 0.84, 0.15, 0.7),    # driven in
+        (0.7, 0.36, -0.05, 0.40, 0.00, -0.20, 0.18, 0.72, 0.72, 0.08, 0.4),
+        (0.8, 0.24, 0.00, 0.24, 0.06, -0.10, 0.22, 0.75, 0.60, 0.03, -0.2),    # dragging it free
+        (0.9, 0.15, 0.00, 0.08, 0.02, -0.03, 0.25, 0.78, 0.54, 0.00, 0.0),
+        (1.0, 0.12, 0.00, 0.00, 0.00, 0.00, 0.25, 0.78, 0.52, 0.00, 0.0),
     ], t)
-    build(lean=lean, l_hand=(reach, spread, height), r_hand=(reach, -spread, height),
-          feet=((step, 0.0), (-step * 0.8, 0.0)), sway=sway)
+    build(lean=lean, roll=roll, l_hand=(reach + 0.1, spread, height + 0.12 * lift), r_hand=(reach - 0.05, -spread, height),
+          feet=((back, sink), (fore, lift + sink)), sway=sway)
+    whole.location = (0, 0, -sink)
 
 
 def death_pose(t, facing=0):

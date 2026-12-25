@@ -180,14 +180,14 @@ const TYPES := {
 	## its edge and sweep_angle radians either side of its target (past its flanks), full damage.
 	## windup: seconds it rears back before each blow lands. A type with one is heavy: it moves,
 	## strikes, walks and falls with weight (unit.gd _heavy_motion, treefolk_fx.gd).
-	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. Each blow sweeps a wide arc, hitting every foe in front of it and at its sides. Root (F): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
+	"treant": {"name": "Treefolk", "desc": "A walking oak. Huge and hard to kill; tears buildings apart. It stamps, and the roots that burst up sweep a wide arc, hitting every foe in front of it and at its sides. Root (F): sinks its roots in to stand fast, +3 armor and regrowing 10 health a second, and spreads the Bloom 110 px round it.",
 		"race": "faedrel", "root_bloom": 110.0,
 		"hp": 420, "armor": 2, "damage": 34, "cooldown": 1.9, "range": 10, "speed": 66, "sight": 260,
 		"sweep": 32.0, "sweep_angle": 1.95,
 		"building_bonus": 1.0,
 		"radius": 15, "shape": "round", "barrel": [1.3, 0.5, 1], "requires": "ancient",
-		"sprite": "treant", "sprite_scale": 1.15, "frame_px": 256,
-		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.4,
+		"sprite": "treant", "sprite_scale": 1.294, "span": 3.6, "frame_px": 256, "portrait_scale": 1.12,
+		"walk": "treant_walk", "walk_frames": 8, "walk_stride": 1.244,
 		"death": "treant_death", "death_frames": 10,
 		"attack": "treant_attack", "attack_frames": 10, "attack_time": 1.1, "attack_hit": 0.55,
 		"attack_sound": "treant_smash", "windup": 0.45, "ability": "root",
@@ -281,9 +281,10 @@ const TYPES := {
 		"hp": 230, "armor": 1, "damage": 60, "cooldown": 5.2, "range": 460, "min_range": 130, "speed": 46, "sight": 300,
 		"building_bonus": 0.5,
 		"radius": 16, "shape": "square", "barrel": [1.4, 0.5, 1],
-		"sprite": "engine", "sprite_scale": 1.25, "frame_px": 256, "portrait_scale": 0.7, "muzzle": Vector3(-0.35, 0.0, 1.05),
-		"death": "engine_death", "death_frames": 10,
-		"walk": "engine_walk", "walk_frames": 8, "walk_stride": 1.2,
+		"sprite": "engine", "sprite_scale": 1.445, "span": 3.7, "frame_px": 256, "portrait_scale": 0.95, "muzzle": Vector3(-0.35, 0.0, 1.2),
+		"death": "engine_death", "death_frames": 10, "death2": "engine_death2", "death2_frames": 10,
+		"walk": "engine_walk", "walk_frames": 8, "walk_stride": 1.038,
+		"setup": "engine_deploy", "setup_frames": 10,  # from travelling to anchored; backwards, the other way
 		"attack": "engine_attack", "attack_frames": 14, "attack_time": 1.0, "attack_hit": 0.0,
 		"shot_style": "fireball", "shot_time": 1.9, "splash": 55.0,
 		"hellfire_radius": 42.0, "hellfire_time": 4.0, "hellfire_dps": 9.0,
@@ -291,12 +292,12 @@ const TYPES := {
 		"cost": 300, "time": 45.0, "supply": 4, "key": "E"},
 	## Its boulder comes down where its target stood (hurting everyone within splash) and rolls on for `roll` px,
 	## starting at roll_speed px/s, over every ground foe in its way (golem_stone.gd).
-	"golem": {"name": "Runestone Golem", "desc": "A heap of quarry stone that the wizards talked into standing up, with more power in it than its cracks can hold. It pulls a boulder out of the ground and hurls it; the boulder comes down, and keeps going, over everyone in its way. The tighter they're packed the better. Slow to throw, slow to walk, and hard to knock down; can't hit flyers.",
+	"golem": {"name": "Runestone Golem", "desc": "A heap of quarry stone that the wizards talked into standing up, with more power in it than its cracks can hold. It pulls a boulder out of the ground and hurls it one-handed; the boulder comes down, and keeps going, over everyone in its way. The tighter they're packed the better. Slow to throw, slow to walk, and hard to knock down; can't hit flyers.",
 		"race": "human", "no_air": true,
 		"hp": 320, "armor": 3, "damage": 26, "cooldown": 3.4, "range": 220, "speed": 56, "sight": 270,
 		"building_bonus": 0.5,
 		"radius": 16, "shape": "square", "barrel": [1.2, 0.5, 1],
-		"sprite": "golem", "sprite_scale": 1.3, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.75, 0.0, 1.35),
+		"sprite": "golem", "sprite_scale": 1.3, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.85, 0.12, 1.4),
 		"death": "golem_death", "death_frames": 12,
 		"walk": "golem_walk", "walk_frames": 8, "walk_stride": 0.8,
 		"attack": "golem_attack", "attack_frames": 12, "attack_time": 1.6, "attack_hit": 0.5,
@@ -833,7 +834,7 @@ static func muzzle_offset(id: String, r: float, facing: Vector2) -> Vector2:
 	var right := fwd.orthogonal() * -1.0
 	var m: Vector3 = t.muzzle
 	var g := fwd * m.x + right * m.y
-	return Vector2(g.x, g.y * _SQUASH - m.z * _LIFT) * r * 2.0 * t.get("sprite_scale", 1.0)
+	return Vector2(g.x, g.y * _SQUASH - m.z * _LIFT) * r * 2.0 * t.get("sprite_scale", 1.0) * 3.2 / t.get("span", 3.2)
 
 
 static func _shape_points(shape: String, r: float, ang: float, at: Vector2) -> PackedVector2Array:

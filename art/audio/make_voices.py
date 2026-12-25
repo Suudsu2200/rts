@@ -441,10 +441,10 @@ COMBAT = {
     # with a crack on top to cut through a battle and a long way down under it. Earth sighs back
     # after, quietly; nothing rattles. The windup creaks, then the air rushes in ahead of the fists:
     # it is as long as the windup itself (unit_types.gd), so it ends exactly on the blow.
-    "treant_windup": (4, 0.47, [L(["rpg:creak2", "rpg:creak1", "rpg:creak2", "rpg:creak1"], 0, 0.6, 0.6, 2200, decay=0.22), L(["wood:wood_misc_07", "wood:wood_misc_06", "wood:wood_misc_03", "wood:wood_misc_06"], 0.03, 0.4, 0.5, 1500, decay=0.2), L(lunge(0.2, 1100), 0.25, 1.0, 1.0, 2200, 90)]),
-    "treant_smash": (5, 0.9, [L(["wood:wood_slam_02", "wood:wood_close_01", "wood:wood_hit_08", "wood:wood_close_02", "wood:wood_hammer_01"], 0, 1.0, 0.8, 5000, 150, 0.08), L(["fall:wood_breaking_01", "fall:wood_breaking_03", "fall:wood_breaking_04", "wood:wood_breaking_01", "fall:wood_breaking_02"], 0, 0.95, 0.85, 4800, 400, 0.05),
-                              L(k5("Wood_heavy"), 0, 1.0, 0.75, 3000, decay=0.12), L(k5("Punch_heavy"), 0, 0.7, 0.75, 2500, decay=0.12), L(rumble(88, 34, 0.15), 0, 0.6),
-                              L(["mud:mud_03", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_03"], 0.02, 0.35, 0.55, 1800, 80, 0.11), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.14, 0.09, 0.45, 2600, 300)]),
+    "treant_windup": (4, 0.47, [L(["wood:wood_misc_07", "wood:wood_misc_06", "wood:wood_misc_03", "wood:wood_misc_06"], 0.03, 0.4, 0.5, 1500, decay=0.2), L(lunge(0.2, 1100), 0.25, 1.0, 1.0, 2200, 90)]),
+    "treant_smash": (5, 0.9, [L(k5("Soft_heavy"), 0, 1.0, 0.6, 2200), L(k5("Punch_heavy"), 0, 0.9, 0.62, 2200, decay=0.14), L(rumble(84, 30, 0.2), 0, 1.0), L(k5("Wood_heavy"), 0, 0.6, 0.62, 2400, decay=0.1),
+                              L(["fall:wood_breaking_01", "fall:wood_breaking_03", "fall:wood_breaking_04", "wood:wood_breaking_01", "fall:wood_breaking_02"], 0.05, 0.3, 0.8, 3200, 250, 0.09),
+                              L(["mud:mud_03", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_03"], 0.02, 0.5, 0.55, 1900, 80, 0.13), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03", "fall:rock_falling_02", "fall:rock_falling_01"], 0.12, 0.14, 0.7, 2200, 150)]),
     "treant_crush": (3, 0.8, [L(["fall:wood_breaking_04", "fall:wood_breaking_02", "fall:wood_breaking_01"], 0, 0.8, 0.7, 3800, 120, 0.14), L(["fall:rock_breaking_01", "fall:rock_breaking_02", "fall:rock_breaking_03"], 0, 0.5, 0.7, 3200, 80, 0.2), L("fall:rock_hit_01", 0, 1.0, 0.75, 3600, 80, 0.1), L(k5("Plank_medium", 2), 0, 0.6, 0.7, decay=0.1)]),
     "treant_step": (5, 0.35, [L(k5("Soft_heavy"), 0, 1.0, 0.8, 2000), L(k5("Wood_medium"), 0, 0.5, 0.7, 2200, decay=0.06), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.01, 0.3, 0.7, 2500, decay=0.08)]),
     # Felled: one long groan as it leans, a single great crack as it goes, and the crash.
@@ -546,6 +546,12 @@ COMBAT = {
     "engine_strain": (3, 0.72, [L(indraw(0.6), 0, 0.9, 0.8, 1700, 60), L(rumble(44, 60, 0.3), 0.05, 0.5)]),
     "engine_launch": (3, 1.3, [L(["bang:cannon_01", "bang:cannon_03"], 0, 0.8, 0.7, 2200), L(k5("Wood_heavy"), 0, 0.9, 0.6, 2800, decay=0.12), L(k5("Punch_heavy"), 0, 1.0, 0.6, 2400, decay=0.16), L(rumble(82, 30, 0.2), 0, 0.9),
                               L(flame(0.95, 1500), 0.03, 0.6, 1.0, 2600, 90), L(k5("Soft_heavy"), 0.22, 0.6, 0.6, 1800), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.24, 0.12, 0.6, 1900)]),
+    # Setting itself up: the cover dragged off, four claws into the ground, the weight coming up on them, and it catches.
+    "engine_setup": (3, 1.9, [L(["rpg:cloth1", "rpg:cloth2", "rpg:cloth3"], 0, 0.55, 0.6, 2600, 120), L(k5("Soft_medium"), 0.12, 0.3, 0.7, 1800)]
+                     + [L(k5("Punch_heavy", q), at, g, 0.75, 2300, decay=0.09) for q, (at, g) in enumerate(((0.58, 0.6), (0.62, 0.7), (0.66, 0.9), (0.69, 0.7)))]
+                     + [L(["mud:mud_05", "mud:mud_08", "mud:mud_10"], 0.64, 0.5, 0.6, 1900, 80, 0.12), L(rumble(76, 36, 0.18), 0.64, 0.9), L(rumble(40, 66, 0.32), 0.85, 0.5), L(k5("Wood_heavy", 2), 1.16, 0.45, 0.6, 2000, decay=0.08), L(flame(0.75, 1600), 1.24, 0.9, 1.0, 2700, 100)]),
+    "engine_pack": (3, 1.5, [L(["beast:breath", "beast2:breath_02", "beast:breath"], 0, 0.5, 0.55, 1700), L(k5("Wood_heavy", 1), 0.3, 0.45, 0.6, 2000, decay=0.08), L(k5("Soft_heavy"), 0.66, 0.9, 0.6, 1900), L(["mud:mud_08", "mud:mud_03", "mud:mud_05"], 0.62, 0.5, 0.65, 1900, 80, 0.12),
+                             L(rumble(64, 40, 0.14), 0.68, 0.7), L(["rpg:cloth3", "rpg:cloth1", "rpg:cloth2"], 0.9, 0.55, 0.6, 2600, 120), L(k5("Soft_medium", 2), 1.2, 0.35, 0.7, 1700)]),
     "engine_kindle": (3, 0.7, [L(flame(0.6, 1500), 0, 1.0, 1.0, 2600, 120), L(k5("Soft_medium"), 0, 0.3, 0.7)]),
     "engine_roll": (4, 0.5, [L(k5("Soft_heavy"), 0, 0.9, 0.6, 1300), L(rumble(52, 40, 0.12), 0, 0.6), L(["foot:concrete_000", "foot:concrete_001", "foot:concrete_002", "foot:concrete_003"], 0.03, 0.3, 0.45, 1500, 80)]),
     # The Souldrinker: breath, claws and something swallowed

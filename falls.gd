@@ -69,6 +69,8 @@ static func fall(u) -> void:
 	var feet: Vector2 = u.position + Vector2(0.0, u.radius * 1.1)
 	game.sfx.play(f.sound, u.position)
 	var body := UnitFeel.fallen(u, 1.2, f.time, back, f.time + f.get("lie", LIE))
+	if u.rooted and u._tdef.has("death2"):  # an Engine killed standing on its claws
+		body.sheet = "death2"
 	body.lift = u.FLY_LIFT if u.flying else 0.0
 	body.lands = f.lands
 	if f.has("bolts"):  # (under him: he's thrown clear of it)

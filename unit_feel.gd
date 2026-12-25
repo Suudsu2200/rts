@@ -140,6 +140,7 @@ const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
 const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
+const PLANTED := 0.44      # how far through anchoring an Engine's claws hit the ground
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
 const TRAIL := 11          # ticks of light behind a running wolf's eyes
@@ -178,13 +179,14 @@ var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
 var _high := false        # what it is attacking is in the air too
+var _was := 0.0           # how far an Engine was from travelling to anchored, a tick ago
 var _swung := false       # this blow's whoosh has been heard
 var _wound_down := true   # an Engine's next shot has caught
 var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2", "free", "roar", "loose"]:
+	for sheet in ["death", "leap", "attack2", "free", "roar", "loose", "setup", "death2"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -214,6 +216,8 @@ func _feet() -> Vector2:
 # --- Timing -----------------------------------------------------------------------
 
 func tick(delta: float) -> void:
+	if u.type_id == "engine":
+		_dig_in()
 	run = run + delta if u._moved else maxf(run - delta * 5.0, 0.0)
 	_block = maxf(_block - delta, 0.0)
 	_swell = maxf(_swell - delta * 2.2, 0.0)
@@ -296,6 +300,12 @@ func _drawn_back() -> float:
 func anim() -> Array:
 	if u.rush_left > 0.0 and u._tdef.has("free"):  # a Wildfire, loose
 		return ["free", fposmod(u._cast_clock * 1.9, 1.0)]
+	if u.type_id == "engine":
+		if u._deploy > 0.0:
+			return ["setup", clampf(anchored(), 0.0, 0.999)]
+		if not u.rooted:
+			return []  # folded up, on the road
+		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
 	if u._bulwark != null and u._bulwark.roaring > 0.0:  # a Bear, up on his hind legs
 		return ["roar", clampf(1.0 - u._bulwark.roaring / UnitTypes.ABILITIES.stand_fast.roar, 0.0, 0.999)]
 	if u.type_id == "souldrinker" and u._moved and _p >= 0.0 and u._attack_age > spec.after[0][0]:
@@ -313,6 +323,53 @@ func anim() -> Array:
 		var next: int = blows if _p >= 0.0 and u._attack_age > spec.after[-1][0] else blows - 1
 		sheet = "attack" if posmod(next, 2) == 0 else "attack2"
 	return [sheet, (frame + 0.5) / float(u._tdef[sheet + "_frames"])]
+
+
+## How far an Engine is from travelling (0) to anchored (1).
+func anchored() -> float:
+	if u._deploy <= 0.0:
+		return 1.0 if u.rooted else 0.0
+	var ab: Dictionary = UnitTypes.ABILITIES.anchor
+	var left: float = u._deploy / float(ab.deploy if u.rooted else ab.pack)
+	return clampf(1.0 - left if u.rooted else left, 0.0, 1.0)
+
+
+## An Engine's claws go into the ground on their way to anchored, and come out of it on the way back.
+func _dig_in() -> void:
+	var now := anchored()
+	if (now >= PLANTED) != (_was >= PLANTED) and _heard():
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var foot: Vector2 = u.position + FeatsFx.on_model(u, Vector3(sx * 0.95, sy * 0.78, 0.0)) + Vector2(0.0, u.radius * 0.75)
+				u.game._effects.append(plume(foot, Vector2(sx, sy * 0.4), 3, 12.0, 0.6))
+				u.game._effects.append(spray(foot, Vector2(sx * 0.3, -1.0), 5, Color(0.36, 0.26, 0.18), 90.0))
+		u.game._shake_at(u.position, 0.28 if u.rooted else 0.12)
+	if now >= 0.86 and _was < 0.86 and _heard():  # and it catches
+		u.game._effects.append(FeatsFx.belch(u.position + FeatsFx.on_model(u, Vector3(-0.6, 0.0, 0.8)), Vector2.UP))
+	_was = now
+
+
+## The ground an anchored Engine stands on: scorched, split by cracks with fire in them, inside a slowly turning
+## broken ring of it. It spreads as the thing sets itself up, and dies back as it packs.
+func _draw_hearth() -> void:
+	var k := smoothstep(PLANTED, 1.0, anchored())
+	if k <= 0.0:
+		return
+	u.draw_set_transform(Vector2(0.0, u.radius * 0.75), 0.0, Vector2(1.0, 0.72))
+	for i in 3:
+		u.draw_circle(Vector2.ZERO, u.radius * (2.5 - 0.45 * i) * (0.5 + 0.5 * k), Color(0.05, 0.025, 0.015, 0.17 * k))
+	var beat := 0.75 + 0.25 * sin(u._cast_clock * 2.2)
+	for i in 9:
+		var a := i * TAU / 9.0 + 0.25 * sin(i * 5.1)
+		var way := Vector2.from_angle(a)
+		var out: float = u.radius * (1.9 + 0.45 * sin(i * 2.7)) * k
+		var crack := PackedVector2Array([way * u.radius * 0.6, way.rotated(0.13) * lerpf(u.radius * 0.6, out, 0.4), way.rotated(-0.1) * lerpf(u.radius * 0.6, out, 0.72), way.rotated(0.05) * out])
+		u.draw_polyline(crack, Color(0.75, 0.16, 0.02, 0.55 * k), 2.6)
+		u.draw_polyline(crack, Color(1.0, 0.55, 0.14, 0.75 * k * beat), 1.0)
+	for i in 6:
+		var a: float = i * TAU / 6.0 + u._cast_clock * 0.22
+		u.draw_arc(Vector2.ZERO, u.radius * 2.45, a, a + TAU / 6.0 * 0.62 * k, 10, Color(1.0, 0.36, 0.06, 0.6 * k * beat), 1.6)
+	u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## How far through a swing of his pick a Worker is, 0..1.
@@ -664,8 +721,8 @@ func motion() -> Array:
 			if back > 0.0:  # everything in it pulling
 				off = fwd * -2.5 * back + Vector2(sin(u._cast_clock * 77.0), cos(u._cast_clock * 91.0)) * 0.9 * _p
 				size = Vector2(1.0 + 0.02 * back, 1.0 - 0.035 * back)
-			elif u._attack_age < 0.9:  # it's kicked back against its stakes, and rolls home
-				off = fwd * -11.0 * exp(-u._attack_age * 5.0) + Vector2(0.0, -4.0 * exp(-u._attack_age * 11.0))
+			elif u._attack_age < 0.9:  # it's kicked back on its claws, which hold
+				off = fwd * -4.5 * exp(-u._attack_age * 7.0) + Vector2(0.0, -2.0 * exp(-u._attack_age * 11.0))
 				var bounce := exp(-maxf(u._attack_age - 0.2, 0.0) * 8.0) if u._attack_age > 0.2 else 0.0
 				size = Vector2(1.0 + 0.05 * bounce, 1.0 - 0.06 * bounce)
 			elif u._walk >= 0.0:  # it finds every stone
@@ -676,6 +733,8 @@ func motion() -> Array:
 
 ## Drawn on the ground under it, before its body.
 func draw_under() -> void:
+	if u.type_id == "engine":
+		_draw_hearth()
 	if fed > 0.05:
 		var f := minf(fed, 1.0)
 		u.draw_set_transform(Vector2(0.0, u.radius * spec.foot * 0.8), 0.0, Vector2(1.0, 0.5))
@@ -735,7 +794,8 @@ func draw_over(body: Vector2) -> void:
 		if u._healing2 and u.game.is_valid_target(u._heal2):
 			_bless(body, u._heal2, 1.7)  # out of step with the first
 	elif u.type_id == "engine":
-		FeatsFx.embers(u, body, maxf(_p, 0.0))
+		if anchored() > 0.8:  # (on the road its fires are banked)
+			FeatsFx.embers(u, body, maxf(_p, 0.0))
 	elif u.type_id == "wolf":
 		if _trail.size() > 1:
 			WolfFx.streak(u, _trail, u.position, WolfFx.light(u.variant), clampf(run * 3.0, 0.0, 1.0))
@@ -822,7 +882,7 @@ func _draw_power(body: Vector2) -> void:
 		var at: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 1.35, cos(i * 1.7) * u.radius * 0.7 + 6.0 - 22.0 * ph)
 		u.draw_circle(at, 1.7 * (1.0 - ph) + 0.3, Color(Color(0.75, 0.5, 1.0).lerp(Color(0.4, 0.15, 0.9), ph), 0.8 * sin(ph * PI)))
 	if haul > 0.12 and haul < 0.5:
-		var hole: Vector2 = body + FeatsFx.on_model(u, Vector3(0.76, 0.0, -0.85))
+		var hole: Vector2 = body + FeatsFx.on_model(u, Vector3(0.70, 0.24, -0.85))
 		_glow(hole, 13.0 * sin((haul - 0.12) / 0.38 * PI), Color(0.6, 0.3, 1.0, 0.18))
 
 
@@ -1330,7 +1390,7 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 				up = e.lift * (1.0 - pow(minf(t / e.lands, 1.0), 2.0))
 			c.draw_set_transform(e.pos + foot + e.slide * slid - Vector2(0.0, up), 0.0, Vector2.ONE)
 			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)), 0.0,
-					"death", minf(f, 0.999), e.variant)
+					e.get("sheet", "death"), minf(f, 0.999), e.variant)
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"unbound":
 			_draw_unbound(c, e, t)

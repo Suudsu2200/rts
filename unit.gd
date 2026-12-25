@@ -1645,26 +1645,6 @@ func _draw_burn(body: Vector2) -> void:
 		draw_circle(p, s, Color(1.0, 0.75 - age * 0.4, 0.2, 0.85 * fade * (1.0 - age)))
 
 
-## An anchored Infernal Engine: four iron stakes driven into the ground at its corners (sinking in
-## as it anchors, rising as it packs up), chains running up to the frame, scored earth round them.
-func _draw_anchors() -> void:
-	var ab: Dictionary = UnitTypes.ABILITIES.anchor
-	var k: float = (1.0 - _deploy / ab.deploy) if rooted else (_deploy / ab.pack)
-	k = clampf(k, 0.0, 1.0)
-	var ground := Vector2(0.0, radius * 0.5)
-	draw_set_transform(ground, 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, radius * 1.5, Color(0.08, 0.04, 0.02, 0.35 * k))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for sx in [-1.0, 1.0]:
-		for sy in [-1.0, 1.0]:
-			var foot := ground + Vector2(sx * radius * 1.25, sy * radius * 0.6)
-			var top := foot + Vector2(-sx * 3.0, -lerpf(16.0, 6.0, k))
-			draw_line(top, foot, Color(0.12, 0.1, 0.09), 3.0)
-			draw_line(top, top + Vector2(-sx * 4.0, 0.0), Color(0.2, 0.17, 0.15), 3.0)
-			draw_line(top, Vector2(sx * radius * 0.6, -radius * 0.2), Color(0.3, 0.27, 0.24, 0.7), 1.0)  # chain
-			draw_circle(foot, 2.5 * k, Color(0.25, 0.15, 0.08, 0.6 * k))
-
-
 ## Roots holding the unit: tendrils curling up round its feet (a rooted Treefolk's sink into
 ## the ground, glowing; Entangle's wrap tight and fade as they let go).
 func _draw_roots() -> void:
@@ -1769,8 +1749,6 @@ func _draw() -> void:
 	if _stunned > 0.0:
 		_draw_stun(body)
 	if ability == "anchor":
-		if rooted or _deploy > 0.0:
-			_draw_anchors()
 		if selected and min_range > 0.0:
 			# The ground it can't shoot: a faint, broken ring of embers at its minimum range.
 			var mr := min_range + radius
