@@ -325,7 +325,7 @@ func anim() -> Array:
 			var c: float = 1.0 - h.calling / h.CALL
 			return ["call", clampf(c / h.STAMP * 0.7 if c < h.STAMP else 0.7 + 0.3 * (c - h.STAMP) / (1.0 - h.STAMP), 0.0, 0.999)]
 		if h.out() < 1.0:
-			return ["walk", fposmod(h.out() * h.STEPS, 1.0)]
+			return ["", 0.0]  # (hart.gd draws him walking out of the tree)
 		var r: float = 1.0 - h.coming / (h.COME * (1.0 - h.WALK))
 		return ["call", clampf(r / 0.76 * 0.7 if r < 0.76 else 0.7 + 0.3 * (r - 0.76) / 0.24, 0.0, 0.999)]
 	if u._hart != null and _landing < 0.26:
@@ -663,11 +663,8 @@ func motion() -> Array:
 				off = Vector2(0.0, -0.8 * sin(u._cast_clock * 1.2 + u._hover_phase))
 		"hart":
 			var h = u._hart
-			if h.coming > 0.0 and h.out() < 1.0:  # small and far down in the light at first, and then he's here
-				var k: float = h.out()
-				off = (h.from_tree.position + h.DOOR - u.position) * (1.0 - k) if is_instance_valid(h.from_tree) else Vector2.ZERO
-				size = Vector2.ONE * lerpf(0.12, 1.0, smoothstep(0.02, 0.75, k))
-				off.y -= h.height() * size.y
+			if h.coming > 0.0 and h.out() < 1.0:
+				size = Vector2(0.001, 0.001)  # not here yet: see draw_over()
 			elif h.leaping >= 0.0:
 				off = Vector2(0.0, -h.height())
 			elif _landing < 0.3:
@@ -801,6 +798,11 @@ func draw_under() -> void:
 ## Drawn over its body: the air streaming off a charge that's ready to land; the souls a
 ## Souldrinker has drunk, still circling.
 func draw_over(body: Vector2) -> void:
+	if u._hart != null and u._hart.coming > 0.0 and u._hart.out() < 1.0:
+		u.draw_set_transform(-u.position, 0.0, Vector2.ONE)
+		u._hart.draw_emerging(u)
+		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	if u.type_id == "centaur" and u.is_charging() and u._moved:
 		for i in 5:
 			var ph := fposmod(u._cast_clock * 3.2 + i * 0.37, 1.0)
@@ -1266,7 +1268,7 @@ func _leave_wake(delta: float) -> void:
 	while not _wake.is_empty() and _wake[-1][4] > WAKE:
 		_wake.pop_back()
 	var h = u._hart
-	if h.coming > 0.0 and h.out() < 0.75:
+	if h.coming > 0.0:
 		return
 	if _wake.is_empty() or _wake[0][0].distance_squared_to(u.position) > 9.0:
 		_wake.push_front([u.position, h.height(), u._facing, u._anim_state(), 0.0])
@@ -1277,10 +1279,15 @@ func _leave_wake(delta: float) -> void:
 ## thin enough to see through.
 func _draw_wake() -> void:
 	var glow := 0.85 + 0.15 * sin(u._cast_clock * 1.9)
-	var middle := Vector2(0.0, -u.radius * 0.9 - u._hart.height())
+	var middle := Vector2(0.0, 3.0 - u._hart.height())
 	if u._hart.coming <= 0.0 or u._hart.out() >= 1.0:
-		for i in 4:  # the light he gives off
-			u.draw_circle(middle, u.radius * (3.1 - 0.62 * i), Color(0.55, 0.78, 1.0, 0.035 * glow))
+		for i in 9:  # beams, turning slowly
+			var a: float = i * TAU / 9.0 + u._cast_clock * 0.16
+			var beam: Vector2 = Vector2(cos(a), sin(a) * 0.8) * u.radius * (4.0 + 0.7 * sin(u._cast_clock * 1.3 + i * 2.1))
+			var wide := beam.orthogonal().normalized() * 5.5
+			u.draw_colored_polygon(PackedVector2Array([middle - wide, middle + beam, middle + wide]), Color(1.0, 0.99, 0.93, 0.075 * glow))
+		for i in 14:  # the light he gives off
+			u.draw_circle(middle, u.radius * (3.2 - 0.19 * i), Color(1.0, 1.0, 0.96, 0.034 * glow))
 	var n := _wake.size()
 	if n < 3:
 		return

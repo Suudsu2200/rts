@@ -1,7 +1,7 @@
 extends RefCounted
 ## The White Hart: what he does. (How he looks and sounds is in unit_feel.gd; the blossom that brings him is blossom.gd.)
 ##
-##   Coming in    he walks out from between the roots of the tree that called him, and rears. Till that's done (COME s)
+##   Coming in    he walks out of the trunk of the tree that called him, and rears. Till that's done (COME s)
 ##                he takes no orders.
 ##   Moonleap     (UnitTypes.ABILITIES.moonleap) up and over anything, walls and cliffs and all, to a spot within range.
 ##                Where he lands, ground foes within `radius` are hurt, and held for `hold` s by the roots that come up.
@@ -12,18 +12,22 @@ extends RefCounted
 
 const UnitTypes = preload("res://unit_types.gd")
 
-const COME := 3.4            # s from the tree opening to his being anybody's
-const WALK := 0.56           # how much of that he spends walking out; then he rears
+const COME := 4.0            # s from the tree opening to his being anybody's
+const WALK := 0.62           # how much of that he spends walking out; then he rears
 const FLIGHT := 0.72         # s a Moonleap is in the air
 const LIFT := 74.0           # px up, at the top of a long one
 const FLOAT := 15.0          # px up, in the middle of an ordinary bound
-const STEPS := 2.0           # bounds it takes him to come in
 const CALL := 1.0            # s a Wildwood takes him
 const STAMP := 0.68          # how far through that his feet come down
 const THICK := 11.0          # px from the middle of a thicket to its edge
 const CLUMP := 16.0          # px between the clumps of it
-const DOOR := Vector2(0.0, 13.0)   # where the way out of an Elder Ancient is, px from its middle
+const DOOR := Vector2(0.0, 18.0)   # the foot of the way out of an Elder Ancient, px from its middle
 const SILVER := Color(0.8, 0.92, 1.0)
+const EMERGE := preload("res://assets/units/hart_emerge.png")   # him walking out (art/blender/hart.py): 24 frames, 6 to a row
+const EMERGE_TEAM := preload("res://assets/units/hart_emerge_team.png")
+const EMERGE_PX := 320.0
+const EMERGE_FRAMES := 24
+const EMERGE_WIDE := 6.4 / 6.0    # how much more of the world one of its frames takes in than one of his others
 const SHEET := preload("res://assets/units/thicket.png")
 const TEAM := preload("res://assets/units/thicket_team.png")
 
@@ -115,10 +119,9 @@ func leap(at: Vector2) -> void:
 ## How high he is off the ground, px.
 func height() -> float:
 	if leaping < 0.0:
-		if u._walk < 0.0 and not (coming > 0.0 and out() < 1.0):
+		if u._walk < 0.0 or coming > 0.0:
 			return 0.0
-		var stride: float = fposmod(out() * STEPS, 1.0) if coming > 0.0 else u._walk
-		return FLOAT * pow(sin(clampf((stride - 0.26) / 0.74, 0.0, 1.0) * PI), 0.8)  # a bound: up, and in no hurry down
+		return FLOAT * pow(sin(clampf((u._walk - 0.26) / 0.74, 0.0, 1.0) * PI), 0.8)  # a bound: up, and in no hurry down
 	var k := minf(leaping / FLIGHT, 1.0)
 	return 4.0 * k * (1.0 - k) * LIFT * clampf(leap_from.distance_to(leap_to) / 220.0, 0.45, 1.0)
 
@@ -243,28 +246,54 @@ static func draw_thicket(c: CanvasItem, e: Dictionary) -> void:
 		c.draw_texture_rect_region(TEAM, where, cell, Color(e.color, fade))
 
 
-## The tree opening for him: light between its roots, spilling out down the path. Drawn over the tree.
-func draw_door(c: CanvasItem) -> void:
+## How far open the tree is, 0 to 1.
+func open() -> float:
 	if from_tree == null or not is_instance_valid(from_tree) or coming <= 0.0:
-		return
+		return 0.0
 	var t := COME - coming
-	var open := smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(COME * WALK, COME * WALK + 0.8, t))
-	if open <= 0.0:
+	return smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(COME * WALK * 0.8, COME * WALK * 0.8 + 0.7, t))
+
+
+## The trunk splitting from the ground up, with nothing in there but light. Drawn over the tree, and under him; at is
+## where the middle of the tree is.
+func draw_door(c: CanvasItem) -> void:
+	var gap := open()
+	if gap <= 0.0:
 		return
 	var at: Vector2 = from_tree.position + DOOR
-	var flicker := 0.92 + 0.08 * sin(t * 17.0)
-	for i in 4:  # a pointed doorway, widening, brightest in the middle
-		var w := (11.0 - 2.3 * i) * open
-		var h := (21.0 - 3.2 * i) * (0.5 + 0.5 * open)
-		var arch := PackedVector2Array([at + Vector2(-w, 5.0), at + Vector2(-w, -h * 0.45), at + Vector2(-w * 0.5, -h * 0.82), at + Vector2(0.0, -h), at + Vector2(w * 0.5, -h * 0.82), at + Vector2(w, -h * 0.45), at + Vector2(w, 5.0)])
-		c.draw_colored_polygon(arch, Color(SILVER.lerp(Color.WHITE, i / 3.0), (0.22 + 0.2 * i) * open * flicker))
+	var t := COME - coming
+	var shake := 0.95 + 0.05 * sin(t * 17.0)
+	for i in 5:  # a ragged cleft, brightest in the middle
+		var w := (18.0 - 2.6 * i) * gap
+		var h := (52.0 - 4.0 * i) * (0.35 + 0.65 * gap)
+		var cleft := PackedVector2Array([at + Vector2(-w * 0.8, 3.0), at + Vector2(-w, -h * 0.3), at + Vector2(-w * 0.72, -h * 0.5), at + Vector2(-w * 0.66, -h * 0.76), at + Vector2(-w * 0.1, -h),
+				at + Vector2(w * 0.5, -h * 0.78), at + Vector2(w * 0.8, -h * 0.54), at + Vector2(w * 0.94, -h * 0.26), at + Vector2(w * 0.8, 3.0)])
+		c.draw_colored_polygon(cleft, Color(Color(1.0, 0.9, 0.66).lerp(Color.WHITE, minf(i / 2.0, 1.0)), (0.25 + 0.18 * i) * gap * shake))
 	for i in 7:  # and what falls out of it across the grass
 		var a := PI * 0.5 + (i - 3) * 0.2 + 0.03 * sin(t * 1.3 + i)
-		var long := (70.0 + 16.0 * sin(i * 2.3)) * open
-		var foot := at + Vector2((i - 3) * 2.6, 8.0)
+		var long := (58.0 + 12.0 * sin(i * 2.3)) * gap
+		var foot := at + Vector2((i - 3) * 3.4, 2.0)
 		var way := Vector2(cos(a), sin(a) * 0.8)
 		var side := way.orthogonal()
-		c.draw_colored_polygon(PackedVector2Array([foot - side * 1.5, foot + way * long - side * 7.0, foot + way * long + side * 7.0, foot + side * 1.5]), Color(SILVER, 0.07 * open * flicker))
-	for i in 16:  # motes going up the trunk
-		var ph := fposmod(t * 0.7 + i * 0.618, 1.0)
-		c.draw_circle(at + Vector2(sin(i * 2.4 + ph * 3.0) * (10.0 + 16.0 * ph), 6.0 - 74.0 * ph), 1.7 * (1.0 - ph) + 0.4, Color(SILVER, 0.8 * open * sin(ph * PI)))
+		c.draw_colored_polygon(PackedVector2Array([foot - side * 2.0, foot + way * long - side * 6.0, foot + way * long + side * 6.0, foot + side * 2.0]), Color(1.0, 0.98, 0.9, 0.09 * gap * shake))
+
+
+## Him, walking out of it, and the light still on what's nearest to the door.
+func draw_emerging(c: CanvasItem) -> void:
+	var k := out()
+	var pace: float = u.radius * 2.0 * float(u._tdef.sprite_scale) * 3.2 / float(u._tdef.span)   # px to a unit of the model
+	var last: Vector2 = u.position
+	if is_instance_valid(from_tree):  # (the door's where it is, wherever there was room for him to stand)
+		last = (from_tree.position + Vector2(0.0, from_tree.half + 14.0)).lerp(u.position, smoothstep(0.55, 1.0, k))
+	var middle := last + Vector2(0.0, (1.66 - 2.45) * 0.574 * pace)
+	var wide := pace * 6.0 * EMERGE_WIDE
+	var f := mini(int(k * EMERGE_FRAMES), EMERGE_FRAMES - 1)
+	var cell := Rect2(Vector2(f % 6, f / 6) * EMERGE_PX, Vector2(EMERGE_PX, EMERGE_PX))
+	var where := Rect2(middle - Vector2(wide, wide) * 0.5, Vector2(wide, wide))
+	c.draw_texture_rect_region(EMERGE, where, cell)
+	c.draw_texture_rect_region(EMERGE_TEAM, where, cell, u.color)
+	var gap := open()
+	if gap > 0.0 and is_instance_valid(from_tree):
+		var at: Vector2 = from_tree.position + DOOR - Vector2(0.0, 24.0)
+		for i in 5:
+			c.draw_circle(at, 27.0 - 4.6 * i, Color(1.0, 1.0, 0.97, 0.11 * gap))

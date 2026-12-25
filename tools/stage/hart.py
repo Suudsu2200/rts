@@ -10,7 +10,7 @@ def entrance():
         # the 110 s of growing, in seven
         b.train_progress+=110/7.*(1/30.)
     ats=[(k/30.+.3,fast) for k in range(int(6.75*30))]
-    l=film('h1',g,T,z=2.9,at=ats,stills=[int(q*30) for q in(1.2,3.2,5.2,7.2,8.2,8.9,9.5,10.1,10.7,11.2,11.7,13.)],cam=(-16,-22),label=lambda im,t:text(im,'White Hart',34,24))
+    l=film('h1',g,T,z=2.9,at=ats,stills=[int(q*30) for q in(1.6,4.0,6.6,7.2,7.6,7.95,8.3,8.7,9.1,9.5,10.3,12.)],cam=(-16,-22),label=lambda im,t:text(im,'White Hart',34,24))
     print('called',b.hart_called,'blossom',b.blossom,'units',[u.type_id for u in g.units],'again',g.queue_unit(b,'hart'))
     return l,T
 def fight():

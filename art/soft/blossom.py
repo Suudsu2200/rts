@@ -4,7 +4,8 @@ his Wildwood (hart.gd).
     assets/units/blossom.png      8 sprays of blossom, 64 px each, seen from the front
     assets/units/thicket.png      a clump of bramble coming up, 128 px: 4 clumps (rows), 6 stages of each (columns), and
                                   thicket_team.png for what's in the player's colour
-    assets/buildings/ancient_boughs.gd    where on the tree there's room for a spray: its roots and arms, then its crown
+    assets/buildings/ancient_boughs.gd    where on the tree there's room for a spray: the grass at its foot, its roots and arms, its
+                                  crown
 
     python3 art/soft/blossom.py
 """
@@ -29,7 +30,7 @@ OUT = os.path.join(HERE, "..", "..", "assets", "units")
 V = R.Vector
 m = F.Mats()
 mat = lambda n, c, **k: R.Material(n, c, rough=0.7, **k)
-MOON, BLUSH, ROSE, GOLD = mat("moon", (0.7, 0.72, 0.82)), mat("blush", (0.74, 0.46, 0.58)), mat("rose", (0.6, 0.22, 0.38)), mat("gold", (0.8, 0.52, 0.12))
+MOON, BLUSH, ROSE, GOLD, VIOLET, CORAL, SKY = mat("moon", (0.7, 0.72, 0.82)), mat("blush", (0.74, 0.46, 0.58)), mat("rose", (0.6, 0.22, 0.38)), mat("gold", (0.8, 0.52, 0.12)), mat("violet", (0.3, 0.16, 0.6)), mat("coral", (0.75, 0.2, 0.09)), mat("sky", (0.2, 0.42, 0.75))
 TEAM, TEAM_LOW = R.Material("t", (1, 1, 1), team=True), R.Material("tl", (1, 1, 1), team=True)
 TEAM_LOW.rgb = (0.3, 0.3, 0.3)
 GREEN = [mat("g%d" % k, c) for k, c in enumerate(((0.02, 0.07, 0.015), (0.04, 0.13, 0.025), (0.08, 0.2, 0.04)))]
@@ -38,7 +39,7 @@ GREEN = [mat("g%d" % k, c) for k, c in enumerate(((0.02, 0.07, 0.015), (0.04, 0.
 def spray(b, k):
     """Three or four open flowers and a bud or two, on a twig."""
     rng = random.Random(k)
-    petal, low, heart = ((MOON, BLUSH, GOLD), (BLUSH, ROSE, GOLD), (MOON, MOON, m.glow), (BLUSH, MOON, GOLD))[k % 4]
+    petal, low, heart = ((MOON, MOON, GOLD), (BLUSH, ROSE, GOLD), (GOLD, CORAL, MOON), (VIOLET, BLUSH, GOLD), (CORAL, GOLD, MOON), (SKY, MOON, GOLD), (ROSE, BLUSH, GOLD), (MOON, VIOLET, m.glow))[k]
     for q in range(4 if k % 2 else 3):
         a = q * 2.1 + k
         r = 0.0 if q == 0 else 0.36
@@ -109,16 +110,23 @@ def boughs():
     bark &= ~((abs(x - 131) < 52) & (y > 190))                                  # (not on his face)
     rng = np.random.default_rng(5)
     out = []
-    for mask, gap in ((bark, 15.0), (crown, 14.5)):
+    for mask, gap in ((bark, 42.0), (crown, 37.0)):
         ys, xs = np.nonzero(mask)
         kept = []
         for i in rng.permutation(len(ys)):
             if all((xs[i] - px) ** 2 + (ys[i] - py) ** 2 > gap * gap for px, py in kept):
                 kept.append((int(xs[i]), int(ys[i])))
         out.append(sorted(kept, key=lambda p: -p[1]))
+    foot = []                                                                  # round the front of it, off the path
+    for i in range(15):
+        a, far = math.radians(4 + 172 * i / 14), (1.0, 0.8)[i % 2]
+        x, y = 131 + 116 * far * math.cos(a) + rng.uniform(-5, 5), 252 + 84 * far * math.sin(a) + rng.uniform(-4, 4)
+        if abs(x - 131) > 24:
+            foot.append((int(x), int(y)))
+    out.insert(0, [foot[i] for i in rng.permutation(len(foot))])
     with open(os.path.join(where, "ancient_boughs.gd"), "w") as f:
-        f.write("extends RefCounted\n## Where blossom comes out on an Elder Ancient, in px on its sprite, lowest first (written by art/soft/blossom.py).\n\n")
-        for name, pts in zip(("BARK", "CROWN"), out):
+        f.write("extends RefCounted\n## Where blossom comes out on an Elder Ancient, in px on its sprite, in the order it does (written by art/soft/blossom.py).\n\n")
+        for name, pts in zip(("FOOT", "BARK", "CROWN"), out):
             f.write("const %s := [%s]\n" % (name, ", ".join("Vector2(%d, %d)" % p for p in pts)))
     print([len(q) for q in out])
 

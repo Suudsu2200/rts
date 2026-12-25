@@ -1,6 +1,5 @@
 """The White Hart: the spirit of the wood, and it only comes when it's asked properly. A stag the size of a hay barn, made
-of moonlight: you can see through him, more and more on the way down, till there's hardly a hoof to touch the grass. His
-mane comes off him like mist. What's solid is his antlers, which are two young trees in leaf, in the team colour, and in
+of light: so white there's hardly a shadow on him. His antlers are two young trees in leaf, in the team colour, and in
 flower. A new moon hangs between them.
 
 He's meant to be the Baloth's opposite: long, light, and very quiet.
@@ -12,6 +11,8 @@ Renders the standing sprite plus five sheets:
                up and over to the left (5), and back (6 to 8)
   hart_leap    8 frames: down on his haunches (0, 1), away (2), over (3, 4), reaching for the ground (5), down (6), up (7)
   hart_call    10 frames: up on his hind legs with his head thrown back (3 to 6), and down with both forefeet (7)
+  hart_emerge  24 frames, 320 px, 6 to a row, seen from in front only: he walks out of a tree. Whatever of him is still
+               behind the bark (GATE) isn't drawn. His antlers are folded together to begin with, and open once they're out
   hart_death   12 frames: he goes down on his knees, folds up the way a deer lies in grass, and puts his head down; and
                the leaves on his antlers go on growing
 
@@ -38,15 +39,16 @@ m = F.Mats()
 V = Vector
 fur = C.material("hart_fur", (0.58, 0.6, 0.65), rough=0.9)
 fur_low = C.material("hart_fur_low", (0.24, 0.27, 0.36), rough=0.9)
-horn = C.material("hart_antler", (0.36, 0.38, 0.44), rough=0.8, emit=0.12)
-horn_hi = C.material("hart_antler_hi", (0.66, 0.72, 0.84), rough=0.75, emit=0.3)
+horn = C.material("hart_antler", (0.62, 0.62, 0.66), rough=0.8, emit=0.3)
+horn_hi = C.material("hart_antler_hi", (0.86, 0.88, 0.92), rough=0.75, emit=0.7)
 hoof = C.material("hart_hoof", (0.06, 0.065, 0.085), rough=0.35)
 dark = C.material("hart_dark", (0.02, 0.022, 0.035), rough=0.5)
 moon = C.material("hart_moon", (0.72, 0.86, 1.0), rough=0.4, emit=1.25)
 LEAF = [m.team, C.material("hart_leaf_mid", (0.42, 0.42, 0.42), rough=0.75, team=True), C.material("hart_leaf_low", (0.24, 0.24, 0.24), rough=0.75, team=True)]
 petal = C.material("hart_petal", (0.72, 0.58, 0.68), rough=0.7, emit=0.1)
 b = C.Builder("hart")
-PALE, SHADE, WARM = np.array((0.2, 0.29, 0.47)), np.array((0.05, 0.1, 0.27)), np.array((0.62, 0.6, 0.62))
+whole = b.tumble                                                               # (he only moves in hart_emerge)
+PALE, SHADE, WARM = np.array((0.56, 0.6, 0.66)), np.array((0.13, 0.22, 0.5)), np.array((0.62, 0.6, 0.62))
 
 
 def noise(p, seed):
@@ -73,9 +75,9 @@ def smooth(pts, n):
     return np.array(out + [pts[-1]])
 
 
-def tube(rows, around=20, n=5, seed=1, fall=1.0, tint=None, side=(0, 1, 0), clear=None):
+def tube(rows, around=20, n=5, seed=1, fall=1.0, tint=None, side=(0, 1, 0)):
     """A limb or a body: rows of (x, y, z, half width, half depth), skinned over smoothly. It's pale on top and goes
-    blue in shadow below; fall: how much. clear: how much you can see through it at each of an array of points."""
+    blue in shadow below; fall: how much."""
     q = smooth(rows, n)
     at, wide, deep = q[:, :3], np.maximum(q[:, 3], 0.004), np.maximum(q[:, 4], 0.004)
     along = np.gradient(at, axis=0)
@@ -103,16 +105,16 @@ def tube(rows, around=20, n=5, seed=1, fall=1.0, tint=None, side=(0, 1, 0), clea
     col = col * (1 + 0.07 * noise(c * np.array((9.0, 14.0, 14.0)), seed) + 0.05 * noise(c * 27.0, seed + 1))[:, None]
     if tint is not None:
         col = tint(col, c, nm)
-    b.mesh(vs, fs, np.clip(col, 0, 1), np.zeros(len(fs), bool), 0.85, 0.42, 0.3 if clear is None else np.clip(clear(c), 0, 1), 0.85)
+    b.mesh(vs, fs, np.clip(col, 0, 1), np.zeros(len(fs), bool), 0.85, 0.5, 0.0, 0.3)
 
 
 class Mist:
-    """Locks of a mane that thin away to nothing. They're gathered up here and laid down all at once."""
+    """Locks of a mane, drawn out to a point. They're gathered up here and laid down all at once."""
 
     def __init__(self):
-        self.vs, self.fs, self.clear, self.shade = [], [], [], []
+        self.vs, self.fs, self.shade = [], [], []
 
-    def lock(self, at, way, long, wide, face=(0, 0, 1), curl=0.1, start=0.34, shade=1.0):
+    def lock(self, at, way, long, wide, face=(0, 0, 1), curl=0.1, shade=1.0):
         at, way, face = np.array(tuple(at)), np.array(tuple(V(way).normalized())), np.array(tuple(face), float)
         side = np.cross(way, face)
         side /= np.linalg.norm(side) + 1e-9
@@ -126,13 +128,12 @@ class Mist:
             for s in (1, 2):
                 a, c = base + q, base + s * n + q
                 self.fs += [(a, a + 1, c), (a + 1, c + 1, c)]
-                self.clear += [start + (0.97 - start) * ((q + 0.5) / (n - 1)) ** 1.5] * 2
                 self.shade += [shade] * 2
 
     def lay(self):
         if self.fs:
             n = len(self.fs)
-            b.mesh(np.vstack(self.vs), np.array(self.fs), PALE * 1.25 * np.array(self.shade)[:, None], np.zeros(n, bool), 0.9, 0.5, np.array(self.clear), 0.35)
+            b.mesh(np.vstack(self.vs), np.array(self.fs), PALE * np.array(self.shade)[:, None], np.zeros(n, bool), 0.9, 0.5, 0.0, 0.2)
 
 
 # --- Antlers ----------------------------------------------------------------------------------
@@ -170,19 +171,19 @@ def branches():
 LIMBS, LEAVES = branches()
 
 
-def antlers(put, grown=1.0, phase=1.0):
+def antlers(put, grown=1.0, phase=1.0, spread=1.0):
     """put: takes a point of the head's space to the world."""
     zero = put(V((0, 0, 0)))
     for s in (-1, 1):
         def at(p):
-            return put(V((p.x - 0.03, s * (p.y + 0.06), p.z + 0.08)))
+            return put(V((p.x - 0.03, s * (p.y * spread + 0.06), p.z * (0.7 + 0.3 * spread) + 0.08)))
         for pts, radii in LIMBS:
             q = smooth([(*p, r) for p, r in zip(pts, radii)], 3)
             P.strand(b, horn, [at(V(p[:3])) for p in q], [float(p[3]) for p in q])
             P.strand(b, horn_hi, [at(V(p[:3])) + V((0.004, 0, 0.55 * float(p[3]))) for p in q[:-2]], [float(p[3]) * 0.6 for p in q[:-2]], tip=False)
         for k, (p, way, long) in enumerate(LEAVES):
             d = put(V((way.x, way.y * s, way.z))) - zero
-            size = long * (0.95 + 0.75 * (grown - 1.0))
+            size = long * max(0.95 + 0.85 * (grown - 1.0), 0.02)
             F.blade(b, m.moss_light if k % 9 == 4 else LEAF[(0, 1, 0, 2, 1, 0, 2)[k % 7]], at(p), d, size, size * 0.4, face=(0.2, 0, 1), curl=0.15)
         for k in range(0, len(LEAVES), 7):                                      # blossom, and a light here and there
             p = at(LEAVES[k][0])
@@ -192,7 +193,7 @@ def antlers(put, grown=1.0, phase=1.0):
             b.blob(m.glow, p + V((0, 0, 0.02)), (0.018,) * 3)
     if phase > 0.02:                                                            # the moon: a thin one, lying on its back
         n = 17
-        rim = [put(V((0.02, 0.27 * math.cos(math.pi * (1 + k / (n - 1))), 0.92 + 0.27 * math.sin(math.pi * (1 + k / (n - 1)))))) for k in range(n)]
+        rim = [put(V((0.02, 0.27 * math.cos(math.pi * (1 + k / (n - 1))), 0.92 * (0.7 + 0.3 * spread) + 0.27 * math.sin(math.pi * (1 + k / (n - 1)))))) for k in range(n)]
         P.strand(b, moon, rim, [(0.004 + 0.05 * math.sin(math.pi * k / (n - 1)) ** 1.3) * phase for k in range(n)], tip=False)
 
 
@@ -202,7 +203,7 @@ L, R = 1, -1
 REST = {("f", L): (0.52, 0.0), ("f", R): (0.42, 0.0), ("h", L): (-0.62, 0.0), ("h", R): (-0.76, 0.0)}
 
 
-def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0, roll=0.0, feet=None, grown=1.0, phase=1.0, tail=0.0, flare=0.0, bent=None):
+def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0, roll=0.0, feet=None, grown=1.0, phase=1.0, tail=0.0, flare=0.0, bent=None, spread=1.0, back=0.34):
     """pitch: nose up, about his hips. head: where the back of his skull is (it isn't carried by pitch). nod: which way his
     face points, up or down. feet: {(f or h, side): (x, lift)}. bent: hooves tucked under, {leg: how much}."""
     feet = {**REST, **(feet or {})}
@@ -216,12 +217,12 @@ def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0
         mist = Mist()
         # Barrel: deep in the chest, tucked at the waist.
         rows = [((0.74, 1.38), 0.12, 0.17), ((0.62, 1.36), 0.2, 0.28), ((0.36, 1.37), 0.25, 0.32), ((0.0, 1.41), 0.245, 0.28), ((-0.34, 1.45), 0.215, 0.225), ((-0.62, 1.43), 0.225, 0.24), ((-0.84, 1.35), 0.12, 0.15)]
-        tube([(*T(x, 0, z), w, d) for (x, z), w, d in rows], around=28, n=6, seed=2, clear=lambda c: 0.44 + 0.75 * (1.45 + bob - c[:, 2]))
+        tube([(*T(x, 0, z), w, d) for (x, z), w, d in rows], around=28, n=6, seed=2)
         # Neck and head.
         h = V(head)
         base = T(0.55, 0, 1.55)
         mid = base.lerp(h, 0.5) + V((-0.02, 0, -0.03)) + V((h.x - base.x, 0, 0)) * 0.12
-        tube([(*T(0.4, 0, 1.45), 0.15, 0.2), (*base, 0.165, 0.23), (*mid, 0.12, 0.155), (*h, 0.092, 0.11)], around=22, n=6, seed=4, clear=lambda c: np.full(len(c), 0.38))
+        tube([(*T(0.4, 0, 1.45), 0.15, 0.2), (*base, 0.165, 0.23), (*mid, 0.12, 0.155), (*h, 0.092, 0.11)], around=22, n=6, seed=4)
         cy, sy, cn, sn, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(nod), math.sin(nod), math.cos(roll), math.sin(roll)
 
         def turn(p):
@@ -232,15 +233,15 @@ def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0
         def on(p):
             return h + turn(V(p))
         up = turn(V((0, 1, 0)))
-        tube([(*on((-0.05, 0, 0.0)), 0.085, 0.1), (*on((0.07, 0, 0.02)), 0.102, 0.112), (*on((0.2, 0, -0.005)), 0.083, 0.09), (*on((0.34, 0, -0.03)), 0.056, 0.062), (*on((0.46, 0, -0.045)), 0.05, 0.05)], around=18, n=5, seed=6, side=tuple(up), clear=lambda c: np.full(len(c), 0.18))
+        tube([(*on((-0.05, 0, 0.0)), 0.085, 0.1), (*on((0.07, 0, 0.02)), 0.102, 0.112), (*on((0.2, 0, -0.005)), 0.083, 0.09), (*on((0.34, 0, -0.03)), 0.056, 0.062), (*on((0.46, 0, -0.045)), 0.05, 0.05)], around=18, n=5, seed=6, side=tuple(up))
         b.blob(dark, on((0.495, 0, -0.03)), (0.034, 0.036, 0.028))
         for q in (L, R):
             b.blob(moon, on((0.155, 0.088 * q, 0.038)), (0.036, 0.02, 0.022))
             ear = on((-0.03, 0.09 * q, 0.05))
             F.blade(b, fur, ear, turn(V((-0.55, 1.0 * q, 0.35))), 0.27, 0.075, face=turn(V((0.8, 0, 0.6))), curl=0.1)
             F.blade(b, fur_low, ear + turn(V((0.012, 0, 0.004))), turn(V((-0.55, 1.0 * q, 0.35))), 0.2, 0.042, face=turn(V((0.8, 0, 0.6))), curl=0.1)
-        back = 0.34                                                            # they sweep back off his brow, out of the way of his face
-        antlers(lambda p: on((p.x * math.cos(back) - p.z * math.sin(back), p.y, p.x * math.sin(back) + p.z * math.cos(back))), grown, phase)
+        # (back: they sweep back off his brow, out of the way of his face)
+        antlers(lambda p: on((p.x * math.cos(back) - p.z * math.sin(back), p.y, p.x * math.sin(back) + p.z * math.cos(back))), grown, phase, spread)
         # A ruff down his throat and over his chest, like snow about to slide off a roof.
         rng = random.Random(9)
         for k in range(110):
@@ -251,22 +252,17 @@ def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0
             root = spine + V((0.75 * w * math.cos(a), w * math.sin(a), -0.02 if abs(a) < 1.4 else 0.05))
             long = (0.16 + 0.3 * f) * (1.0 - 0.28 * abs(a) / 1.9) * rng.uniform(0.8, 1.15)
             way = V((0.42 * math.cos(a) - 0.25 * flare, 0.42 * math.sin(a), -1.0 + 0.8 * flare)).normalized()
-            mist.lock(root, way, long * 1.5, 0.075 + 0.04 * f, face=(math.cos(a), math.sin(a), 0.35), shade=rng.uniform(0.7, 1.1))
+            mist.lock(root, way, long * 1.5, 0.075 + 0.04 * f, face=(math.cos(a), math.sin(a), 0.35), shade=rng.uniform(0.55, 1.1))
         for k in range(15):                                                    # and a crest along the top of his neck
             f = k / 14
             p = (h.lerp(mid, f * 2) if f < 0.5 else mid.lerp(base, f * 2 - 1))
             q = p + V((-0.07 - 0.07 * f, 0, 0.07 + 0.07 * f))
             y = 0.045 * (-1 if k % 2 else 1)
             mist.lock(q - V((0, 0, 0.03)), V((-0.8, y * 6, 0.1 + 0.3 * flare - 0.3 * f)), 0.5, 0.085, face=(0, 0, 1), curl=0.14)
-        # Down his back, stars, the way a fawn has spots; and his edges coming off him.
-        for k in range(30):
-            a, x = rng.uniform(-1.15, 1.15), rng.uniform(-0.78, 0.42)
-            f = np.interp(x, (-0.84, -0.62, -0.34, 0.0, 0.42), (0.12, 0.225, 0.215, 0.245, 0.25)), np.interp(x, (-0.84, -0.62, -0.34, 0.0, 0.42), (0.15, 0.24, 0.225, 0.28, 0.32))
-            size = rng.uniform(0.012, 0.026)
-            b.blob(moon, T(x, f[0] * math.sin(a), np.interp(x, (-0.84, -0.62, -0.34, 0.0, 0.36), (1.35, 1.43, 1.45, 1.41, 1.37)) + f[1] * math.cos(a)), (size, size, size * 0.6))
+        # And his edges, coming off him.
         for k in range(26):
             x, q = rng.uniform(-0.7, 0.4), rng.choice((-1, 1))
-            mist.lock(T(x, 0.2 * q, 1.3 + rng.uniform(-0.08, 0.1)), V((-1.0, 0.25 * q, -0.35 + 0.5 * flare)), rng.uniform(0.35, 0.6), 0.07, face=(0, q, 0.4), start=0.5, curl=0.12)
+            mist.lock(T(x, 0.2 * q, 1.3 + rng.uniform(-0.08, 0.1)), V((-1.0, 0.25 * q, -0.35 + 0.5 * flare)), rng.uniform(0.35, 0.6), 0.07, face=(0, q, 0.4), curl=0.12)
         # Tail.
         t0 = T(-0.86, 0, 1.42)
         for k in range(9):
@@ -279,26 +275,18 @@ def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0
             if end == "f":
                 top = T(0.44, 0.17 * q, 1.3)
                 knee = P.ik(top, foot, 0.56, 0.62, (1.0, 0.0, 0.1))
-                tube([(*T(0.4, 0.13 * q, 1.42), 0.1, 0.17), (*top, 0.1, 0.15), (*top.lerp(knee, 0.55), 0.072, 0.09), (*knee, 0.056, 0.064), (*knee.lerp(foot, 0.5), 0.04, 0.045), (*foot, 0.045, 0.046), (*(foot + (foot - knee).normalized() * 0.1), 0.05, 0.05)], around=14, n=4, seed=11 + q, fall=0.8, clear=gone(top, foot))
+                tube([(*T(0.4, 0.13 * q, 1.42), 0.1, 0.17), (*top, 0.1, 0.15), (*top.lerp(knee, 0.55), 0.072, 0.09), (*knee, 0.056, 0.064), (*knee.lerp(foot, 0.5), 0.04, 0.045), (*foot, 0.045, 0.046), (*(foot + (foot - knee).normalized() * 0.1), 0.05, 0.05)], around=14, n=4, seed=11 + q, fall=0.8)
             else:
                 top = T(-0.55, 0.16 * q, 1.32)
                 hock = foot + V((-0.12 - 0.2 * tuck, 0, 0.55 - 0.46 * tuck))
                 stifle = P.ik(top, hock, 0.37, 0.36, (1.0, 0.0, 0.0))
-                tube([(*T(-0.58, 0.11 * q, 1.46), 0.13, 0.2), (*top, 0.13, 0.21), (*stifle, 0.095, 0.13), (*stifle.lerp(hock, 0.6), 0.055, 0.07), (*hock, 0.048, 0.06), (*hock.lerp(foot, 0.5), 0.038, 0.044), (*foot, 0.045, 0.046), (*(foot + (foot - hock).normalized() * 0.1), 0.05, 0.05)], around=14, n=4, seed=21 + q, fall=0.8, clear=gone(top, foot))
-            for k in range(5):                                                 # and wisps where his hooves would be
-                a = k * 1.3
-                mist.lock(foot + V((0, 0, 0.1)), V((-0.9, 0.5 * math.cos(a), 0.35 * math.sin(a) - 0.2)), 0.26, 0.04, face=(0, math.sin(a), 1), start=0.55)
+                tube([(*T(-0.58, 0.11 * q, 1.46), 0.13, 0.2), (*top, 0.13, 0.21), (*stifle, 0.095, 0.13), (*stifle.lerp(hock, 0.6), 0.055, 0.07), (*hock, 0.048, 0.06), (*hock.lerp(foot, 0.5), 0.038, 0.044), (*foot, 0.045, 0.046), (*(foot + (foot - hock).normalized() * 0.1), 0.05, 0.05)], around=14, n=4, seed=21 + q, fall=0.8)
+            way = (foot - (knee if end == "f" else hock)).normalized()          # a small bright hoof, and a little feather over it
+            b.cone(horn_hi, foot + way * 0.15, foot + way * 0.05, 0.066, verts=12, radius2=0.048, smooth=True)
+            for k in range(5):
+                a = k * 1.257
+                mist.lock(foot + V((0.02 * math.cos(a), 0.02 * math.sin(a), 0.08)), V((0.35 * math.cos(a) - 0.3, 0.35 * math.sin(a), -1.0)), 0.15, 0.03, face=(math.cos(a), math.sin(a), 0.3))
         mist.lay()
-
-
-def gone(top, foot):
-    """How much of a leg has gone by any point of it: some at the shoulder, nearly all by the hoof."""
-    a, d = np.array(tuple(top)), np.array(tuple(foot - top))
-
-    def at(c):
-        f = np.clip((c - a) @ d / (d @ d), 0, 1.1)
-        return 0.5 + 0.43 * f ** 1.4
-    return at
 
 
 def stand_pose():
@@ -398,6 +386,43 @@ def death_pose(t, facing=0):
           bent={("h", L): tuck, ("h", R): tuck}, grown=grown, phase=phase)
 
 
+GATE = -2.76    # where the bark is, in units behind where he ends up (hart.gd DEEP)
+
+
+def emerge_pose(t):
+    """Out of a tree: he comes nose first with his head down, unhurried, looks up as his shoulders clear it, and shakes his
+    antlers open."""
+    at, low, spread, grown, phase = P.keyframes([
+        (0.00, -4.35, 1.0, 0.16, 0.0, 0.0), (0.18, -3.55, 1.0, 0.16, 0.0, 0.0), (0.42, -2.4, 0.9, 0.18, 0.1, 0.1), (0.60, -1.5, 0.45, 0.3, 0.3, 0.4),
+        (0.76, -0.75, 0.05, 0.75, 0.7, 0.8), (0.88, -0.24, -0.06, 1.06, 1.0, 1.0), (1.00, 0.0, 0.0, 1.0, 1.0, 1.0)], t)
+    feet = {}
+    for key, ph in ((("h", L), 0.0), (("f", L), 0.22), (("h", R), 0.5), (("f", R), 0.72)):    # a walk, one foot at a time
+        w = (-at / 1.5 + ph) % 1.0
+        w = 1.0 - w
+        mid = 0.48 if key[0] == "f" else -0.68
+        still = min(max((t - 0.86) / 0.14, 0.0), 1.0)
+        if w < 0.66:
+            x, up = mid + 0.42 - 0.84 * w / 0.66, 0.0
+        else:
+            f = (w - 0.66) / 0.34
+            x, up = mid - 0.42 + 0.84 * (0.5 - 0.5 * math.cos(math.pi * f)), 0.3 * math.sin(math.pi * f)
+        feet[key] = (x + (REST[key][0] - x) * still, up * (1 - still))
+    build(bob=-0.06 * low + 0.02 * math.sin(at * 8), head=(1.16 - 0.18 * (1 - low), 0.0, 2.2 - 0.72 * low), nod=-0.42 - 0.35 * low, feet=feet, grown=grown, phase=phase, spread=spread, back=0.34 + 0.75 * low)
+    gate = GATE - at                                                            # the bark, from where he is now
+    kept = []
+    for part in b.parts:
+        if part[0] == 5:
+            tris = part[2]
+            on = tris[:, 0, 0] + (tris[:, 1, 0] + tris[:, 2, 0]) / 3 > gate
+            c, team, rough, emit, clear, rim = part[1]
+            kept.append((5, (c[on], team[on], rough, emit, clear, rim), tris[on], *part[3:]))
+        elif (part[2][0, 0] if part[0] == 3 else part[2][0, 3]) > gate:
+            kept.append(part)
+    b.parts = kept
+    b._groups["all"] = kept
+    whole.location = (at, 0, 0)
+
+
 stand_pose()
 P.render(b, "hart")
 if "--still" in sys.argv:
@@ -407,4 +432,6 @@ P.render_anim(b, "hart_attack", 9, attack_pose)
 P.render_anim(b, "hart_leap", 8, leap_pose)
 P.render_anim(b, "hart_call", 10, call_pose)
 P.render_anim(b, "hart_death", 12, death_pose)
+if hasattr(C, "shoot_sheet"):
+    C.shoot_sheet(b, "hart_emerge", 24, emerge_pose, 320, 6, 6.4, 2.45, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

@@ -327,12 +327,12 @@ The race code is kept small so it merges cleanly with the menu work:
 
 The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. He isn't summoned; he answers.
 
-- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into blossom:
-  roots and arms first, then up through the crown. Anyone who can see it can tell how far on it is. When it's all out the
-  tree opens and he comes through. **Each Elder Ancient can only do this once**; the blossom stays. Cancelled part way, it
-  drops. Nothing is put on the ground round the tree, and its Bloom doesn't change.
-- **Looks.** He's a spirit: you can see through him, less and less of him toward the hooves, and he gives off light. He
-  moves in long floating bounds and leaves a wake that lasts 1.25 s. Only his antlers are solid.
+- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into flower,
+  in all colours: in the grass at its foot, then its arms, then its crown. Anyone who can see it can tell how far on it
+  is. Then the trunk splits, and he walks out of it. **Each Elder Ancient can only do this once**; the flowers stay.
+  Cancelled part way, they drop. It all stays inside the tree's footprint, and its Bloom doesn't change.
+- **Looks.** Pure light: solid white, with a glow round him. He moves in long floating bounds. Only his wake is ghostly,
+  and it lasts 1.25 s.
 - **Numbers.** 720 health, 2 armor, 34 damage every 1.7 s to every ground foe within 40 px of the one he hits, speed 96.
   He can't hit flyers. He walks through crowds, as the Baloth does, and carries the Bloom 120 px round him.
 - **Moonleap (D).** Over anything, up to 290 px. Foes within 62 px of where he lands take 30 and are rooted 1.4 s. 20 s.

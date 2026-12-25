@@ -760,7 +760,7 @@ func on_unit_trained(b, type_id: String) -> void:
 	var once: bool = UnitTypes.get_type(type_id).get("once", false)
 	if once:
 		dir = Vector2.DOWN  # he comes out of the door
-	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + (34.0 if once else 14.0)))
+	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
 	var u = spawn_unit(p, type_id, pos, true)
 	if once:
 		b.hart_called = true

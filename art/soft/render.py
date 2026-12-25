@@ -426,7 +426,24 @@ def main():
                 color[at], share[at] = shoot(b, frame)
         _write(name, color, share, out or out_dir)
 
+    def shoot_sheet(b, name, frames, pose, px, cols, span, look, facing, out_dir):
+        """Something seen from one side only: `frames` pictures, `cols` to a row, with a camera of its own."""
+        if only and name not in only:
+            return
+        was = dict(stage)
+        stage.update(look=(0.0, 0.0, look), scale=span)
+        rows = (frames + cols - 1) // cols
+        color, share = np.zeros((rows * px, cols * px, 4)), np.zeros((rows * px, cols * px))
+        for f in range(frames):
+            pose(f / (frames - 1))
+            turn(b, facing)
+            at = (slice(f // cols * px, (f // cols + 1) * px), slice(f % cols * px, (f % cols + 1) * px))
+            color[at], share[at] = shoot(b, px)
+        stage.update(was)
+        _write(name, color, share, out or out_dir)
+
     common = types.ModuleType("common")
+    common.shoot_sheet = shoot_sheet
     common.reset_scene = lambda: None
     common.material = Material
     common.Builder = Builder
