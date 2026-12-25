@@ -267,13 +267,18 @@ class Builder:
             self.blob(mat, at + turn @ (inner * (np.array(c) * 2 - 1)), (r, r, r))
 
 
-    def sheet(self, mat, verts, faces):
+    def ink(self, mat, verts, faces):
+        """An outline: a shell a little bigger than the thing inside it, faces wound outward, of which only the far
+        side is seen, so all that shows is a rim round the edge."""
+        self.sheet(mat, verts, faces, kind=4)
+
+    def sheet(self, mat, verts, faces, kind=3):
         """An open sheet (a wing) as triangles, each kept as a 3 x 3: a corner and two edges."""
         at = np.array(tuple(Vector(self._parent["at"])))
         pts = [np.array(tuple(Vector(p))) - at for p in verts]
         for f in faces:
             for j, k in zip(f[1:], f[2:]):
-                part = (3, mat, np.stack([pts[f[0]], pts[j] - pts[f[0]], pts[k] - pts[f[0]]]), 0.0, 0.0, self._parent)
+                part = (kind, mat, np.stack([pts[f[0]], pts[j] - pts[f[0]], pts[k] - pts[f[0]]]), 0.0, 0.0, self._parent)
                 self.parts.append(part)
                 if self._group is not None:
                     self._group.append(part)
@@ -312,10 +317,10 @@ def shoot(b, size):
     for p, (kind, mat, local, r0, r1, parent) in zip(prims, b.parts):
         if id(parent) not in worlds:
             worlds[id(parent)] = parent.world()
-        if kind == 3:                                    # a triangle: turned about, not inverted
+        if kind >= 3:                                    # a triangle: turned about, not inverted
             w = worlds[id(parent)]
             tri = np.stack([w[:3, :3] @ local[0] + w[:3, 3], w[:3, :3] @ local[1], w[:3, :3] @ local[2]])
-            p.kind, p.r0, p.r1, p.clip = 3, 0.0, 0.0, 1e9
+            p.kind, p.r0, p.r1, p.clip = kind, 0.0, 0.0, 1e9
             p.inv[:] = tri.ravel().tolist() + [0.0, 0.0, 0.0]
             p.col[:] = mat.rgb
             p.metal, p.rough, p.emit, p.team = mat.metal, mat.rough, mat.emit, int(mat.team)

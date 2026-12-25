@@ -1,7 +1,7 @@
 """Runestone Golem: a heap of quarry stone that the wizards talked into standing up. No two of its rocks touch;
-what holds them together is the light in between, and there's too much of it, so it leaks out through every
-crack. It has no neck and not much of a head. Whose it is, is painted on it, in the plain way you'd mark a
-boundary stone: its shoulders, its brow and its fists.
+what holds them together is the light in between, which is the only light there is on it: the stones themselves
+are plain, cut square, pale next to dark, with a line round each. Whose it is, is painted across the tops of its
+shoulders, its back and its forearms.
 
 It throws what it stands on: it digs a fist into the ground, comes up with a boulder that's already glowing, winds
 back with it in one hand, and lets fly.
@@ -16,11 +16,13 @@ Renders the standing sprite plus four sheets:
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/golem.py -- --frame 256
 """
+import itertools
 import math
 import os
 import random
 import sys
 
+import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,55 +31,73 @@ import people as P  # noqa: E402
 
 C.reset_scene()
 V = Vector
-STONE = [C.material("golem_stone_%d" % i, c, rough=0.92) for i, c in enumerate(((0.13, 0.135, 0.165), (0.21, 0.21, 0.225), (0.33, 0.315, 0.29), (0.075, 0.08, 0.1)))]
-team_paint = C.material("golem_paint", (1, 1, 1), rough=0.8, team=True)
-iron = C.material("golem_iron", (0.13, 0.12, 0.12), metal=0.8, rough=0.5)
-gold = C.material("golem_gold", (0.7, 0.45, 0.13), metal=0.8, rough=0.35)
-glow = C.material("golem_glow", (0.34, 0.1, 1.0), rough=0.3, emit=1.0)
-glow_hot = C.material("golem_glow_hot", (0.62, 0.36, 1.0), rough=0.3, emit=1.6)
-glow_low = C.material("golem_glow_low", (0.24, 0.1, 0.5), rough=0.5, emit=0.6)
+TONES = ((0.05, 0.055, 0.075), (0.125, 0.13, 0.16), (0.36, 0.34, 0.30))          # dark, middling, pale
+STONE = [C.material("golem_stone_%d" % i, c, rough=0.92) for i, c in enumerate(TONES)]
+WORN = [C.material("golem_worn_%d" % i, c, rough=0.9) for i, c in enumerate(((0.075, 0.08, 0.105), (0.18, 0.185, 0.22), (0.47, 0.445, 0.395)))]
+ink = C.material("golem_ink", (0.004, 0.004, 0.008), rough=1.0)
+paint = C.material("golem_paint", (1, 1, 1), rough=0.8, team=True)
+glow = C.material("golem_glow", (0.24, 0.05, 0.8), rough=0.6, emit=1.25)
+glow_hot = C.material("golem_glow_hot", (0.62, 0.36, 1.0), rough=0.4, emit=1.5)
+glow_low = C.material("golem_glow_low", (0.2, 0.08, 0.42), rough=0.5, emit=0.5)
+INK = 0.021                                                                    # how thick the line round each stone is
 b = C.Builder("golem")
 HIP_Z = 0.6
 
 
 # --- Stone ------------------------------------------------------------------------------------
+# Each is a solid cut out by flat planes, so that it has faces and corners, with its edges worn pale and a dark line
+# round it. Nothing's drawn on a stone: all the light is in the gaps between them.
 
-def sphere(level):
-    p = (1 + math.sqrt(5)) / 2
-    vs = [V(v).normalized() for v in ((-1, p, 0), (1, p, 0), (-1, -p, 0), (1, -p, 0), (0, -1, p), (0, 1, p), (0, -1, -p), (0, 1, -p), (p, 0, -1), (p, 0, 1), (-p, 0, -1), (-p, 0, 1))]
-    fs = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
-    for _ in range(level):
-        mid, out = {}, []
-
-        def m(i, j):
-            k = (min(i, j), max(i, j))
-            if k not in mid:
-                mid[k] = len(vs)
-                vs.append(((vs[i] + vs[j]) / 2).normalized())
-            return mid[k]
-        for x, y, z in fs:
-            q, r, s = m(x, y), m(y, z), m(z, x)
-            out += [(x, q, s), (y, r, q), (z, s, r), (q, r, s)]
-        fs = out
-    return vs, fs
-
-
-BALLS = (sphere(1), sphere(2))
-CUTS = {}
-
-
-def cut(seed):
-    """A boulder's shape, as how far out it goes along each direction: a ball split along a dozen planes."""
-    if seed not in CUTS:
-        rng = random.Random(seed)
-        planes = []
-        for k in range(13):
-            h = 1 - 2 * (k + 0.5) / 13
-            a = k * 2.39996 + rng.uniform(-0.35, 0.35)
+def planes(seed, square):
+    """The cuts that make a stone: a rough block with its corners knocked off (square), or a boulder."""
+    rng = random.Random(seed)
+    out = []
+    if square:
+        for k in range(3):
+            for sg in (-1, 1):
+                n = [rng.uniform(-0.26, 0.26) for _ in range(3)]
+                n[k] = sg
+                out.append((np.array(n) / np.linalg.norm(n), rng.uniform(0.8, 1.0)))
+        for q in np.ndindex(2, 2, 2):
+            n = np.array(q) * 2.0 - 1.0 + np.array([rng.uniform(-0.55, 0.55) for _ in range(3)])
+            out.append((n / np.linalg.norm(n), rng.uniform(0.98, 1.3)))
+    else:
+        for k in range(15):
+            h = 1 - 2 * (k + 0.5) / 15
+            a = k * 2.39996 + rng.uniform(-0.3, 0.3)
             q = math.sqrt(1 - h * h)
-            planes.append((V((q * math.cos(a), q * math.sin(a), h + rng.uniform(-0.12, 0.12))).normalized(), rng.uniform(0.74, 0.96)))
-        CUTS[seed] = lambda d: min([1.06] + [far / d.dot(n) for n, far in planes if d.dot(n) > 0.05])
-    return CUTS[seed]
+            n = np.array((q * math.cos(a), q * math.sin(a), h))
+            out.append((n, rng.uniform(0.84, 0.98)))
+    return out
+
+
+SOLIDS = {}
+
+
+def solid(seed, square=True, cuts=()):
+    """Its corners, and its faces as (which corners, in order round it), worked out once."""
+    key = (seed, square, tuple(cuts))
+    if key not in SOLIDS:
+        ps = planes(seed, square) + [(np.array(n) / np.linalg.norm(n), d) for n, d in cuts]
+        N, D = np.array([p[0] for p in ps]), np.array([p[1] for p in ps])
+        pts = []
+        for i, j, k in itertools.combinations(range(len(ps)), 3):
+            m = N[[i, j, k]]
+            if abs(np.linalg.det(m)) > 1e-4:
+                p = np.linalg.solve(m, D[[i, j, k]])
+                if (N @ p <= D + 1e-6).all() and all(np.linalg.norm(p - o) > 0.03 for o in pts):
+                    pts.append(p)
+        pts = np.array(pts)
+        faces = []
+        for n, d in ps:
+            on = [i for i, p in enumerate(pts) if abs(n @ p - d) < 0.035]
+            if len(on) > 2:
+                mid = pts[on].mean(0)
+                u = pts[on[0]] - mid
+                w = np.cross(n, u)
+                faces.append(sorted(on, key=lambda i: math.atan2((pts[i] - mid) @ w / np.linalg.norm(w), (pts[i] - mid) @ u / np.linalg.norm(u))))
+        SOLIDS[key] = pts, faces
+    return SOLIDS[key]
 
 
 def frame(z, roll=0.0):
@@ -90,50 +110,64 @@ def frame(z, roll=0.0):
     return x * c + y * s, y * c - x * s, z
 
 
-def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, cracks=2, light=1.0, paint=None, over=0.72):
-    """One stone: size is its half-widths across, across and along; cracks run over it, lit (0: gone dark). paint: which
-    way its painted side faces, if it has one; over: how little of it is painted (1: none)."""
-    at, shape = V(at), cut(seed)
-    ax, ay, az = frame(along, roll)
+def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=(), painted=None, over=0.8):
+    """One stone: size is its half-widths across, across and along. painted: which way its painted faces look."""
+    pts, faces = solid(seed, square, cuts)
+    m = np.array([tuple(a) for a in frame(along, roll)]).T
+    at = np.array(tuple(V(at)))
+    vs = (pts * np.array(size)) @ m.T + at
+    mid = vs.mean(0)
+    normals, sides = [], []
+    for f in faces:
+        n = np.zeros(3)
+        for i, j in zip(f, f[1:] + f[:1]):
+            n += np.cross(vs[i] - mid, vs[j] - mid)
+        n /= np.linalg.norm(n)
+        if n @ (vs[f].mean(0) - mid) < 0:
+            n, f = -n, f[::-1]
+        normals.append(n)
+        sides.append(f)
+    corners = [V(p) for p in vs]
+    way = None if painted is None else np.array(tuple(V(painted).normalized()))
+    for f, n in zip(sides, normals):
+        P.sheet(b, STONE[tone], corners, [f])
+        if way is not None and n @ way > over and sum(np.linalg.norm(np.cross(vs[i] - vs[f[0]], vs[j] - vs[f[0]])) for i, j in zip(f[1:], f[2:])) > 0.028:                  # a patch of paint, inside its edges
+            c = vs[f].mean(0) + n * 0.006
+            P.sheet(b, paint, [V(c + (vs[i] - vs[f].mean(0)) * 0.7) for i in f], [list(range(len(f)))])
+    seen = set()
+    r = min(0.011, 0.075 * min(size))
+    for f in sides:                                                            # its edges, worn
+        for i, j in zip(f, f[1:] + f[:1]):
+            if (min(i, j), max(i, j)) not in seen:
+                seen.add((min(i, j), max(i, j)))
+                b.cone(WORN[tone], corners[i], corners[j], r, verts=5, radius2=r)
+    if hasattr(b, "ink"):
+        out = []
+        for i, p in enumerate(vs):
+            ns = [n for f, n in zip(sides, normals) if i in f]
+            way = np.sum(ns, 0)
+            way /= np.linalg.norm(way)
+            out.append(V(p + way * INK / max(min(way @ n for n in ns), 0.45)))
+        b.ink(ink, out, sides)
 
-    def out(d, k=1.0):
-        r = shape(d) * k
-        return at + ax * d.x * size[0] * r + ay * d.y * size[1] * r + az * d.z * size[2] * r
-    ball, faces = BALLS[1 if sum(size) > 0.5 else 0]
-    P.sheet(b, STONE[tone], [out(d) for d in ball], [list(f) for f in faces])
-    if paint is not None:                                                      # laid on thick, and worn at the edges
-        w = V(paint).normalized()
-        P.sheet(b, team_paint, [out(d, 1.014) for d in ball], [list(f) for f in faces if all((ax * ball[i].x + ay * ball[i].y + az * ball[i].z).dot(w) + 0.09 * math.sin(ball[i].x * 11 + ball[i].y * 7 + ball[i].z * 5) > over for i in f)])
-    rng = random.Random(seed * 7 + 1)
-    mean = sum(size) / 3
-    for n in range(cracks * 2):                                                # a jagged main crack, and a finer one off it
-        if n % 2 == 0:
-            d = V((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.5, 1))).normalized()
-            way = V((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))).normalized()
-        else:
-            d, way = pts[2], way.cross(d).normalized()
-        pts = [d]
-        for k in range(6 if n % 2 == 0 else 3):
-            d = (d + way * 0.24 + way.cross(d) * (0.2 if k % 2 else -0.2) * rng.uniform(0.5, 1.2)).normalized()
-            pts.append(d)
-        w = (0.052 if n % 2 == 0 else 0.034) * mean + 0.0035
-        P.strand(b, glow if light > 0.5 else (glow_low if light > 0.05 else STONE[3]), [out(q, 0.995) for q in pts], [w * 0.6] + [w * (1.0 if k % 2 else 0.75) for k in range(len(pts) - 2)] + [w * 0.6], tip=True)
-        if light > 0.9 and n % 2 == 0:
-            P.strand(b, glow_hot, [out(q, 1.008) for q in pts[1:5]], [w * 0.55] * 4)
 
-
-def spark(p, q, light):
-    """The light between two stones."""
+def spark(p, r, light):
+    """The light between two stones: a lump of it, that they're both half sunk in."""
     if light > 0.05:
-        p, q = V(p), V(q)
-        P.strand(b, glow if light > 0.5 else glow_low, [p, p.lerp(q, 0.5), q], [0.066 * light, 0.05 * light, 0.066 * light], tip=False)
-        if light > 0.5:
-            P.strand(b, glow_hot, [p, q], [0.03 * light, 0.03 * light], tip=False)
+        r = r if hasattr(r, "__len__") else (r, r, r)
+        b.blob(glow if light > 0.5 else glow_low, V(p), tuple(q * (0.5 + 0.5 * min(light, 1.2)) for q in r))
 
 
-def boulder(at, r, roll=0.0, light=1.0):
-    c, s = math.cos(roll), math.sin(roll)
-    rock(at, (r, r, r), 77, tone=1, along=(s, 0.0, c) if abs(s) < 2 else (0, 0, 1), cracks=10, light=light)
+CLEFT = ((0.25, 1.0, 0.45), (1.0, -0.35, 0.5))                                 # how a boulder's split
+
+
+def boulder(at, r, roll=0.0):
+    """Four pieces of one, held together the way the Golem is."""
+    along = (math.sin(roll), 0.0, math.cos(roll))
+    for k, (i, j) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
+        cuts = tuple((tuple(c * s for c in n), -0.1) for n, s in zip(CLEFT, (i, j)))
+        rock(at, (r, r, r), 77, (2, 1, 1, 2)[k], along, square=False, cuts=cuts)
+    spark(at, r * 0.8, 1.0)
 
 
 # --- The figure -------------------------------------------------------------------------------
@@ -141,9 +175,15 @@ def boulder(at, r, roll=0.0, light=1.0):
 L, R = P.L, P.R
 
 
-def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, light=1.0, nod=0.0, sway=0.0):
-    """Every stone in it as (where, half-widths, seed, tone, along, roll, cracks), and the lights between as pairs of
-    points. lean tips the body forward from the hips; twist turns its shoulders."""
+SPLIT = (0.25, 1.0, 0.4)                                                        # the way its chest is split
+SHAPES = {8: dict(cuts=((SPLIT, -0.115),)), 9: dict(cuts=((tuple(-c for c in SPLIT), -0.115),))}     # stone: how it's cut
+PAINT = {62: ((0.1, 0.55, 0.9), 0.72), 60: ((0.1, -0.55, 0.9), 0.72), 12: ((-0.35, 0, 1.0), 0.72)}   # stone: which side
+FOREARM = (80, 82)
+
+
+def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, nod=0.0):
+    """Every stone in it as (where, half-widths, seed, tone, along, roll), and the lights between as (where, how big).
+    Next to a pale stone there's always a dark one. lean tips the body forward from the hips; twist turns its shoulders."""
     c, s, ct, st = math.cos(lean), math.sin(lean), math.cos(twist), math.sin(twist)
 
     def up(x, y, z):
@@ -155,75 +195,62 @@ def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, light=1.0, nod=0
         return up(x, y, z) - up(0, 0, 0)
     out, lights = [], []
     hip = V((0, 0, HIP_Z + bob))
-    out.append((hip + V((0, 0, 0.04)), (0.17, 0.22, 0.13), 3, 0, (0.1, 0, 1), 0.0, 1))
-    out.append((up(0.03, 0, 1.06), (0.29, 0.38, 0.29), 8, 1, turn(0.15, 0, 1), 0.2, 8))
-    out.append((up(-0.13, 0.06, 1.24), (0.22, 0.3, 0.17), 12, 0, turn(-0.3, 0, 1), 0.6, 5))
-    lights.append((hip + V((0, 0, 0.12)), up(0.0, 0, 0.86)))
-    head = up(0.3 + 0.03 * nod, 0, 1.24 - 0.1 * nod)
-    out.append((head, (0.12, 0.125, 0.115), 21, 2, turn(0.3, 0, 1), 0.0, 1))
-    lights.append((up(0.16, 0, 1.16), head))
-    feet = feet or {L: (V((0.02, 0.17, 0.0)), 0.0), R: (V((0.02, -0.17, 0.0)), 0.0)}
+    out.append((hip, (0.16, 0.22, 0.11), 3, 0, (0.1, 0, 1), 0.0))
+    for seed in (8, 9):                                                        # one great block, split down the middle
+        out.append((up(0.03, 0, 1.08), (0.3, 0.38, 0.27), seed, 1, turn(0.12, 0, 1), 0.0))
+    out.append((up(-0.13, 0.03, 1.46), (0.2, 0.27, 0.1), 12, 2, turn(-0.3, 0, 1), 0.0))
+    lights += [(up(0.0, 0, 0.75), (0.17, 0.215, 0.085)), (up(0.03, 0, 1.08), (0.262, 0.15, 0.24)), (up(-0.09, 0.02, 1.33), (0.2, 0.28, 0.065))]
+    head = up(0.36 + 0.03 * nod, 0, 1.33 - 0.1 * nod)
+    out.append((head, (0.155, 0.16, 0.14), 21, 2, turn(0.25, 0, 1), 0.0))
+    lights.append((up(0.25, 0, 1.27), 0.09))
+    feet = feet or {L: (V((0.02, 0.19, 0.0)), 0.0), R: (V((0.02, -0.19, 0.0)), 0.0)}
     for q in (L, R):
         foot, lift = feet[q]
         ankle = foot + V((0, 0, 0.13 + lift))
-        hp = hip + V((0, 0.15 * q, -0.05))
-        knee = P.ik(hp, ankle, 0.25, 0.25, (1.0, 0.25 * q, 0.0))
-        out.append((hp.lerp(knee, 0.5), (0.105, 0.115, 0.13), 31 + q, 0, knee - hp, 0.4 * q, 1))
-        out.append((knee.lerp(ankle, 0.62), (0.125, 0.13, 0.15), 41 + q, 1, ankle - knee, 0.2, 2))
-        out.append((foot + V((0.05, 0, 0.055 + lift)), (0.17, 0.125, 0.07), 51 + q, 3, (0.05, 0, 1), 0.0, 0))
-        lights += [(hp, knee), (knee, ankle)]
+        hp = hip + V((0, 0.17 * q, -0.06))
+        knee = P.ik(hp, ankle, 0.24, 0.24, (1.0, 0.25 * q, 0.0))
+        out.append((knee.lerp(ankle, 0.35) + V((0, 0, 0.02)), (0.135, 0.14, 0.15), 41 + q, 2, ankle - knee, 0.0))
+        out.append((foot + V((0.05, 0, 0.06 + lift)), (0.19, 0.14, 0.065), 51 + q, 0, (0.05, 0, 1), 0.0))
+        lights += [(hp.lerp(knee, 0.45), 0.085), (ankle + V((0, 0, 0.0)), 0.09)]
     for q in (L, R):
-        sh = up(0.0, 0.42 * q, 1.2)
-        hand = V(hands[q]) if hands else up(0.2, 0.55 * q, 0.62)
-        elbow = P.ik(sh, hand, 0.38, 0.4, (-0.7, 0.9 * q, -0.1))
-        out.append((up(-0.02, 0.41 * q, 1.27), (0.2, 0.18, 0.16) if q == R else (0.23, 0.2, 0.19), 61 + q, 2 if q == L else 1, turn(0, 0.5 * q, 1), 0.3, 4))
-        out.append((sh.lerp(elbow, 0.62), (0.1, 0.1, 0.13), 71 + q, 0, elbow - sh, 0.0, 1))
-        out.append((elbow.lerp(hand, 0.5), (0.145, 0.15, 0.21), 81 + q, 1, hand - elbow, 0.5 * q, 5))
+        sh = up(0.0, 0.58 * q, 1.24)
+        hand = V(hands[q]) if hands else up(0.2, 0.68 * q, 0.58)
+        elbow = P.ik(sh, hand, 0.36, 0.42, (-0.7, 0.9 * q, -0.1))
+        out.append((up(-0.02, 0.58 * q, 1.33), (0.2, 0.19, 0.17) if q == R else (0.24, 0.22, 0.2), 61 + q, 2, turn(0, 0.45 * q, 1), 0.0))
+        out.append((sh.lerp(elbow, 0.68), (0.095, 0.095, 0.1), 71 + q, 0, elbow - sh, 0.0))
+        out.append((elbow.lerp(hand, 0.52), (0.15, 0.155, 0.19), 81 + q, 1, hand - elbow, 0.0))
         d = (hand - elbow).normalized()
-        out.append((hand + d * 0.05, (0.125, 0.115, 0.1), 91 + q, 3, d, 0.0, 1))
-        for j in (-1, 0, 1):                                                 # three thick fingers
+        out.append((hand + d * 0.1, (0.125, 0.125, 0.09), 91 + q, 2, d, 0.0))
+        for j in (-1, 1):                                                      # two blunt fingers
             side = d.cross(V((0, q, 0.2))).normalized()
-            out.append((hand + d * 0.17 + side * 0.065 * j + V((0, -0.03 * q, 0)), (0.036, 0.036, 0.07), 101 + j, 1, d + V((0, -0.35 * q, 0)), 0.0, 0))
-        lights += [(sh, elbow), (elbow, hand)]
+            out.append((hand + d * 0.225 + side * 0.07 * j + V((0, -0.03 * q, 0)), (0.05, 0.05, 0.055), 101 + j, 0, d + V((0, -0.35 * q, 0)), 0.0))
+        lights += [(up(0.0, 0.41 * q, 1.22), (0.12, 0.1, 0.13)), (sh.lerp(elbow, 0.38), 0.085), (elbow.lerp(sh, 0.06), 0.092), (hand, 0.098)]
     return out, lights, up, turn, head
 
 
-def dress(up, turn, head, light):
-    """What's been added since: a sigil in its chest, eyes."""
-    for q in (-1, 1):
-        e = head + turn(0.108, 0.048 * q, 0.012)
-        b.blob(glow_hot if light > 0.3 else STONE[3], e, (0.022, 0.028, 0.016))
-    if light > 0.3:
-        n = turn(1, 0, 0.0)
-        mid = up(0.318, 0.0, 1.0)
-        for k in range(2):                                                    # the word they wrote on it
-            pts = [mid + (turn(0, 1, 0) * math.cos(a) + turn(0, 0, 1) * math.sin(a)) * (0.095 - 0.045 * k) + n * 0.012 for a in [i / (4 if k else 10) * math.tau + 0.4 for i in range(5 if k else 11)]]
-            P.strand(b, glow_hot, pts, [0.013] * len(pts), tip=False)
-
-
-PAINT = {61 + L: ((0.1, 0.75, 0.8), 0.42), 61 + R: ((0.1, -0.75, 0.8), 0.42), 21: ((0.2, 0, 1.0), 0.6), 12: ((-0.8, 0, 0.7), 0.6)}   # stone: (which side, how little)
-
-
-def painted(s, turn):
+def lay(s, turn):
+    """Puts down one of stones()'s."""
+    more = dict(SHAPES.get(s[2], {}))
     if s[2] in PAINT:
-        way, over = PAINT[s[2]]
-        return dict(paint=turn(*way), over=over)
-    return {}
+        more.update(painted=turn(*PAINT[s[2]][0]), over=PAINT[s[2]][1])
+    elif s[2] in FOREARM:
+        more.update(painted=V((0, 1.0 if s[2] == 81 + L else -1.0, 0.6)), over=0.75)
+    rock(s[0], s[1], 8 if s[2] == 9 else s[2], s[3], s[4], s[5], **more)
+
+
+def eyes(turn, head, light):
+    for q in (-1, 1):
+        b.blob(glow_hot if light > 0.3 else ink, head + turn(0.128, 0.068 * q, 0.07), (0.04, 0.042, 0.034))
 
 
 def build(light=1.0, stone=None, **pose):
     with b.rebuild("all"):
-        out, lights, up, turn, head = stones(light=light, **pose)
+        out, lights, up, turn, head = stones(**pose)
         for s in out:
-            rock(*s, light, **painted(s, turn))
-        for p, q in lights:
-            spark(p, q, light)
-        dress(up, turn, head, light)
-        for s in out:                                                         # two bands round each forearm
-            if s[2] in (80, 82):
-                ax, ay, az = frame(s[4])
-                for h in (0.09, -0.02):
-                    P.strand(b, team_paint, [V(s[0]) + az * h + (ax * math.cos(a) + ay * math.sin(a)) * 0.146 for a in [i / 14 * math.tau for i in range(15)]], [0.026] * 15, tip=False)
+            lay(s, turn)
+        for p, r in lights:
+            spark(p, r, light)
+        eyes(turn, head, light)
         if stone is not None:
             boulder(stone[0], stone[1], stone[2] if len(stone) > 2 else 0.0)
 
@@ -278,7 +305,7 @@ def death_pose(t, facing=0):
             at, size = V(s[0]), s[1]
             go = t - when[k]
             low = min(size) * 0.8
-            push = V((at.x, at.y, 0)) * rng.uniform(0.5, 1.0) + V((rng.uniform(-0.18, 0.18), rng.uniform(-0.18, 0.18), 0))
+            push = V((at.x, at.y, 0)) * rng.uniform(0.02, 0.3) + V((rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12), 0))
             wobble, along, light = rng.uniform(-3, 3), V(s[4]).normalized(), 1.0
             if go > 0:
                 fall = math.sqrt(max(at.z - low, 0.0) / 5.2)                  # how long it takes to reach the ground
@@ -295,13 +322,13 @@ def death_pose(t, facing=0):
                 along = V((along.x * c + along.z * q, along.y, along.z * c - along.x * q))
             else:
                 at = at + V((shudder, -shudder, 0))
-            rock(at, size, s[2], s[3], along, s[5], s[6], light, **painted(s, turn))
-        for p, q in lights:
+            lay((at, size, s[2], s[3], along, s[5]), turn)
+        for p, r in lights:
             gone = min(max((t - 0.12) / 0.16, 0.0), 1.0)
             if gone < 1:
-                spark(p, q, (1.0 + 0.5 * math.sin(t * 40)) * (1 - gone))
+                spark(p, r, (1.0 + 0.5 * math.sin(t * 40)) * (1 - gone))
         if t < 0.3:
-            dress(up, turn, head, 1.0 if t < 0.2 else 0.0)
+            eyes(turn, head, 1.0 if t < 0.2 else 0.0)
         if 0.12 < t < 0.6:                                                    # and what was in it gets out
             f = (t - 0.12) / 0.48
             for k in range(7):

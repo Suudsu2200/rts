@@ -877,7 +877,7 @@ func _draw_burners(body: Vector2) -> void:
 ## when they come up out of the ground as well.
 func _draw_power(body: Vector2) -> void:
 	var haul := clampf(_p, 0.0, 1.0)
-	for i in 7 + int(9.0 * haul):
+	for i in int(12.0 * haul):  # (only as it heaves: at rest the light's all between its stones)
 		var ph := fposmod(u._cast_clock * (0.55 + 0.5 * haul) + i * 0.618, 1.0)
 		var at: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 1.35, cos(i * 1.7) * u.radius * 0.7 + 6.0 - 22.0 * ph)
 		u.draw_circle(at, 1.7 * (1.0 - ph) + 0.3, Color(Color(0.75, 0.5, 1.0).lerp(Color(0.4, 0.15, 0.9), ph), 0.8 * sin(ph * PI)))

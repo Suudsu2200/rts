@@ -292,7 +292,7 @@ const TYPES := {
 		"cost": 300, "time": 45.0, "supply": 4, "key": "E"},
 	## Its boulder comes down where its target stood (hurting everyone within splash) and rolls on for `roll` px,
 	## starting at roll_speed px/s, over every ground foe in its way (golem_stone.gd).
-	"golem": {"name": "Runestone Golem", "desc": "A heap of quarry stone that the wizards talked into standing up, with more power in it than its cracks can hold. It pulls a boulder out of the ground and hurls it one-handed; the boulder comes down, and keeps going, over everyone in its way. The tighter they're packed the better. Slow to throw, slow to walk, and hard to knock down; can't hit flyers.",
+	"golem": {"name": "Runestone Golem", "desc": "A heap of quarry stone that the wizards talked into standing up, with more power in it than its seams can hold. It pulls a boulder out of the ground and hurls it one-handed; the boulder comes down, and keeps going, over everyone in its way. The tighter they're packed the better. Slow to throw, slow to walk, and hard to knock down; can't hit flyers.",
 		"race": "human", "no_air": true,
 		"hp": 320, "armor": 3, "damage": 26, "cooldown": 3.4, "range": 220, "speed": 56, "sight": 270,
 		"building_bonus": 0.5,
