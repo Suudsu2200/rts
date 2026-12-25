@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/wildfire_death_flash.png-8c9f7269511f78eee9cd
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/hollow.png-1958370736c6c7d5d4acd859a72318e9.c
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

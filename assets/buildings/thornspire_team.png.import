@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/thornspire_team.png-142c1960a30cff4a0e233d0be
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

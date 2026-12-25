@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/wolf_walk.png-8d6598a69a3ab39d803c9e27d3f8849
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

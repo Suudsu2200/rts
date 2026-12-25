@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/broodmother_walk.png-44f5110bc0b2c8fa219be2b3
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

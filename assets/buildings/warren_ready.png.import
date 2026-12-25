@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/warren_ready.png-365886d6693c38b4946da4968215
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

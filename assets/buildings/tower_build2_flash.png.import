@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/tower_build2_flash.png-4c3dc84c0a8dc30be9185f
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

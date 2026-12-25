@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/archer_up.png-5428ea011cacd298710d1c3de15ebbe
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

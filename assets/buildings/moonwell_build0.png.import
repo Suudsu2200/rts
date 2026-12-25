@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/moonwell_build0.png-0a0359686c0c32ec3ec8ba6ae
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

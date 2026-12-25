@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/centaur_team.png-72e87062ae29bf895a8f338a64c6
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

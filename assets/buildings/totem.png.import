@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/totem.png-c2fd05a9f1da925e6d9e5fc1df3ea37e.ct
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

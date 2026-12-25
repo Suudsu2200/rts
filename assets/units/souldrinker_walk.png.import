@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/souldrinker_walk.png-6446b08af88e7440ed9ca505
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

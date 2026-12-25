@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/hollow_build2_team.png-5a3c092e69520015da3eff
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

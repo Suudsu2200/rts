@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/dryad.png-3dfcdf37dc16f24001325d8e9ade3147.ct
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

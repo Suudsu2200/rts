@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/hellpriest_attack_team.png-62b0e0435b3765fb3e
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

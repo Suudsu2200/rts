@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/wisp_attack.png-96e932232705e463d063ece4963e7
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/worker_walk_flash.png-c530e53dc83fb41cfd36e3c
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
