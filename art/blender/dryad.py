@@ -250,20 +250,82 @@ def cast_pose(t):
                 b.blob(m.glow, tip, (0.025,) * 3)
 
 
+petal_mats = ([C.material("bed_rose", (0.62, 0.02, 0.05), rough=0.6), C.material("bed_rose_deep", (0.32, 0.005, 0.03), rough=0.6), m.team] if UPGRADED else
+              [C.material("bed_white", (0.88, 0.86, 0.78), rough=0.6), C.material("bed_pink", (0.85, 0.32, 0.5), rough=0.6), m.team, m.team])
+bed_green = [C.material("bed_green_%d" % k, c, rough=0.85) for k, c in enumerate(((0.03, 0.09, 0.02), (0.06, 0.17, 0.03), (0.12, 0.28, 0.05)))]
+heart = C.material("bed_heart", (0.95, 0.6, 0.1), rough=0.5, emit=0.4)
+
+
+def flower(at, face, size, mat, turn):
+    """Five petals, wide in the middle and drawn to a point, round a yellow heart."""
+    at, face = Vector(at), Vector(face).normalized()
+    side = face.cross(Vector((0.3, 0.2, 1.0)))
+    side = side.normalized() if side.length > 0.05 else Vector((1, 0, 0))
+    over = face.cross(side)
+    for k in range(5):
+        a = turn + k * math.tau / 5
+        F.blade(b, mat, at, side * math.cos(a) + over * math.sin(a) + face * 0.35, size, size * 0.36, face=face, curl=0.2)
+    b.blob(heart, at + face * size * 0.12, (size * 0.17,) * 3)
+
+
 def death_pose(t, facing=0):
-    """She goes down on her knees, head back, the spear gone from her hand, and folds over sideways like something cut."""
-    down, tip, fling = P.keyframes([
-        (0.00, 0.0, 0.00, 0.0), (0.10, 0.15, -0.1, 0.8), (0.24, 1.0, -0.02, 0.5), (0.38, 1.0, 0.08, 0.7),
-        (0.50, 0.95, 0.50, 1.0), (0.62, 0.8, 1.60, 1.2), (0.72, 0.8, 1.44, 0.85), (0.84, 0.75, 1.57, 1.0), (1.00, 0.75, 1.55, 1.0)], t)
+    """She drives her spear into the ground, goes down on her knees beside it and bows her head, and the wood takes
+    her back: it comes up round her in leaves and flowers till she's under them, and when they settle there's
+    only a bank of flowers, and her spear in it with leaves on."""
+    import random
+    down, bow, cover, high = P.keyframes([   # on her knees; bowed; how far up the flowers have come; how tall the bank is
+        (0.00, 0.0, 0.0, 0.0, 0.3), (0.08, 0.1, -0.2, 0.0, 0.3), (0.2, 0.9, 0.05, 0.15, 0.7), (0.32, 1.0, 0.25, 0.45, 1.05),
+        (0.46, 1.0, 0.4, 0.95, 1.32), (0.56, 1.0, 0.45, 1.0, 1.25), (0.7, 1.0, 0.45, 1.0, 0.62), (0.84, 1.0, 0.45, 1.0, 0.3), (1.00, 1.0, 0.45, 1.0, 0.27)], t)
     P.kneel(hips, knees, body, KNEE_Z, down)
-    body.rotation_euler = (0, -0.14 * down * (1 - tip / 1.6), 0.25 * tip)
-    arms(REST_L.lerp(Vector((0.1, 0.5, 1.6)), fling), REST_R.lerp(Vector((0.05, -0.55, 1.45)), fling))
-    foliage(t * 1.4, 0.25 * math.sin(math.pi * min(t / 0.62, 1.0)), 0.1 * math.sin(t * 8) * (1 - t))
+    body.rotation_euler = (0, bow, 0)
+    body.location = body.location + Vector((-0.55 * max(bow, 0.0), 0, 0))
+    in_ = min(down, 1.0)
+    arms(REST_L.lerp(Vector((0.24, 0.1, 1.12)), in_), REST_R.lerp(Vector((0.24, -0.1, 1.08)), in_))
+    foliage(t, 0.1 * (1 - in_), 0.0)
+    if t >= 0.54:                                             # she's gone: nothing under there but leaves
+        body.location = (0, 0, -60)
     with b.rebuild("roots"):
         pass
-    with b.rebuild("loose"), b.under(b.ground):              # the spear stands a moment without her
-        spear(*P.let_go(t, facing, REST_R, UPRIGHT, 0.5, 1.14, down=0.5, stands=1.5, out=0.55, along=0.0))
-    P.topple(b, facing, tip, back=False, lift=0.17, slide=0.62)
+    turn = facing * math.tau / C.DIRECTIONS
+    c, s = math.cos(turn), math.sin(turn)
+    right = 1.0 if c > -0.01 else -1.0
+    x, y = 0.3 * right, 0.42                                 # beside her and a little behind, as we see it
+    stand = Vector((x * c + y * s, -x * s + y * c, 0.0)) if False else Vector((x * c - y * -s, -x * s + y * c, 0.0))
+    grow = lambda a, z: min(max((t - a) / (z - a), 0.0), 1.0)
+    pop = lambda f: f * (1.0 + 0.5 * math.sin(f * math.pi))   # they open a little too far, and settle
+    with b.rebuild("loose"), b.under(b.ground):
+        lean = Vector((0.1 * math.sin(t * 40) * max(0.2 - t, 0.0) * 4 + 0.05, 0.04, 1.0))
+        f = grow(0.0, 0.08)
+        spear(REST_R.lerp(stand + Vector((0, 0, 0.42)), f), UPRIGHT.lerp(lean, f))
+        for k in range(9):                                   # it takes root, and puts out leaves
+            f = pop(grow(0.45 + 0.04 * k, 0.6 + 0.04 * k))
+            if f > 0:
+                a = k * 2.4
+                q = stand + lean.normalized() * (0.55 + 0.1 * k)
+                F.blade(b, m.team if k % 3 == 0 else bed_green[2], q, (math.cos(a), math.sin(a), 0.55), 0.2 * f, 0.055 * f, face=(0, 0, 1))
+    with b.rebuild("bank"), b.under(b.ground):
+        rng = random.Random(6)
+        wide = 0.3 + 0.16 * (1.3 - high) + 0.1 * cover
+        if cover > 0.02:
+            b.blob(bed_green[0], (0.02, 0, high * cover * 0.36), (wide * 0.74, wide * 0.74, max(high * cover * 0.5, 0.03)))
+        for k in range(120):                                  # leaves underneath, from the ground up
+            h = (k + 0.5) / 120
+            f = pop(min(max((cover * 1.3 - h) / 0.3, 0.0), 1.0))
+            if f <= 0:
+                continue
+            a = k * 2.39996 + rng.uniform(-0.2, 0.2)
+            r = wide * math.sqrt(max(1 - h * h, 0.0)) * rng.uniform(0.88, 1.05)
+            n = Vector((math.cos(a) * (1 - h), math.sin(a) * (1 - h), 0.25 + h))
+            F.blade(b, bed_green[k % 3], (r * math.cos(a), r * math.sin(a), high * h * 0.92), Vector((math.cos(a), math.sin(a), 0.5 - 0.4 * h)), 0.25 * f, 0.085 * f, face=n)
+        for k in range(38):                                  # and the flowers
+            h = 0.05 + 0.93 * (k + 0.5) / 38
+            f = pop(min(max((cover * 1.25 - h - 0.12) / 0.22, 0.0), 1.0))
+            if f <= 0:
+                continue
+            a = k * 2.39996 + rng.uniform(-0.3, 0.3)
+            r = (wide + 0.06) * math.sqrt(max(1 - h * h, 0.0))
+            n = Vector((math.cos(a) * (1.1 - h), math.sin(a) * (1.1 - h), 0.35 + h))
+            flower((r * math.cos(a), r * math.sin(a), high * h * 0.95 + 0.04), n, 0.135 * f * rng.uniform(0.75, 1.3), petal_mats[k % len(petal_mats)], k)
 
 
 death_pose.per_facing = True
@@ -277,5 +339,5 @@ if "--still" in sys.argv:
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_attack", 9, attack_pose)
 P.render_anim(b, NAME + "_cast", 8, cast_pose)
-P.render_anim(b, NAME + "_death", 10, death_pose)
+P.render_anim(b, NAME + "_death", 12, death_pose)
 print("DONE")

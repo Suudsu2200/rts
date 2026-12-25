@@ -20,7 +20,9 @@ const TYPES := {
 		"motes": [16, 0.12, Color(1.0, 0.5, 0.12), 34.0, 24.0, 1.8, 1.3]},
 	"mycolid": {"time": 0.8, "lands": 0.5, "slide": 5.0, "dust": 3, "sound": "shroom_fall",
 		"motes": [20, 0.5, Color(0.4, 1.0, 0.78), 17.0, 28.0, 1.7, 1.9]},
-	"dryad": {"time": 0.9, "lands": 0.56, "slide": 0.0, "dust": 3, "sound": "leaf_fall", "leaves": 14},
+	## (She doesn't fall: the wood comes up and takes her back. lie: s it's left there afterwards.)
+	"dryad": {"time": 1.6, "lands": 0.4, "slide": 0.0, "dust": 0, "sound": "bloom_fall", "leaves": 14, "lie": 2.6,
+		"motes": [16, 0.8, Color(1.0, 0.9, 0.6), 22.0, 18.0, 1.4, 1.7]},
 	"tender": {"time": 1.25, "lands": 0.9, "slide": 0.0, "dust": 3, "sound": "tender_fall", "leaves": 10,
 		"motes": [14, 0.7, Color(0.35, 1.0, 0.8), 20.0, 20.0, 1.6, 1.8]},
 	"fae": {"time": 1.0, "lands": 0.76, "slide": 0.0, "dust": 0, "sound": "fae_fall",
@@ -60,7 +62,7 @@ static func fall(u) -> void:
 	var back: Vector2 = -u._facing * float(f.slide)
 	var feet: Vector2 = u.position + Vector2(0.0, u.radius * 1.1)
 	game.sfx.play(f.sound, u.position)
-	var body := UnitFeel.fallen(u, 1.2, f.time, back, f.time + LIE)
+	var body := UnitFeel.fallen(u, 1.2, f.time, back, f.time + f.get("lie", LIE))
 	body.lift = u.FLY_LIFT if u.flying else 0.0
 	body.lands = f.lands
 	game._effects.append(body)

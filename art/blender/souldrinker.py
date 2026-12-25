@@ -3,12 +3,14 @@ neck like a rope; ash-pale hide shrunk onto its bones; a ribcage with nothing in
 swallowed, pale blue and moving; arms that reach its shins and end in sickles. A shroud in the team colour,
 rotted to ribbons, drags behind it like smoke.
 
-Renders the standing sprite plus three animations:
+Renders the standing sprite plus four animations:
   souldrinker_walk    8 frames: a loping, hunched stalk, the long arms swinging low.
   souldrinker_attack  6 frames: it rears and rakes both talons down across its foe (t = HIT).
   souldrinker_leap    5 frames: a pounce: it gathers, springs with its legs trailing, hangs with
                       its arms flung up and comes down feet and talons first. (The game lifts it
                       off the ground: unit_feel.gd.)
+  souldrinker_death   12 frames: the souls want out. It rears up, and as they leave it goes to stone, claws and feet
+                      first; it stands there a moment, cracked and lit from inside; and it flies to pieces.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/souldrinker.py -- --frame 256 [--still]
@@ -23,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import people as P  # noqa: E402
 import abyssal as A  # noqa: E402
+import shards as S  # noqa: E402
 
 C.reset_scene()
 m = A.Mats()
@@ -216,6 +219,73 @@ def leap_pose(t):
     arms(l_hand, r_hand, spread=spread)
 
 
+grey = S.materials("drinker")
+cracked = C.material("drinker_crack", (0.4, 0.75, 1.0), rough=0.3, emit=1.6)
+
+
+def petrify(limbs, trunk):
+    """What it's made of from here on: flesh and rag, or stone."""
+    g = globals()
+    keep = petrify.__dict__.setdefault("was", {k: g[k] for k in ("ash", "ash_dark", "skull", "talon", "hollow", "soul", "soul_dim")} | {k: getattr(m, k) for k in ("bone", "bone_dark", "team", "tooth")})
+    turn = {"ash": grey[1], "ash_dark": grey[0], "skull": grey[2], "talon": grey[3], "hollow": grey[3], "soul": cracked, "soul_dim": cracked, "bone": grey[2], "bone_dark": grey[0], "team": grey[1], "tooth": grey[2]}
+
+    def use(stone):
+        for k in keep:
+            v = turn[k] if stone else keep[k]
+            if k in ("bone", "bone_dark", "team", "tooth"):
+                setattr(m, k, v)
+            else:
+                g[k] = v
+    return (lambda: use(limbs)), (lambda: use(trunk))
+
+
+def death_pose(t, facing=0):
+    P.stand(body, hips, knees)
+    up, pitch = P.keyframes([(0.0, 0.0, 0.12), (0.1, 0.5, -0.05), (0.2, 1.0, -0.22), (0.3, 1.08, -0.26), (1.0, 1.08, -0.26)], t)
+    body.rotation_euler = (0, pitch, 0)
+    limbs, trunk = petrify(t >= 0.24, t >= 0.32)
+    whole = t < 0.55
+    for s in (P.L, P.R):
+        hips[s].location = (0, 0, -60)                        # (its own legs can't change; these can)
+    if whole:
+        shake = 0.012 * math.sin(t * 97) if t > 0.42 else 0.0
+        body.location = (shake, -shake, 0)
+        trunk()
+        build_body(hunch=0.2 - 0.5 * up, jaw=1.0, glow=1.0 + 0.5 * up if t < 0.32 else 0.9, phase=t * 1.5, wind=0.2 + 0.3 * up)
+        limbs()
+        arms(V((0.24, 0.32, 0.43)).lerp(V((0.12, 0.62, 1.5)), up), V((0.24, -0.32, 0.43)).lerp(V((0.2, -0.56, 1.62)), up), spread=up)
+        with b.rebuild("legs"), b.under(body):
+            for s in (P.L, P.R):
+                thigh(0.11 * s)
+                shin(0.11 * s)
+        with b.rebuild("cracks"), b.under(body):
+            rng = __import__("random").Random(9)
+            for k in range(int(15 * min(max((t - 0.34) / 0.18, 0.0), 1.0))):    # light, finding its way out
+                at = V((rng.uniform(-0.05, 0.2), rng.uniform(-0.22, 0.22), rng.uniform(0.8, 1.22)))
+                way = V((0.03, rng.uniform(-1, 1), rng.uniform(-1, 1))).normalized()
+                at.x = 0.17 - 0.5 * at.y * at.y
+                P.strand(b, cracked, [at, at + way * 0.06 + V((0, 0.02, 0)), at + way * 0.12 - V((0, 0.02, 0))], [0.007, 0.013, 0.007])
+    else:
+        body.location = (0, 0, -60)
+        with b.rebuild("cracks"):
+            pass
+        with b.rebuild("bits"), b.under(b.ground):
+            q = lambda x, y, z: V((x * math.cos(pitch) + z * math.sin(pitch), y, -x * math.sin(pitch) + z * math.cos(pitch)))
+            pieces = [(q(0.05, 0.1, 1.05), (0.12, 0.1, 0.13), (0, 0.3, 1)), (q(0.05, -0.1, 1.0), (0.11, 0.12, 0.12), (0, -0.4, 1)), (q(0.0, 0.0, 0.85), (0.1, 0.12, 0.1), (0.2, 0, 1)), (q(-0.02, 0.02, 0.66), (0.09, 0.1, 0.09), (0, 0, 1)),
+                      (q(0.18, 0.0, 1.27), (0.075, 0.08, 0.12), (1, 0, -0.3)), (q(0.33, 0.0, 1.22), (0.035, 0.045, 0.1), (1, 0, -0.3)), (q(-0.05, 0.12, 1.36), (0.03, 0.03, 0.11), (-1, 0.4, 0.5)), (q(-0.05, -0.12, 1.36), (0.03, 0.03, 0.11), (-1, -0.4, 0.5))]
+            for s in (-1, 1):
+                pieces += [(q(0.06, 0.3 * s, 1.15), (0.065, 0.065, 0.1), (0, s, 0.6)), (q(0.05, 0.46 * s, 1.24), (0.045, 0.045, 0.12), (0, s, 0.9)), (q(0.1, 0.56 * s, 1.4), (0.04, 0.045, 0.1), (0, 0.2 * s, 1)), (q(0.14, 0.6 * s, 1.55), (0.05, 0.05, 0.05), (0, 0, 1)),
+                           (q(0.16, 0.56 * s, 1.68), (0.018, 0.018, 0.07), (0, 0.2, 1)), (q(0.16, 0.64 * s, 1.68), (0.018, 0.018, 0.07), (0, -0.2, 1)),
+                           (V((0.04, 0.11 * s, 0.42)), (0.065, 0.065, 0.11), (0.3, 0, 1)), (V((0.0, 0.11 * s, 0.2)), (0.045, 0.045, 0.1), (-0.3, 0, 1)), (V((0.05, 0.11 * s, 0.04)), (0.04, 0.05, 0.09), (1, 0, 0.1))]
+            for k in range(14):
+                a = k * 2.4
+                pieces.append((q(-0.13 + 0.05 * math.cos(a), 0.2 * math.sin(a), 0.5 + 0.055 * k), (0.045 + 0.014 * (k % 3), 0.06, 0.08), (0, math.sin(a), 1)))
+            S.burst(b, grey, pieces, (t - 0.55) / 0.45, seed=3, throw=1.0)
+
+
+death_pose.per_facing = True
+
+
 stand_pose()
 P.render(b, "souldrinker")
 if "--still" in sys.argv:
@@ -224,4 +294,5 @@ print("WALK_STRIDE", P.walk_stride(HIP_Z))
 P.render_anim(b, "souldrinker_walk", 8, walk_pose)
 P.render_anim(b, "souldrinker_attack", 6, attack_pose)
 P.render_anim(b, "souldrinker_leap", 5, leap_pose)
+P.render_anim(b, "souldrinker_death", 12, death_pose)
 print("DONE")

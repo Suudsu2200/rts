@@ -118,6 +118,7 @@ const TYPES := {
 ## The same swing at the rock face, by how far through it he is (it lands at 0.45): [until, frame].
 const TOIL := [[0.06, 0], [0.13, 1], [0.2, 2], [0.37, 3], [0.445, 4], [0.49, 5], [0.63, 6], [0.71, 8], [0.8, 9], [0.9, 10], [1.0, 11]]
 const CHARGE_TIME := 0.8   # s of galloping to look like a charge (unit.gd is_charging decides one)
+const STONE_TIME := 1.5    # s a Souldrinker takes to turn to stone and break
 const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
@@ -1133,8 +1134,23 @@ func fall() -> void:
 				game._effects.append(dust)
 			game.get_tree().create_timer(0.53, false).timeout.connect(game._shake_at.bind(u.position, 0.4))
 		"souldrinker":
-			game.sfx.play("soul_fall", u.position)
-			game._effects.append(unbound(u, 2 + ceili(fed)))
+			# What it drank gets away, and leaves it stone; and then not even that.
+			game.sfx.play("petrify", u.position)
+			game._effects.append(fallen(u, spec.foot, STONE_TIME, Vector2.ZERO, STONE_TIME + 1.6))
+			var souls := unbound(u, 3 + ceili(fed))
+			souls.t = -0.3
+			game._effects.append(souls)
+			var breaks: float = STONE_TIME * 0.56
+			for way in [Vector2.LEFT, Vector2.RIGHT]:
+				var grit := FeatsFx.chips(u.position - Vector2(0.0, 6.0), way, 9, Color(0.5, 0.5, 0.5))
+				grit.t = -breaks
+				game._effects.append(grit)
+			var puff := FeatsFx.gust(_feet(), 36.0, 14)
+			puff.t = -breaks
+			game._effects.append(puff)
+			var light := BitsFx.burst("dot", u.position - Vector2(0.0, 10.0), Vector2.ZERO, 0.0, 12, 120.0, 1.7, 0.7, Color.WHITE, SOUL, -60.0)
+			light.t = -breaks
+			game._effects.append(light)
 		"archer":
 			game.sfx.play("archer_fall", u.position)
 			game._effects.append(fallen(u, spec.foot, 0.85, -u._facing * 5.0, 2.2))
@@ -1185,7 +1201,7 @@ static func fallen(unit, foot: float, time: float, slide: Vector2, dur: float) -
 			"t": 0.0, "dur": dur}
 
 
-## A Souldrinker comes undone: it's drawn up thin into nothing and the souls in it get away.
+## The souls a Souldrinker had in it, getting away.
 static func unbound(unit, souls: int) -> Dictionary:
 	var parts := []
 	for i in souls:
@@ -1249,12 +1265,6 @@ static func _draw_slash(c: CanvasItem, e: Dictionary, k: float) -> void:
 
 
 static func _draw_unbound(c: CanvasItem, e: Dictionary, t: float) -> void:
-	var gone := clampf(t / 0.5, 0.0, 1.0)
-	if gone < 1.0:
-		var foot := Vector2(0.0, e.r * 1.6)
-		c.draw_set_transform(e.pos + foot, 0.0, Vector2(1.0 - 0.75 * gone * gone, 1.0 + 0.7 * gone * gone))
-		UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - gone), 0.9 * gone, "", 0.0, e.variant)
-		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for s in e.souls:
 		for j in 9:
 			var f: float = (t - s[3] - j * 0.022) / 1.3

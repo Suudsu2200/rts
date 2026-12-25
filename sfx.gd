@@ -108,6 +108,8 @@ const SOUNDS := {
 	"wheel_charge": [3, -6.0, 2200.0, 1.04],     # or goes straight over them
 	"wheel_fall": [3, -8.0, 1900.0, 1.04],       # and rolls down like a dropped coin
 	"irons_burst": [3, -10.0, 1800.0, 1.05],     # and its chains go
+	"petrify": [3, -10.0, 1800.0, 1.04],         # a Souldrinker goes to stone, and to pieces
+	"bloom_fall": [3, -12.0, 1600.0, 1.04],      # a Dryad goes back to the wood
 	"wildfire_gather": [3, -18.0, 1200.0, 1.06], # the fire runs down into its fist
 	"wildfire_throw": [5, -13.0, 1500.0, 1.07],  # a Wildfire hurls flame
 	"wildfire_hit": [5, -15.0, 1300.0, 1.08],    # the flame splashes

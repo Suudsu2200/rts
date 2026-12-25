@@ -518,6 +518,10 @@ COMBAT = {
                    + [L(METAL[q % 4:q % 4 + 1], at, 0.42 * 0.86 ** q, 0.7 + 0.03 * q, 1700, decay=0.05) for q, at in enumerate((0.62, 0.8, 0.93, 1.02, 1.09, 1.14, 1.18))]
                    + [L(k5("Soft_heavy"), 0.62, 0.8, 0.9, 1800), L(rumble(60, 36, 0.14), 0.62, 0.7)]),
     "irons_burst": (3, 0.7, [L(METAL[:3], 0, 0.6, 0.8, 2600, decay=0.08), L(["item:chain_02", "item:chain_03", "item:chain_02"], 0.02, 0.35, 0.9, 3000, decay=0.2), L(k5("Soft_heavy"), 0, 0.7, 0.9, 1800), L(flame(0.5, 1900), 0.03, 0.6)]),
+    "petrify": (3, 1.6, [L(["beast:breath", "beast2:breath_02", "beast:breath"], 0, 0.7, 0.45, 2300), L(indraw(0.7), 0.05, 0.5, 0.9, 1900, 120), L(["fall:rock_falling_03", "fall:rock_falling_06", "fall:rock_falling_09"], 0.3, 0.35, 0.8, 1900, decay=0.3),
+                    L(["fall:rock_breaking_01", "fall:rock_breaking_02", "fall:rock_breaking_03"], 0.84, 0.9, 1.0, 2800, decay=0.35), L(k5("Soft_heavy"), 0.84, 0.7, 0.9, 1700), L(notes([659.3, 880.0, 1108.7], 0.07, 0.25), 0.86, 0.18, 1.0, 3000)]),
+    "bloom_fall": (3, 1.8, [L(k5("Wood_light"), 0.06, 0.4, 0.8, 2200), L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0.15, 0.5, 0.6, 2800), L(["foot:grass_001", "foot:grass_003", "foot:grass_000"], 0.4, 0.55, 0.55, 2800), L(["foot:grass_002", "foot:grass_004", "foot:grass_001"], 0.68, 0.5, 0.6, 2800),
+                       L(notes([392.0, 493.9, 587.3, 784.0], 0.16, 0.35, "flute"), 0.45, 0.45, 1.0, 2400)]),
     "wildfire_gather": (3, 0.5, [L(indraw(0.44), 0, 0.9, 0.85, 2000, 90), L(flame(0.4, 1300), 0, 0.5, 1.0, 2000, 90)]),
     "mage_gather": (4, 0.6, [L(indraw(0.54), 0, 0.8, 1.0, 2600, 150), L(lambda rng, v: notes([311.1, 392.0, 466.2, 622.3], 0.12, 0.16, "flute")(rng, v), 0.04, 0.3, 1.0, 2600)]),
     # The Gryphon: the air parting round it, then talons, and one great beat of its wings
