@@ -1,7 +1,8 @@
 """Runestone Golem: a heap of quarry stone that the wizards talked into standing up. No two of its rocks touch;
 what holds them together is the light in between, which is the only light there is on it: the stones themselves
-are plain, cut square, pale next to dark, with a line round each. Whose it is, is painted across the tops of its
-shoulders, its back and its forearms.
+are plain and weathered. It's built to be read from above: all its weight is up top, in the shoulders and the arms, and
+that's the pale part of it; it gets darker and plainer on the way down, so nothing below competes. Whose it is, is
+painted across the tops of its shoulders, its back and its forearms.
 
 It throws what it stands on: it digs a fist into the ground, comes up with a boulder that's already glowing, winds
 back with it in one hand, and lets fly.
@@ -16,7 +17,6 @@ Renders the standing sprite plus four sheets:
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/golem.py -- --frame 256
 """
-import itertools
 import math
 import os
 import random
@@ -31,22 +31,19 @@ import people as P  # noqa: E402
 
 C.reset_scene()
 V = Vector
-TONES = ((0.05, 0.055, 0.075), (0.125, 0.13, 0.16), (0.36, 0.34, 0.30))          # dark, middling, pale
-STONE = [C.material("golem_stone_%d" % i, c, rough=0.92) for i, c in enumerate(TONES)]
-WORN = [C.material("golem_worn_%d" % i, c, rough=0.9) for i, c in enumerate(((0.075, 0.08, 0.105), (0.18, 0.185, 0.22), (0.47, 0.445, 0.395)))]
-ink = C.material("golem_ink", (0.004, 0.004, 0.008), rough=1.0)
+TONES = np.array(((0.072, 0.074, 0.088), (0.145, 0.147, 0.165), (0.40, 0.375, 0.325), (0.2, 0.195, 0.195)))    # legs; chest and arms; what's seen first; fists
+STONE = [C.material("golem_stone_%d" % i, tuple(c), rough=0.95) for i, c in enumerate(TONES)]
 paint = C.material("golem_paint", (1, 1, 1), rough=0.8, team=True)
-glow = C.material("golem_glow", (0.24, 0.05, 0.8), rough=0.6, emit=1.25)
-glow_hot = C.material("golem_glow_hot", (0.62, 0.36, 1.0), rough=0.4, emit=1.5)
+glow = C.material("golem_glow", (0.2, 0.035, 0.7), rough=0.8, emit=0.95)
+glow_hot = C.material("golem_glow_hot", (0.6, 0.32, 1.0), rough=0.6, emit=1.1)
 glow_low = C.material("golem_glow_low", (0.2, 0.08, 0.42), rough=0.5, emit=0.5)
-INK = 0.021                                                                    # how thick the line round each stone is
 b = C.Builder("golem")
 HIP_Z = 0.6
 
 
 # --- Stone ------------------------------------------------------------------------------------
-# Each is a solid cut out by flat planes, so that it has faces and corners, with its edges worn pale and a dark line
-# round it. Nothing's drawn on a stone: all the light is in the gaps between them.
+# Each is a solid cut out by flat planes, then weathered: its corners rounded over and chipped, its edges rubbed pale
+# here and there, its faces mottled. Nothing glows on a stone: all the light is in the gaps between them.
 
 def planes(seed, square):
     """The cuts that make a stone: a rough block with its corners knocked off (square), or a boulder."""
@@ -71,32 +68,80 @@ def planes(seed, square):
     return out
 
 
+def ball(level):
+    p = (1 + math.sqrt(5)) / 2
+    vs = [np.array(v) / math.hypot(1, p) for v in ((-1, p, 0), (1, p, 0), (-1, -p, 0), (1, -p, 0), (0, -1, p), (0, 1, p), (0, -1, -p), (0, 1, -p), (p, 0, -1), (p, 0, 1), (-p, 0, -1), (-p, 0, 1))]
+    fs = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    for _ in range(level):
+        mid, out = {}, []
+
+        def m(i, j):
+            k = (min(i, j), max(i, j))
+            if k not in mid:
+                mid[k] = len(vs)
+                vs.append((vs[i] + vs[j]) / np.linalg.norm(vs[i] + vs[j]))
+            return mid[k]
+        for x, y, w in fs:
+            q, r, t = m(x, y), m(y, w), m(w, x)
+            out += [(x, q, t), (y, r, q), (w, t, r), (q, r, t)]
+        fs = out
+    return np.array(vs), np.array(fs)
+
+
+def noise(p, seed):
+    """Smooth noise, -1 to 1, at each of p."""
+    i = np.floor(p).astype(np.int64)
+    f = p - i
+    f = f * f * (3 - 2 * f)
+    out = 0.0
+    for q in np.ndindex(2, 2, 2):
+        c = i + np.array(q)
+        h = np.sin(c[:, 0] * 127.1 + c[:, 1] * 311.7 + c[:, 2] * 74.7 + seed * 19.19) * 43758.5453
+        out = out + (h - np.floor(h)) * np.prod(np.where(np.array(q) == 1, f, 1 - f), 1)
+    return out * 2 - 1
+
+
+BALLS = {}
 SOLIDS = {}
 
 
-def solid(seed, square=True, cuts=()):
-    """Its corners, and its faces as (which corners, in order round it), worked out once."""
-    key = (seed, square, tuple(cuts))
+def solid(seed, square=True, cuts=(), level=4):
+    """Its corners and triangles; and for each triangle how light it is, which way the face it's on looks, how far in
+    from that face's edge it is, and a blotch of noise. Worked out once."""
+    key = (seed, square, tuple(cuts), level)
     if key not in SOLIDS:
         ps = planes(seed, square) + [(np.array(n) / np.linalg.norm(n), d) for n, d in cuts]
         N, D = np.array([p[0] for p in ps]), np.array([p[1] for p in ps])
-        pts = []
-        for i, j, k in itertools.combinations(range(len(ps)), 3):
-            m = N[[i, j, k]]
-            if abs(np.linalg.det(m)) > 1e-4:
-                p = np.linalg.solve(m, D[[i, j, k]])
-                if (N @ p <= D + 1e-6).all() and all(np.linalg.norm(p - o) > 0.03 for o in pts):
-                    pts.append(p)
-        pts = np.array(pts)
-        faces = []
-        for n, d in ps:
-            on = [i for i, p in enumerate(pts) if abs(n @ p - d) < 0.035]
-            if len(on) > 2:
-                mid = pts[on].mean(0)
-                u = pts[on[0]] - mid
-                w = np.cross(n, u)
-                faces.append(sorted(on, key=lambda i: math.atan2((pts[i] - mid) @ w / np.linalg.norm(w), (pts[i] - mid) @ u / np.linalg.norm(u))))
-        SOLIDS[key] = pts, faces
+        mid = np.zeros(3)                                                      # somewhere well inside it
+        for _ in range(60):
+            gap = D - N @ mid
+            k = gap.argmin()
+            if gap[k] > 0.33:
+                break
+            mid = mid - N[k] * 0.04
+        if level not in BALLS:
+            BALLS[level] = ball(level)
+        dirs, tris = BALLS[level]
+
+        def reach(u):
+            along = np.maximum(u @ N.T, 1e-6)
+            return (D - N @ mid) / along
+        r = reach(dirs)
+        two = np.sort(r, 1)[:, :2]
+        edge = (two[:, 1] - two[:, 0]) / two[:, 0]                             # 0 right on an edge
+        far = np.power(np.power(r, -26.0).sum(1), -1 / 26.0)                    # rounds the edges over
+        at = dirs * far[:, None]
+        chip = np.clip(noise(at * 4.2, seed) - 0.12, 0, 1) * np.clip(1 - edge / 0.22, 0, 1)
+        far = far * (1 - 0.16 * chip + 0.014 * noise(at * 5.0, seed + 5) + 0.007 * noise(at * 13.0, seed + 9))
+        pts = dirs * far[:, None] + mid
+        c = pts[tris].mean(1)
+        e = edge[tris].mean(1)
+        u = c - mid
+        face = N[reach(u / np.linalg.norm(u, axis=1)[:, None]).argmin(1)]
+        blotch = noise(c * 2.3, seed + 3)
+        light = 1.0 + 0.16 * blotch + 0.13 * noise(c * 8.0, seed + 4) + 0.1 * noise(c * 21.0, seed + 6)
+        light = light * (1 + 0.55 * np.clip(1 - e / 0.1, 0, 1) * np.clip(0.35 + noise(c * 3.4, seed + 7), 0, 1))    # rubbed pale
+        SOLIDS[key] = pts, tris, light, face, e, noise(c * 3.4, seed + 8)
     return SOLIDS[key]
 
 
@@ -112,50 +157,25 @@ def frame(z, roll=0.0):
 
 def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=(), painted=None, over=0.8):
     """One stone: size is its half-widths across, across and along. painted: which way its painted faces look."""
-    pts, faces = solid(seed, square, cuts)
+    pts, tris, light, face, edge, rub = solid(seed, square, cuts, 4 if max(size) > 0.17 else 3)
     m = np.array([tuple(a) for a in frame(along, roll)]).T
-    at = np.array(tuple(V(at)))
-    vs = (pts * np.array(size)) @ m.T + at
-    mid = vs.mean(0)
-    normals, sides = [], []
-    for f in faces:
-        n = np.zeros(3)
-        for i, j in zip(f, f[1:] + f[:1]):
-            n += np.cross(vs[i] - mid, vs[j] - mid)
-        n /= np.linalg.norm(n)
-        if n @ (vs[f].mean(0) - mid) < 0:
-            n, f = -n, f[::-1]
-        normals.append(n)
-        sides.append(f)
-    corners = [V(p) for p in vs]
-    way = None if painted is None else np.array(tuple(V(painted).normalized()))
-    for f, n in zip(sides, normals):
-        P.sheet(b, STONE[tone], corners, [f])
-        if way is not None and n @ way > over and sum(np.linalg.norm(np.cross(vs[i] - vs[f[0]], vs[j] - vs[f[0]])) for i, j in zip(f[1:], f[2:])) > 0.028:                  # a patch of paint, inside its edges
-            c = vs[f].mean(0) + n * 0.006
-            P.sheet(b, paint, [V(c + (vs[i] - vs[f].mean(0)) * 0.7) for i in f], [list(range(len(f)))])
-    seen = set()
-    r = min(0.011, 0.075 * min(size))
-    for f in sides:                                                            # its edges, worn
-        for i, j in zip(f, f[1:] + f[:1]):
-            if (min(i, j), max(i, j)) not in seen:
-                seen.add((min(i, j), max(i, j)))
-                b.cone(WORN[tone], corners[i], corners[j], r, verts=5, radius2=r)
-    if hasattr(b, "ink"):
-        out = []
-        for i, p in enumerate(vs):
-            ns = [n for f, n in zip(sides, normals) if i in f]
-            way = np.sum(ns, 0)
-            way /= np.linalg.norm(way)
-            out.append(V(p + way * INK / max(min(way @ n for n in ns), 0.45)))
-        b.ink(ink, out, sides)
+    vs = (pts * np.array(size)) @ m.T + np.array(tuple(V(at)))
+    team = np.zeros(len(tris), bool)
+    if painted is not None:                                                    # brushed on, and rubbed off again toward the edges
+        way = (face / np.array(size)) @ m.T
+        way /= np.linalg.norm(way, axis=1)[:, None]
+        team = (way @ np.array(tuple(V(painted).normalized())) > over) & (edge + 0.2 * rub > 0.2) & (rub > -0.7)
+    if hasattr(b, "mesh"):
+        b.mesh(vs, tris, np.where(team[:, None], 0.52, TONES[tone][None]) * light[:, None] ** np.where(team, 1.5, 1.0)[:, None], team, 0.95)
+    else:
+        P.sheet(b, STONE[tone], [V(p) for p in vs], [list(map(int, f)) for f in tris])
 
 
 def spark(p, r, light):
     """The light between two stones: a lump of it, that they're both half sunk in."""
     if light > 0.05:
         r = r if hasattr(r, "__len__") else (r, r, r)
-        b.blob(glow if light > 0.5 else glow_low, V(p), tuple(q * (0.5 + 0.5 * min(light, 1.2)) for q in r))
+        b.blob(glow if light > 0.5 else glow_low, V(p), tuple(0.9 * q * (0.5 + 0.5 * min(light, 1.2)) for q in r))
 
 
 CLEFT = ((0.25, 1.0, 0.45), (1.0, -0.35, 0.5))                                 # how a boulder's split
@@ -209,9 +229,9 @@ def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, nod=0.0):
         ankle = foot + V((0, 0, 0.13 + lift))
         hp = hip + V((0, 0.17 * q, -0.06))
         knee = P.ik(hp, ankle, 0.24, 0.24, (1.0, 0.25 * q, 0.0))
-        out.append((knee.lerp(ankle, 0.35) + V((0, 0, 0.02)), (0.135, 0.14, 0.15), 41 + q, 2, ankle - knee, 0.0))
+        out.append((knee.lerp(ankle, 0.35) + V((0, 0, 0.02)), (0.135, 0.14, 0.15), 41 + q, 0, ankle - knee, 0.0))
         out.append((foot + V((0.05, 0, 0.06 + lift)), (0.19, 0.14, 0.065), 51 + q, 0, (0.05, 0, 1), 0.0))
-        lights += [(hp.lerp(knee, 0.45), 0.085), (ankle + V((0, 0, 0.0)), 0.09)]
+        lights += [(hp.lerp(knee, 0.45), 0.075), (ankle, 0.085)]
     for q in (L, R):
         sh = up(0.0, 0.58 * q, 1.24)
         hand = V(hands[q]) if hands else up(0.2, 0.68 * q, 0.58)
@@ -220,7 +240,7 @@ def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, nod=0.0):
         out.append((sh.lerp(elbow, 0.68), (0.095, 0.095, 0.1), 71 + q, 0, elbow - sh, 0.0))
         out.append((elbow.lerp(hand, 0.52), (0.15, 0.155, 0.19), 81 + q, 1, hand - elbow, 0.0))
         d = (hand - elbow).normalized()
-        out.append((hand + d * 0.1, (0.125, 0.125, 0.09), 91 + q, 2, d, 0.0))
+        out.append((hand + d * 0.1, (0.125, 0.125, 0.09), 91 + q, 3, d, 0.0))
         for j in (-1, 1):                                                      # two blunt fingers
             side = d.cross(V((0, q, 0.2))).normalized()
             out.append((hand + d * 0.225 + side * 0.07 * j + V((0, -0.03 * q, 0)), (0.05, 0.05, 0.055), 101 + j, 0, d + V((0, -0.35 * q, 0)), 0.0))
@@ -240,7 +260,7 @@ def lay(s, turn):
 
 def eyes(turn, head, light):
     for q in (-1, 1):
-        b.blob(glow_hot if light > 0.3 else ink, head + turn(0.128, 0.068 * q, 0.07), (0.04, 0.042, 0.034))
+        b.blob(glow_hot if light > 0.3 else STONE[0], head + turn(0.13, 0.066 * q, 0.055), (0.034, 0.04, 0.03))
 
 
 def build(light=1.0, stone=None, **pose):
