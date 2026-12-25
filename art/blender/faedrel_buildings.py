@@ -323,15 +323,27 @@ def fairy_light(b, m, top, drop, tone, size=0.11):
     b.cone(m.bark_light, low + Vector((0, 0, size * 0.8)), low + Vector((0, 0, size * 1.7)), size * 0.85, verts=10, smooth=True)
 
 
-def rune_stone(b, m, x, y, h, lean=(0.0, 0.0), w=0.3):
-    """A mossy standing stone with a rune glowing on its face."""
+def rune_stone(b, m, x, y, h, lean=(0.0, 0.0), w=0.3, mark=None):
+    """A mossy standing stone; mark: what's cut in its face, glowing ("moon", "leaf" or "spiral"), if anything."""
     b.cone(m.old_stone, (x, y, 0), (x + lean[0], y + lean[1], h), w, verts=6, radius2=w * 0.6)
     b.blob(m.moss_light, (x + lean[0], y + lean[1], h), (w * 0.62, w * 0.62, 0.07))
     b.blob(m.moss, (x, y, 0.05), (w * 1.35, w * 1.25, 0.1))
     f = Vector((x + lean[0] * 0.5, y + lean[1] * 0.5 - w * 0.74, h * 0.52))
-    pts = [f + Vector(p) * w for p in ((-0.3, 0.0, 0.55), (0.3, 0.02, 0.2), (-0.3, -0.04, -0.2), (0.3, -0.06, -0.6))]
-    for p, q in zip(pts, pts[1:]):
-        b.rod(m.glow, p, q, 0.024, verts=6)
+
+    def line(pts, r):
+        q = [f + Vector((u, -0.02 - 0.12 * v, v)) * w for u, v in pts]
+        for k, (p, z) in enumerate(zip(q, q[1:])):
+            b.rod(m.glow, p, z, r[min(k, len(r) - 1)], verts=6)
+            b.blob(m.glow, z, (r[min(k, len(r) - 1)],) * 3)
+    if mark == "moon":
+        a = [0.9 + k * 0.48 for k in range(10)]
+        line([(0.4 * math.cos(q) + 0.08, 0.5 * math.sin(q)) for q in a], [0.012, 0.017, 0.022, 0.026, 0.028, 0.026, 0.022, 0.017, 0.012])
+    elif mark == "leaf":                                     # two curves meeting at each end, and a rib
+        for s in (-1, 1):
+            line([(0.32 * s * math.sin(k / 6 * math.pi), 0.6 - 0.2 * k) for k in range(7)], [0.018])
+        line([(0.0, 0.25), (0.0, -0.95)], [0.014])
+    elif mark == "spiral":
+        line([((0.08 + 0.032 * k) * math.cos(k * 0.6), (0.08 + 0.032 * k) * 1.15 * math.sin(k * 0.6)) for k in range(16)], [0.016])
 
 
 def build_grove(b, g, m):
@@ -454,10 +466,10 @@ def build_grove(b, g, m):
         p = (x + 0.88 * q * math.cos(a), y + 0.72 * q * math.sin(a), 0.19)
         b.blob(m.leaf_hi, p, (0.15, 0.13, 0.02))
         b.blob(m.flower, (p[0], p[1], 0.23), (0.05, 0.05, 0.045))
-    rune_stone(b, m, -2.75, -2.75, 1.05, lean=(-0.08, 0.0))
-    rune_stone(b, m, -2.85, -1.35, 1.25, lean=(-0.1, 0.05))
+    rune_stone(b, m, -2.75, -2.75, 1.05, lean=(-0.08, 0.0), mark="spiral")
+    rune_stone(b, m, -2.85, -1.35, 1.25, lean=(-0.1, 0.05), mark="leaf")
     rune_stone(b, m, 2.75, -1.1, 1.2, lean=(0.1, 0.0))
-    rune_stone(b, m, 2.55, -2.85, 1.0, lean=(0.08, -0.05))
+    rune_stone(b, m, 2.55, -2.85, 1.0, lean=(0.08, -0.05), mark="moon")
     rune_stone(b, m, 0.75, -3.45, 0.75, lean=(0.05, 0.0), w=0.24)
     # A path of flat stones to the door; toadstools, ferns and flowers everywhere else.
     for k in range(6):
