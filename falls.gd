@@ -3,6 +3,7 @@ extends RefCounted
 ## already see to: its drawn death, what comes off it, and the sound. Seen and heard only.
 
 const UnitTypes = preload("res://unit_types.gd")
+const FeatsFx = preload("res://feats_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 
 ## time: s its death sheet takes. lands: s until it hits the ground (when the dust goes up, and what the
@@ -43,6 +44,9 @@ const TYPES := {
 	"broodmother": {"time": 1.05, "lands": 0.57, "slide": 0.0, "dust": 9, "sound": "brood_fall", "shake": 0.3,
 		"motes": [14, 0.55, Color(0.5, 0.95, 0.15), -26.0, 26.0, 2.0, 0.8]},
 	## (He doesn't fall either: he lies down.)
+	## (He lies down, as a deer does; and the ground he's on comes into flower.)
+	"hart": {"time": 2.6, "lands": 1.25, "slide": 0.0, "dust": 4, "sound": "hart_fall", "leaves": 22, "lie": 3.6, "bed": 26,
+		"motes": [30, 1.9, Color(0.8, 0.94, 1.0), 46.0, 34.0, 1.8, 2.6]},
 	"bear": {"time": 1.7, "lands": 0.5, "slide": 0.0, "dust": 7, "sound": "bear_fall", "lie": 2.0},
 	## (His light goes out, then he comes down a stone at a time. patter: s at which one lands, and which way from him, in radii.)
 	"golem": {"time": 1.75, "lands": 1.25, "slide": 0.0, "dust": 0, "sound": "golem_fall", "shake": 0.3,
@@ -85,6 +89,13 @@ static func fall(u) -> void:
 			p[0] = p[0].rotated(randf() * TAU) * Vector2(1.0, 0.6)
 		dust.t = -f.lands
 		game._effects.append(dust)
+	if f.has("bed"):  # flowers, from under him outward
+		for i in int(f.bed):
+			var far := sqrt(randf()) * 46.0
+			var bloom := FeatsFx.blossom(feet + Vector2.from_angle(randf() * TAU) * Vector2(far, far * 0.75), i % 5 == 0)
+			bloom.t = -1.1 - far * 0.028
+			bloom.dur = 5.0
+			game._effects.append(bloom)
 	if f.has("patter"):  # a puff where each piece of him lands
 		for p in f.patter:
 			var where: Vector2 = (u._facing * p[1].x + u._facing.orthogonal() * p[1].y) * u.radius

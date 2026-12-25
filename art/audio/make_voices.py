@@ -296,6 +296,7 @@ ORDER = {
     "engine": [L(["wood:tools_01", "wood:tools_05", "wood:tools_09"], 0, 0.5, 0.75, 3000), L(k5("Metal_heavy"), 0.1, 0.8, 0.7, 2500), L(["rpg:creak2", "rpg:creak1", "rpg:creak2"], 0.08, 0.35, 0.6, 2000, decay=0.2)],
     "wildfire": [L(flame(0.35, 1500), 0, 0.9), L(["beast2:weird_07", "beast2:weird_08", "beast2:weird_09"], 0.02, 0.35, 0.8, 1800)],
     "broodmother": [L(["beast:burble_02", "beast:burp_02", "beast:burble_01"], 0, 0.8, 0.7, 2000, decay=0.25), L(["slime:slime_03", "slime:slime_06", "slime:slime_09"], 0.06, 0.4, 0.8, 2500)],
+    "hart": [L(["beast:breath", "beast2:breath_02", "beast:breath"], 0, 0.8, 0.62, 2400), L(notes([293.7, 440.0], 0.11, 0.2, "flute"), 0.05, 0.5, 1.0, 2600), L(k5("Soft_medium"), 0.16, 0.4, 0.8, 1800)],
     "bear": [L(["beast2:grunt_07", "beast2:grunt_08", "beast:grunt_05"], 0, 1.0, 0.72, 2000), L(["beast:breath", "beast2:breath_02", "beast:breath"], 0.14, 0.4, 0.6, 1800)],
     "golem": [L(["item:item_stone_01", "item:item_stone_02", "item:item_stone_03"], 0, 0.6, 0.55, 1800), L(rumble(62, 50, 0.12), 0.02, 0.9), L(notes([146.8, 220.0], 0.09, 0.2), 0.05, 0.3, 1.0, 1800)],
     "imp": [L(["beast:cute_04", "beast:cute_02", "beast:cute_06"], 0, 0.8, 1.3, 3200, decay=0.16), L(flaps(2, 0.07, 1.8), 0, 0.4, 1.0, 3000)],
@@ -332,6 +333,7 @@ READY = {
     "gnawer": [DRUM(110), L("beast2:misc_19", 0, 0.7, 1.0, 2800), L("beast2:misc_21", 0.14, 0.6, 1.15, 2800), L("beast:misc_03", 0.27, 0.7, 1.1, 2800)],
     "souldrinker": [DRUM(65), L("beast:breath", 0, 0.5, 0.5, 2300), L("beast2:snore_02", 0.12, 0.9, 0.6, 1800), L("beast2:weird_06", 0.35, 0.35, 0.7, 2000)],
     "engine": [DRUM(70), L("wood:tools_01", 0, 0.5, 0.8, 3500), L("wood:tools_05", 0.14, 0.5, 0.75, 3500), L("rpg:creak2", 0.2, 0.45, 0.55, 2000), L("imp:Metal_heavy_002", 0.55, 0.9, 0.6), L(flame(0.6, 1200), 0.58, 0.6)],
+    "hart": [FLUTE(293.7), L("beast:howl", 0.25, 0.7, 0.5, 1800), L(notes([293.7, 440.0, 587.3], 0.22, 0.4, "flute"), 0.5, 0.5, 1.0, 2600), L(rumble(58, 44, 0.3), 0.2, 0.5)],
     "bear": [DRUM(75), L("beast2:roar_06", 0.05, 1.0, 0.72, 2200), L(k5("Soft_heavy"), 0.75, 0.6, 0.7, 1500)],
     "golem": [L(["fall:rock_falling_01"], 0, 0.6, 0.6, 1800, decay=0.4), L(rumble(45, 75, 0.25), 0.1, 0.9), L(notes([146.8, 220.0, 293.7, 440.0], 0.12, 0.35), 0.35, 0.5, 1.0, 2400), L(k5("Soft_heavy"), 0.75, 0.9, 0.7, 1500)],
     "imp": [DRUM(105), L(flaps(3, 0.09, 1.7), 0, 0.5, 1.0, 3000), L("beast:cute_04", 0.12, 0.8, 1.3, 3200), L("beast:cute_06", 0.36, 0.6, 1.45, 3200), L(flame(0.3, 1700), 0.5, 0.4)],
@@ -516,6 +518,18 @@ COMBAT = {
                    + [L(k5("Soft_heavy" if g > 0.5 else "Soft_medium", q), at, g, sp, 1900, decay=0.09) for q, (at, g, sp) in enumerate(((0.71, 0.42, 1.15), (0.78, 0.42, 1.15), (0.90, 0.55, 0.95), (0.95, 0.55, 0.95), (1.08, 0.60, 1.00), (1.13, 0.60, 1.00), (1.21, 0.30, 1.00), (1.21, 0.55, 0.85), (1.22, 0.85, 0.72), (1.25, 0.30, 1.00), (1.25, 0.55, 0.85), (1.27, 0.85, 0.72), (1.31, 0.60, 0.95), (1.34, 1.00, 0.60), (1.35, 0.70, 0.75), (1.38, 1.00, 0.60), (1.40, 0.80, 0.75)))]
                    + [L(["fall:rock_hit_01"], at, g, sp, 2600, 90, 0.06) for at, g, sp in ((0.87, 0.35, 1.1), (1.13, 0.5, 0.9), (1.36, 0.5, 0.85), (1.45, 0.6, 0.75))]
                    + [L(["fall:rock_falling_02", "fall:rock_falling_05", "fall:rock_falling_08"], 1.2, 0.35, 0.8, 2200, decay=0.3)]),
+    # The White Hart: breath, hooves on turf, wood and leaves. He's quiet until he isn't.
+    "hart_comes": (1, 4.2, [L(notes([146.8, 220.0, 293.7, 440.0], 0.34, 1.1, "flute"), 0.1, 0.55, 1.0, 2400), L(rumble(46, 70, 0.9), 0, 0.6), L(lambda rng, v: S.soften(indraw(1.5)(rng, v), 1500), 0, 0.4, 0.8, 1500, 80),
+                            L("wood:wood_misc_07", 0.15, 0.3, 0.45, 1300), L(notes([587.3, 880.0], 0.4, 0.9, "flute"), 1.5, 0.3, 1.0, 2600)] + [L("foot:grass_00%d" % (q % 5), 0.75 + 0.36 * q, 0.4, 0.55, 1900) for q in range(4)] + [L("imp:Soft_heavy_00%d" % (q % 5), 0.75 + 0.36 * q, 0.35 + 0.1 * q, 0.7, 1500) for q in range(4)]),
+    "hart_call": (3, 1.9, [L(["beast:howl", "beast:howl", "beast:howl"], 0, 0.9, 0.52, 2000), L(["beast2:roar_05", "beast2:roar_04", "beast2:roar_06"], 0.04, 0.5, 0.5, 1300, decay=0.5), L(notes([220.0, 293.7], 0.3, 0.7, "flute"), 0.05, 0.4, 1.0, 2000)]),
+    "hart_step": (4, 0.35, [L(k5("Soft_medium"), 0, 0.8, 0.85, 1700), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003"], 0.01, 0.6, 0.7, 2600)]),
+    "hart_rake": (4, 0.7, [L(["air:Swish 6", "air:Swish 3", "air:Swish 5", "air:Swish 1"], 0, 0.8, 0.5, 2200), L(k5("Punch_heavy"), 0.06, 1.0, 0.75, 2300, decay=0.1), L(k5("Wood_medium"), 0.06, 0.5, 0.75, 2400, decay=0.06), L(["foot:grass_003", "foot:grass_001", "foot:grass_004", "foot:grass_002"], 0.1, 0.45, 0.6, 3000, 250)]),
+    "hart_leap": (3, 0.8, [L(k5("Soft_heavy"), 0, 0.9, 0.75, 1800), L(["beast:breath", "beast2:breath_02", "beast:breath"], 0, 0.6, 0.7, 2200), L(["air:Swish 2", "air:Swish 4", "air:Swish 6"], 0.08, 0.7, 0.42, 1900), L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0.02, 0.5, 0.5, 2600)]),
+    "hart_land": (3, 0.95, [L(k5("Soft_heavy"), 0, 1.0, 0.55, 2000), L(k5("Punch_heavy"), 0, 0.7, 0.55, 1900, decay=0.14), L(rumble(78, 32, 0.2), 0, 0.9), L(["mud:mud_05", "mud:mud_08", "mud:mud_03"], 0.02, 0.4, 0.6, 1900, 80, 0.12), L(["foot:grass_001", "foot:grass_003", "foot:grass_000"], 0.05, 0.5, 0.5, 2600)]),
+    "wildwood": (3, 1.2, [L(rumble(60, 84, 0.3), 0, 0.7), L(["mud:mud_08", "mud:mud_10", "mud:mud_05"], 0, 0.6, 0.55, 2000, 80, 0.2)]
+                  + [L(k5("Wood_medium", q), 0.05 + 0.055 * q, 0.55 - 0.05 * q, 0.62 + 0.04 * q, 2200, decay=0.05) for q in range(6)] + [L("foot:grass_00%d" % (q % 5), 0.06 + 0.07 * q, 0.55, 0.55 + 0.05 * q, 3000, 250) for q in range(6)]),
+    "hart_fall": (2, 3.0, [L(["beast:breath", "beast2:breath_02"], 0, 0.9, 0.45, 1700), L(k5("Soft_heavy"), 0.62, 0.6, 0.7, 1600), L(k5("Soft_heavy", 2), 1.25, 0.9, 0.6, 1500), L(["foot:grass_002", "foot:grass_004"], 1.3, 0.5, 0.45, 2200),
+                           L(["beast2:breath_02", "beast:breath"], 1.7, 0.6, 0.4, 1500), L(notes([440.0, 293.7, 220.0], 0.42, 0.9, "flute"), 1.2, 0.4, 1.0, 2000)]),
     "imp_throw": (5, 0.32, [L(["air:Swish 6", "air:Swish 5", "air:Swish 4", "air:Swish 3", "air:Swish 2"], 0, 0.6, 1.2, 3400, 200, 0.1), L(flame(0.28, 1800), 0.02, 0.6)]),
     "imp_fall": (3, 0.95, [L(["beast:cute_02", "beast:cute_06", "beast:cute_04"], 0, 0.7, 0.95, 2800, decay=0.25), L(flaps(4, 0.08, 2.0), 0.05, 0.45, 1.0, 2800), L(k5("Soft_medium"), 0.62, 0.8, 1.0, 2000), L(flame(0.3, 1200), 0.64, 0.35)]),
     "wheel_roll": (4, 0.4, [L(rumble(64, 52, 0.1), 0, 0.8), L(["item:chain_02", "item:chain_03", "item:chain_02", "item:chain_03"], 0, 0.12, 0.8, 2600, decay=0.08), L(["foot:grass_000", "foot:grass_002", "foot:grass_004", "foot:grass_001"], 0, 0.4, 0.6, 2200)]),

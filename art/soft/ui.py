@@ -480,6 +480,26 @@ def i_immolate(b):
         b.strand("g_fire", [V((-0.42, -0.62 + 0.28 * k, 0)), V((-0.95, -0.66 + 0.3 * k, 0))], [0.06], tip=True)
 
 
+def i_moonleap(b):
+    """A pair of antlers going over a moon."""
+    b.arc("g_white", (0.0, -0.1), 0.72, 0.35, math.pi - 0.35, 0.1, 20, taper=True)
+    for s in (-1, 1):
+        b.strand("wood", [V((0.06 * s, -0.62, 0.1)), V((0.34 * s, -0.36, 0.1)), V((0.52 * s, 0.05, 0.1)), V((0.44 * s, 0.42, 0.1))], [0.09, 0.08, 0.06], tip=True)
+        b.strand("wood", [V((0.34 * s, -0.36, 0.1)), V((0.26 * s, -0.05, 0.1))], [0.06], tip=True)
+        b.strand("wood", [V((0.5 * s, -0.02, 0.1)), V((0.74 * s, 0.2, 0.1))], [0.06], tip=True)
+    b.strand("g_white", [V((-0.85, -0.75, 0)), V((0.85, -0.75, 0))], [0.05, 0.05], tip=True)
+
+
+def i_wildwood(b):
+    """Thorns, woven."""
+    for k in range(4):
+        x = -0.72 + 0.48 * k
+        b.strand("wood", [V((x - 0.2, -0.75, 0.05 * k)), V((x + 0.1, -0.1, 0.1)), V((x - 0.08, 0.5, 0.05)), V((x + 0.22, 0.82, 0))], [0.11, 0.09, 0.07], tip=True)
+        b.strand("wood", [V((x + 0.28, -0.75, 0)), V((x - 0.02, -0.05, 0.02)), V((x + 0.2, 0.6, 0.1))], [0.09, 0.07], tip=True)
+        for y in (-0.35, 0.15, 0.55):
+            b.strand("g_green", [V((x + 0.05, y, 0.2)), V((x + 0.26, y + 0.2, 0.2))], [0.08], tip=True)
+
+
 def i_stand_fast(b):
     """A shield with a bear's paw on it."""
     rim = [(-0.72, 0.78), (0.0, 0.92), (0.72, 0.78), (0.68, 0.0), (0.4, -0.58), (0.0, -0.95), (-0.4, -0.58), (-0.68, 0.0)]

@@ -235,6 +235,21 @@ const TYPES := {
 		"cast": "gryphon_cast", "cast_frames": 8, "cast_time": 0.7, "cast_hit": 0.45,
 		"attack_sound": "gryphon_rake", "ability": "screech",
 		"cost": 300, "time": 50.0, "supply": 4, "key": "G"},
+	## The Faedrel's greatest: hart.gd has what he does, and garden.gd the garden that comes up round the Elder Ancient that's
+	## calling him. once: a building only ever trains one. smash: his antlers catch every ground foe within that many px of
+	## the one he's after. bloom_aura: the Bloom goes where he goes. He walks through the crowd (phasing).
+	"hart": {"name": "White Hart", "desc": "The oldest thing in the wood. While he's on his way, a garden spreads from the Elder Ancient that called him, for anyone to see; each Ancient can only ever call him once. He carries the Bloom with him, and his antlers clear a path. Moonleap (D): over anything, rooting whoever he lands among. Wildwood (F): a thicket springs up that only your side can pass.",
+		"race": "faedrel", "once": true, "bloom_aura": 120.0, "no_air": true, "phasing": true,
+		"hp": 720, "armor": 2, "damage": 34, "cooldown": 1.7, "range": 22, "speed": 96, "sight": 320,
+		"smash": 40.0, "building_bonus": 0.5,
+		"radius": 15, "shape": "round", "barrel": [1.4, 0.4, 1],
+		"sprite": "hart", "sprite_scale": 2.100, "span": 6.0, "frame_px": 256, "portrait_scale": 0.75,
+		"death": "hart_death", "death_frames": 12,
+		"walk": "hart_walk", "walk_frames": 8, "walk_stride": 0.933,
+		"attack": "hart_attack", "attack_frames": 9, "attack_time": 0.9, "attack_hit": 0.4,
+		"leap": "hart_leap", "leap_frames": 8, "call": "hart_call", "call_frames": 10, "cast_time": 0.2, "cast_hit": 0.5,
+		"attack_sound": "hart_rake", "ability": "moonleap",
+		"cost": 450, "time": 110.0, "supply": 8, "key": "H"},
 	# --- The Abyssal Horde (docs/abyssal.md): goblins, shades and vermin under demon overlords.
 	"drudge": {"name": "Goblin Drudge", "desc": "A goblin slave. Gathers minerals, and is thrown into the pit to summon each new building.",
 		"race": "abyssal", "worker": true,
@@ -464,6 +479,12 @@ const RITE_COLOR := Color(0.75, 0.2, 1.0)
 ## appears, so a quick player can pull units out, and units that get out between waves take
 ## less. cooldown is per caster.
 const ABILITIES := {
+	## The White Hart (hart.gd). Moonleap: to a spot up to `range` px off, over anything; ground foes within `radius` of it are
+	## hurt, and held for `hold` s. Wildwood: a thicket `length` px long, across the way he's facing, up to `range` px off.
+	"moonleap": {"name": "Moonleap", "key": "D", "range": 290.0, "radius": 62.0, "damage": 30.0, "hold": 1.4,
+		"cooldown": 20.0, "color": Color(0.72, 0.9, 1.0)},
+	"wildwood": {"name": "Wildwood", "key": "F", "range": 210.0, "length": 190.0, "time": 7.0, "radius": 95.0,
+		"cooldown": 34.0, "color": Color(0.45, 1.0, 0.6)},
 	"starfall": {"name": "Starfall", "key": "F", "range": 190.0, "radius": 70.0, "damage": 45.0,
 		"waves": 3, "wave_gap": 1.2, "delay": 1.0, "cooldown": 18.0, "color": Color(0.62, 0.42, 1.0)},
 	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
@@ -562,10 +583,10 @@ const BUILDINGS := {
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
 		"hp": 630, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
 		"trains": ["wisp"], "researches": ["verdant", "wildfervor", "mossguard", "swiftmoss"], "key": "M"},
-	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Gryphons; researches Ironbark. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
+	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Gryphons; researches Ironbark; and, once in its life, calls the White Hart. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
 		"race": "faedrel", "bloom": 128.0, "requires": "moonwell",
 		"hp": 990, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["gryphon"], "researches": ["ironbark"], "key": "A"},
+		"trains": ["gryphon", "hart"], "researches": ["ironbark"], "key": "A"},
 	## becomes: not a building for long. A Mycolid plants it anywhere on the Bloom; it grows like
 	## any Faedrel building, then pulls up its roots and walks off as this unit (main.gd _hatch).
 	## Its supply is held from planting.

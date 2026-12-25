@@ -110,6 +110,14 @@ const SOUNDS := {
 	"boulder_land": [4, -10.0, 2400.0, 1.05],    # it comes down
 	"boulder_hit": [5, -12.0, 1500.0, 1.08],    # goes over somebody
 	"boulder_break": [4, -11.0, 1700.0, 1.06],  # and breaks up
+	"hart_comes": [1, -9.0, 4000.0, 1.0],       # an Elder Ancient opens, and there's light in it
+	"hart_call": [3, -8.0, 4200.0, 1.02],       # the White Hart throws his head back
+	"hart_step": [4, -22.0, 900.0, 1.06],
+	"hart_rake": [4, -8.0, 1800.0, 1.05],       # his antlers go through something
+	"hart_leap": [3, -11.0, 1700.0, 1.04],
+	"hart_land": [3, -7.0, 2200.0, 1.04],
+	"wildwood": [3, -7.0, 2400.0, 1.04],        # a thicket coming up all at once
+	"hart_fall": [2, -9.0, 2600.0, 1.0],
 	"golem_fall": [3, -10.0, 2000.0, 1.04],
 	"imp_throw": [5, -15.0, 1300.0, 1.09],       # an Imp hurls its handful
 	"imp_fall": [3, -13.0, 1300.0, 1.07],

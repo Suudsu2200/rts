@@ -24,7 +24,7 @@ const RACES := {
 		"traits": ["Grown, not built: Mycolids plant a seed and go back to mining",
 				"Moonwell blessings empower your army on the Bloom",
 				"Packs, fliers, Entangle, armor-breaking Centaurs and Treefolk that root in place"],
-		"roster": ["mycolid", "wolf", "fae", "dryad", "centaur", "wisp", "treant"],
+		"roster": ["mycolid", "wolf", "fae", "dryad", "centaur", "wisp", "treant", "gryphon", "hart"],
 		"crest": [Color(0.12, 0.42, 0.24), Color(0.35, 1.0, 0.75)],
 	},
 	"abyssal": {

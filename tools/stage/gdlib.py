@@ -262,3 +262,19 @@ ENV=dict(GradientTexture2D=GradTex,Gradient=Grad,floorf=lambda x:float(math.floo
  lerp_angle=lambda a,b,k:a+(fposmod(b-a+PI,TAU)-PI)*k,angle_difference=lambda a,b:fposmod(b-a+PI,TAU)-PI,randf=_r.random,randi=lambda:_r.randrange(2**32),randf_range=_r.uniform,randi_range=_r.randint,randomize=lambda:None,sign=lambda x:(x>0)-(x<0),signf=lambda x:float((x>0)-(x<0)),signi=lambda x:(x>0)-(x<0),move_toward=lambda a,b,d:b if abs(b-a)<=d else a+math.copysign(d,b-a),is_instance_valid=is_instance_valid,is_equal_approx=lambda a,b:abs(a-b)<1e-5,is_zero_approx=lambda a:abs(a)<1e-5,int=lambda x=0:int(x),float=lambda x=0:float(x),str=lambda *a:''.join(map(str,a)),bool=bool,String=str,print=print,push_warning=print,push_error=print,range=range,deg_to_rad=math.radians,rad_to_deg=math.degrees,snappedf=lambda x,s:round(x/s)*s,is_nan=math.isnan,
  Time=Time_,Engine=Engine_,ResourceLoader=Res,Geometry2D=Geo,Node2D=Node,Control=Node,Camera2D=Node,CanvasItem=Node,
  _div=_div,_mod=_mod,_it=_it,_ga=_ga,_setw=_setw,_sm=_sm,A=A,D=D)
+
+
+class RandomNumberGenerator:
+    """near enough: the same numbers for the same seed"""
+    def __init__(s):s._r=__import__('random').Random(0);s._s=0
+    @property
+    def seed(s):return s._s
+    @seed.setter
+    def seed(s,v):s._s=v;s._r.seed(v)
+    @classmethod
+    def new(c):return c()
+    def randf(s):return s._r.random()
+    def randf_range(s,a,b):return s._r.uniform(a,b)
+    def randi_range(s,a,b):return s._r.randint(a,b)
+
+ENV['RandomNumberGenerator']=RandomNumberGenerator

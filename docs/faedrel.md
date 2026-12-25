@@ -320,3 +320,22 @@ The race code is kept small so it merges cleanly with the menu work:
   players. A main menu can set it.
 - **Testing.** `--race=faedrel,human` sets both sides from the command line, for `--autotest`.
   The `race <player> <race>` cheat swaps a side mid-game, giving it a fresh start base.
+
+---
+
+## The White Hart  [`hart`]  (branch `white-hart`)
+
+The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. He isn't summoned; he answers.
+
+- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way a garden spreads from the
+  tree, moss first and flowers behind it, out to 224 px. Anyone who can see the tree can see how far it's got. When it's
+  full the tree opens and he walks out. **Each Elder Ancient can only do this once**; the garden stays. Cancelled part way,
+  it dies back. The garden is Bloom, so it widens the tree's own (128 px).
+- **Numbers.** 720 health, 2 armor, 34 damage every 1.7 s to every ground foe within 40 px of the one he hits, speed 96.
+  He can't hit flyers. He walks through crowds, as the Baloth does, and carries the Bloom 120 px round him.
+- **Moonleap (D).** Over anything, up to 290 px. Foes within 62 px of where he lands take 30 and are rooted 1.4 s. 20 s.
+- **Wildwood (F).** A thicket 190 px long, across the way he's facing, for 7 s. No foe on foot can cross it; his own side
+  can. It doesn't stop shots. 34 s. Path-finding doesn't know about it: whoever walks into it goes along to the nearer end.
+- The computer player calls him once it has 12 fighters and 650 minerals, and uses both abilities.
+
+Rules in `hart.gd`, the garden in `garden.gd`, art in `art/blender/hart.py` and `art/soft/garden.py`.

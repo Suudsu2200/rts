@@ -6,6 +6,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
 const Bulwark = preload("res://bulwark.gd")
+const Hart = preload("res://hart.gd")
 const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
@@ -121,6 +122,7 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _hart = null         # the White Hart, and what he's in the middle of (hart.gd)
 var _bulwark = null      # a Bear, and whom he's guarding (bulwark.gd)
 var guarded := 0.0       # s left of being looked after by a Bear, and which one
 var guarded_by = null
@@ -349,6 +351,7 @@ func set_type(id: String) -> void:
 	_wheel = WarWheel.make(self)
 	_fire = BoundFire.make(self)
 	_bulwark = Bulwark.make(self)
+	_hart = Hart.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -654,6 +657,18 @@ func command_cast(point: Vector2) -> void:
 	_reset_progress()
 
 
+## The White Hart's second ability: he stamps where he stands, and a thicket comes up toward `point`.
+func command_wildwood(point: Vector2) -> void:
+	if _hart == null or not _hart.wild_ready():
+		return
+	clear_queue()
+	_stop_work()
+	target = null
+	order = Order.IDLE
+	_hart.wildwood(point)
+	_reset_progress()
+
+
 ## Leaves any mineral line / construction job (frees the field we were mining) and drops a
 ## cast that hasn't released its spell yet.
 func _stop_work() -> void:
@@ -810,6 +825,11 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return  # charging: nothing else matters
 	guarded = maxf(guarded - delta, 0.0)
+	if _hart != null and _hart.tick(delta):
+		_moved = _hart.coming > 0.0 and _hart.out() < 1.0
+		_advance_walk(delta)
+		queue_redraw()
+		return  # coming in, in the air, or raising a thicket
 	if _bulwark != null and _bulwark.tick(delta):
 		_moved = false
 		queue_redraw()
@@ -1420,7 +1440,10 @@ func _move(point: Vector2, delta: float) -> void:
 	_facing = v / dist
 	_speed = minf(_speed + ACCEL * delta, speed_now())
 	_moved = true
+	var was := position
 	position += _facing * minf(_speed * delta, dist)
+	if not flying and not game.thickets.is_empty():
+		position = Hart.hold_back(game, self, was, position)
 
 
 ## Moves toward point; returns true once arrived (or jammed in a crowd near the goal).

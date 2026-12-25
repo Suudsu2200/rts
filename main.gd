@@ -21,6 +21,8 @@ const RuinFx = preload("res://ruin_fx.gd")
 const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
+const Hart = preload("res://hart.gd")
+const Garden = preload("res://garden.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
@@ -107,6 +109,7 @@ var _autotest_time := 0.0  # >0 when run with `-- --autotest=SECONDS`
 var _autotest_shot := ""
 ## Each player's race at the start, from `-- --race=faedrel,human` (the human player's first).
 var start_races := ["human", "human"]
+var thickets := []       # the White Hart's, standing now (hart.gd; they're in _effects too)
 var bloom_layer: Node2D  # the Faedrel's Bloom, drawn on the ground under everything
 
 var camera: Camera2D
@@ -366,6 +369,8 @@ func _draw_ground_fire() -> void:
 			FireBeast.draw_patch(bloom_layer, e)
 		elif e.kind == "hellfire" and not e.has("low") and in_view(e.pos):
 			_draw_hellfire(e)
+		elif e.kind == "thicket" and in_view(e.pos):
+			Hart.draw_thicket(bloom_layer, e)
 		elif e.kind == "quake" and in_view(e.pos):
 			TreefolkFx.draw_ground(bloom_layer, e)
 	for u in units:
@@ -376,7 +381,6 @@ func _draw_ground_fire() -> void:
 ## The Bloom: a glow of moss and spores round each Faedrel building, fading out at its edge (only
 ## where the local player can see the building).
 func _draw_bloom() -> void:
-	_draw_ground_fire()
 	var now := Time.get_ticks_msec() * 0.001
 	var c := UnitTypes.BLOOM_COLOR
 	for b in buildings:
@@ -406,6 +410,10 @@ func _draw_bloom() -> void:
 			var d := r * (0.35 + 0.6 * fposmod(i * 0.37 + now * 0.05, 1.0))
 			var tw := 0.5 + 0.5 * sin(now * 2.0 + i)
 			bloom_layer.draw_circle(u.position + Vector2.from_angle(a) * d, 1.2 + 0.6 * tw, Color(c, 0.15 + 0.3 * tw))
+	for b in buildings:
+		if b.garden > 0.0 and b.visible and _view_rect.grow(Garden.REACH).has_point(b.position):
+			Garden.draw(bloom_layer, b, now)
+	_draw_ground_fire()
 
 
 ## Eight mineral fields in an L around the d-ward corner of a base site (centre cell c),
@@ -468,6 +476,8 @@ func _physics_process(delta: float) -> void:
 			e.landed = true
 			felled.append(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
+	if not thickets.is_empty():
+		thickets = thickets.filter(func(e): return e.t < e.until)
 	for e in stones:
 		GolemStone.step(self, e, delta)
 	for e in landed:
@@ -657,6 +667,9 @@ func queue_unit(b, type_id: String) -> bool:
 	if need != "":
 		_refuse(p, "Requires %s." % a_an(need))
 		return false
+	if t.get("once", false) and (b.hart_called or b.queue.has(type_id)):
+		_refuse(p, "This %s has already called the %s." % [b.info().name, t.name])
+		return false
 	if b.queue.size() >= Building.MAX_QUEUE:
 		_refuse(p, "The queue is full.")
 		return false
@@ -744,8 +757,18 @@ func on_unit_trained(b, type_id: String) -> void:
 	var p := players[b.player_id]
 	var toward: Vector2 = b.rally_point if b.has_rally else MAP_SIZE * 0.5
 	var dir: Vector2 = (toward - b.position).normalized()
-	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
+	var once: bool = UnitTypes.get_type(type_id).get("once", false)
+	if once:
+		dir = Vector2.DOWN  # he comes out of the door
+	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + (34.0 if once else 14.0)))
 	var u = spawn_unit(p, type_id, pos, true)
+	if once:
+		b.hart_called = true
+		b.garden = 1.0
+		u._hart.enter(b)
+		if u.player_id == HUMAN or is_visible_at(b.position):
+			sfx.play("hart_comes", b.position)
+		return
 	for k in range(1, int(UnitTypes.get_type(type_id).get("batch", 1))):
 		# The rest of a litter (Gnawers): their supply was reserved with the first's.
 		var side := dir.orthogonal() * (k - 1.5) * 14.0
@@ -1280,6 +1303,28 @@ func _ai_cast(army: Array) -> void:
 			if best_v != null:
 				u.command_cast(best_v.position)
 			continue
+		if u._hart != null:
+			# He leaps on a crowd of four or more; and raises a thicket behind three or more who are close, to keep them there.
+			if u._hart.busy() or u.order == Unit.Order.CAST:
+				continue
+			var lp: Dictionary = UnitTypes.ABILITIES.moonleap
+			var foes := units_near(u.position, lp.range).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
+			if u.ability_ready():
+				var most := 3
+				var spot = null
+				for f in foes:
+					var n := foes.filter(func(o): return o.position.distance_to(f.position) <= lp.radius).size()
+					if n > most and f.position.distance_to(u.position) > 90.0:
+						most = n
+						spot = f.position
+				if spot != null:
+					u.command_cast(spot)
+					continue
+			if u._hart.wild_ready():
+				var near := foes.filter(func(o): return o.position.distance_to(u.position) < 110.0)
+				if near.size() >= 3:
+					u.command_wildwood(u.position + (near[0].position - u.position).normalized() * 150.0)
+			continue
 		if u.ability == "screech" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Screech where the cone catches the most foes (three or more).
 			var sab: Dictionary = UnitTypes.ABILITIES.screech
@@ -1579,7 +1624,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 	# Units: wolves and Fae from the Hollows, Dryads and Centaurs from the Enchanted Grove (about
 	# two wolves to each Dryad, a Centaur to every two Dryads), Gryphons and Treefolk from the
 	# Ancient. Queued ones count. (Wisps only scout: the AI doesn't train them.)
-	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "centaur": 0, "treant": 0, "tender": 0, "gryphon": 0}
+	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "centaur": 0, "treant": 0, "tender": 0, "gryphon": 0, "hart": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in mine_b:
@@ -1613,6 +1658,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 			"ancient":
 				if mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
 					pick = "gryphon"
+				elif not b.hart_called and total >= 12 and p.minerals >= 650 and b.queue.is_empty():
+					pick = "hart"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 1
 			total += 1
@@ -2819,7 +2866,7 @@ func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
 		if u.ability == "offering":
 			sfx.play("offering_charge", u.position)
-		elif u.ability != "screech":
+		elif not u.ability in ["screech", "moonleap"]:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
@@ -2827,6 +2874,9 @@ func on_cast_started(u, at: Vector2) -> void:
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
+	if id == "moonleap":
+		u._hart.leap(at)
+		return
 	if id == "screech":
 		_screech(u, at, ab)
 		return
@@ -3073,6 +3123,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("+%d%% vs unarmored" % roundi(t.unarmored_bonus * 100.0))
 	if t.get("building_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs structures" % roundi(t.building_bonus * 100.0))
+	if t.get("once", false):
+		extra.append("one to an Elder Ancient")
 	if t.has("smash"):
 		extra.append("rends all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
@@ -3190,6 +3242,20 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = en
+			var harts := selection.filter(func(u): return is_instance_valid(u) and u._hart != null)
+			if not harts.is_empty():
+				var lp: Dictionary = UnitTypes.ABILITIES.moonleap
+				var can := harts.filter(func(u): return u.ability_ready())
+				var ml := _btn("moonleap", lp.key, "Moonleap: the Hart bounds over anything to the spot you click; foes he lands among take %d damage and are rooted for %s s (%d s cooldown)" % [lp.damage, _speed_text(lp.hold), lp.cooldown], "moonleap", not can.is_empty())
+				if can.is_empty():
+					ml.cool = harts.map(func(u): return u.ability_cd).min() / lp.cooldown
+				b[6] = ml
+				var ab: Dictionary = UnitTypes.ABILITIES.wildwood
+				var ready := harts.filter(func(u): return u._hart.wild_ready())
+				var ww := _btn("wildwood", ab.key, "Wildwood: a thicket springs up for %d s across the way he's facing. No foe on foot can cross it; your own side runs straight through (%d s cooldown)" % [ab.time, ab.cooldown], "wildwood", not ready.is_empty())
+				if ready.is_empty():
+					ww.cool = harts.map(func(u): return u._hart.wild_cd).min() / ab.cooldown
+				b[7] = ww
 			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
 			if not gryphons.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -3241,7 +3307,10 @@ func card_buttons() -> Array:
 			# slot 7 (F) staying free for Cancel; four researches follow straight after the units.
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
-				b[i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
+				b[i] = _tech_btn("train_" + trains[i], t, ("Call the " if t.get("once", false) else "Train ") + t.name, "")
+				if t.get("once", false) and (sb.hart_called or sb.queue.has(trains[i])):
+					b[i].enabled = false
+					b[i].name += "   (%s)" % ("already called" if sb.hart_called else "on his way")
 			var rfirst := trains.size() if res.size() > 3 else 4
 			for i in res.size():
 				b[rfirst + i] = _research_btn(res[i])
@@ -3294,7 +3363,12 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall", "entangle", "screech", "offering":
+		"wildwood":
+			if selection.any(func(u): return is_instance_valid(u) and u._hart != null and u._hart.wild_ready()):
+				target_mode = "" if target_mode == id else id
+			else:
+				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.95, 0.8))
+		"starfall", "entangle", "screech", "offering", "moonleap":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -3468,7 +3542,14 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
 			if shift and _pick_blinker(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering":
+		"wildwood":
+			var hart = _pick_hart(world)
+			if hart != null:
+				hart.command_wildwood(world)
+				_acknowledge([hart])
+			if shift and _pick_hart(world) != null:
+				target_mode = mode
+		"starfall", "entangle", "screech", "offering", "moonleap":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -3493,6 +3574,15 @@ func _pick_blinker(world: Vector2):
 	var best = null
 	for u in selection:
 		if is_instance_valid(u) and u.blink_ready() and (best == null or u.position.distance_to(world) < best.position.distance_to(world)):
+			best = u
+	return best
+
+
+## The selected White Hart ready to raise a thicket that's nearest the spot.
+func _pick_hart(world: Vector2):
+	var best = null
+	for u in selection:
+		if is_instance_valid(u) and u._hart != null and u._hart.wild_ready() and (best == null or u.position.distance_to(world) < best.position.distance_to(world)):
 			best = u
 	return best
 
@@ -4563,6 +4653,15 @@ func _draw_overlay_now() -> void:
 				overlay.draw_arc(mage.position, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.8), 2.0 * z)
 				overlay.draw_circle(dest, ab.radius, Color(ab.color, 0.14))
 				overlay.draw_arc(dest, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.85), 2.0 * z)
+		elif target_mode == "wildwood":
+			# Where the thicket would come up.
+			var ab: Dictionary = UnitTypes.ABILITIES.wildwood
+			var hart = _pick_hart(mouse)
+			if hart != null:
+				var line: Array = Hart.ends(hart.position, mouse)
+				overlay.draw_line(line[0], line[1], Color(ab.color, 0.2), Hart.THICK * 2.0)
+				_draw_dotted(overlay, PackedVector2Array(line), Color(ab.color, 0.85), 8.0, 2.0)
+				_draw_dotted(overlay, _circle_points(hart.position, ab.range, 64), Color(ab.color, 0.4), 8.0, 1.5)
 		elif target_mode == "screech":
 			# The cone from the Gryphon that would screech, toward the mouse.
 			var ab: Dictionary = UnitTypes.ABILITIES.screech

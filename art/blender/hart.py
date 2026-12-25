@@ -1,0 +1,371 @@
+"""The White Hart: the oldest thing in the wood, and it only comes when it's asked properly. A stag the size of a hay
+barn and the colour of moonlight, with a ruff like snow, a mantle of leaves in the team colour, and antlers that are
+two young trees in leaf. A new moon hangs between them.
+
+He's meant to be the Baloth's opposite: long, light, and very quiet.
+
+Renders the standing sprite plus five sheets:
+  hart_walk    8 frames: a high, slow, stepping trot
+  hart_attack  9 frames: head round and down to his right (1, 2), the antlers raking across in front of him (3, 4),
+               up and over to the left (5), and back (6 to 8)
+  hart_leap    8 frames: down on his haunches (0, 1), away (2), over (3, 4), reaching for the ground (5), down (6), up (7)
+  hart_call    10 frames: up on his hind legs with his head thrown back (3 to 6), and down with both forefeet (7)
+  hart_death   12 frames: he goes down on his knees, folds up the way a deer lies in grass, and puts his head down; and
+               the leaves on his antlers go on growing
+
+Render from the repo root:
+    python3 art/soft/render.py hart.py --frame 256
+"""
+import math
+import os
+import random
+import sys
+
+import numpy as np
+from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common as C  # noqa: E402
+import people as P  # noqa: E402
+import faedrel as F  # noqa: E402
+
+C.reset_scene()
+P.SPAN = 6.0
+P.LOOK = 1.66
+m = F.Mats()
+V = Vector
+fur = C.material("hart_fur", (0.58, 0.6, 0.65), rough=0.9)
+fur_low = C.material("hart_fur_low", (0.24, 0.27, 0.36), rough=0.9)
+horn = C.material("hart_antler", (0.33, 0.29, 0.25), rough=0.8)
+horn_hi = C.material("hart_antler_hi", (0.62, 0.57, 0.48), rough=0.75)
+hoof = C.material("hart_hoof", (0.06, 0.065, 0.085), rough=0.35)
+dark = C.material("hart_dark", (0.02, 0.022, 0.035), rough=0.5)
+moon = C.material("hart_moon", (0.72, 0.86, 1.0), rough=0.4, emit=1.25)
+LEAF = [m.team, C.material("hart_leaf_mid", (0.42, 0.42, 0.42), rough=0.75, team=True), C.material("hart_leaf_low", (0.24, 0.24, 0.24), rough=0.75, team=True)]
+petal = C.material("hart_petal", (0.72, 0.58, 0.68), rough=0.7, emit=0.1)
+b = C.Builder("hart")
+PALE, SHADE, WARM = np.array((0.5, 0.525, 0.585)), np.array((0.1, 0.125, 0.21)), np.array((0.62, 0.6, 0.62))
+
+
+def noise(p, seed):
+    i = np.floor(p).astype(np.int64)
+    f = p - i
+    f = f * f * (3 - 2 * f)
+    out = 0.0
+    for q in np.ndindex(2, 2, 2):
+        c = i + np.array(q)
+        h = np.sin(c[:, 0] * 127.1 + c[:, 1] * 311.7 + c[:, 2] * 74.7 + seed * 19.19) * 43758.5453
+        out = out + (h - np.floor(h)) * np.prod(np.where(np.array(q) == 1, f, 1 - f), 1)
+    return out * 2 - 1
+
+
+def smooth(pts, n):
+    """n points a stretch along a curve through all of pts (rows of any width)."""
+    pts = np.array(pts, float)
+    p = np.vstack([2 * pts[0] - pts[1], pts, 2 * pts[-1] - pts[-2]])
+    out = []
+    for i in range(1, len(p) - 2):
+        for t in np.linspace(0, 1, n, endpoint=False):
+            a, q, r, s = p[i - 1], p[i], p[i + 1], p[i + 2]
+            out.append(0.5 * (2 * q + (r - a) * t + (2 * a - 5 * q + 4 * r - s) * t * t + (3 * q - a - 3 * r + s) * t ** 3))
+    return np.array(out + [pts[-1]])
+
+
+def tube(rows, around=20, n=5, seed=1, fall=1.0, tint=None, side=(0, 1, 0)):
+    """A limb or a body: rows of (x, y, z, half width, half depth), skinned over smoothly. It's pale on top and goes
+    blue in shadow below; fall: how much."""
+    q = smooth(rows, n)
+    at, wide, deep = q[:, :3], np.maximum(q[:, 3], 0.004), np.maximum(q[:, 4], 0.004)
+    along = np.gradient(at, axis=0)
+    along /= np.linalg.norm(along, axis=1)[:, None]
+    side = np.array(side, float) - along * (along @ np.array(side, float))[:, None]
+    side /= np.linalg.norm(side, axis=1)[:, None]
+    up = np.cross(along, side)
+    a = np.arange(around) / around * math.tau
+    ring = at[:, None] + side[:, None] * (np.cos(a)[None, :, None] * wide[:, None, None]) + up[:, None] * (np.sin(a)[None, :, None] * deep[:, None, None])
+    k, r = len(at), around
+    vs = np.vstack([ring.reshape(-1, 3), at[:1] - along[:1] * wide[0] * 0.5, at[-1:] + along[-1:] * wide[-1] * 0.6])
+    i, j = np.meshgrid(np.arange(k - 1), np.arange(r), indexing="ij")
+    p, s = (i * r + j).ravel(), (i * r + (j + 1) % r).ravel()
+    fs = [np.stack([p, s, p + r], 1), np.stack([s, s + r, p + r], 1)]
+    e = np.arange(r)
+    fs += [np.stack([e, np.full(r, k * r), (e + 1) % r], 1), np.stack([(k - 1) * r + e, (k - 1) * r + (e + 1) % r, np.full(r, k * r + 1)], 1)]
+    fs = np.vstack(fs)
+    c = vs[fs].mean(1)
+    nm = np.cross(vs[fs[:, 1]] - vs[fs[:, 0]], vs[fs[:, 2]] - vs[fs[:, 0]])
+    mid = at[np.clip(np.searchsorted(np.arange(k), np.minimum(fs[:, 0] // r, k - 1)), 0, k - 1)]
+    nm *= np.sign((nm * (c - mid)).sum(1))[:, None]
+    nm /= np.linalg.norm(nm, axis=1)[:, None] + 1e-12
+    low = np.clip(0.45 - 0.75 * nm[:, 2], 0, 1) * fall
+    col = PALE + (SHADE - PALE) * low[:, None] * 0.8
+    col = col * (1 + 0.07 * noise(c * np.array((9.0, 14.0, 14.0)), seed) + 0.05 * noise(c * 27.0, seed + 1))[:, None]
+    if tint is not None:
+        col = tint(col, c, nm)
+    b.mesh(vs, fs, np.clip(col, 0, 1), np.zeros(len(fs), bool), 0.85)
+
+
+# --- Antlers ----------------------------------------------------------------------------------
+
+def branches():
+    """One antler (his left) from its root, as [points, radii] in the head's own space (x ahead, y left, z up), and where
+    its leaves go: (where, which way, how long)."""
+    limbs, leaves = [], []
+    beam = [V((0, 0, 0)), V((-0.1, 0.13, 0.17)), V((-0.2, 0.32, 0.38)), V((-0.2, 0.55, 0.62)), V((-0.08, 0.72, 0.9)), V((0.1, 0.78, 1.16)), V((0.22, 0.72, 1.36))]
+    limbs.append((beam, [0.072, 0.068, 0.058, 0.049, 0.038, 0.028, 0.013]))
+    tines = [   # which joint of the beam, then the points out from it
+        (1, [V((0.12, 0.05, 0.1)), V((0.3, 0.06, 0.24)), V((0.4, 0.03, 0.42))]),
+        (2, [V((0.12, 0.08, 0.12)), V((0.28, 0.14, 0.32)), V((0.34, 0.12, 0.54))]),
+        (3, [V((-0.1, 0.13, 0.08)), V((-0.16, 0.3, 0.24)), V((-0.14, 0.4, 0.44))]),
+        (3, [V((0.12, 0.02, 0.17)), V((0.24, -0.04, 0.38))]),
+        (4, [V((-0.12, 0.08, 0.13)), V((-0.2, 0.16, 0.36)), V((-0.18, 0.16, 0.54))]),
+        (5, [V((-0.1, -0.03, 0.14)), V((-0.16, -0.08, 0.34))]),
+        (5, [V((0.1, 0.1, 0.1)), V((0.18, 0.18, 0.26))])]
+    rng = random.Random(3)
+    for j, out in tines:
+        pts = [beam[j]] + [beam[j] + o for o in out]
+        r = (0.05, 0.046, 0.04, 0.034, 0.027, 0.02)[j] * 0.8
+        limbs.append((pts, [r * (1 - 0.72 * k / (len(pts) - 1)) for k in range(len(pts))]))
+        for k in range(1, len(pts)):
+            d = (pts[k] - pts[k - 1]).normalized()
+            for q in range(3 if k == len(pts) - 1 else 2):
+                way = d + V((rng.uniform(-0.9, 0.9), rng.uniform(-0.9, 0.9), rng.uniform(-0.3, 0.8)))
+                leaves.append((pts[k - 1].lerp(pts[k], rng.uniform(0.55, 1.0)), way, rng.uniform(0.17, 0.27)))
+    for k in range(3, 7):
+        for q in range(3 if k == 6 else 2):
+            leaves.append((beam[k], V((rng.uniform(-1, 1), rng.uniform(-0.6, 1), rng.uniform(0, 1))), rng.uniform(0.18, 0.27)))
+    return limbs, leaves
+
+
+LIMBS, LEAVES = branches()
+
+
+def antlers(put, grown=1.0, phase=1.0):
+    """put: takes a point of the head's space to the world."""
+    zero = put(V((0, 0, 0)))
+    for s in (-1, 1):
+        def at(p):
+            return put(V((p.x - 0.03, s * (p.y + 0.06), p.z + 0.08)))
+        for pts, radii in LIMBS:
+            q = smooth([(*p, r) for p, r in zip(pts, radii)], 3)
+            P.strand(b, horn, [at(V(p[:3])) for p in q], [float(p[3]) for p in q])
+            P.strand(b, horn_hi, [at(V(p[:3])) + V((0.004, 0, 0.55 * float(p[3]))) for p in q[:-2]], [float(p[3]) * 0.6 for p in q[:-2]], tip=False)
+        for k, (p, way, long) in enumerate(LEAVES):
+            d = put(V((way.x, way.y * s, way.z))) - zero
+            size = long * (0.95 + 0.75 * (grown - 1.0))
+            F.blade(b, m.moss_light if k % 9 == 4 else LEAF[(0, 1, 0, 2, 1, 0, 2)[k % 7]], at(p), d, size, size * 0.4, face=(0.2, 0, 1), curl=0.15)
+        for k in range(0, len(LEAVES), 7):                                      # blossom, and a light here and there
+            p = at(LEAVES[k][0])
+            for q in range(5):
+                a = q * math.tau / 5
+                F.blade(b, petal, p, (math.cos(a), math.sin(a), 0.5), 0.085 * grown, 0.036 * grown, face=(0, 0, 1))
+            b.blob(m.glow, p + V((0, 0, 0.02)), (0.018,) * 3)
+    if phase > 0.02:                                                            # the moon: a thin one, lying on its back
+        n = 17
+        rim = [put(V((0.02, 0.27 * math.cos(math.pi * (1 + k / (n - 1))), 0.92 + 0.27 * math.sin(math.pi * (1 + k / (n - 1)))))) for k in range(n)]
+        P.strand(b, moon, rim, [(0.004 + 0.05 * math.sin(math.pi * k / (n - 1)) ** 1.3) * phase for k in range(n)], tip=False)
+
+
+# --- The beast ---------------------------------------------------------------------------------
+
+L, R = 1, -1
+REST = {("f", L): (0.52, 0.0), ("f", R): (0.42, 0.0), ("h", L): (-0.62, 0.0), ("h", R): (-0.76, 0.0)}
+
+
+def build(bob=0.0, pitch=0.0, fwd=0.0, head=(0.98, 0.0, 2.2), nod=-0.42, yaw=0.0, roll=0.0, feet=None, grown=1.0, phase=1.0, tail=0.0, flare=0.0, bent=None):
+    """pitch: nose up, about his hips. head: where the back of his skull is (it isn't carried by pitch). nod: which way his
+    face points, up or down. feet: {(f or h, side): (x, lift)}. bent: hooves tucked under, {leg: how much}."""
+    feet = {**REST, **(feet or {})}
+    bent = bent or {}
+    c, s = math.cos(pitch), math.sin(pitch)
+
+    def T(x, y, z):
+        x, z = x + 0.5, z - 1.25
+        return V((x * c - z * s - 0.5 + fwd, y, x * s + z * c + 1.25 + bob))
+    with b.rebuild("all"):
+        # Barrel: deep in the chest, tucked at the waist.
+        rows = [((0.74, 1.38), 0.12, 0.17), ((0.62, 1.36), 0.2, 0.28), ((0.36, 1.37), 0.25, 0.32), ((0.0, 1.41), 0.245, 0.28), ((-0.34, 1.45), 0.215, 0.225), ((-0.62, 1.43), 0.225, 0.24), ((-0.84, 1.35), 0.12, 0.15)]
+        tube([(*T(x, 0, z), w, d) for (x, z), w, d in rows], around=28, n=6, seed=2)
+        # Neck and head.
+        h = V(head)
+        base = T(0.55, 0, 1.55)
+        mid = base.lerp(h, 0.5) + V((-0.02, 0, -0.03)) + V((h.x - base.x, 0, 0)) * 0.12
+        tube([(*T(0.4, 0, 1.45), 0.15, 0.2), (*base, 0.165, 0.23), (*mid, 0.12, 0.155), (*h, 0.092, 0.11)], around=22, n=6, seed=4)
+        cy, sy, cn, sn, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(nod), math.sin(nod), math.cos(roll), math.sin(roll)
+
+        def turn(p):
+            y, z = p.y * cr - p.z * sr, p.y * sr + p.z * cr
+            x, z = p.x * cn - z * sn, p.x * sn + z * cn
+            return V((x * cy - y * sy, x * sy + y * cy, z))
+
+        def on(p):
+            return h + turn(V(p))
+        up = turn(V((0, 1, 0)))
+        tube([(*on((-0.05, 0, 0.0)), 0.085, 0.1), (*on((0.07, 0, 0.02)), 0.102, 0.112), (*on((0.2, 0, -0.005)), 0.083, 0.09), (*on((0.34, 0, -0.03)), 0.056, 0.062), (*on((0.46, 0, -0.045)), 0.05, 0.05)], around=18, n=5, seed=6, side=tuple(up))
+        b.blob(dark, on((0.495, 0, -0.03)), (0.034, 0.036, 0.028))
+        for q in (L, R):
+            b.blob(dark, on((0.15, 0.079 * q, 0.035)), (0.042, 0.024, 0.032))
+            b.blob(moon, on((0.158, 0.09 * q, 0.04)), (0.022, 0.014, 0.017))
+            ear = on((-0.03, 0.09 * q, 0.05))
+            F.blade(b, fur, ear, turn(V((-0.55, 1.0 * q, 0.35))), 0.27, 0.075, face=turn(V((0.8, 0, 0.6))), curl=0.1)
+            F.blade(b, fur_low, ear + turn(V((0.012, 0, 0.004))), turn(V((-0.55, 1.0 * q, 0.35))), 0.2, 0.042, face=turn(V((0.8, 0, 0.6))), curl=0.1)
+        back = 0.34                                                            # they sweep back off his brow, out of the way of his face
+        antlers(lambda p: on((p.x * math.cos(back) - p.z * math.sin(back), p.y, p.x * math.sin(back) + p.z * math.cos(back))), grown, phase)
+        # A ruff down his throat and over his chest, like snow about to slide off a roof.
+        rng = random.Random(9)
+        for k in range(110):
+            f = rng.random()
+            spine = (h.lerp(mid, f * 2) if f < 0.5 else mid.lerp(base, f * 2 - 1)) if f < 0.86 else T(0.62, 0, 1.45)
+            a = rng.uniform(-1.9, 1.9)
+            w = 0.09 + 0.13 * f
+            root = spine + V((0.75 * w * math.cos(a), w * math.sin(a), -0.02 if abs(a) < 1.4 else 0.05))
+            long = (0.16 + 0.3 * f) * (1.0 - 0.28 * abs(a) / 1.9) * rng.uniform(0.8, 1.15)
+            way = V((0.42 * math.cos(a) - 0.25 * flare, 0.42 * math.sin(a), -1.0 + 0.8 * flare)).normalized()
+            F.blade(b, fur if rng.random() < 0.7 else fur_low, root, way, long * 1.15, 0.07 + 0.035 * f, face=V((math.cos(a), math.sin(a), 0.35)), curl=0.1)
+        for k in range(15):                                                    # and a crest along the top of his neck
+            f = k / 14
+            p = (h.lerp(mid, f * 2) if f < 0.5 else mid.lerp(base, f * 2 - 1))
+            q = p + V((-0.07 - 0.07 * f, 0, 0.07 + 0.07 * f))
+            y = 0.045 * (-1 if k % 2 else 1)
+            F.blade(b, fur, q - V((0, 0, 0.03)), V((-0.8, y * 6, -0.15 - 0.3 * f)), 0.27, 0.07, face=(0, 0, 1), curl=0.2)
+        # His mantle: leaves laid like tiles over the withers and down both sides, in the team colour.
+        for row, (X, n, long) in enumerate(((-0.42, 9, 0.27), (-0.22, 11, 0.3), (-0.02, 11, 0.31), (0.18, 11, 0.31), (0.36, 9, 0.29))):
+            z, w, d = 1.44 - 0.02 * row, 0.275, 0.3
+            for k in range(n):
+                a = (k - (n - 1) / 2) * 0.27 + (0.13 if row % 2 else 0) + rng.uniform(-0.07, 0.07)
+                x = X + rng.uniform(-0.07, 0.07)
+                out = V((0, math.sin(a), math.cos(a)))
+                p, e = T(x, out.y * w, z + out.z * d), T(x - 0.55, math.sin(a) * w + 0.6 * math.sin(a), z + out.z * d - 0.12 - 0.6 * abs(math.sin(a)))
+                F.blade(b, m.moss_light if rng.random() < 0.06 else LEAF[rng.choice((0, 0, 0, 1, 1, 2))], p, e - p + V((0, rng.uniform(-0.12, 0.12), 0)), long * rng.uniform(0.85, 1.25), rng.uniform(0.085, 0.115), face=T(x, out.y, z + out.z) - T(x, 0, z), curl=0.15)
+        for k in range(9):                                                     # moss at the edge of it, and small flowers
+            a = rng.uniform(-1.4, 1.4)
+            p = T(rng.uniform(-0.5, 0.45), 0.29 * math.sin(a), 1.43 + 0.325 * math.cos(a))
+            if k % 3:
+                for q in range(5):
+                    t = q * math.tau / 5 + k
+                    F.blade(b, petal, p, (math.cos(t), math.sin(t), 0.6), 0.075, 0.032, face=(0, 0, 1))
+                b.blob(m.amber, p + V((0, 0, 0.02)), (0.014,) * 3)
+        # Tail.
+        t0 = T(-0.86, 0, 1.42)
+        for k in range(7):
+            y = (k - 3) * 0.022
+            P.strand(b, fur, [t0 + V((0, y, 0)), t0 + V((-0.1, y * 1.7, 0.02 + 0.1 * tail)), t0 + V((-0.17, y * 1.4, -0.16 + 0.24 * tail))], [0.04, 0.036])
+        # Legs.
+        for (end, q), (x, lift) in feet.items():
+            tuck = bent.get((end, q), 0.0)
+            foot = V((x + fwd * (0.0 if lift <= 0 else 1.0), 0.17 * q if end == "f" else 0.18 * q, 0.13 + max(lift, 0.0)))
+            if end == "f":
+                top = T(0.44, 0.17 * q, 1.3)
+                knee = P.ik(top, foot, 0.56, 0.62, (1.0, 0.0, 0.1))
+                tube([(*T(0.4, 0.13 * q, 1.42), 0.1, 0.17), (*top, 0.1, 0.15), (*top.lerp(knee, 0.55), 0.072, 0.09), (*knee, 0.056, 0.064), (*knee.lerp(foot, 0.5), 0.04, 0.045), (*foot, 0.05, 0.052)], around=14, n=4, seed=11 + q, fall=0.8)
+                ahead = (foot - knee).normalized()
+            else:
+                top = T(-0.55, 0.16 * q, 1.32)
+                hock = foot + V((-0.12 - 0.2 * tuck, 0, 0.55 - 0.46 * tuck))
+                stifle = P.ik(top, hock, 0.37, 0.36, (1.0, 0.0, 0.0))
+                tube([(*T(-0.58, 0.11 * q, 1.46), 0.13, 0.2), (*top, 0.13, 0.21), (*stifle, 0.095, 0.13), (*stifle.lerp(hock, 0.6), 0.055, 0.07), (*hock, 0.048, 0.06), (*hock.lerp(foot, 0.5), 0.038, 0.044), (*foot, 0.05, 0.052)], around=14, n=4, seed=21 + q, fall=0.8)
+                ahead = (foot - hock).normalized()
+            fold = max(-ahead.z, 0.0)                                           # a hoof hangs the way its shin does
+            tip = foot + V((0.05 * fold + ahead.x * 0.09, 0, -0.125 * max(fold, 0.35)))
+            b.cone(hoof, tip, foot, 0.074, verts=12, radius2=0.05, smooth=True)
+            b.blob(moon, foot.lerp(tip, 0.1) + V((0.045, 0, 0.0)), (0.012, 0.035, 0.012))
+            for k in range(6):                                                 # a feather of white over each
+                a = k / 6 * math.tau
+                P.strand(b, fur, [foot + V((0.03 * math.cos(a), 0.03 * math.sin(a), 0.09)), foot + V((0.062 * math.cos(a) - 0.012, 0.062 * math.sin(a), -0.02))], [0.028, 0.02])
+
+
+def stand_pose():
+    build()
+
+
+def walk_pose(t):
+    feet = {}
+    for key, at in ((("h", L), 0.0), (("f", R), 0.06), (("h", R), 0.5), (("f", L), 0.56)):
+        w = ((t - at) % 1.0)
+        mid = 0.5 if key[0] == "f" else -0.66
+        if w < 0.56:                                                           # on the ground, going back under him
+            feet[key] = (mid + 0.34 - 0.68 * w / 0.56, 0.0)
+        else:                                                                  # picked right up, and set down
+            f = (w - 0.56) / 0.44
+            feet[key] = (mid - 0.34 + 0.68 * (0.5 - 0.5 * math.cos(math.pi * f)), 0.44 * math.sin(math.pi * f) ** 0.9 * (1.0 if key[0] == "f" else 0.62))
+    a = t * math.tau
+    build(bob=0.035 * math.sin(2 * a + 0.6), pitch=0.02 * math.sin(2 * a), feet=feet, head=(0.99 + 0.03 * math.sin(2 * a + 1.0), 0, 2.2 + 0.035 * math.sin(2 * a - 0.5)), nod=-0.42 + 0.04 * math.sin(2 * a + 1.5), tail=0.3 + 0.3 * math.sin(2 * a), flare=0.18)
+
+
+RAKE = [   # head (x, y, z), nod, yaw, roll, body forward, pitch, feet spread
+    ((0.98, 0.0, 2.2), -0.42, 0.0, 0.0, 0.0, 0.0, 0.0),
+    ((0.9, -0.14, 2.1), -0.55, -0.5, 0.2, -0.05, 0.03, 0.0),
+    ((1.1, -0.3, 1.32), -1.15, -0.85, 0.3, 0.0, -0.07, 0.08),                   # down on his right, tines to the front
+    ((1.14, -0.05, 1.08), -1.35, -0.2, 0.0, 0.12, -0.13, 0.2),                    # across
+    ((1.12, 0.22, 1.2), -1.25, 0.65, -0.3, 0.12, -0.1, 0.2),
+    ((1.08, 0.24, 1.78), -0.6, 0.9, -0.4, 0.06, 0.02, 0.14),                     # and up: whatever was there isn't now
+    ((1.0, 0.12, 2.16), -0.3, 0.5, -0.2, 0.02, 0.03, 0.06),
+    ((0.99, 0.04, 2.2), -0.36, 0.2, -0.05, 0.0, 0.01, 0.0),
+    ((0.98, 0.0, 2.2), -0.42, 0.04, 0.0, 0.0, 0.0, 0.0)]
+
+
+def attack_pose(t):
+    head, nod, yaw, roll, fwd, pitch, out = RAKE[int(round(t * len(RAKE)))]
+    build(head=head, nod=nod, yaw=yaw, roll=roll, fwd=fwd, pitch=pitch, bob=-0.25 * out, feet={("f", L): (0.52 + out, 0), ("f", R): (0.42 - 0.3 * out, 0), ("h", L): (-0.62 - 0.5 * out, 0), ("h", R): (-0.76, 0)}, flare=0.5 * out)
+
+
+BOUND = [   # bob, pitch, head, nod, feet fl, fr, hl, hr (x, lift), tuck of the hind legs, flare
+    (-0.16, -0.05, (1.02, 0, 1.78), -0.45, (0.5, 0), (0.42, 0), (-0.55, 0), (-0.62, 0), 0.0, 0.0),
+    (-0.34, 0.1, (0.95, 0, 1.75), -0.25, (0.48, 0), (0.44, 0), (-0.46, 0), (-0.52, 0), 0.0, 0.0),
+    (0.12, 0.5, (0.98, 0, 2.55), 0.1, (0.72, 1.05), (0.62, 0.95), (-0.95, 0.0), (-1.05, 0.0), 0.0, 0.4),
+    (0.2, 0.2, (1.12, 0, 2.32), -0.15, (0.72, 0.82), (0.62, 0.76), (-1.1, 0.55), (-1.2, 0.5), 0.35, 0.7),
+    (0.2, -0.04, (1.16, 0, 2.12), -0.3, (0.92, 0.7), (0.8, 0.66), (-1.05, 0.72), (-1.15, 0.7), 0.5, 0.7),
+    (0.12, -0.3, (1.12, 0, 1.78), -0.5, (0.98, 0.12), (0.88, 0.08), (-0.9, 0.95), (-1.0, 0.95), 0.5, 0.5),
+    (-0.3, -0.13, (1.12, 0, 1.5), -0.75, (0.62, 0), (0.52, 0), (-0.42, 0), (-0.5, 0), 0.0, -0.1),
+    (-0.12, 0.0, (1.05, 0, 1.88), -0.5, (0.56, 0), (0.46, 0), (-0.55, 0), (-0.66, 0), 0.0, 0.0)]
+
+
+def leap_pose(t):
+    bob, pitch, head, nod, fl, fr, hl, hr, tuck, flare = BOUND[int(round(t * len(BOUND)))]
+    build(bob=bob, pitch=pitch, head=head, nod=nod, feet={("f", L): fl, ("f", R): fr, ("h", L): hl, ("h", R): hr}, bent={("h", L): tuck, ("h", R): tuck}, flare=flare, tail=0.8 if hl[1] > 0 else 0.2)
+
+
+CALL = [   # bob, pitch, head, nod, forefeet (x, lift), flare
+    (0.0, 0.0, (0.98, 0, 2.2), -0.42, (0.5, 0), 0.0),
+    (-0.12, 0.02, (1.02, 0, 1.82), -0.6, (0.5, 0), 0.0),
+    (0.0, 0.32, (0.82, 0, 2.42), -0.1, (0.62, 0.7), 0.2),
+    (0.02, 0.62, (0.5, 0, 2.78), 0.35, (0.66, 1.25), 0.5),
+    (0.02, 0.7, (0.4, 0, 2.86), 0.55, (0.62, 1.42), 0.6),
+    (0.02, 0.7, (0.38, 0, 2.86), 0.62, (0.66, 1.36), 0.6),
+    (0.02, 0.6, (0.52, 0, 2.76), 0.3, (0.76, 1.2), 0.4),
+    (-0.14, -0.08, (1.14, 0, 1.68), -0.8, (0.64, 0), -0.1),                       # down, both feet
+    (-0.09, -0.03, (1.1, 0, 1.8), -0.66, (0.6, 0), 0.0),
+    (-0.02, 0.0, (1.0, 0, 2.14), -0.48, (0.52, 0), 0.0)]
+
+
+def call_pose(t):
+    bob, pitch, head, nod, (fx, lift), flare = CALL[int(round(t * len(CALL)))]
+    build(bob=bob, pitch=pitch, head=head, nod=nod, feet={("f", L): (fx + 0.05, lift), ("f", R): (fx - 0.05, lift * 0.9), ("h", L): (-0.55, 0), ("h", R): (-0.7, 0)}, flare=flare, tail=0.4 if lift > 0 else 0.0)
+
+
+def death_pose(t, facing=0):
+    """Nothing knocks him over. He goes down on his knees; his quarters follow; he looks round once, and lays his head
+    along the ground. The moon goes out, and his antlers go on growing."""
+    bob, pitch, hx, hy, hz, nod, yaw, fx, hindx, tuck, grown, phase = P.keyframes([
+        (0.00, 0.0, 0.05, 1.0, 0.0, 2.15, -0.1, 0.0, 0.5, -0.66, 0.0, 1.0, 1.0),       # he feels it
+        (0.12, -0.06, -0.06, 1.05, 0.0, 1.85, -0.5, 0.0, 0.42, -0.66, 0.0, 1.0, 0.9),
+        (0.26, -0.24, -0.34, 1.08, 0.0, 1.42, -0.55, 0.05, 0.2, -0.66, 0.1, 1.0, 0.75),    # his knees
+        (0.40, -0.52, -0.3, 1.08, 0.0, 1.3, -0.45, 0.1, 0.24, -0.6, 0.4, 1.05, 0.6),
+        (0.54, -0.92, -0.05, 1.05, 0.0, 1.25, -0.3, 0.15, 0.3, -0.42, 0.9, 1.1, 0.5),       # and down
+        (0.68, -0.97, 0.0, 1.0, 0.1, 1.28, -0.25, 0.3, 0.34, -0.4, 1.0, 1.2, 0.35),
+        (0.82, -0.98, 0.0, 1.16, 0.12, 0.75, -0.4, 0.28, 0.34, -0.4, 1.0, 1.35, 0.15),
+        (0.92, -0.99, 0.0, 1.24, 0.12, 0.36, -0.12, 0.26, 0.34, -0.4, 1.0, 1.55, 0.0),
+        (1.00, -0.99, 0.0, 1.24, 0.12, 0.34, -0.1, 0.26, 0.34, -0.4, 1.0, 1.65, 0.0)], t)
+    build(bob=bob, pitch=pitch, head=(hx, hy, hz), nod=nod, yaw=yaw, feet={("f", L): (fx + 0.06, 0), ("f", R): (fx - 0.04, 0), ("h", L): (hindx + 0.05, 0), ("h", R): (hindx - 0.05, 0)},
+          bent={("h", L): tuck, ("h", R): tuck}, grown=grown, phase=phase)
+
+
+stand_pose()
+P.render(b, "hart")
+if "--still" in sys.argv:
+    sys.exit(0)
+P.render_anim(b, "hart_walk", 8, walk_pose)
+P.render_anim(b, "hart_attack", 9, attack_pose)
+P.render_anim(b, "hart_leap", 8, leap_pose)
+P.render_anim(b, "hart_call", 10, call_pose)
+P.render_anim(b, "hart_death", 12, death_pose)
+print("DONE")

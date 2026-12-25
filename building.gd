@@ -7,6 +7,7 @@ extends Node2D
 const UnitTypes = preload("res://unit_types.gd")
 const Terrain = preload("res://terrain.gd")
 const BaseLife = preload("res://base_life.gd")
+const Garden = preload("res://garden.gd")
 const RuinFx = preload("res://ruin_fx.gd")
 ## Sprites rendered by art/blender/buildings.py: <type>.png (with its ground pad and shadow),
 ## <type>_team.png (roofs, banners: modulated by the team colour) and <type>_flash.png (white,
@@ -60,6 +61,9 @@ var _retarget := 0.0
 var _land := -1.0          # seconds until the arrow in flight lands (for its sound)
 var _land_at := Vector2.ZERO
 var grown := false         # a Faedrel building: it grows by itself (faster while tended)
+var garden := 0.0          # an Elder Ancient calling the White Hart: how far its garden has spread (garden.gd)
+var garden_plan := []
+var hart_called := false   # he has come out of this one, and won't again
 var withering := false     # a growing one off the Bloom: it stops growing till the Bloom is back
 var _aura_tick := 0.0      # a Moonwell's next healing pulse
 
@@ -118,7 +122,7 @@ func is_dropoff() -> bool:
 ## spreads as it grows.
 func bloom_radius() -> float:
 	var r: float = info().get("bloom", 0.0)
-	return r * (0.35 + 0.65 * build_progress) if constructing else r
+	return r * (0.35 + 0.65 * build_progress) if constructing else maxf(r, Garden.REACH * garden)
 
 
 ## True if it has a production queue (it trains units or researches upgrades) and is finished.
@@ -236,10 +240,14 @@ func _physics_process(delta: float) -> void:
 			hp = minf(hp + UnitTypes.REGROWTH * delta, max_hp)  # bark knits itself back
 		if info().has("heal_aura"):
 			_heal_aura(delta)
+		if garden > 0.0 and not hart_called and not queue.has("hart"):
+			garden = maxf(garden - Garden.FADE * delta, 0.0)
 		if can_attack():
 			_defend(delta)
 		elif not queue.is_empty():
 			train_progress += delta
+			if queue[0] == "hart":
+				garden = maxf(garden, minf(train_progress / float(UnitTypes.item("hart").time), 1.0))
 			if train_progress >= UnitTypes.item(queue[0]).time:
 				var id: String = queue.pop_front()
 				train_progress = 0.0
