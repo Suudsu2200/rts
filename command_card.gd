@@ -437,9 +437,9 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_rect(Rect2(at + Vector2(-s * 0.3, -s * 0.05), Vector2(s * 0.6, s * 0.6)), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.75, s * 0.55), Vector2(s * 1.5, s * 0.35)), col)
 		"vigil":  # a crown over a ring of fires
-			for k in 8:
-				c.draw_circle(at + Vector2(cos(k * TAU / 8.0) * s, sin(k * TAU / 8.0) * s * 0.7 + s * 0.2), s * 0.15, Color(1.0, 0.62, 0.2, alpha))
-			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.5, s * 0.25), at + Vector2(-s * 0.6, -s * 0.4), at + Vector2(-s * 0.25, -s * 0.1), at + Vector2(0, -s * 0.6), at + Vector2(s * 0.25, -s * 0.1), at + Vector2(s * 0.6, -s * 0.4), at + Vector2(s * 0.5, s * 0.25)]), Color(1.0, 0.85, 0.4, alpha))
+			for k in 6:
+				c.draw_circle(at + Vector2(cos(k * TAU / 6.0) * s, sin(k * TAU / 6.0) * s * 0.7 + s * 0.2), s * 0.15, Color(0.66, 0.8, 1.0, alpha))
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.5, s * 0.25), at + Vector2(-s * 0.6, -s * 0.4), at + Vector2(-s * 0.25, -s * 0.1), at + Vector2(0, -s * 0.6), at + Vector2(s * 0.25, -s * 0.1), at + Vector2(s * 0.6, -s * 0.4), at + Vector2(s * 0.5, s * 0.25)]), Color(0.92, 0.96, 1.0, alpha))
 		"bestiary":  # a barred pen gate under a peaked roof, a fire glowing inside
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 1.1, -s * 0.2), at + Vector2(0, -s * 1.0), at + Vector2(s * 1.1, -s * 0.2)]), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.85, -s * 0.2), Vector2(s * 1.7, s * 1.1)), col)

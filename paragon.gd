@@ -1,12 +1,13 @@
 extends RefCounted
 ## A soldier taking the crown at the Argent Vigil, and what he can do once he's wearing it.
 ##
-##   Taking it    he walks up to the front of the courtyard, and then it's out of his hands: in to the dais, down on one
-##                knee, the fires go out one by one and their light runs into him as the crown comes down, and he gets up
-##                a Paragon and walks out. From the first step in he does nothing else, and can't be ordered (orders he's
+##   Taking it    he walks up to the front of the courtyard, and then it's out of his hands: out over the stones to the flat
+##                one in the pool, down on one knee, the fires go out one by one and their light runs into him as the crown
+##                comes to him, and he gets up a Paragon and leaves over the water without touching it. From the first step in he does nothing else, and can't be ordered (orders he's
 ##                given are kept, and he does them after). He can be shot at. Killed before the crown starts down, the
 ##                Vigil keeps it; after that it's spent, and the fires start again.
 ##   Paragon      the same unit still, with the same kills, as another type ("paragon" in unit_types.gd says which).
+##                He goes a few inches off the ground from then on. That's only how he looks: he's on foot, for every rule.
 ##   Cleave       a Paragon Swordsman's blow lands on everyone in front of him: all of it on whoever he was striking, and
 ##                `cleave` of it on the rest.
 ##   Lead the Charge  (UnitTypes.ABILITIES.lead) he and all your soldiers near him make for the spot, fighting whatever
@@ -25,19 +26,23 @@ const KNEELS := 1.5          # s
 const CROWNS := 2.7
 const RISES := 3.4
 ## When each fire goes out, s into the crowning.
-const CATCH := [0.25, 0.45, 0.65, 0.85, 1.05, 1.25, 1.45, 1.65]
-const FLIES := 0.7           # s its light takes to reach him
+const CATCH := [0.2, 0.5, 0.8, 1.1, 1.4, 1.7]
+const FLIES := 0.8           # s its light takes to reach him
 const SHEET := 256.0         # px to a frame of the kneeling and rising sheets, 6 to a row
 const KNEEL_FRAMES := 24
 const RISE_FRAMES := 54
-const GOLD := Color(1.0, 0.8, 0.42)
-const PALE := Color(1.0, 0.95, 0.8)
+const ARGENT := Color(0.62, 0.77, 1.0)
+const PALE := Color(0.92, 0.96, 1.0)
+const LILAC := Color(0.76, 0.7, 1.0)
+const LIFT := 6.0            # px he is off the ground
+const WAKE := 0.8            # s what he leaves behind him lasts
 
 var u
 var vigil = null             # where he's getting it
 var phase := NONE
 var t := 0.0                 # s into this phase
 var _from := Vector2.ZERO
+var _wake := []              # where he's been, newest first: [where, s ago]
 var _low := 0.0              # px from his middle down to his feet, before
 var _small := 1.0            # how big he was, against how big he'll be
 
@@ -110,6 +115,8 @@ static func approach(o, delta: float) -> void:
 
 ## One logic step. True while he's taking the crown, when he does nothing else.
 func tick(delta: float) -> bool:
+	if u._tdef.has("crowned"):
+		_leave_wake(delta)
 	if phase == NONE:
 		return false
 	if phase in [IN, KNEEL] and not u.game.is_valid_target(vigil):
@@ -121,6 +128,8 @@ func tick(delta: float) -> bool:
 		IN:
 			var to: Vector2 = vigil.position + Vigil.DAIS
 			_walk(_from, to, PACE)
+			if int(t * 2.2) != int((t - delta) * 2.2):  # each stone he comes down on rocks a little
+				_touch(u.position + Vector2(0.0, 8.0), 9.0)
 			if t * PACE >= _from.distance_to(to):
 				u._facing = Vector2(0.0, 1.0)
 				if t * PACE >= _from.distance_to(to) + 0.35 * PACE:  # (a moment, turned to face out)
@@ -144,10 +153,18 @@ func tick(delta: float) -> bool:
 		OUT:
 			var to: Vector2 = _from + Vector2(0.0, 48.0 + u.radius)
 			_walk(_from, to, PACE_OUT)
+			if int(t * 3.0) != int((t - delta) * 3.0):
+				_touch(u.position + Vector2(0.0, 16.0), 11.0)
 			if t * PACE_OUT >= _from.distance_to(to):
 				phase = NONE
 				u.position = u.game.terrain.nearest_open(u.position)
 	return phase != NONE
+
+
+## The water under him moves.
+func _touch(at: Vector2, wide: float) -> void:
+	if u.game.is_valid_target(vigil) and at.y - vigil.position.y < 25.0:
+		vigil._vigil.ripple(at - vigil.position, wide)
 
 
 func _next(to: int) -> void:
@@ -186,12 +203,12 @@ func _ascend() -> void:
 		return
 	var at: Vector2 = u.position + Vector2(0.0, 8.0)
 	for i in 2:
-		var wave := BitsFx.ring(at, 46.0 + 22.0 * i, GOLD, 1.0)
+		var wave := BitsFx.ring(at, 46.0 + 22.0 * i, ARGENT, 1.0)
 		wave.t = -0.18 * i
 		game._effects.append(wave)
-	game._effects.append(BitsFx.burst("dot", u.position, Vector2.UP, 1.2, 26, 90.0, 1.4, 1.5, PALE, GOLD, -40.0, 9.0))
+	game._effects.append(BitsFx.burst("dot", u.position, Vector2.UP, 1.2, 26, 90.0, 1.4, 1.5, PALE, ARGENT, -40.0, 9.0))
 	if u.player_id == game.HUMAN:
-		game.announce("A Paragon rises.", Color(1.0, 0.86, 0.5), 4.0)
+		game.announce("A Paragon rises.", Color(0.82, 0.9, 1.0), 4.0)
 
 
 func _heard() -> bool:
@@ -236,8 +253,8 @@ func lead(at: Vector2) -> void:
 		return
 	game.sfx.play("lead_charge", u.position)
 	var feet: Vector2 = u.position + Vector2(0.0, 16.0)
-	game._effects.append(BitsFx.ring(feet, ab.radius, GOLD, 0.8))
-	game._effects.append(BitsFx.burst("dot", u.position, (at - u.position).normalized(), 0.35, 18, 190.0, 1.5, 0.8, PALE, GOLD, 0.0, 9.0))
+	game._effects.append(BitsFx.ring(feet, ab.radius, ARGENT, 0.8))
+	game._effects.append(BitsFx.burst("dot", u.position, (at - u.position).normalized(), 0.35, 18, 190.0, 1.5, 0.8, PALE, ARGENT, 0.0, 9.0))
 
 
 # --- Looks ---------------------------------------------------------------------------
@@ -247,13 +264,58 @@ func hidden() -> bool:
 	return phase in [KNEEL, CROWNING, RISE]
 
 
+## How far off the ground he is just now.
+func lift() -> float:
+	return LIFT + 1.5 * sin(u._cast_clock * 1.7)
+
+
+func _leave_wake(delta: float) -> void:
+	for w in _wake:
+		w[1] += delta
+	while not _wake.is_empty() and _wake[-1][1] > WAKE:
+		_wake.pop_back()
+	if u._moved and not hidden() and (_wake.is_empty() or _wake[0][0].distance_squared_to(u.position) > 20.0):
+		_wake.push_front([u.position, 0.0])
+
+
+## Under him (unit_feel.gd draw_under): his shadow, the light he gives, and two threads of it that hang in the air where
+## he's been.
+func draw_under() -> void:
+	if hidden() or not u._tdef.has("crowned"):
+		return
+	var feet := Vector2(0.0, u.radius * 1.42)
+	u.draw_set_transform(feet, 0.0, Vector2(1.0, 0.5))
+	for i in 3:
+		u.draw_circle(Vector2.ZERO, 13.0 - 2.5 * i, Color(0.03, 0.05, 0.1, 0.09))
+	var breath := 0.9 + 0.1 * sin(u._cast_clock * 1.7)
+	for i in 6:  # on the ground round him
+		u.draw_circle(Vector2.ZERO, (31.0 - 4.2 * i) * breath, Color(ARGENT, 0.026))
+	u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for i in 5:  # and round himself
+		u.draw_circle(Vector2(0.0, -4.0 - LIFT), 27.0 - 4.0 * i, Color(ARGENT, 0.03 * breath))
+	var n := _wake.size()
+	for i in n - 1:
+		var a: Array = _wake[i]
+		var b: Array = _wake[i + 1]
+		var way: Vector2 = (a[0] - b[0]).normalized().orthogonal()
+		for s in 2:
+			var from: Vector2 = a[0] - u.position + feet - Vector2(0.0, 9.0) + way * 6.0 * sin(a[0].length() * 0.09 + s * PI)
+			var to: Vector2 = b[0] - u.position + feet - Vector2(0.0, 9.0) + way * 6.0 * sin(b[0].length() * 0.09 + s * PI)
+			var left: float = 1.0 - b[1] / WAKE
+			u.draw_line(from, to, Color(PALE if s == 0 else LILAC, 0.42 * left * left), 0.6 + 1.1 * left, true)
+
+
 ## Over his body (unit_feel.gd draw_over). True if there's no more to draw.
 func draw_over(body: Vector2) -> bool:
 	if not hidden():
-		if u._tdef.has("crowned"):  # its light, on him
+		if u._tdef.has("crowned"):
 			var at := body + Vector2(0.0, -u.radius * 1.28)
-			for i in 4:
-				u.draw_circle(at, 8.5 - 1.9 * i, Color(GOLD, 0.05 + 0.012 * sin(u._cast_clock * 2.3 + i)))
+			for i in 4:  # the crown's light, on him
+				u.draw_circle(at, 8.5 - 1.9 * i, Color(ARGENT, 0.05 + 0.012 * sin(u._cast_clock * 2.3 + i)))
+			for i in 7:  # specks of it, going round him and up
+				var ph := fposmod(u._cast_clock * 0.24 + i * 0.618, 1.0)
+				var a: float = i * 2.4 + u._cast_clock * 0.9
+				u.draw_circle(body + Vector2(cos(a) * (18.0 - 5.0 * ph), 16.0 - 40.0 * ph + sin(a) * 5.0), 0.55 + 0.55 * sin(ph * PI), Color(LILAC if i % 3 == 0 else PALE, 0.7 * sin(ph * PI)))
 		return false
 	if phase == RISE:
 		_draw_rise()
@@ -261,14 +323,15 @@ func draw_over(body: Vector2) -> bool:
 	var pace: float = u.radius * float(u._tdef.get("sprite_scale", 1.0)) * 6.4 / float(u._tdef.get("span", 3.2))
 	var k := clampf(t / KNEELS, 0.0, 0.999) if phase == KNEEL else 0.999
 	var wide := pace * 3.2
+	var from: Vector2 = vigil.position + Vigil.CROWN_AT - u.position if is_instance_valid(vigil) else Vector2(0.0, -26.0)
+	if phase == KNEEL:  # it's still where it was, behind him
+		Vigil.draw_crown(u, from, Vigil.CROWN_WIDE, t, 1.0)
 	_sheet(u._tdef.sprite + u.variant + "_kneel", int(k * KNEEL_FRAMES), Vector2.ZERO, wide)
 	if phase == CROWNING:
 		_draw_light(Vector2(0.0, -2.0))
 		var down := smoothstep(0.7, CROWNS, t)
-		var from: Vector2 = vigil.position + Vigil.DAIS - Vector2(0.0, Vigil.HANGS) - u.position if is_instance_valid(vigil) else Vector2(0.0, -26.0)
-		Vigil.draw_crown(u, from.lerp(Vector2(0.0, -pace * 0.3), down), lerpf(Vigil.CROWN_WIDE, pace * 0.8, down), t * (1.0 + 2.0 * down), 1.0)
-	elif is_instance_valid(vigil):  # it's still up there
-		Vigil.draw_crown(u, vigil.position + Vigil.DAIS - Vector2(0.0, Vigil.HANGS) - u.position, Vigil.CROWN_WIDE, t, 1.0)
+		var over: Vector2 = from.lerp(Vector2(0.0, -pace * 0.3), down) - Vector2(0.0, 9.0 * sin(down * PI))
+		Vigil.draw_crown(u, over, lerpf(Vigil.CROWN_WIDE, pace * 0.8, down), t * (1.0 + 1.4 * down), 1.0)
 	return true
 
 
@@ -279,10 +342,10 @@ func _draw_rise() -> void:
 	var full: float = u.radius * float(u._tdef.sprite_scale) * 6.4 / span
 	var pace := lerpf(_small, full, smoothstep(0.06, 0.6, k))
 	var foot: float = lerpf(_low, 1.08 * 0.5736 * full, smoothstep(0.5, 1.0, k))
-	var at := Vector2(0.0, foot - 1.08 * 0.5736 * pace)
+	var at := Vector2(0.0, foot - 1.08 * 0.5736 * pace - lift() * smoothstep(0.58, 0.95, k))
 	var light := (1.0 - smoothstep(0.0, 0.55, k)) + 0.7 * smoothstep(0.62, 0.74, k) * (1.0 - smoothstep(0.8, 1.0, k))
 	for i in 7:
-		u.draw_circle(at, (34.0 - 4.2 * i) * (0.75 + 0.25 * light), Color(GOLD, 0.05 * light))
+		u.draw_circle(at, (34.0 - 4.2 * i) * (0.75 + 0.25 * light), Color(ARGENT, 0.05 * light))
 	_sheet(u._tdef.sprite + "_rise", int(k * RISE_FRAMES), at, pace * span)
 	for i in 14:  # it goes on coming up off him
 		var ph := fposmod(t * 0.7 + i * 0.618, 1.0)
@@ -295,19 +358,19 @@ func _draw_light(to: Vector2) -> void:
 		return
 	var got := 0.0
 	for i in CATCH.size():
-		var from: Vector2 = vigil.position + Vigil.BRAZIERS[i] - Vector2(0.0, 7.0) - u.position
+		var from: Vector2 = vigil.position + Vigil.BRAZIERS[i] - Vector2(0.0, 5.0) - u.position
 		got += smoothstep(0.0, 0.3, t - CATCH[i] - FLIES)
-		for q in 9:
-			var k: float = (t - CATCH[i] - q * 0.035) / FLIES
+		for q in 16:
+			var k: float = (t - CATCH[i] - q * 0.018) / FLIES
 			if k <= 0.0 or k >= 1.0:
 				continue
 			var e := k * k * (3.0 - 2.0 * k)
 			var bend: Vector2 = (to - from).orthogonal() * (0.28 if i % 2 == 0 else -0.28) * sin(e * PI) + Vector2(0.0, -10.0 * sin(e * PI))
 			var at: Vector2 = from.lerp(to, e) + bend
-			u.draw_circle(at, 3.4 - 0.3 * q, Color(GOLD, 0.2))
-			u.draw_circle(at, 1.7 - 0.14 * q, Color(PALE, 0.9 - 0.08 * q))
+			u.draw_circle(at, 2.8 - 0.15 * q, Color(ARGENT, 0.13))
+			u.draw_circle(at, 1.15 - 0.055 * q, Color(PALE, 0.85 - 0.05 * q))
 	for i in 6:  # filling up with it
-		u.draw_circle(to, 27.0 - 4.0 * i, Color(GOLD, 0.005 * got))
+		u.draw_circle(to, 27.0 - 4.0 * i, Color(ARGENT, 0.005 * got))
 
 
 func _sheet(name: String, f: int, at: Vector2, wide: float) -> void:
@@ -318,7 +381,7 @@ func _sheet(name: String, f: int, at: Vector2, wide: float) -> void:
 	u.draw_texture_rect_region(tex[1], where, from, Color(u.color.r * 1.3, u.color.g * 1.3, u.color.b * 1.3))
 
 
-## Anybody he's leading, on the run: three streaks of gold at his heels.
+## Anybody he's leading, on the run: three streaks of silver at his heels.
 static func draw_surge(o) -> void:
 	if not o._moved:
 		return
@@ -327,4 +390,4 @@ static func draw_surge(o) -> void:
 	for i in 3:
 		var ph := fposmod(o._cast_clock * 2.6 + i * 0.37, 1.0)
 		var from: Vector2 = o._facing.orthogonal() * (i - 1) * o.radius * 0.7 + Vector2(0.0, o.radius * 0.9) + back * (o.radius * 0.4 + 9.0 * ph)
-		o.draw_line(from, from + back * (13.0 - 5.0 * ph), Color(GOLD, 0.55 * fade * sin(ph * PI)), 1.5, true)
+		o.draw_line(from, from + back * (13.0 - 5.0 * ph), Color(PALE, 0.5 * fade * sin(ph * PI)), 1.4, true)

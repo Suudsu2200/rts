@@ -113,6 +113,7 @@ const SOUNDS := {
 	"vigil_fire": [3, -15.0, 1500.0, 1.02],     # one of the Argent Vigil's fires catches
 	"vigil_ready": [1, -10.0, 3200.0, 1.0],     # and the last of them
 	"crowning": [1, -8.0, 3600.0, 1.0],         # a soldier kneels, and gets up a Paragon
+	"paragon_glide": [3, -23.0, 900.0, 1.06],   # he goes by, not touching the ground
 	"lead_call": [2, -14.0, 1500.0, 1.03],      # his sword goes up
 	"lead_charge": [2, -8.0, 3000.0, 1.02],     # and that way
 	"paragon_fall": [2, -8.0, 2800.0, 1.0],     # he kneels, and the crown goes out

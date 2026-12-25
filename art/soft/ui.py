@@ -500,7 +500,7 @@ def i_wildwood(b):
             b.strand("g_green", [V((x + 0.05, y, 0.2)), V((x + 0.26, y + 0.2, 0.2))], [0.08], tip=True)
 
 
-def _crown(b, y, r, mat_="g_gold", low="gold"):
+def _crown(b, y, r, mat_="g_white", low="steel"):
     b.strand(low, [V((-0.62 * r, y, 0.05)), V((0.0, y - 0.1 * r, 0.2)), V((0.62 * r, y, 0.05))], [0.11 * r] * 3)
     b.strand(low, [V((-0.62 * r, y + 0.16 * r, 0.05)), V((0.0, y + 0.06 * r, 0.2)), V((0.62 * r, y + 0.16 * r, 0.05))], [0.07 * r] * 3)
     for k, x in enumerate((-0.62, -0.32, 0.0, 0.32, 0.62)):
@@ -510,10 +510,10 @@ def _crown(b, y, r, mat_="g_gold", low="gold"):
 
 
 def i_crown(b):
-    """The crown, over a fire."""
+    """The crown, over the water."""
     _crown(b, -0.12, 1.0)
-    for x, h in ((-0.3, 0.3), (0.0, 0.42), (0.3, 0.3)):
-        b.strand("g_fire", [V((x, -0.95, 0)), V((x * 0.9, -0.95 + h * 0.5, 0.02)), V((x * 0.6, -0.95 + h, 0))], [0.12, 0.1], tip=True)
+    for y, w in ((-0.5, 0.72), (-0.7, 0.5), (-0.88, 0.26)):
+        b.strand("steel", [V((-w, y, 0)), V((0, y - 0.05, 0.05)), V((w, y, 0))], [0.02, 0.045, 0.02], tip=True)
 
 
 def i_lead(b):
@@ -523,7 +523,7 @@ def i_lead(b):
         p = V((-0.5, -0.35, -0.1)) + V((-d.y, d.x, 0)) * off * 0.62
         b.strand("steel", [p, p + d * 1.0 * s], [0.07, 0.05], tip=True)
     b.strand("steel", [V((-0.55, -0.55, 0.12)), V((-0.55, -0.55, 0.12)) + d * 1.5], [0.12, 0.09], tip=True)
-    b.strand("g_gold", [V((-0.45, -0.48, 0.22)), V((-0.45, -0.48, 0.22)) + d * 1.1], [0.04, 0.02], tip=True)
+    b.strand("g_white", [V((-0.45, -0.48, 0.22)), V((-0.45, -0.48, 0.22)) + d * 1.1], [0.04, 0.02], tip=True)
     q = V((-0.55, -0.55, 0.14))
     b.strand("gold", [q + V((-d.y, d.x, 0)) * 0.3, q + V((d.y, -d.x, 0)) * 0.3], [0.075, 0.075])
     b.strand("wood", [q, q + d * -0.34], [0.075, 0.07])

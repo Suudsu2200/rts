@@ -4,7 +4,7 @@ extends RefCounted
 ## (Every other type's death is in falls.gd.)
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
 ##   Archer       a ranger: he glides, draws all the way back, holds a breath, and looses
-##   Paragon      the Swordsman who has worn the crown: slower, wider, and there's no getting round it
+##   Paragon      the Swordsman who has worn the crown: slower, wider, and he doesn't touch the ground
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
@@ -171,7 +171,7 @@ const EYES := {"baloth": {
 	"attack": [Vector3(1.46, 0.00, -0.10), Vector3(1.28, 0.00, -0.57), Vector3(1.45, 0.00, 0.00), Vector3(1.82, 0.00, 0.04),
 			Vector3(1.95, 0.00, -0.31), Vector3(1.68, -0.13, -0.46), Vector3(1.60, 0.19, -0.34), Vector3(1.50, 0.00, -0.25)],
 }}
-const GILT := Color(1.0, 0.82, 0.48)
+const GILT := Color(0.7, 0.83, 1.0)
 const STEEL := Color(0.92, 0.96, 1.0)
 const HOT := Color(1.0, 0.8, 0.45)
 const DUST := Color(0.5, 0.42, 0.3)
@@ -436,7 +436,17 @@ func motion() -> Array:
 	var lean := 0.0
 	var size := Vector2.ONE
 	match u.type_id:
-		"swordsman", "paragon_swordsman":
+		"paragon_swordsman":  # he never quite touches the ground; and he leans into where he's going
+			off = Vector2(0.0, -u._crown.lift())
+			if back > 0.0:
+				off += fwd * -4.0 * back
+				lean = -0.05 * back * side
+			elif hit > 0.02:
+				off += fwd * (13.0 if heavy else 10.0) * hit
+				lean = 0.07 * hit * side
+			if _block > 0.0:
+				off -= fwd * 2.0 * pow(_block / BLOCK_GAP, 2.0)
+		"swordsman":
 			if back > 0.0:
 				off = fwd * -3.0 * back
 				lean = -0.06 * back * side
@@ -783,6 +793,8 @@ func motion() -> Array:
 
 ## Drawn on the ground under it, before its body.
 func draw_under() -> void:
+	if u._crown != null:
+		u._crown.draw_under()
 	if u._hart != null:
 		if u._hart.coming > 0.0:
 			u.draw_set_transform(-u.position, 0.0, Vector2.ONE)
@@ -1025,9 +1037,9 @@ func stepped(before: float, after: float) -> void:
 		"swordsman":
 			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 				u.game.sfx.play("plate_step", u.position)
-		"paragon_swordsman":
-			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
-				u.game.sfx.play("plate_step", u.position, 0.78)
+		"paragon_swordsman":  # no footsteps
+			if floori(before) != floori(after):
+				u.game.sfx.play("paragon_glide", u.position)
 		"centaur":
 			if floori(before) != floori(after):  # one three-beat fall of hooves a stride
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)

@@ -9,7 +9,7 @@ def run(g,T,until=None):
         if until and until():return round(k*dt,2)
     return None
 def fresh():
-    g,b=court();g.place_building(g.players[0],'depot',L.V2i(20,20),True);b._vigil.lit=8.;s=put(g,0,'swordsman',-60,60);g.msgs=[];g.announce=lambda *a:g.msgs.append(a[0]);return g,b,s
+    g,b=court();g.place_building(g.players[0],'depot',L.V2i(20,20),True);b._vigil.lit=6.;s=put(g,0,'swordsman',-60,60);g.msgs=[];g.announce=lambda *a:g.msgs.append(a[0]);return g,b,s
 P=lambda g:g.Paragon
 _rs=L.A.resize
 def rs(a,n):

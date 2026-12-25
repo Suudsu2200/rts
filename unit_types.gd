@@ -46,7 +46,7 @@ const TYPES := {
 		"cleave": 0.7, "cleave_reach": 26.0, "cleave_angle": 1.25,
 		"radius": 13, "shape": "octagon", "barrel": [1.3, 0.45, 1],
 		"sprite": "paragon_swordsman", "sprite_scale": 1.4, "span": 3.9, "frame_px": 256, "portrait_scale": 1.0,
-		"walk": "paragon_swordsman_walk", "walk_frames": 12, "walk_stride": 1.204,
+		"walk": "paragon_swordsman_walk", "walk_frames": 12, "walk_stride": 3.0,
 		"death": "paragon_swordsman_death", "death_frames": 18,
 		"attack": "paragon_swordsman_attack", "attack_frames": 12, "attack_time": 0.95, "attack_hit": 0.4167,
 		"cast": "paragon_swordsman_cast", "cast_frames": 12, "cast_time": 1.15, "cast_hit": 0.74,
@@ -506,7 +506,7 @@ const ABILITIES := {
 	## A Paragon Swordsman's Lead the Charge (paragon.gd): all your soldiers on foot, hoof or paw within `radius` px of him go
 	## with him to the spot, fighting what they meet; for `time` s they run `speed` faster and strike `haste` faster.
 	"lead": {"name": "Lead the Charge", "key": "F", "range": 420.0, "radius": 130.0, "time": 5.0, "speed": 0.5, "haste": 0.3,
-		"cooldown": 30.0, "color": Color(1.0, 0.82, 0.42)},
+		"cooldown": 30.0, "color": Color(0.66, 0.8, 1.0)},
 	## The Dryad's Entangle: roots burst up in the circle `delay` seconds after the cast and hold
 	## every enemy ground unit in it for root_time seconds (they can still fight), doing damage.
 	"entangle": {"name": "Entangle", "key": "D", "range": 180.0, "radius": 60.0, "damage": 10.0,
@@ -576,7 +576,7 @@ const BUILDINGS := {
 		"trains": ["horseman", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 
 	## unique: a player can only have one. (vigil.gd has its fires.)
-	"vigil": {"name": "Argent Vigil", "desc": "A hallowed courtyard where eight fires are kept. They light one at a time; when all eight burn, a crown hangs over the dais, and a Swordsman sent in to kneel there gets up a Paragon. The fires go out as he's crowned, and don't light again until he's dead. You can have only one.",
+	"vigil": {"name": "Argent Vigil", "desc": "A forgotten shrine round a silver pool, where six fires are kept. They light one at a time; when all six burn, a crown rises from the water, and a Swordsman sent out to kneel there gets up a Paragon. The fires go out as he's crowned, and don't light again until he's dead. You can have only one.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 350, "time": 70.0, "supply": 0, "sight": 260, "unique": true,
 		"trains": [], "key": "V", "requires": "armory"},
 

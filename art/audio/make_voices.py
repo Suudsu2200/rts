@@ -522,11 +522,12 @@ COMBAT = {
                    + [L(["fall:rock_hit_01"], at, g, sp, 2600, 90, 0.06) for at, g, sp in ((0.87, 0.35, 1.1), (1.13, 0.5, 0.9), (1.36, 0.5, 0.85), (1.45, 0.6, 0.75))]
                    + [L(["fall:rock_falling_02", "fall:rock_falling_05", "fall:rock_falling_08"], 1.2, 0.35, 0.8, 2200, decay=0.3)]),
     # The Argent Vigil. Fire, and voices in a stone place: soft, and no bells.
-    "vigil_fire": (4, 1.3, [L(flame(0.9, 1100), 0.05, 0.9, 0.9, 2400, 90), L(["air:Gentle Swish"] * 4, 0, 0.4, 0.6, 1800), L(notes([293.7], 0.0, 0.5, "flute"), 0.1, 0.2, 1.0, 1800)]),
-    "vigil_ready": (1, 4.0, [L(flame(1.2, 1200), 0, 0.5, 0.8, 2200, 90), L(notes([146.8, 220.0, 293.7, 370.0], 0.32, 1.0, "flute"), 0.1, 0.6, 1.0, 2300), L(notes([146.8, 220.0], 0.0, 0.8, "horn"), 1.1, 0.35, 1.0, 1100)]),
+    "vigil_fire": (4, 1.7, [L(flame(0.8, 700), 0.05, 0.4, 0.8, 1700, 90), L(["air:Gentle Swish"] * 4, 0, 0.4, 0.5, 1600), L(notes([293.7, 440.0], 0.14, 0.6, "flute"), 0.1, 0.35, 1.0, 2000)]),
+    "vigil_ready": (1, 4.4, [L("slime:splash_03", 0.1, 0.35, 0.45, 1500, 100), L("slime:splash_01", 0.9, 0.22, 0.5, 1700, 120), L(notes([146.8, 220.0, 293.7, 440.0, 587.3], 0.36, 1.1, "flute"), 0.1, 0.6, 1.0, 2400), L(lambda rng, v: S.soften(indraw(1.4)(rng, v), 1300), 0, 0.3, 0.8, 1400, 80)]),
+    "paragon_glide": (4, 1.0, [L(["air:Gentle Swish"] * 4, 0, 0.7, 0.5, 1800, 150), L(notes([440.0], 0.0, 0.3, "flute"), 0.15, 0.07, 1.0, 1800)]),
     # He goes down on his knee; the fires go out; it swells as the crown comes down; and he gets up with it on. (paragon.gd's KNEELS, CROWNS, RISES)
     "crowning": (1, 8.4, [L("rpg:drawKnife2", 0.3, 0.25, 0.6, 2400), L(k5("Plate_medium"), 0.95, 0.4, 0.75, 2000), L(k5("Soft_heavy"), 1.02, 0.5, 0.7, 1400)]
-                 + [L(flame(0.5, 900), 1.75 + 0.2 * q, 0.26, 0.8, 1800, 120) for q in range(8)]
+                 + [L(flame(0.5, 700), 1.7 + 0.3 * q, 0.2, 0.7, 1500, 120) for q in range(6)]
                  + [L(notes([146.8, 220.0], 0.5, 1.2, "flute"), 1.6, 0.35, 1.0, 2000), L(notes([293.7, 370.0, 440.0], 0.45, 1.3, "flute"), 2.6, 0.4, 1.0, 2300), L(lambda rng, v: S.soften(indraw(1.6)(rng, v), 1400), 2.6, 0.4, 0.8, 1500, 80),
                     L(rumble(58, 74, 1.0), 3.6, 0.4), L(notes([146.8, 220.0, 293.7], 0.0, 0.9, "horn"), 4.2, 0.55, 1.0, 1300), L(k5("Plate_medium", 1), 5.3, 0.4, 0.7, 2000),
                     L("rpg:drawKnife1", 6.35, 0.4, 0.65, 3000), L(notes([220.0, 293.7, 440.0], 0.0, 0.8, "horn"), 6.5, 0.6, 1.0, 1500), L(notes([587.3, 740.0], 0.25, 0.9, "flute"), 6.6, 0.22, 1.0, 2600)]),

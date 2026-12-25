@@ -3627,7 +3627,7 @@ func _call_to_crown() -> void:
 	var b = _ready_vigil()
 	if b != null and Paragon.send(self, selection, b):
 		_acknowledge(selection.filter(func(u): return u.crown_at == b))
-		_mark(b, Color(1.0, 0.82, 0.42))
+		_mark(b, Color(0.66, 0.8, 1.0))
 
 
 ## The selected unit that should cast `ability` at `world`: of those with it ready, the nearest.
@@ -4178,7 +4178,7 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 		var handled := false
 		if own != null and own._vigil != null and not own.constructing and Paragon.send(self, selection, own, queued):
 			_acknowledge(selection.filter(func(u): return u._tdef.has("paragon")))
-			_mark(own, Color(1.0, 0.82, 0.42))
+			_mark(own, Color(0.66, 0.8, 1.0))
 			return
 		for u in selection:
 			if not u.is_worker:
