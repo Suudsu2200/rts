@@ -5,6 +5,7 @@ extends Node2D
 const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
+const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
 
 enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
@@ -1149,7 +1150,7 @@ func _engage(delta: float) -> void:
 		_wound = false
 		_navigate(target.position, delta)
 		return
-	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and _tdef.get("shot_style", "") != "fireball" \
+	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and not _tdef.get("shot_style", "") in ["fireball", "boulder"] \
 			and not game.terrain.has_los(position, target.position, 0.0, true):
 		_navigate(target.position, delta)  # in range but a wall is in the way
 		return
@@ -1174,6 +1175,10 @@ func _engage(delta: float) -> void:
 		_fire_anim = 1.0
 		if _feel != null:
 			_feel.struck(target)
+		if _tdef.get("shot_style", "") == "boulder":
+			_shot_time = 0.0
+			GolemStone.throw(game, self, target)  # it comes down where the target stood, and rolls on
+			return
 		if _tdef.get("shot_style", "") == "fireball":
 			_shot_time = 0.0  # no tracer, no generic landing: main.gd flies and lands the fireball
 			game.launch_fireball(self, target)  # lobbed high; it comes down where the target stood

@@ -26,6 +26,7 @@ extends RefCounted
 ##   Gorewheel    a runaway: the burners open, and then it's somebody else's problem
 ##   Fae          a spark: here, there, and a star let go in between
 ##   Wisp         a light in the trees, always just leaving
+##   Golem        a landslide with manners: down, into the ground, up, and over; everything it does shakes something
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -106,6 +107,9 @@ const TYPES := {
 		"before": [[0.5, 1], [1.0, 2]],
 		"after": [[0.09, 3], [0.19, 4], [0.28, 5]]},
 	"wisp": {"foot": 1.1, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (it never strikes)
+	"golem": {"foot": 1.15, "lead": 1.2, "run_lead": 0.0,
+		"before": [[0.15, 1], [0.42, 2], [0.6, 3], [0.76, 4], [0.95, 5], [1.0, 6]],
+		"after": [[0.12, 6], [0.28, 7], [0.55, 8], [0.75, 9], [0.95, 10], [1.1, 11]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -118,8 +122,8 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -536,6 +540,21 @@ func motion() -> Array:
 				lean = 0.04 * side * clampf(run, 0.0, 1.0)
 			else:  # ticking over
 				off = rattle * 0.3
+		"golem":
+			if _p > 0.0:
+				var strain := sin(clampf((_p - 0.25) / 0.4, 0.0, 1.0) * PI)  # as it comes up out of the ground
+				off = Vector2(sin(u._cast_clock * 61.0), 0.0) * 1.1 * strain
+				if _p > 0.76:  # right back under it
+					off += fwd * -4.0 * smoothstep(0.76, 0.95, _p)
+			elif u._attack_age < 1.1:
+				off = fwd * 7.0 * exp(-u._attack_age * 5.0)
+				size = Vector2(1.0 + 0.03 * hit, 1.0 - 0.04 * hit)
+			elif u._walk >= 0.0:
+				var sink := exp(-fposmod(u._walk * 2.0 + 0.5, 1.0) * 5.0)
+				size = Vector2(1.0 + 0.015 * sink, 1.0 - 0.03 * sink)
+				lean = 0.03 * sin(u._walk * TAU)
+			else:  # its stones settle, and lift
+				off = Vector2(0.0, -0.8 * sin(u._cast_clock * 1.2 + u._hover_phase))
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -634,6 +653,8 @@ func draw_over(body: Vector2) -> void:
 		_draw_embers(body)
 	elif u.type_id == "gorewheel":
 		_draw_burners(body)
+	elif u.type_id == "golem":
+		_draw_power(body)
 	elif u.type_id in ["fae", "wisp", "imp"]:
 		_draw_sparkle(body)
 	elif u.type_id == "tender":
@@ -732,6 +753,19 @@ func _draw_burners(body: Vector2) -> void:
 			BitsFx.tear(u, pipe + way * ph, way * 0.45 * (1.0 - ph), 4.2 * roar * (1.0 - ph), Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.75 * (1.0 - ph)))
 
 
+## A Golem's power getting out through its cracks: motes that lift off it; far more as it hauls on a boulder,
+## when they come up out of the ground as well.
+func _draw_power(body: Vector2) -> void:
+	var haul := clampf(_p, 0.0, 1.0)
+	for i in 7 + int(9.0 * haul):
+		var ph := fposmod(u._cast_clock * (0.55 + 0.5 * haul) + i * 0.618, 1.0)
+		var at: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 1.35, cos(i * 1.7) * u.radius * 0.7 + 6.0 - 22.0 * ph)
+		u.draw_circle(at, 1.7 * (1.0 - ph) + 0.3, Color(Color(0.75, 0.5, 1.0).lerp(Color(0.4, 0.15, 0.9), ph), 0.8 * sin(ph * PI)))
+	if haul > 0.12 and haul < 0.5:
+		var hole: Vector2 = body + FeatsFx.on_model(u, Vector3(0.76, 0.0, -0.85))
+		_glow(hole, 13.0 * sin((haul - 0.12) / 0.38 * PI), Color(0.6, 0.3, 1.0, 0.18))
+
+
 ## The fire in a Baloth's eyes: a glow over its face, and tongues of it streaming up and away, held
 ## to the eyes in its sprite through every pose (EYES).
 func _draw_eyes(body: Vector2) -> void:
@@ -810,6 +844,12 @@ func stepped(before: float, after: float) -> void:
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
+		"golem":
+			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
+				u.game.sfx.play("golem_step", u.position)
+				var side: Vector2 = u._facing.orthogonal() * (8.0 if before < 0.5 else -8.0)
+				u.game._effects.append(plume(_feet() + side, u._facing, 4, 11.0, 0.55))
+				u.game._shake_at(u.position, 0.05)
 		"gorewheel":
 			if floori(before * 1.0) != floori(after * 1.0):
 				u.game.sfx.play("wheel_roll", u.position, 1.15 if u.is_charging() else 1.0)
@@ -915,6 +955,10 @@ func struck(target) -> void:
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
+		"golem":
+			game._effects.append(FeatsFx.chips(u.position - Vector2(0.0, 12.0), dir, 8, Color(0.42, 0.42, 0.45)))  # what falls off it
+			game._effects.append(plume(_feet() + dir * 9.0, dir, 6, 20.0, 0.7))
+			game._shake_at(u.position, 0.15)
 		"imp":
 			var fist: Vector2 = u.pick_point() + FeatsFx.on_model(u, Vector3(0.4, 0.1, 0.1))
 			game._effects.append(BitsFx.burst("flame", fist, dir, 0.5, 5, 80.0, 2.0, 0.3, BitsFx.HOT, BitsFx.COAL, -40.0, 2.0))

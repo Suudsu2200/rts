@@ -18,6 +18,7 @@ const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
 const WolfFx = preload("res://wolf_fx.gd")
+const GolemStone = preload("res://golem_stone.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const FireBeast = preload("res://fire_beast.gd")
@@ -353,7 +354,9 @@ func _draw_ground_fire() -> void:
 			if in_view(e.pos):
 				FeatsFx.draw(bloom_layer, e)
 			continue
-		if e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+		if e.kind == "boulder" and in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
+			GolemStone.draw_ground(bloom_layer, e)
+		elif e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			FireBeast.draw_patch(bloom_layer, e)
 	for u in units:
 		if u._beast != null and in_view(u.position) and (u.player_id == HUMAN or is_visible_at(u.position)):
@@ -427,6 +430,7 @@ func _physics_process(delta: float) -> void:
 	_run_rites(delta)
 	var landed := []
 	var felled := []
+	var stones := []
 	for e in _effects:
 		e.t += delta
 		if e.kind == "fireball":
@@ -437,6 +441,8 @@ func _physics_process(delta: float) -> void:
 			if not e.landed and e.t >= e.flight:
 				e.landed = true
 				landed.append(e)
+		elif e.kind == "boulder":
+			stones.append(e)
 		elif e.kind == "hellfire" and e.t >= 0.0:  # (before that it's still falling: fire_beast.gd)
 			e.tick -= delta
 			if e.tick <= 0.0:
@@ -452,6 +458,8 @@ func _physics_process(delta: float) -> void:
 			e.landed = true
 			felled.append(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
+	for e in stones:
+		GolemStone.step(self, e, delta)
 	for e in landed:
 		_fireball_lands(e)
 	for e in felled:
@@ -1090,7 +1098,7 @@ func _ai_tick(p: Player) -> void:
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
 	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
-	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0}
+	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	var wizard_towers := mine_b.filter(func(b): return b.type_id == "tower")
@@ -1101,6 +1109,9 @@ func _ai_tick(p: Player) -> void:
 		if b.can_train() and b.queue.is_empty() and mix.mage * 6 < mix.archer + mix.swordsman - 3:
 			if queue_unit(b, "mage"):
 				mix.mage += 1
+		elif b.can_train() and b.queue.is_empty() and mix.golem * 7 < mix.archer + mix.swordsman - 2 and p.minerals >= 350:
+			if queue_unit(b, "golem"):  # and Golems, one behind every seven men
+				mix.golem += 1
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
 			var pick := "archer"
@@ -3108,6 +3119,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("rends all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
+	if t.has("roll"):
+		extra.append("its boulder rolls on for %d, over everyone in its way" % t.roll)
 	if t.has("air_bonus"):
 		extra.append("+%d%% vs flyers" % roundi(t.air_bonus * 100.0))
 	if t.has("overrun"):
@@ -4473,6 +4486,9 @@ func _draw_overlay_now() -> void:
 					_draw_hellfire(e)
 			"fireball_impact":
 				_draw_fireball_impact(e)
+			"boulder":
+				if in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
+					GolemStone.draw(overlay, e)
 			"soul":
 				_draw_soul(e)
 			"orb":

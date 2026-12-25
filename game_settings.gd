@@ -10,11 +10,11 @@ const RACES := {
 	"human": {
 		"name": "Human",
 		"tagline": "The Kingdoms of Men",
-		"desc": "Steel, faith and fire. Humans hold the line with Swordsmen and Archers, heal with Clerics, call down Starfall with their Mages, and raise beasts in the Bestiary. Their Mages can fold space itself, blinking a whole company across the field.",
+		"desc": "Steel, faith and fire. Humans hold the line with Swordsmen and Archers, heal with Clerics, call down Starfall with their Mages, wake Runestone Golems whose boulders roll through whole companies, and raise beasts in the Bestiary. Their Mages can fold space itself, blinking a whole company across the field.",
 		"traits": ["Sturdy infantry and strong upgrades from the Armory",
 				"Mages, Salamanders and Horsemen for every kind of fight",
 				"Dimensional Blink: Mages carry the army across the field"],
-		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "horseman", "salamander"],
+		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "horseman", "salamander"],
 		"crest": [Color(0.18, 0.32, 0.7), Color(0.95, 0.8, 0.4)],
 	},
 	"faedrel": {

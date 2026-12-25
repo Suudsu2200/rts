@@ -93,6 +93,13 @@ const SOUNDS := {
 	"seed_ripen": [3, -19.0, 1200.0, 1.05],      # a Grove Tender's seed fills with light
 	"seed_throw": [4, -13.0, 1400.0, 1.06],      # and goes: a big branch let go
 	"seed_burst": [4, -14.0, 1300.0, 1.08],      # and bursts into leaf
+	"golem_step": [4, -17.0, 1300.0, 1.05],     # a Runestone Golem puts a foot down
+	"golem_pull": [3, -13.0, 1500.0, 1.05],     # pulls a boulder up out of the ground
+	"golem_throw": [4, -11.0, 1700.0, 1.05],    # and lets it go
+	"boulder_land": [4, -10.0, 2400.0, 1.05],    # it comes down
+	"boulder_hit": [5, -12.0, 1500.0, 1.08],    # goes over somebody
+	"boulder_break": [4, -11.0, 1700.0, 1.06],  # and breaks up
+	"golem_fall": [3, -10.0, 2000.0, 1.04],
 	"imp_throw": [5, -15.0, 1300.0, 1.09],       # an Imp hurls its handful
 	"imp_fall": [3, -13.0, 1300.0, 1.07],
 	"wheel_roll": [4, -19.0, 1000.0, 1.06],      # a Gorewheel turns over
