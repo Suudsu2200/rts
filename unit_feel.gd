@@ -2,7 +2,7 @@ extends RefCounted
 ## How a unit feels to watch and hear: timing, body motion, footsteps, blows and death, each type
 ## leaning into its own fantasy.
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
-##   Archer       a ranger: she glides, draws all the way back, holds a breath, and looses
+##   Archer       a ranger: he glides, draws all the way back, holds a breath, and looses
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
@@ -263,7 +263,7 @@ func motion() -> Array:
 			if _p > 0.0:  # drawn up tall behind the bow
 				off = fwd * -1.8 * back
 				size = Vector2(1.0 - 0.015 * back, 1.0 + 0.025 * back)
-			elif hit > 0.02:  # and the shot goes through her
+			elif hit > 0.02:  # and the shot goes through him
 				off = fwd * -2.4 * exp(-u._attack_age * 13.0)
 				lean = -0.03 * hit * side
 			elif u._walk >= 0.0:  # a slow float to each step
