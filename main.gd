@@ -2565,6 +2565,8 @@ func on_unit_working(u, at: Vector2) -> void:
 	if u.player_id != HUMAN and not is_visible_at(u.position):
 		return
 	sfx.play(UnitTypes.get_type(u.type_id).get("attack_sound", "pick"), u.position.lerp(at, 0.5))
+	if u._feel != null:
+		u._feel.toiled(at)
 
 
 ## A watchtower looses an arrow from its platform at `at`.

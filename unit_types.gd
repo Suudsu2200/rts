@@ -16,7 +16,7 @@ const TYPES := {
 		"death": "worker_death", "death_frames": 9,
 		"walk": "worker_walk", "walk_frames": 8, "walk_stride": 1.305,
 		## The pick swing doubles as the mining / building loop (one swing per attack_time).
-		"attack": "worker_work", "attack_frames": 8, "attack_time": 1.07, "attack_hit": 0.45,
+		"attack": "worker_work", "attack_frames": 12, "attack_time": 1.07, "attack_hit": 0.45,
 		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
 	## shot_style "arrow" draws a flying arrow for shot_time seconds instead of an instant tracer.
 	"archer": {"name": "Archer", "desc": "Ranged infantry. Looses arrows from afar.",
@@ -44,7 +44,7 @@ const TYPES := {
 		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.52, -0.15, 0.45),
 		"death": "cleric_death", "death_frames": 9,
 		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
-		"attack": "cleric_cast", "attack_frames": 6, "attack_time": 1.2,
+		"attack": "cleric_cast", "attack_frames": 10, "attack_time": 1.2,
 		"cost": 90, "time": 25.0, "supply": 1, "key": "C"},
 	## The glass cannon: slow and frail, but his orbs hit hard and Starfall wrecks clumps.
 	## hover: floats above the ground (drawn lifted and bobbing over a shadow).

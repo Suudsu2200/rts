@@ -5,6 +5,8 @@ extends RefCounted
 ##   Horseman         the long bright path of a sabre
 ##   Gryphon          the four lines its talons leave, and the wind off its wings
 ##   Infernal Engine  fire, smoke and dust thrown out as it lets go; embers off its furnace
+##   Cleric           the light she gives, winding its way over and coming up round whoever it's for
+##   Worker           what comes off the rock
 ## Seen only: nothing here touches the game.
 
 const UnitTypes = preload("res://unit_types.gd")
@@ -17,6 +19,9 @@ const TALON := Color(1.0, 0.86, 0.5)
 const EMBER := Color(1.0, 0.45, 0.1)
 const DUST := Color(0.5, 0.42, 0.3)
 const SMOKE := Color(0.1, 0.085, 0.085)
+const GRACE := Color(1.0, 0.84, 0.42)
+const SILVER := Color(0.6, 0.83, 1.0)     # with Blessed Silver
+const CRYSTAL := Color(0.3, 0.75, 1.0)
 const FLAT := 0.55   # how far a circle on the ground is squashed
 
 
@@ -68,6 +73,41 @@ static func sigil(c: CanvasItem, at: Vector2, dir: Vector2, r: float, turn: floa
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## A Cleric's light: three threads of it wound round one another from her hand to an ally, motes drifting
+## along them; a ring of it on the ground round the ally, and more rising off them.
+static func blessing(c: CanvasItem, from: Vector2, to: Vector2, r: float, clock: float, color: Color) -> void:
+	var way := to - from
+	var side := way.orthogonal().normalized()
+	var arch := Vector2(0.0, -minf(way.length() * 0.16, 14.0))
+	var steps := 14
+	for thread in 3:
+		var last := from
+		for i in range(1, steps + 1):
+			var f := float(i) / steps
+			var spread := sin(f * PI)
+			var now := from + way * f + arch * spread + side * sin(f * 7.0 - clock * 5.0 + thread * TAU / 3.0) * 3.6 * spread
+			var pulse := 0.55 + 0.45 * sin(f * 9.0 - clock * 7.0 + thread)
+			c.draw_line(last, now, Color(color, 0.2 * pulse), 3.4)
+			c.draw_line(last, now, Color(color.lightened(0.55), 0.75 * pulse), 1.0)
+			last = now
+	for i in 5:
+		var f := fposmod(clock * 0.75 + i / 5.0, 1.0)
+		c.draw_circle(from + way * f + arch * sin(f * PI) + side * sin(f * 11.0 + i * 2.0) * 4.0, 1.5, Color(color.lightened(0.6), sin(f * PI)))
+	for i in 3:  # her hand: bright in the middle, no hard edge
+		c.draw_circle(from, 5.0 * (1.0 - 0.28 * i), Color(color.lightened(0.3), 0.22))
+	var ground := to + Vector2(0.0, r * 0.9)
+	c.draw_set_transform(ground, 0.0, Vector2(1.0, FLAT))
+	for i in 2:
+		var f := fposmod(clock * 0.8 + i * 0.5, 1.0)
+		c.draw_arc(Vector2.ZERO, r * (0.7 + 1.0 * f), 0.0, TAU, 28, Color(color, 0.5 * sin(f * PI)), 1.6)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for i in 8:
+		var f := fposmod(clock * 0.9 + i * 0.618, 1.0)
+		var a := i * 2.4 + f * 2.5
+		var at := ground + Vector2(cos(a) * r * 0.95, sin(a) * r * 0.45 - f * r * 2.6)
+		c.draw_circle(at, 1.7 * (1.0 - 0.5 * f), Color(color.lightened(0.4), 0.85 * sin(f * PI)))
+
+
 ## Embers off an Engine's furnace, thicker as it strains to fire (p 0..1).
 static func embers(u, body: Vector2, p: float) -> void:
 	var from := body + on_model(u, Vector3(-0.55, 0.0, 0.0))
@@ -96,6 +136,14 @@ static func sabre(at: Vector2, dir: Vector2, spin: float, deadly: bool) -> Dicti
 ## Talons drawn down through `at`: four lines, curving in toward one another.
 static func talons(at: Vector2, dir: Vector2, spin: float, deadly: float) -> Dictionary:
 	return {"kind": "feat", "what": "talons", "pos": at, "dir": dir, "spin": spin, "size": deadly, "t": 0.0, "dur": 0.42}
+
+
+## Splinters knocked off whatever a pick went into, bouncing once before they lie still.
+static func chips(at: Vector2, dir: Vector2, count: int, color: Color) -> Dictionary:
+	var parts := []
+	for i in count:
+		parts.append([dir.rotated(randf_range(-1.3, 1.3)) * randf_range(8.0, 24.0), randf_range(10.0, 24.0), randf_range(1.0, 2.2), randf() * TAU, color.lightened(randf_range(0.0, 0.4))])
+	return {"kind": "feat", "what": "chips", "pos": at, "parts": parts, "t": 0.0, "dur": 0.75}
 
 
 ## Wind beaten down onto the ground at `at`, rolling out all round.
@@ -144,6 +192,14 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 			_draw_sabre(c, e, k)
 		"talons":
 			_draw_talons(c, e, t)
+		"chips":
+			for p in e.parts:
+				var f := minf(t / 0.34, 1.0)
+				var hop := clampf((t - 0.34) / 0.18, 0.0, 1.0)
+				var up: float = p[1] * 4.0 * f * (1.0 - f) + p[1] * 0.8 * hop * (1.0 - hop)
+				var here: Vector2 = e.pos + p[0] * (f + 0.25 * hop) * Vector2(1.0, 0.7) - Vector2(0.0, up)
+				var way := Vector2.from_angle(p[3] + 14.0 * minf(t, 0.5)) * p[2]
+				c.draw_colored_polygon(PackedVector2Array([here - way * 1.4, here + way.orthogonal() * 0.7, here + way * 1.4, here - way.orthogonal() * 0.7]), Color(p[4], 1.0 - smoothstep(0.7, 1.0, k)))
 		"gust":
 			for p in e.parts:
 				var way := Vector2(cos(p[0]), sin(p[0]) * FLAT)

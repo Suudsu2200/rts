@@ -1,15 +1,16 @@
-"""Cleric: a priestess in long white robes with gold trim, a team stole and cape, long hair
-under a gold circlet, a staff topped with a glowing sun, and holy light gathering in her raised
-left hand (where the healing beam starts).
+"""Cleric: a young saint in layers of white that never quite fall still, a team-coloured mantle, stole
+and long split cape, and hair to her waist under a gold circlet. Her staff ends in a sun with rays of
+gold; a second light, the one she gives away, burns over her raised left hand.
 
-Renders the standing sprite plus two animations:
-  cleric_walk  8 frames: her feet step out under the hem, the robe sways, the body bobs
-  cleric_cast  6 frames, looping: her raised hand circles as the light in it swells and fades,
-               played while she heals
+Renders the standing sprite plus three animations:
+  cleric_walk   8 frames: a light, quick step, everything she wears drifting behind it
+  cleric_cast   10 frames, looping: healing. She's lifted onto her toes by it, staff high and her hand
+                out to whoever needs it, robes and hair floating up in the light. (feats_fx.gd draws
+                the light itself.)
+  cleric_death  9 frames
 
-With --upgraded (the Armory's Blessed Silver) her gold trim turns to polished silver, broad
-sky-blue silver bands edge her robe, the light on her staff turns pale blue and a glowing halo
-hangs behind her head; the sheets are named cleric_up*.
+With --upgraded (the Armory's Blessed Silver) her gold turns to polished silver, sky-blue bands edge her
+robe, her light turns pale blue and a halo stands behind her head; the sheets are named cleric_up*.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/cleric.py [-- --upgraded]
@@ -34,111 +35,186 @@ if UPGRADED:  # every gold part becomes bright polished silver; the holy light t
     m.gold = C.material("silver", (0.92, 0.94, 1.0), metal=1.0, rough=0.15)
     holy = C.material("holy_blue", (0.6, 0.82, 1.0), rough=0.2, emit=1.3)
 if not UPGRADED:
+    m.gold = C.material("bright_gold", (1.0, 0.6, 0.14), metal=0.35, rough=0.35, emit=0.12)
     holy = C.material("holy", (1.0, 0.82, 0.35), rough=0.2, emit=1.3)
-hair = C.material("hair", (0.28, 0.15, 0.07), metal=0.0, rough=0.55)
+hair = C.material("hair", (0.42, 0.2, 0.06), metal=0.0, rough=0.5)
+hair_light = C.material("hair_light", (0.62, 0.36, 0.12), metal=0.0, rough=0.5)
+white = C.material("robe_white", (0.86, 0.84, 0.78), rough=0.85)
+ivory = C.material("robe_ivory", (0.66, 0.62, 0.54), rough=0.9)
 b = C.Builder("cleric")
 body = b.pivot("body", (0.0, 0.0, 0.0))
 robe = b.pivot("robe", (0.0, 0.0, 1.0), parent=body)   # the skirt sways from the waist
 feet = {s: b.pivot(f"foot{s}", (0.08, 0.09 * s, 0.04), parent=body) for s in (P.L, P.R)}
 
-# Soft shoes that peek out under the hem as she walks.
-for s in (P.L, P.R):
+for s in (P.L, P.R):                                    # soft shoes that peek out under the hem
     with b.under(feet[s]):
-        b.blob(m.dark_leather, (0.08, 0.09 * s, 0.04), (0.09, 0.05, 0.04))
+        b.blob(m.gold, (0.08, 0.09 * s, 0.045), (0.085, 0.045, 0.04))
 
-# Long flared robe down to the ground, gold hem and sash.
-with b.under(robe):
-    b.cone(m.linen, (0.0, 0.0, 0.02), (0.0, 0.0, 1.02), 0.33, verts=32, radius2=0.17, smooth=True)
-    b.ring(m.gold, (0.0, 0.0, 0.05), 0.325, 0.022, axis="Z")
-    if UPGRADED:  # broad blessed bands round the skirt
-        b.ring(blessed, (0.0, 0.0, 0.14), 0.305, 0.05, axis="Z")
-        b.ring(blessed, (0.0, 0.0, 0.45), 0.265, 0.04, axis="Z")
+
+def cloth(phase=0.0, wind=0.0, rise=0.0, sway=0.0):
+    """Robe, cape, stole and hair. wind carries them back; rise floats them up and out in the light;
+    phase runs the folds along them; sway throws them to her left."""
+    w = phase * math.tau
+    with b.rebuild("skirt"), b.under(robe):
+        n = 40
+        for layer, (long, wide, mat) in enumerate(((0.99, 1.0, ivory), (0.74, 0.98, white))):    # an under-robe, and a shorter one over it
+            trim = blessed if UPGRADED and layer == 0 else m.gold
+            for k in range(n):
+                a = (k + 0.5 * layer) / n * math.tau
+                c, s = math.cos(a), math.sin(a)
+                gap = math.pi - abs(a - math.pi)                                                  # open down the front
+                if layer == 1 and gap < 0.34:
+                    continue
+                pts = []
+                for j in range(6):
+                    f = j / 5
+                    fold = 0.024 * math.sin(a * 9 + layer * 2 + 0.5 * math.sin(f * 4 - w)) * f            # broad soft folds, not pipes
+                    r = (0.135 + 0.014 * layer) + (0.165 + 0.09 * rise) * wide * f ** 1.25 + fold
+                    rip = 0.035 * math.sin(f * 4.5 - w + a * 2 + layer) * f * (0.4 + wind + rise)
+                    pts.append(Vector((c * (r + rip) - 0.2 * wind * f ** 1.6, s * (r + rip) + sway * f * f, 1.03 - long * f + (0.1 * rise + 0.05 * wind) * f * f + 0.02 * math.sin(a * 9 + layer * 2) * f)))
+                edge = layer == 1 and gap < 0.34 + math.tau / n
+                P.strand(b, m.gold if edge else mat, pts, [0.034, 0.036, 0.039, 0.042, 0.044, 0.044] if not edge else [0.026] * 6, tip=False)
+                e = pts[5]
+                b.cone(trim, e + Vector((c * 0.004, s * 0.004, 0.03)), e + Vector((c * 0.012, s * 0.012, -0.03)), 0.047, verts=8, radius2=0.047)
+    with b.rebuild("cape"), b.under(body):
+        for s in (-1, 1):                                # a cape in two long tails, like folded wings
+            for k in range(5):
+                y = 0.035 + 0.045 * k
+                pts = []
+                for j in range(7):
+                    f = j / 6
+                    rip = math.sin(f * 5.5 - w + y * 6 * s) * (0.018 + 0.06 * wind + 0.05 * rise) * f
+                    pts.append(Vector((-0.125 - 0.08 * f - (0.42 * wind + 0.2 * rise) * f ** 1.35 - rip + 0.02 * k * f,
+                                       s * y * (1.0 + (0.45 + 0.6 * rise) * f) + sway * 1.3 * f * f, 1.39 - (1.12 - 0.09 * k - 0.25 * wind - 0.28 * rise) * f)))
+                P.strand(b, m.team, pts, [0.034, 0.036, 0.037, 0.037, 0.035, 0.03], tip=True)
+            P.strand(b, m.gold, [Vector((0.12, 0.05 * s, 1.36)), Vector((0.03, 0.16 * s, 1.39)), Vector((-0.09, 0.17 * s, 1.37))], [0.016, 0.016, 0.014], tip=False)
+        for s in (-1, 1):                                # the stole, down the front
+            sw = 0.03 * math.sin(w + s) * (0.6 + rise)
+            pts = [Vector((0.13, 0.055 * s, 1.34)), Vector((0.178, 0.058 * s, 1.16)), Vector((0.165, 0.06 * s, 0.98)), Vector((0.235 + 0.04 * rise - 0.06 * wind, 0.075 * s + sw * 0.5, 0.72)), Vector((0.29 + 0.1 * rise - 0.14 * wind, 0.085 * s + sw, 0.47 + 0.08 * rise))]
+            P.strand(b, m.team, pts, [0.036, 0.04, 0.04, 0.044, 0.046], tip=False)
+            d = (pts[4] - pts[3]).normalized()
+            b.cone(m.gold, pts[4], pts[4] + d * 0.06, 0.05, verts=10, radius2=0.05)
+            b.blob(holy, pts[3].lerp(pts[4], 0.45) + Vector((0.042, 0, 0.01)), (0.012, 0.022, 0.022))
+    with b.rebuild("hair"), b.under(body):
+        for k in range(11):                              # long waves, some of them over her shoulders
+            y = (k - 5) / 5
+            pts = []
+            for j in range(7):
+                f = j / 6
+                wav = 0.035 * math.sin(f * 7.0 - w + k * 0.7) * (0.35 + f) * (0.6 + 0.7 * wind + 0.7 * rise)
+                pts.append(Vector((-0.04 - 0.085 * math.sqrt(max(1 - y * y, 0)) * (1 - 0.3 * f) - 0.05 * f - (0.3 * wind + 0.16 * rise) * f ** 1.4 + wav * 0.5,
+                                   y * (0.105 + 0.03 * f + 0.09 * rise * f) + wav + sway * f * f, 1.64 - 0.045 * y * y - (0.58 - 0.17 * wind - 0.2 * rise) * f * (1.0 - 0.2 * abs(y)))))
+            P.strand(b, hair_light if k % 3 == 1 else hair, pts, [0.05, 0.053, 0.048, 0.044, 0.038, 0.028])
+        for s in (-1, 1):
+            P.strand(b, hair_light, [Vector((0.075, 0.035 * s, 1.655)), Vector((0.095, 0.088 * s, 1.57)), Vector((0.07, 0.105 * s, 1.45)), Vector((0.1 - 0.05 * wind, 0.12 * s, 1.32 + 0.04 * rise))], [0.026, 0.026, 0.024], tip=True)
+
 
 with b.under(body):
-    b.ring(m.gold, (0.0, 0.0, 0.99), 0.175, 0.025, axis="Z")
-    b.blob(blessed if UPGRADED else m.linen, (0.01, 0.0, 1.20), (0.15, 0.20, 0.22))  # bodice
-
-    # Team stole: over the shoulders and hanging down the front; team cape down the back.
-    b.blob(m.team, (0.0, 0.0, 1.36), (0.16, 0.23, 0.06))
+    b.cone(white, (0.0, 0.0, 0.98), (0.0, 0.0, 1.1), 0.142, verts=18, radius2=0.125, smooth=True)
+    b.cone(white, (0.0, 0.0, 1.1), (0.01, 0.0, 1.27), 0.125, verts=18, radius2=0.155, smooth=True)
+    b.blob(white, (0.0, 0.0, 1.28), (0.135, 0.175, 0.1))
+    b.ring(blessed if UPGRADED else m.gold, (0.0, 0.0, 1.0), 0.148, 0.026, axis="Z")
+    b.blob(m.gold, (0.16, 0.0, 1.0), (0.022, 0.05, 0.045))
+    # A mantle in the team colour, clasped with a little sun.
+    b.blob(m.team, (-0.015, 0.0, 1.365), (0.145, 0.2, 0.06))
     for s in (P.L, P.R):
-        b.box(m.team, (0.17, 0.08 * s, 0.95), (0.03, 0.07, 0.72), bevel=0.01, rot=(0, -0.2, 0))
-        b.box(m.gold, (0.24, 0.08 * s, 0.62), (0.03, 0.075, 0.03), bevel=0.0, rot=(0, -0.2, 0))
-    b.box(m.team, (-0.20, 0.0, 0.80), (0.04, 0.40, 1.08), bevel=0.02, rot=(0, 0.1, 0))
-
-    # Head: face, hair gathered at the back and falling down between the shoulders, gold circlet.
-    b.blob(m.skin, (0.03, 0.0, 1.53), (0.095, 0.085, 0.11))
-    b.blob(hair, (-0.02, 0.0, 1.57), (0.11, 0.105, 0.12))
-    b.blob(hair, (0.04, 0.0, 1.63), (0.08, 0.10, 0.04))                        # hair over the brow
-    for i in range(8):
-        t = i / 7.0
-        r = 0.075 - 0.02 * t
-        b.blob(hair, (-0.08 - 0.07 * t, 0.0, 1.50 - 0.32 * t), (r, r * 1.2, r * 1.3))
-    b.ring(m.gold, (0.02, 0.0, 1.60), 0.10, 0.012, axis="Z")
-    b.blob(holy, (0.12, 0.0, 1.605), (0.018, 0.018, 0.018))                     # circlet gem
-    if UPGRADED:  # a thin silver halo standing behind her head, and silver edging on the cape
-        b.ring(halo, (-0.10, 0.0, 1.68), 0.15, 0.012, axis="X")
-        b.box(m.gold, (-0.23, 0.0, 0.29), (0.03, 0.42, 0.04), bevel=0.0, rot=(0, 0.1, 0))
+        b.blob(m.team, (-0.01, 0.165 * s, 1.335), (0.1, 0.075, 0.065))
+    b.blob(holy, (0.135, 0.0, 1.355), (0.02, 0.03, 0.03))
+    b.cone(m.skin, (0.0, 0.0, 1.38), (0.015, 0.0, 1.48), 0.045, verts=10, radius2=0.042, smooth=True)
+    b.blob(m.skin, (0.035, 0.0, 1.55), (0.085, 0.078, 0.1))
+    b.blob(hair, (-0.015, 0.0, 1.585), (0.1, 0.1, 0.108))
+    b.cone(hair, (0.065, 0.0, 1.66), (0.02, 0.0, 1.68), 0.055, verts=10, radius2=0.06, smooth=True)
+    for s in (-1, 1):
+        b.blob(m.black, (0.112, 0.03 * s, 1.555), (0.01, 0.013, 0.014))
+    b.ring(m.gold, (0.02, 0.0, 1.622), 0.097, 0.013, axis="Z")
+    b.cone(m.gold, (0.118, 0.0, 1.62), (0.112, 0.0, 1.68), 0.02, verts=6)
+    b.blob(holy, (0.124, 0.0, 1.625), (0.015, 0.018, 0.018))
+    if UPGRADED:                                         # a halo standing behind her head
+        b.ring(halo, (-0.115, 0.0, 1.69), 0.175, 0.014, axis="X")
+        for k in range(8):
+            a = k * math.pi / 4 + math.pi / 8
+            d = Vector((0, math.cos(a), math.sin(a)))
+            b.cone(halo, Vector((-0.115, 0, 1.69)) + d * 0.19, Vector((-0.115, 0, 1.69)) + d * 0.27, 0.016, verts=6)
 
 # --- Arms, staff and the light in her hand: rebuilt for every pose ------------------------
 
-STAFF_HAND = Vector((0.33, -0.26, 1.12))
+STAFF_HAND = Vector((0.32, -0.27, 1.12))
 STAFF_UP = Vector((0.07, 0.0, 1.86)).normalized()
 
 
-def staff_arm(hand, up=STAFF_UP):
-    """Staff in the right hand, topped with a gold ring around a glowing sun."""
+def staff(hand, up, glow=1.0, spin=0.0):
+    """Pale wood bound in gold, and a sun on the end of it, its rays turning slowly."""
+    foot, top = hand - up * 1.05, hand + up * 0.66
+    b.cone(m.wood, foot, top, 0.02, verts=10, radius2=0.026, smooth=True)
+    for f in (0.02, 0.5, 0.56, 0.97):
+        q = foot.lerp(top, f)
+        b.cone(m.gold, q - up * 0.018, q + up * 0.018, 0.034, verts=10, radius2=0.034)
+    sun = top + up * 0.17
+    flat = Vector((1, 0, 0)) - up * up.x                 # the sun faces the way she does
+    flat = flat.normalized() if flat.length > 0.2 else Vector((0, 0, 1))
+    side = up.cross(flat)
+    ring = [sun + (up * math.cos(q) + side * math.sin(q)) * 0.115 for q in (k * math.tau / 16 for k in range(17))]
+    P.strand(b, m.gold, ring, [0.017] * 17, tip=False)
+    for k in range(8):
+        a = spin * math.tau / 8 + k * math.pi / 4
+        d = up * math.cos(a) + side * math.sin(a)
+        b.cone(m.gold, sun + d * 0.12, sun + d * (0.235 if k % 2 == 0 else 0.185), 0.026, verts=6)
+    b.blob(holy, sun, (0.07 * glow, 0.07 * glow, 0.07 * glow))
+
+
+def sleeve(shoulder, hand, pole, float_=0.0):
+    elbow = P.ik(shoulder, hand, 0.26, 0.27, pole)
+    b.cone(white, shoulder, elbow, 0.062, verts=12, radius2=0.056, smooth=True)
+    b.blob(white, elbow, (0.058,) * 3)
+    d = (hand - elbow).normalized()
+    cuff = hand - d * 0.05
+    b.cone(white, elbow, cuff, 0.056, verts=14, radius2=0.092, smooth=True)
+    b.cone(blessed if UPGRADED else m.gold, cuff - d * 0.018, cuff, 0.092, verts=14, radius2=0.095)
+    P.strand(b, ivory, [cuff - d * 0.03 + Vector((0, 0, -0.03)), cuff - d * 0.09 + Vector((0, 0, -0.14 + 0.05 * float_)), cuff - d * 0.2 + Vector((0, 0, -0.25 + 0.14 * float_))], [0.062, 0.05], tip=True)
+    b.blob(m.skin, hand, (0.04, 0.036, 0.038))
+
+
+def staff_arm(hand, up=STAFF_UP, glow=1.0, spin=0.0, float_=0.0):
     up = Vector(up).normalized()
     with b.rebuild("staff"), b.under(body):
-        foot, top = hand - up * 1.08, hand + up * 0.79
-        b.rod(m.wood, foot, top, 0.025)
-        sun = top + up * 0.06
-        b.ring(m.gold, sun, 0.09, 0.016, axis="X")
-        b.blob(holy, sun, (0.06, 0.06, 0.06))
-        b.cone(m.gold, top - up * 0.04, top, 0.04, radius2=0.025)
-        shoulder = Vector((0.0, -0.20, 1.34))
-        elbow = P.ik(shoulder, hand, 0.27, 0.29, (-0.3, -1.0, -0.6))
-        P.limb(b, m.linen, m.linen, shoulder, elbow, hand, r_up=0.06, r_fore=0.075,
-               hand_mat=m.skin, hand_r=0.045)
+        staff(Vector(hand), up, glow, spin)
+        sleeve(Vector((0.0, -0.185, 1.325)), Vector(hand), (-0.3, -1.0, -0.6), float_)
 
 
 def loose_staff(grip, up, hand):
     """The staff let go, and the empty hand that held it."""
     with b.rebuild("staff"):
         with b.under(b.ground):
-            foot, top = grip - up * 1.08, grip + up * 0.79
-            b.rod(m.wood, foot, top, 0.025)
-            sun = top + up * 0.06
-            b.ring(m.gold, sun, 0.09, 0.016, axis="X" if abs(up.z) > 0.6 else "Z")
-            b.blob(holy, sun, (0.06, 0.06, 0.06))
-            b.cone(m.gold, top - up * 0.04, top, 0.04, radius2=0.025)
+            staff(grip, up)
         with b.under(body):
-            shoulder = Vector((0.0, -0.20, 1.34))
-            P.limb(b, m.linen, m.linen, shoulder, P.ik(shoulder, hand, 0.27, 0.29, (-0.3, -1.0, -0.6)), hand, r_up=0.06, r_fore=0.075,
-                   hand_mat=m.skin, hand_r=0.045)
+            sleeve(Vector((0.0, -0.185, 1.325)), hand, (-0.3, -1.0, -0.6))
 
 
-SHOULDER = Vector((0.0, 0.20, 1.34))
-REST_HAND = Vector((0.38, 0.16, 1.25))
+SHOULDER = Vector((0.0, 0.185, 1.325))
+REST_HAND = Vector((0.36, 0.17, 1.24))
 
 
-def light_arm(hand, glow):
+def light_arm(hand, glow, spin=0.0, float_=0.0):
     with b.rebuild("light"), b.under(body):
-        elbow = P.ik(SHOULDER, hand, 0.24, 0.24, (0.1, 1.0, -0.5))
-        P.limb(b, m.linen, m.linen, SHOULDER, elbow, hand, r_up=0.06, r_fore=0.075,
-               hand_mat=m.skin, hand_r=0.045)
-        b.blob(holy, hand + Vector((0.07, 0.0, 0.02)), (glow,) * 3)
+        sleeve(SHOULDER, Vector(hand), (0.1, 1.0, -0.5), float_)
+        if glow > 0.01:
+            at = Vector(hand) + Vector((0.07, 0.0, 0.055))
+            b.blob(holy, at, (glow,) * 3)
+            for k in range(5):                           # sparks of it, circling
+                a = spin * math.tau + k * math.tau / 5
+                b.blob(holy, at + Vector((math.cos(a) * 0.4, math.sin(a), 0.5 * math.sin(a + k))) * glow * 1.9, (glow * 0.17,) * 3)
 
 
 def cast_pose(t):
-    """Looping: she lifts her hand high as the light in it swells, then lowers it as it fades;
-    she leans into it and raises the staff a little."""
+    """Looping: the light goes out of her in slow waves, and she rides up and down on them."""
     stand_pose()
     a = t * math.tau
-    lift = 0.5 - 0.5 * math.cos(a)  # 0 at t = 0, 1 at t = 0.5
-    body.rotation_euler = (0, 0.04 + 0.06 * lift, 0)
-    hand = Vector((0.40 + 0.08 * lift, 0.15, 1.27 + 0.30 * lift))
-    light_arm(hand, 0.045 + 0.065 * lift)
-    staff_arm(STAFF_HAND + Vector((0.0, 0.0, 0.08 * lift)))
+    lift = 0.5 - 0.5 * math.cos(a)
+    body.location = (0, 0, 0.05 + 0.035 * lift)
+    body.rotation_euler = (0.025 * math.sin(a), 0.03 + 0.05 * lift, 0)
+    cloth(t, 0.12, 0.65 + 0.35 * lift, 0.03 * math.sin(a))
+    light_arm(Vector((0.47 + 0.05 * lift, 0.15, 1.34 + 0.09 * lift)), 0.055 + 0.035 * lift, t, 1.0)
+    staff_arm(Vector((0.24, -0.3, 1.36 + 0.06 * lift)), (0.16, -0.1, 1.86), 1.15 + 0.4 * lift, t * 1.0, 1.0)
 
 
 FOOT_REACH = 0.30
@@ -149,14 +225,14 @@ def walk_pose(t):
     for s, offset in ((P.L, 0.0), (P.R, math.pi)):
         p = a + offset
         feet[s].location = (0.08 + FOOT_REACH * math.sin(p), 0.09 * s, 0.04 + 0.07 * max(0.0, math.cos(p)))
-    body.location = (0, 0, 0.03 * math.cos(2 * a) - 0.03)
-    body.rotation_euler = (0, 0, 0.09 * math.sin(a))
-    robe.rotation_euler = (0.07 * math.sin(a), -0.06 + 0.04 * math.cos(2 * a), 0)  # hem trails back
-    light_arm(REST_HAND, 0.045)
-    # The staff swings with her stride, planted ahead on one step and trailing on the other.
     swing = math.sin(a)
-    staff_arm(STAFF_HAND + Vector((0.06 * swing, 0.0, 0.03 * abs(swing))),
-              Vector((0.07 + 0.35 * swing, 0.0, 1.86)))
+    body.location = (0, 0, 0.03 * math.cos(2 * a) - 0.03)
+    body.rotation_euler = (0, 0.07, 0.08 * swing)
+    robe.rotation_euler = (0.05 * swing, -0.07 + 0.03 * math.cos(2 * a), 0)     # hem trails back
+    cloth(t, 0.55, 0.0, -0.035 * swing)
+    light_arm(REST_HAND + Vector((0, 0, 0.015 * math.cos(2 * a))), 0.045, t)
+    # The staff swings with her stride, planted ahead on one step and trailing on the other.
+    staff_arm(STAFF_HAND + Vector((0.06 * swing, 0.0, 0.03 * abs(swing))), Vector((0.12 + 0.3 * swing, 0.0, 1.86)))
 
 
 def stand_pose():
@@ -176,29 +252,33 @@ def death_pose(t, facing=0):
     body.rotation_euler = (0.05 * math.sin(t * 9.0) * (1 - t), 0.1 * gone * (1 - tip / 1.6), 0)
     billow = P.keyframes([(0.0, 0.0), (0.2, 0.1), (0.5, 0.42), (0.66, 0.5), (0.78, -0.12), (0.9, 0.05), (1.0, 0.0)], t)[0]
     robe.rotation_euler = (0, -billow, 0)
+    cloth(t, 0.25 * max(billow, 0.0), 0.5 * math.sin(math.pi * min(t / 0.7, 1.0)), 0.05 * math.sin(t * 9.0) * (1 - t))
     for s in (P.L, P.R):
         feet[s].location = (0.08 + 0.12 * gone + 0.3 * billow, 0.09 * s, 0.04)
     hand = REST_HAND.lerp(Vector((0.2, 0.42, 1.62)), min(fling, 1.0))
-    light_arm(hand, 0.0001)
+    light_arm(hand, 0.0)
     if t < 0.72:                                             # the light, leaving
         with b.rebuild("soul"), b.under(body):
             b.blob(holy, hand + Vector((0.1 + 0.35 * t, 0.0, 0.05 + 0.9 * t)), (max(0.075 * (1 - t / 0.72), 0.005),) * 3)
     else:
         with b.rebuild("soul"):
             pass
-    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 1.08, 0.88, down=0.62, stands=1.7, out=0.62, along=0.05),
+    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 1.05, 1.06, down=0.62, stands=1.7, out=0.62, along=0.05),
                 STAFF_HAND.lerp(Vector((0.12, -0.6, 1.42)), min(fling, 1.0)))
-    P.topple(b, facing, tip, lift=0.22, slide=0.72)
+    P.topple(b, facing, tip, lift=0.22, slide=0.78)
 
 
 death_pose.per_facing = True
 
 
 stand_pose()
-light_arm(REST_HAND, 0.045)
+cloth(0.12, 0.06)
+light_arm(REST_HAND, 0.05)
 staff_arm(STAFF_HAND)
 P.render(b, NAME)
+if "--still" in sys.argv:
+    sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
-P.render_anim(b, NAME + "_cast", 6, cast_pose)
+P.render_anim(b, NAME + "_cast", 10, cast_pose)
 P.render_anim(b, NAME + "_death", 9, death_pose)
 print("DONE")

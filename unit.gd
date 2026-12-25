@@ -1742,9 +1742,9 @@ func _draw() -> void:
 		var s := 4.0
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
 	var muzzle := body + UnitTypes.muzzle_offset(type_id, r, _facing)
-	if _healing and target != null:
+	if _healing and target != null and _feel == null:
 		_draw_heal_beam(muzzle, target.position - position, 0.0)
-	if _healing2 and game.is_valid_target(_heal2):
+	if _healing2 and game.is_valid_target(_heal2) and _feel == null:
 		_draw_heal_beam(muzzle, _heal2.position - position, 1.7)  # out of step with the first
 	var arrow: bool = _tdef.get("shot_style", "") in ["arrow", "thorn"]
 	if _shot_time > 0.0 and not melee:
