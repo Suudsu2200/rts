@@ -5,7 +5,8 @@ rotted to ribbons, drags behind it like smoke.
 
 Renders the standing sprite plus four animations:
   souldrinker_walk    8 frames: a loping, hunched stalk, the long arms swinging low.
-  souldrinker_attack  6 frames: it rears and rakes both talons down across its foe (t = HIT).
+  souldrinker_attack  9 frames: it rakes its right arm over and across its foe (t = 0.44).
+  souldrinker_attack2 9 frames: the same with its left. The game alternates them.
   souldrinker_leap    5 frames: a pounce: it gathers, springs with its legs trailing, hangs with
                       its arms flung up and comes down feet and talons first. (The game lifts it
                       off the ground: unit_feel.gd.)
@@ -178,26 +179,28 @@ def walk_pose(t):
          (0.25 + 0.18 * math.sin(a), -0.3, 0.4 - 0.05 * math.cos(a)))
 
 
-def attack_pose(t):
-    """Rears up with both arms raised high and wide, then rakes them down and across."""
+def attack_pose(t, side=-1):
+    """One long arm at a time (side -1: its right; 1: its left): it winds itself round behind the claw, throws it
+    over and across, and hangs there at the end of it, the other arm flung out behind."""
     P.stand(body, hips, knees)
-    up, rake, jaw = P.keyframes([
-        (0.0, 0.0, 0.0, 0.0),
-        (0.3, 1.0, 0.0, 0.8),
-        (HIT, 0.2, 1.0, 1.0),
-        (0.7, 0.0, 1.0, 0.4),
-        (1.0, 0.0, 0.0, 0.0),
-    ], t)
-    body.rotation_euler = (0, 0.12 - 0.25 * up + 0.35 * rake, 0)
-    build_body(hunch=0.3 - 0.3 * up + 0.3 * rake, jaw=jaw, glow=1.0 + 0.25 * up, phase=t, wind=0.1 + 0.6 * rake)
-    high = Vector((0.1, 0.0, 1.55))
-    low = Vector((0.55, 0.0, 0.35))
-    rest = Vector((0.24, 0.0, 0.43))
-    def hand(s):
-        p = rest.lerp(high, up)
-        p = p.lerp(low, rake * (1.0 - 0.5 * (1.0 - up)))
-        return p + Vector((0, (0.34 + 0.1 * up - 0.2 * rake) * s, 0))
-    arms(hand(P.L), hand(P.R), spread=up)
+    pitch, twist, hunch, jaw, wind, spread, claw, other = P.keyframes([
+        (0.000, 0.12, 0.00, 0.30, 0.0, 0.10, 0.0, V((0.24, 0.30, 0.43)), V((0.24, 0.30, 0.43))),
+        (0.125, 0.00, 0.40, 0.15, 0.4, 0.15, 0.6, V((-0.12, 0.52, 1.02)), V((0.36, 0.26, 0.62))),    # gathering it up
+        (0.250, -0.12, 0.66, 0.00, 0.8, 0.10, 1.0, V((-0.30, 0.42, 1.52)), V((0.46, 0.20, 0.80))),   # right back
+        (0.375, 0.12, 0.22, 0.30, 1.0, 0.45, 1.0, V((0.34, 0.52, 1.36)), V((0.22, 0.40, 0.70))),     # over
+        (0.500, 0.44, -0.44, 0.60, 1.0, 0.75, 1.0, V((0.68, 0.02, 0.72)), V((-0.16, 0.52, 0.78))),   # through
+        (0.625, 0.50, -0.68, 0.62, 0.8, 0.60, 0.7, V((0.40, -0.34, 0.42)), V((-0.32, 0.50, 0.92))),  # and past
+        (0.750, 0.42, -0.56, 0.52, 0.4, 0.35, 0.4, V((0.36, -0.28, 0.36)), V((-0.22, 0.48, 0.80))),
+        (0.875, 0.26, -0.22, 0.40, 0.1, 0.20, 0.2, V((0.32, 0.08, 0.38)), V((0.06, 0.40, 0.56))),
+        (1.000, 0.12, 0.00, 0.30, 0.0, 0.10, 0.0, V((0.24, 0.30, 0.43)), V((0.24, 0.30, 0.43)))], t)
+    body.rotation_euler = (0, pitch, twist * side)
+    for s in (P.L, P.R):                                      # its feet stay about where they were
+        lead = 0.32 * max(pitch, 0.0) * (1 if s != side else -1)
+        hips[s].rotation_euler = (0, -pitch - lead, -twist * side)
+        knees[s].rotation_euler = (0, 0.8 * abs(lead), 0)
+    build_body(hunch=hunch, jaw=jaw, glow=1.0 + 0.2 * jaw, phase=t, wind=wind)
+    near, far = V((claw.x, claw.y * side, claw.z)), V((other.x, -other.y * side, other.z))
+    arms(near if side > 0 else far, far if side > 0 else near, spread=spread)
 
 
 def leap_pose(t):
@@ -292,7 +295,8 @@ if "--still" in sys.argv:
     sys.exit(0)
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
 P.render_anim(b, "souldrinker_walk", 8, walk_pose)
-P.render_anim(b, "souldrinker_attack", 6, attack_pose)
+P.render_anim(b, "souldrinker_attack", 9, attack_pose)
+P.render_anim(b, "souldrinker_attack2", 9, lambda t: attack_pose(t, 1))
 P.render_anim(b, "souldrinker_leap", 5, leap_pose)
 P.render_anim(b, "souldrinker_death", 12, death_pose)
 print("DONE")

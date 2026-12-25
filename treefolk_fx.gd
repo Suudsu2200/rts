@@ -12,8 +12,8 @@ const LEAF := Color(0.36, 0.55, 0.24)
 const FALL_TIME := 0.75                      # s from its death to its crash (main.gd's _tree_lands)
 
 
-## The blow lands: roots burst up across the arc in front (angle either side of dir), one after
-## another in the direction of the swing, the earth cracks under them and clods fly.
+## The foot comes down: roots burst up across the arc in front (angle either side of dir), the near
+## ones first, running outward, the earth cracks under them and clods fly.
 static func quake(at: Vector2, dir: Vector2, angle: float, inner: float, outer: float) -> Dictionary:
 	var roots := []
 	var n := maxi(5, roundi(angle * 5.0))
@@ -23,7 +23,7 @@ static func quake(at: Vector2, dir: Vector2, angle: float, inner: float, outer: 
 		var r := lerpf(inner, outer, randf_range(0.6, 1.0))
 		# [foot, lean, height, start, the crack it breaks open]
 		var foot := _ground(a, r)
-		roots.append([foot, cos(a) * randf_range(3.0, 7.0), randf_range(11.0, 19.0), f * 0.11,
+		roots.append([foot, cos(a) * randf_range(3.0, 7.0), randf_range(11.0, 19.0), 0.13 * (r - inner) / maxf(outer - inner, 1.0),
 				PackedVector2Array([_ground(a + randf_range(-0.25, 0.25), r * 0.78), foot, _ground(a + randf_range(-0.2, 0.2), r * 1.25)])])
 	var clods := []
 	for i in 14:
@@ -63,7 +63,7 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 	var k: float = t / e.dur
 	match e.kind:
 		"quake":
-			_draw_quake(c, e, t)
+			_draw_quake(c, e, t, false)
 		"leaves":
 			for p in e.parts:
 				var f: float = clampf(k / p[3], 0.0, 1.0)
@@ -80,9 +80,16 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 			_draw_timber(c, e, t)
 
 
-static func _draw_quake(c: CanvasItem, e: Dictionary, t: float) -> void:
+## What a quake does to the ground, drawn beneath everybody: the crater, the cracks, and the roots that
+## come up behind whoever made it. (The near ones are drawn over, with the clods.)
+static func draw_ground(c: CanvasItem, e: Dictionary) -> void:
+	if e.t >= 0.0:
+		_draw_quake(c, e, e.t, true)
+
+
+static func _draw_quake(c: CanvasItem, e: Dictionary, t: float, under: bool) -> void:
 	var at: Vector2 = e.pos
-	if e.has("slam"):  # where the fists came down: a crater, and a ring of dust thrown out flat
+	if under and e.has("slam"):  # where the foot came down: a crater, and a ring of dust thrown out flat
 		var hole: Vector2 = at + e.slam
 		c.draw_set_transform(hole, 0.0, Vector2(1.0, SQUASH * 0.8))
 		c.draw_circle(Vector2.ZERO, 15.0, Color(0.05, 0.035, 0.02, 0.4 * (1.0 - clampf((t - 0.7) / 0.8, 0.0, 1.0))))
@@ -103,8 +110,11 @@ static func _draw_quake(c: CanvasItem, e: Dictionary, t: float) -> void:
 		var crack := PackedVector2Array()
 		for p in root[4]:
 			crack.append(at + p)
-		c.draw_polyline(crack, Color(0.07, 0.05, 0.03, 0.55 * scar), 2.0)
-		c.draw_circle(at + root[0], 5.0, Color(SOIL, 0.5 * scar))
+		if under:
+			c.draw_polyline(crack, Color(0.07, 0.05, 0.03, 0.55 * scar), 2.0)
+			c.draw_circle(at + root[0], 5.0, Color(SOIL, 0.5 * scar))
+		if (root[0].y < 0.0) != under:
+			continue
 		# Up in 60 ms, a little past its height, a beat standing, then drawn back down.
 		var h: float
 		if since < 0.06:
@@ -124,7 +134,7 @@ static func _draw_quake(c: CanvasItem, e: Dictionary, t: float) -> void:
 			c.draw_circle(tip, 1.1, Color(UnitTypes.BLOOM_COLOR, 0.8 * h))
 		var puff := clampf(since / 0.5, 0.0, 1.0)
 		c.draw_circle(at + root[0] + Vector2(0.0, -5.0 * puff), 4.0 + 8.0 * puff, Color(0.48, 0.4, 0.28, 0.2 * (1.0 - puff)))
-	if t < 0.6:
+	if t < 0.6 and not under:
 		for d in e.clods:
 			var up: float = maxf(d[2] * t - 260.0 * t * t, 0.0)
 			c.draw_circle(at + d[0] + d[1] * t + Vector2(0.0, -up), d[3], Color(SOIL.lightened(0.1), 1.0 - t / 0.6))

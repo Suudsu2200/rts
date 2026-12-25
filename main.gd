@@ -366,6 +366,8 @@ func _draw_ground_fire() -> void:
 			FireBeast.draw_patch(bloom_layer, e)
 		elif e.kind == "hellfire" and not e.has("low") and in_view(e.pos):
 			_draw_hellfire(e)
+		elif e.kind == "quake" and in_view(e.pos):
+			TreefolkFx.draw_ground(bloom_layer, e)
 	for u in units:
 		if u._beast != null and in_view(u.position) and (u.player_id == HUMAN or is_visible_at(u.position)):
 			u._beast.draw_ground(bloom_layer)
@@ -2318,12 +2320,7 @@ func _draw_fireball(e) -> void:
 	var low := 1.0 - clampf(h / float(e.apex), 0.0, 1.0)  # 0 high up, 1 at the ground
 	var r: float = e.radius
 	if warn_seen:
-		var warn := clampf((k - 0.3) / 0.7, 0.0, 1.0)
-		overlay.draw_set_transform(e.to, 0.0, Vector2(1.0, 0.5))
-		overlay.draw_circle(Vector2.ZERO, r, Color(0.6, 0.05, 0.0, 0.14 * warn))
-		overlay.draw_arc(Vector2.ZERO, r * lerpf(1.7, 1.0, warn), 0.0, TAU, 48, Color(1.0, 0.25, 0.05, 0.2 + 0.6 * warn), 2.0 + warn)
-		overlay.draw_arc(Vector2.ZERO, r * lerpf(0.9, 0.35, warn), 0.0, TAU, 32, Color(1.0, 0.5, 0.1, 0.3 * warn * (0.6 + 0.4 * sin(now * 14.0))), 1.5)
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		HellShot.warning(overlay, e.to, r, k)
 	# Its shadow on the ground.
 	overlay.draw_set_transform(ground, 0.0, Vector2(1.0, 0.5))
 	overlay.draw_circle(Vector2.ZERO, 6.0 + 12.0 * low, Color(0, 0, 0, 0.1 + 0.35 * low))
@@ -2761,8 +2758,8 @@ func sweep(u, struck) -> int:
 		struck.hitstop(dir * 13.0)
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		var burst: Dictionary = TreefolkFx.quake(u.position + Vector2(0.0, u.radius * 0.9), dir, info.sweep_angle, u.radius * 0.8, u.radius + reach)
-		burst.slam = dir * (u.radius + 20.0)  # where its fists come down
-		burst.t = -0.05  # the ground answers a beat after the fists, out of the hitstop
+		burst.slam = Vector2(dir.x, dir.y * 0.8) * u.radius * 0.95  # where its foot comes down
+		burst.t = -0.05  # the ground answers a beat after the foot, out of the hitstop
 		_effects.append(burst)
 		_effects.append(TreefolkFx.leaves(u.position + dir * 6.0, 7, 26.0, 62.0, u.color))
 		_shake_at(u.position, 0.6)
@@ -2776,7 +2773,7 @@ func sweep(u, struck) -> int:
 	return kills
 
 
-## A Treefolk draws back for a blow: the creak of the great limbs, just before it lands.
+## A Treefolk lifts a foot to stamp: the weight of it going over, just before it lands.
 func on_windup(u) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position):
 		sfx.play("treant_windup", u.position)
@@ -3212,7 +3209,7 @@ func card_buttons() -> Array:
 				var ab: Dictionary = UnitTypes.ABILITIES.anchor
 				var all_anchored := engines.all(func(u): return u.rooted)
 				b[7] = _btn("anchor", ab.key, ("Pull up the stakes (%s s) to move again" % _speed_text(ab.pack) if all_anchored else \
-						"Anchor: drive the stakes in (%s s). It can only shoot anchored, and can't move; +%d armor" % [_speed_text(ab.deploy), ab.armor]), "")
+						"Anchor: dig its claws in (%s s). It can only shoot anchored, and can't move; +%d armor" % [_speed_text(ab.deploy), ab.armor]), "")
 			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage")
 			if me.upgrades.has("blink") and not blinkers.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.blink

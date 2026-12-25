@@ -1,15 +1,15 @@
 """Runestone Golem: a heap of quarry stone that the wizards talked into standing up. No two of its rocks touch;
 what holds them together is the light in between, and there's too much of it, so it leaks out through every
-crack. It has no neck and not much of a head. Banners in the team colour hang from an iron collar, so that
-everybody knows whose it is.
+crack. It has no neck and not much of a head. Whose it is, is painted on it, in the plain way you'd mark a
+boundary stone: its shoulders, its brow and its fists.
 
-It throws what it stands on: it reaches into the ground, comes up with a boulder that's already glowing, gets
-it over its head and lets go.
+It throws what it stands on: it digs a fist into the ground, comes up with a boulder that's already glowing, winds
+back with it in one hand, and lets fly.
 
 Renders the standing sprite plus four sheets:
   golem_walk    8 frames
-  golem_attack  12 frames: down (1), hands in the ground (2), up with it (3), overhead (4), leant right back under
-                it (5), let go (6), following it through (7, 8), and straightening up (9 to 11)
+  golem_attack  12 frames: down (1), a fist in the ground (2), up with it (3), back with it (4), wound right round
+                behind it (5), let go (6), following it through (7, 8), and straightening up (9 to 11)
   golem_death   12 frames: the light goes out of it, from the outside in, and it's a heap of stone again
   boulder_roll  8 frames, looping: the boulder by itself, rolling the way it faces (golem_stone.gd)
 
@@ -30,7 +30,6 @@ import people as P  # noqa: E402
 C.reset_scene()
 V = Vector
 STONE = [C.material("golem_stone_%d" % i, c, rough=0.92) for i, c in enumerate(((0.13, 0.135, 0.165), (0.21, 0.21, 0.225), (0.33, 0.315, 0.29), (0.075, 0.08, 0.1)))]
-team = C.material("golem_banner", (1, 1, 1), rough=0.85, team=True)
 team_paint = C.material("golem_paint", (1, 1, 1), rough=0.8, team=True)
 iron = C.material("golem_iron", (0.13, 0.12, 0.12), metal=0.8, rough=0.5)
 gold = C.material("golem_gold", (0.7, 0.45, 0.13), metal=0.8, rough=0.35)
@@ -91,8 +90,9 @@ def frame(z, roll=0.0):
     return x * c + y * s, y * c - x * s, z
 
 
-def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, cracks=2, light=1.0):
-    """One stone: size is its half-widths across, across and along; cracks run over it, lit (0: gone dark)."""
+def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, cracks=2, light=1.0, paint=None, over=0.72):
+    """One stone: size is its half-widths across, across and along; cracks run over it, lit (0: gone dark). paint: which
+    way its painted side faces, if it has one; over: how little of it is painted (1: none)."""
     at, shape = V(at), cut(seed)
     ax, ay, az = frame(along, roll)
 
@@ -101,6 +101,9 @@ def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, cracks=2, light=1.0)
         return at + ax * d.x * size[0] * r + ay * d.y * size[1] * r + az * d.z * size[2] * r
     ball, faces = BALLS[1 if sum(size) > 0.5 else 0]
     P.sheet(b, STONE[tone], [out(d) for d in ball], [list(f) for f in faces])
+    if paint is not None:                                                      # laid on thick, and worn at the edges
+        w = V(paint).normalized()
+        P.sheet(b, team_paint, [out(d, 1.014) for d in ball], [list(f) for f in faces if all((ax * ball[i].x + ay * ball[i].y + az * ball[i].z).dot(w) + 0.09 * math.sin(ball[i].x * 11 + ball[i].y * 7 + ball[i].z * 5) > over for i in f)])
     rng = random.Random(seed * 7 + 1)
     mean = sum(size) / 3
     for n in range(cracks * 2):                                                # a jagged main crack, and a finer one off it
@@ -185,8 +188,8 @@ def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, light=1.0, nod=0
     return out, lights, up, turn, head
 
 
-def dress(up, turn, head, light, sway=0.0, flags=1.0):
-    """What's been added since: a collar and its banners, a sigil in its chest, eyes."""
+def dress(up, turn, head, light):
+    """What's been added since: a sigil in its chest, eyes."""
     for q in (-1, 1):
         e = head + turn(0.108, 0.048 * q, 0.012)
         b.blob(glow_hot if light > 0.3 else STONE[3], e, (0.022, 0.028, 0.016))
@@ -196,35 +199,31 @@ def dress(up, turn, head, light, sway=0.0, flags=1.0):
         for k in range(2):                                                    # the word they wrote on it
             pts = [mid + (turn(0, 1, 0) * math.cos(a) + turn(0, 0, 1) * math.sin(a)) * (0.095 - 0.045 * k) + n * 0.012 for a in [i / (4 if k else 10) * math.tau + 0.4 for i in range(5 if k else 11)]]
             P.strand(b, glow_hot, pts, [0.013] * len(pts), tip=False)
-    if flags > 0:
-        ring = [up(0.02 + 0.28 * math.cos(a), 0.33 * math.sin(a), 1.26 - 0.09 * math.cos(a)) for a in [k / 18 * math.tau for k in range(19)]]
-        P.strand(b, iron, ring, [0.04] * 19, tip=False)
-        for q in (-1, 1):
-            b.blob(gold, up(0.25, 0.17 * q, 1.2), (0.035, 0.035, 0.035))
-        for n_, (x, w, top, low) in enumerate(((0.32, 0.105, 1.27, 0.62), (-0.36, 0.17, 1.33, 0.5))):     # a banner in front, a longer one behind
-            sg = 1 if x > 0 else -1
-            rows = []
-            for r in range(6):
-                f = r / 5
-                wave = 0.035 * math.sin(sway * math.tau - f * 4 + n_) * f
-                rows.append([up(x + sg * 0.035 * math.sin(f * 3) + wave, y * w * (1 - 0.12 * f), top + (low - top) * f - (0.07 * (1 - abs(y)) if r == 5 else 0)) for y in (-1, -0.5, 0, 0.5, 1)])
-            vs = [p for row in rows for p in row]
-            P.sheet(b, team, vs, [[r * 5 + k, r * 5 + k + 1, r * 5 + k + 6, r * 5 + k + 5] for r in range(5) for k in range(4)])
-            P.strand(b, gold, rows[-1], [0.013] * 5, tip=False)
 
 
-def build(light=1.0, stone=None, sway=0.0, **pose):
+PAINT = {61 + L: ((0.1, 0.75, 0.8), 0.42), 61 + R: ((0.1, -0.75, 0.8), 0.42), 21: ((0.2, 0, 1.0), 0.6), 12: ((-0.8, 0, 0.7), 0.6)}   # stone: (which side, how little)
+
+
+def painted(s, turn):
+    if s[2] in PAINT:
+        way, over = PAINT[s[2]]
+        return dict(paint=turn(*way), over=over)
+    return {}
+
+
+def build(light=1.0, stone=None, **pose):
     with b.rebuild("all"):
-        out, lights, up, turn, head = stones(light=light, sway=sway, **pose)
-        for k, s in enumerate(out):
-            rock(s[0], s[1], s[2], s[3], s[4], s[5], s[6], light)
+        out, lights, up, turn, head = stones(light=light, **pose)
+        for s in out:
+            rock(*s, light, **painted(s, turn))
         for p, q in lights:
             spark(p, q, light)
-        dress(up, turn, head, light, sway)
-        for q in (0, 1):                                                      # bands of paint round its forearms
-            at, size, _, _, along, *_ = out[-7 + 7 * q - 4] if False else [s for s in out if s[2] in (80, 82)][q]
-            ax, ay, az = frame(along)
-            P.strand(b, team_paint, [V(at) + az * 0.06 + (ax * math.cos(a) + ay * math.sin(a)) * 0.143 for a in [i / 14 * math.tau for i in range(15)]], [0.022] * 15, tip=False)
+        dress(up, turn, head, light)
+        for s in out:                                                         # two bands round each forearm
+            if s[2] in (80, 82):
+                ax, ay, az = frame(s[4])
+                for h in (0.09, -0.02):
+                    P.strand(b, team_paint, [V(s[0]) + az * h + (ax * math.cos(a) + ay * math.sin(a)) * 0.146 for a in [i / 14 * math.tau for i in range(15)]], [0.026] * 15, tip=False)
         if stone is not None:
             boulder(stone[0], stone[1], stone[2] if len(stone) > 2 else 0.0)
 
@@ -240,30 +239,31 @@ def walk_pose(t):
         w = a + (0 if q == L else math.pi)
         feet[q] = (V((0.02 + 0.2 * math.cos(w), 0.18 * q, 0.0)), 0.12 * max(math.sin(w), 0.0))
     s = math.cos(a)
-    build(lean=0.16, twist=0.12 * s, bob=-0.03 + 0.03 * abs(math.sin(a)), feet=feet, sway=t,
+    build(lean=0.16, twist=0.12 * s, bob=-0.03 + 0.03 * abs(math.sin(a)), feet=feet,
           hands={L: V((0.24 - 0.2 * s, 0.58, 0.6)), R: V((0.24 + 0.2 * s, -0.58, 0.6))}, nod=0.2)
 
 
-HEAVE = [   # lean, bob, hands (x, half apart, z), boulder (x, z, size), nod
-    (0.1, 0.0, None, None, 0.0),
-    (0.62, -0.12, (0.6, 0.36, 0.42), None, 0.6),
-    (0.92, -0.2, (0.72, 0.25, 0.1), (0.76, 0.06, 0.24), 0.9),             # in up to the wrists
-    (0.45, -0.1, (0.62, 0.26, 0.72), (0.66, 0.74, 0.25), 0.3),
-    (-0.05, 0.0, (0.28, 0.27, 1.6), (0.28, 1.68, 0.26), -0.2),
-    (-0.34, -0.04, (-0.12, 0.27, 1.72), (-0.16, 1.8, 0.26), -0.4),        # right back under it
-    (0.42, 0.0, (0.78, 0.3, 1.3), None, 0.4),                             # away
-    (0.78, -0.08, (0.78, 0.36, 0.62), None, 0.8),
-    (0.72, -0.1, (0.66, 0.42, 0.42), None, 0.7),
-    (0.5, -0.06, (0.5, 0.48, 0.46), None, 0.4),
-    (0.28, -0.02, (0.34, 0.53, 0.54), None, 0.2),
-    (0.15, 0.0, (0.25, 0.55, 0.6), None, 0.05)]
+HEAVE = [   # lean, twist (+: its right shoulder forward), bob, throwing hand, other hand, boulder (where, size), nod, stride
+    (0.10, 0.0, 0.0, None, None, None, 0.0, 0.0),
+    (0.48, 0.25, -0.12, (0.52, -0.42, 0.46), (0.22, 0.62, 0.6), None, 0.5, 0.06),
+    (0.82, 0.42, -0.2, (0.66, -0.24, 0.1), (0.02, 0.78, 0.72), (0.70, -0.24, 0.05, 0.25), 0.8, 0.1),           # in up to the wrist
+    (0.36, 0.05, -0.08, (0.52, -0.52, 0.78), (0.3, 0.66, 0.74), (0.57, -0.54, 1.02, 0.26), 0.2, 0.08),
+    (-0.02, -0.45, 0.0, (0.02, -0.72, 1.36), (0.52, 0.42, 0.98), (0.0, -0.74, 1.62, 0.27), -0.2, 0.1),
+    (-0.30, -0.95, -0.04, (-0.42, -0.62, 1.34), (0.72, 0.12, 1.2), (-0.50, -0.64, 1.58, 0.27), -0.3, 0.22),     # wound right round
+    (0.40, 0.42, 0.0, (0.88, -0.12, 1.34), (-0.08, 0.72, 0.86), None, 0.4, 0.34),                               # away
+    (0.76, 0.9, -0.08, (0.74, 0.32, 0.6), (-0.36, 0.56, 1.0), None, 0.8, 0.34),
+    (0.70, 0.86, -0.1, (0.58, 0.36, 0.44), (-0.3, 0.6, 0.86), None, 0.7, 0.32),
+    (0.48, 0.45, -0.06, (0.5, -0.02, 0.48), (-0.02, 0.62, 0.66), None, 0.4, 0.22),
+    (0.27, 0.15, -0.02, (0.34, -0.42, 0.55), (0.18, 0.57, 0.6), None, 0.2, 0.1),
+    (0.15, 0.0, 0.0, (0.24, -0.55, 0.6), (0.22, 0.55, 0.6), None, 0.05, 0.03)]
 
 
 def attack_pose(t):
     k = int(round(t * len(HEAVE)))
-    lean, bob, hands, stone, nod = HEAVE[k]
-    build(lean=lean, bob=bob, nod=nod, sway=k * 0.17, stone=None if stone is None else (V((stone[0], 0, stone[1])), stone[2], 0.3 * k),
-          hands=None if hands is None else {q: V((hands[0], hands[1] * q, hands[2])) for q in (L, R)})
+    lean, twist, bob, right, left, stone, nod, stride = HEAVE[k]
+    build(lean=lean, twist=twist, bob=bob, nod=nod, stone=None if stone is None else (V(stone[:3]), stone[3], 0.3 * k),
+          hands=None if right is None else {R: V(right), L: V(left)},
+          feet={L: (V((0.02 + stride, 0.18, 0)), 0.0), R: (V((0.02 - 0.6 * stride, -0.18, 0)), 0.0)})
 
 
 def death_pose(t, facing=0):
@@ -295,22 +295,13 @@ def death_pose(t, facing=0):
                 along = V((along.x * c + along.z * q, along.y, along.z * c - along.x * q))
             else:
                 at = at + V((shudder, -shudder, 0))
-            rock(at, size, s[2], s[3], along, s[5], s[6], light)
+            rock(at, size, s[2], s[3], along, s[5], s[6], light, **painted(s, turn))
         for p, q in lights:
             gone = min(max((t - 0.12) / 0.16, 0.0), 1.0)
             if gone < 1:
                 spark(p, q, (1.0 + 0.5 * math.sin(t * 40)) * (1 - gone))
         if t < 0.3:
-            dress(up, turn, head, 1.0 if t < 0.2 else 0.0, flags=0)
-        f = min(max((t - 0.2) / 0.45, 0.0), 1.0)                              # the banner comes down last, over the top of it
-        z = 1.3 - 0.93 * f * f
-        flat = f ** 2
-        vs = []
-        for r in range(6):
-            for y in (-1, -0.5, 0, 0.5, 1):
-                g = r / 5
-                vs.append(V((0.3 - 0.1 * flat - (0.0 + 0.62 * g) * flat, y * 0.15 + 0.06 * flat, z - 0.62 * g * (1 - flat) + 0.05 * math.sin(g * 6 + y) * flat + 0.05 * flat)))
-        P.sheet(b, team, vs, [[r * 5 + k, r * 5 + k + 1, r * 5 + k + 6, r * 5 + k + 5] for r in range(5) for k in range(4)])
+            dress(up, turn, head, 1.0 if t < 0.2 else 0.0)
         if 0.12 < t < 0.6:                                                    # and what was in it gets out
             f = (t - 0.12) / 0.48
             for k in range(7):

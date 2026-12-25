@@ -33,7 +33,7 @@ const FLAT := 0.55   # how far a circle on the ground is squashed
 static func on_model(u, p: Vector3) -> Vector2:
 	var fwd := Vector2.from_angle(UnitTypes.sprite_frame(u._facing) * TAU / UnitTypes.SPRITE_DIRS)
 	var g := fwd * p.x - fwd.orthogonal() * p.y
-	return Vector2(g.x, g.y * 0.82 - p.z * 0.57) * u.radius * 2.0 * u._tdef.get("sprite_scale", 1.0)
+	return Vector2(g.x, g.y * 0.82 - p.z * 0.57) * u.radius * 2.0 * u._tdef.get("sprite_scale", 1.0) * 3.2 / u._tdef.get("span", 3.2)
 
 
 # --- Drawn on the unit, every frame ---------------------------------------------------------

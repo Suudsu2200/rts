@@ -46,6 +46,11 @@ The numbers are guesses to start from. The computer players build one Bear for e
 |---|---|
 | **Bug: the game wouldn't have loaded.** One line in the Fae's sparkle (`unit_feel.gd`, from the overnight branch) used a built-in function's name for a variable. Fixed here, on `overnight` and on `try-me` | `203c561` |
 | **Treefolk** in real, pointed leaves; leaf-shaped leaves and softer dust when it slams. **Infernal Engine**: a proper fireball, blast and burning ground, drawn under whoever stands in it | the commit after |
+| **Souldrinker** rakes with one arm and then the other (it still leaps in with both). Same damage and timing | `b9003a3` |
+| **Infernal Engine**'s warning: a fixed circle that's exactly what the blast reaches, for the whole flight, and a wide one that closes on it and meets it as the shot lands. (The old one was drawn flattened, half as deep as the real blast) | `b9003a3` |
+| **Infernal Engine**, travelling and anchored, are two different shapes: a covered wagon with its fires out, or up on four burning claws with its ribs raised. There's a drawn change between them (backwards when it packs), new sounds for both, and it dies differently in each. The stakes and chains are gone | `359d297` |
+| **Treefolk** stomps instead of slamming its fists. Same damage, reach and timing. The crater and the roots behind it are now drawn under the units. Its wind-up lost its creak | `359d297` |
+| **Runestone Golem**: no banners; your colour is painted on its shoulders, back, brow and forearms. It throws one-handed | `359d297` |
 
 Every unit has now been run through the game's own scripts outside Godot (`tools/stage`), with no script errors. That
 covers walking, attacking and dying, not abilities, terrain, the interface or a whole match.
