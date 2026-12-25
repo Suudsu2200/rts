@@ -11,6 +11,7 @@ extends RefCounted
 ## Seen only: nothing here touches the game.
 
 const UnitTypes = preload("res://unit_types.gd")
+const BitsFx = preload("res://bits_fx.gd")
 
 const ARCANE := Color(0.62, 0.36, 1.0)
 const FROST := Color(0.62, 0.82, 1.0)
@@ -197,6 +198,8 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 	var k: float = t / e.dur
 	var out := 1.0 - (1.0 - k) * (1.0 - k)
 	match e.what:
+		"bits", "puddle", "ring":
+			BitsFx.draw(c, e)
 		"shatter":
 			sigil(c, e.pos + e.dir * 10.0 * out, e.dir, 9.5 + 7.0 * out, t * 9.0, (1.0 - k) * (1.0 - k))
 			for i in 3:

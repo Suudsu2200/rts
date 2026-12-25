@@ -1,15 +1,16 @@
-"""Wildfire: a flame elemental the Horde's priests call up out of the pit. A hunched figure of
-living fire with no legs, its lower body a whirl of flame licking up from a burning knot of
-embers. A white-hot core glows in its chest; tongues of flame stream up off its head and
-shoulders, its long arms burn down to clawed hands of fire. An iron collar and wrist shackles
-in team colour bind it to its masters.
+"""Wildfire: a prisoner made of fire. A horned skull and a cage of ribs, burned black and cracked through,
+hang in the middle of a blaze that has a mind of its own: it whirls beneath it for legs, streams off its
+arms and stands up off its head like a mane. The iron they caught it in, collar, shoulder plates and
+shackles with their broken chains, is in the team colour.
 
-Renders the standing sprite plus two animations:
-  wildfire_walk    8 frames: it drifts, the flames flickering and streaming back.
-  wildfire_attack  6 frames: it draws a fist back, gathering fire, and hurls it (t = HIT).
+Renders the standing sprite plus three animations:
+  wildfire_walk    8 frames, looping: it leans into its own heat and streams
+  wildfire_attack  9 frames: an arm drawn back as the fire runs down into the fist (1, 2), whipped over (3) and
+                   let go (4); the arm guttering, then catching again (5 to 8)
+  wildfire_death   9 frames
 
 Render from the repo root (Blender 3.0+):
-    blender -b --python art/blender/wildfire.py [-- --still]
+    blender -b --python art/blender/wildfire.py -- --frame 256
 """
 import math
 import os
@@ -24,70 +25,106 @@ import abyssal as A  # noqa: E402
 
 C.reset_scene()
 m = A.Mats()
-core = C.material("wf_core", (1.0, 0.9, 0.6), emit=1.6)
-hot = C.material("wf_hot", (1.0, 0.55, 0.08), emit=0.7)
-flame = C.material("wf_flame", (0.9, 0.22, 0.02), emit=0.45)
-deep = C.material("wf_deep", (0.5, 0.05, 0.01), emit=0.3)
-ember = C.material("wf_ember", (0.12, 0.04, 0.02), rough=0.9)
+core = C.material("wf_core", (1.0, 0.86, 0.5), emit=1.35)
+hot = C.material("wf_hot", (1.0, 0.5, 0.07), emit=0.85)
+flame = C.material("wf_flame", (0.95, 0.2, 0.015), emit=0.6)
+deep = C.material("wf_deep", (0.5, 0.04, 0.008), emit=0.35)
+char = C.material("wf_char", (0.03, 0.022, 0.022), rough=0.95)
+char_hi = C.material("wf_char_hi", (0.09, 0.055, 0.045), rough=0.9)
+ember = char
 b = C.Builder("wildfire")
-HIT = 0.5
+V = Vector
 
 
-def tongue(base, up, length, width, t, k, mat=flame):
-    """A flame tongue from `base` streaming along `up`, flickering with t."""
-    wob = Vector((0.04 * math.sin(t * math.tau * 2 + k * 1.7), 0.04 * math.cos(t * math.tau * 2 + k * 2.3), 0))
-    mid = base + up * length * 0.5 + wob
-    tip = base + up * length + wob * 2.0
-    b.cone(mat, base, mid, width, verts=7, radius2=width * 0.6)
-    b.cone(mat, mid, tip, width * 0.6, verts=6)
+def tongue(base, up, length, width, t, k, mat=flame, inner=None):
+    """A lick of flame from `base` along `up`: fat near the foot, bending as it goes, drawn to a point;
+    inner lays a hotter one inside it."""
+    a = t * math.tau
+    base, up = V(base), V(up).normalized()
+    side = up.cross(V((0, 0, 1)))
+    side = side.normalized() if side.length > 0.1 else V((0, 1, 0))
+    over = side.cross(up)
+    sway = side * 0.16 * math.sin(a * 2 + k * 1.7) + over * 0.12 * math.cos(a + k * 2.3)
+    long = length * (1.0 + 0.16 * math.sin(a * 2 + k * 2.9))
+    pts = [base, base + up * long * 0.28 + sway * long * 0.15, base + up * long * 0.62 + sway * long * 0.7, base + up * long + sway * long * 0.25]
+    P.strand(b, mat, pts, [width * 0.72, width, width * 0.55])
+    if inner is not None:
+        P.strand(b, inner, [p + V((0.035, 0, 0.0)) for p in (pts[0], pts[1], pts[0].lerp(pts[2], 0.85))], [width * 0.5, width * 0.62])
 
 
-def build(t=0.0, lean=0.0, rise=0.0, l_hand=None, r_hand=None, glow=0.0):
-    """t flickers the flames (0..1, a loop), lean tips it forward, rise lifts it; glow swells
-    the fire gathering in the right hand."""
+def build(t=0.0, lean=0.0, rise=0.0, l_hand=None, r_hand=None, glow=0.0, lit=(1.0, 1.0), jaw=0.15):
+    """t flickers the flames (0..1, a loop), lean tips it forward, rise lifts it; glow swells the fire
+    gathering in the right hand; lit is how much of each arm (left, right) is burning; jaw opens its mouth."""
     with b.rebuild("all"):
         z0 = 0.35 + rise
-        back = Vector((-0.45 - 0.4 * lean, 0, 1.0)).normalized()  # flames stream back as it moves
-        # The whirl of flame it rides on, from a knot of embers.
-        b.blob(ember, Vector((-0.02, 0, z0 - 0.18)), (0.12, 0.12, 0.06))
+        a = t * math.tau
+        back = Vector((-0.4 - 0.75 * lean, 0, 1.0)).normalized()
+        # What it rides on: two rings of flame turning into one another, a coal at the root.
+        b.blob(char, V((-0.02, 0, z0 - 0.2)), (0.07, 0.07, 0.05))
         for k in range(9):
-            ang = k / 9 * math.tau + t * math.tau * 0.5
-            base = Vector((math.cos(ang) * 0.12, math.sin(ang) * 0.12, z0 - 0.15))
-            tongue(base, (Vector((math.cos(ang) * 0.3, math.sin(ang) * 0.3, 1.0)).normalized() + back * 0.4).normalized(),
-                   0.42 + 0.08 * ((k * 5) % 3), 0.08, t, k, deep if k % 3 == 0 else flame)
-        # The body: a tapering column of fire, a white-hot heart in the chest.
-        chest = Vector((0.08 * lean, 0, z0 + 0.62))
-        b.cone(flame, Vector((0.0, 0, z0 + 0.1)), chest, 0.12, verts=12, radius2=0.2, smooth=True)
-        b.blob(hot, chest, (0.17, 0.21, 0.16))
-        b.blob(core, chest + Vector((0.08, 0, 0.0)), (0.08, 0.08, 0.08))
-        # Team iron collar.
-        b.ring(m.team, chest + Vector((0.0, 0, 0.14)), 0.15, 0.03)
-        # Head: a skull-like knot of flame with two white eyes, a crest of tongues streaming back.
-        head = chest + Vector((0.1 + 0.08 * lean, 0, 0.3 - 0.05 * lean))
-        b.blob(hot, head, (0.12, 0.1, 0.12))
-        for s in (-1, 1):
-            b.blob(core, head + Vector((0.1, 0.045 * s, 0.01)), (0.025, 0.022, 0.02))
+            ang = k / 9 * math.tau + a * 0.5
+            c, s = math.cos(ang), math.sin(ang)
+            tongue((c * 0.13, s * 0.13, z0 - 0.17), V((c * 0.45, s * 0.45, 1.0)) + back * 0.3, 0.44 + 0.1 * ((k * 5) % 3), 0.085, t, k, deep if k % 3 == 0 else flame, hot if k % 3 else None)
         for k in range(6):
-            off = Vector((-0.04, (k - 2.5) * 0.04, 0.06))
-            tongue(head + off, (back + Vector((0, 0, 0.6))).normalized(), 0.3 + 0.05 * (k % 2), 0.05, t, k + 20)
-        for s in (-1, 1):  # shoulder flames
-            sh = chest + Vector((0.0, 0.19 * s, 0.08))
-            tongue(sh, (back + Vector((0, 0.3 * s, 0.4))).normalized(), 0.28, 0.07, t, s + 30)
-        # Arms of fire, clawed hands, team shackles.
-        for s, hand in ((1, l_hand), (-1, r_hand)):
-            shoulder = chest + Vector((0.0, 0.2 * s, 0.05))
+            ang = k / 6 * math.tau - a * 0.5
+            c, s = math.cos(ang), math.sin(ang)
+            tongue((c * 0.06, s * 0.06, z0 - 0.1), V((-s * 0.35, c * 0.35, 1.0)) + back * 0.2, 0.6, 0.085, t, k + 11, flame if k % 2 else hot, core if k % 2 == 0 else hot)
+        chest = Vector((0.08 * lean, 0, z0 + 0.62))
+        for k in range(5):                                                    # vertebrae, going down into it
+            b.blob(char, V((0.0 + 0.012 * k * lean, 0, z0 + 0.14 + 0.085 * k)), (0.05, 0.042, 0.032))
+        b.blob(hot, chest + V((0.0, 0, 0.0)), (0.12, 0.15, 0.14))
+        b.blob(core, chest + V((0.05, 0, 0.01)), (0.085, 0.09, 0.09))
+        for k in range(4):                                                    # ribs, burned black over the heart of it
+            z = 0.1 - 0.062 * k
+            r = (0.165, 0.18, 0.17, 0.14)[k]
+            for s in (-1, 1):
+                P.strand(b, char if k % 2 else char_hi, [chest + V((-0.13, 0.03 * s, z + 0.05)), chest + V((-0.03, r * s, z + 0.012)), chest + V((0.1, r * 0.78 * s, z - 0.02)), chest + V((0.16, 0.035 * s, z - 0.04))], [0.026, 0.028, 0.026, 0.016], tip=False)
+        P.strand(b, char_hi, [chest + V((0.15, 0, 0.11)), chest + V((0.17, 0, -0.03))], [0.028, 0.018], tip=False)
+        for s in (-1, 1):                                                     # iron: shoulder plates, spiked
+            sh = chest + V((-0.01, 0.215 * s, 0.13))
+            b.blob(m.team, sh, (0.105, 0.085, 0.075))
+            b.blob(m.team, sh + V((0, 0.035 * s, -0.045)), (0.095, 0.07, 0.055))
+            b.cone(char_hi, sh + V((0, 0.02 * s, 0.05)), sh + V((-0.03, 0.08 * s, 0.2)), 0.034, verts=6)
+            tongue(sh + V((-0.05, 0, 0.03)), back + V((-0.3, 0.35 * s, 0.1)), 0.34, 0.065, t, s + 30, flame, hot)
+        b.ring(m.team, chest + V((0.02, 0, 0.17)), 0.115, 0.032, axis="Z")
+        # The head: a horned skull with fire for a face, and all of it standing up behind.
+        head = chest + V((0.11 + 0.08 * lean, 0, 0.32 - 0.05 * lean))
+        for k in range(9):
+            y = (k - 4) / 4
+            tongue(head + V((-0.055, 0.075 * y, 0.05 - 0.03 * y * y)), back + V((-0.12, 0.42 * y, 0.35)), 0.46 - 0.12 * abs(y), 0.066, t, k + 20, flame if k % 2 else hot, core if k % 4 == 2 else (hot if k % 2 else None))
+        b.blob(char_hi, head + V((0.0, 0, 0.015)), (0.105, 0.09, 0.1))
+        b.cone(char_hi, head + V((0.05, 0, -0.01)), head + V((0.155, 0, -0.045)), 0.075, verts=10, radius2=0.045, smooth=True)
+        P.strand(b, char, [head + V((0.095, 0.065, 0.055)), head + V((0.125, 0, 0.035)), head + V((0.095, -0.065, 0.055))], [0.026, 0.03, 0.026], tip=False)
+        for s in (-1, 1):
+            b.blob(core, head + V((0.108, 0.043 * s, 0.012)), (0.026, 0.026, 0.02))
+            P.strand(b, char, [head + V((-0.01, 0.075 * s, 0.06)), head + V((-0.0, 0.155 * s, 0.1)), head + V((0.05, 0.185 * s, 0.19)), head + V((0.12, 0.155 * s, 0.27))], [0.036, 0.031, 0.022])
+            P.strand(b, char, [head + V((0.02, 0.07 * s, -0.07)), head + V((0.1, 0.045 * s, -0.095 - 0.06 * jaw)), head + V((0.155, 0.01 * s, -0.09 - 0.09 * jaw))], [0.024, 0.024, 0.02], tip=False)
+        b.blob(core, head + V((0.1, 0, -0.062 - 0.03 * jaw)), (0.055, 0.038, 0.014 + 0.05 * jaw))
+        # Arms: burned bone in a sleeve of fire, shackled, the chains swinging.
+        for s, hand, on in ((1, l_hand, lit[0]), (-1, r_hand, lit[1])):
+            shoulder = chest + Vector((0.0, 0.2 * s, 0.07))
             hand = Vector(hand if hand is not None else (0.22, 0.3 * s, z0 + 0.35))
             elbow = P.ik(shoulder, hand, 0.28, 0.28, (-0.5, 0.6 * s, -0.2))
-            b.rod(flame, shoulder, elbow, 0.05, verts=8)
-            b.rod(flame, elbow, hand, 0.04, verts=8)
-            b.ring(m.team, elbow.lerp(hand, 0.7), 0.05, 0.015, axis="X")
-            b.blob(hot, hand, (0.06, 0.06, 0.06))
+            P.strand(b, char_hi, [shoulder, elbow, hand], [0.042, 0.034, 0.032], tip=False)
             d = (hand - elbow).normalized()
+            if on > 0.05:
+                for k in range(3):
+                    q = shoulder.lerp(elbow, 0.35 + 0.3 * k) if k < 2 else elbow.lerp(hand, 0.25)
+                    tongue(q, back * 0.9 - d * 0.5, 0.24 * on, 0.058 * on, t, k + 40 + s, flame, hot)
+                P.strand(b, hot, [elbow, elbow.lerp(hand, 0.5) + V((0.01, 0, 0.012)), hand], [0.042 * on, 0.052 * on, 0.045 * on], tip=False)
+            wrist = elbow.lerp(hand, 0.72)
+            b.cone(m.team, wrist - d * 0.04, wrist + d * 0.04, 0.062, verts=10, radius2=0.06)
+            for k in range(4):
+                b.blob(char_hi, wrist + V((-0.035 * k * (0.5 + lean) + 0.012 * math.sin(a + k), 0.02 * s, -0.065 - 0.042 * k)), (0.018, 0.013 + 0.007 * (k % 2), 0.024))
+            b.blob(hot, hand, (0.052, 0.05, 0.046))
             for j in (-1, 0, 1):
-                b.cone(hot, hand, hand + d * 0.12 + Vector((0, 0.04 * j, 0.02)), 0.018, verts=5)
-        if glow > 0.0:  # the fireball swelling in the right hand
-            b.blob(core, Vector(r_hand), (0.06 + 0.1 * glow,) * 3)
-            b.blob(flame, Vector(r_hand), (0.1 + 0.13 * glow,) * 3)
+                P.strand(b, char, [hand + V((0, 0.024 * j, 0)), hand + d * 0.07 + V((0, 0.042 * j, 0.012)), hand + d * 0.13 + V((0.012, 0.036 * j, -0.022))], [0.021, 0.017])
+        if glow > 0.0:  # the fire swelling in the right hand
+            at = Vector(r_hand) + V((0.03, 0, 0.06))
+            b.blob(core, at, (0.05 + 0.085 * glow,) * 3)
+            for k in range(7):
+                ang = k / 7 * math.tau + a * 2
+                tongue(at + V((math.cos(ang), math.sin(ang), 0)) * 0.07 * glow, V((math.cos(ang) * 0.5, math.sin(ang) * 0.5, 1.0)) + back * 0.6, 0.28 * glow, 0.066 * glow, t, k + 60, flame if k % 2 else hot, None)
 
 
 def stand_pose():
@@ -96,20 +133,26 @@ def stand_pose():
 
 def walk_pose(t):
     a = t * math.tau
-    build(t=t, lean=0.4, rise=0.05 * math.sin(a),
-          l_hand=(0.0 + 0.08 * math.sin(a), 0.34, 0.6), r_hand=(0.0 - 0.08 * math.sin(a), -0.34, 0.6))
+    build(t=t, lean=0.42, rise=0.04 * math.sin(a),
+          l_hand=(-0.02 + 0.08 * math.sin(a), 0.36, 0.62), r_hand=(-0.02 - 0.08 * math.sin(a), -0.36, 0.62))
+
+
+HURL = [   # right hand, glow, lean, left hand, how much of the right arm is alight, jaw
+    ((0.22, -0.3, 0.7), 0.0, 0.05, (0.22, 0.3, 0.7), 1.0, 0.15),
+    ((0.02, -0.38, 1.02), 0.45, -0.05, (0.32, 0.26, 0.85), 1.3, 0.3),
+    ((-0.16, -0.36, 1.24), 1.0, -0.22, (0.42, 0.16, 1.0), 1.5, 0.5),       # all of it in one fist
+    ((0.12, -0.34, 1.36), 1.15, 0.12, (0.3, 0.3, 0.8), 1.5, 0.8),
+    ((0.52, -0.1, 0.86), 0.0, 0.62, (-0.05, 0.4, 0.62), 0.0, 1.0),         # gone
+    ((0.42, 0.06, 0.6), 0.0, 0.55, (-0.1, 0.4, 0.66), 0.0, 0.8),
+    ((0.36, -0.12, 0.58), 0.0, 0.32, (0.05, 0.37, 0.66), 0.25, 0.4),       # and the arm catches again
+    ((0.28, -0.24, 0.62), 0.0, 0.16, (0.15, 0.33, 0.68), 0.6, 0.25),
+    ((0.24, -0.29, 0.67), 0.0, 0.08, (0.2, 0.31, 0.7), 0.85, 0.15)]
 
 
 def attack_pose(t):
-    draw, glow, lean = P.keyframes([
-        (0.0, 0.0, 0.0, 0.1),
-        (0.35, 1.0, 1.0, -0.1),
-        (HIT, -0.8, 0.3, 0.5),
-        (0.75, -0.4, 0.0, 0.3),
-        (1.0, 0.0, 0.0, 0.1),
-    ], t)
-    rh = (0.2 - 0.3 * max(draw, 0) + 0.35 * max(-draw, 0), -0.32, 0.95 + 0.2 * max(draw, 0) - 0.1 * max(-draw, 0))
-    build(t=t, lean=lean, l_hand=(0.25, 0.32, 0.65), r_hand=rh, glow=glow)
+    k = int(round(t * len(HURL)))
+    rh, glow, lean, lh, on, jaw = HURL[k]
+    build(t=(k * 0.13) % 1.0, lean=lean, l_hand=lh, r_hand=rh, glow=glow, lit=(1.0, on), jaw=jaw)
 
 
 def death_pose(t, facing=0):
@@ -128,6 +171,6 @@ P.render(b, "wildfire")
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "wildfire_walk", 8, walk_pose)
-P.render_anim(b, "wildfire_attack", 6, attack_pose)
+P.render_anim(b, "wildfire_attack", 9, attack_pose)
 P.render_anim(b, "wildfire_death", 9, death_pose)
 print("DONE")

@@ -1,0 +1,186 @@
+extends RefCounted
+## Small things in the air and on the ground, shared by the units redone in one go (docs/overnight.md): a
+## handful of flames, drops, leaves, stars or smoke thrown out by a blow; a puddle; a ring; and what a bolt
+## of magic looks like as it flies. Seen only: nothing here touches the game.
+## (feats_fx.gd draws these: every one is a "feat" in main.gd's _effects.)
+
+const FLAT := 0.55
+const HOT := Color(1.0, 0.86, 0.42)
+const FLAME := Color(1.0, 0.45, 0.08)
+const COAL := Color(0.75, 0.1, 0.02)
+const ICHOR := Color(0.5, 0.92, 0.12)
+const ICHOR_DARK := Color(0.16, 0.4, 0.04)
+const BLOOM := Color(0.45, 1.0, 0.72)
+const FAE := Color(0.62, 1.0, 0.8)
+const PINK := Color(1.0, 0.62, 0.88)
+const SPORE := Color(0.45, 1.0, 0.8)
+
+
+# --- Effects (main.gd's _effects) ---------------------------------------------------------------
+
+## A handful of `shape` ("flame", "dot", "drop", "leaf", "star" or "smoke") thrown out from `at` along dir, up
+## to `spread` radians to either side of it (all round, if dir is zero). Each goes from one colour to the
+## other as it dies; `fall` pulls it down (px/s², negative: it rises).
+static func burst(shape: String, at: Vector2, dir: Vector2, spread: float, count: int, speed: float, size: float, dur: float, from: Color, to: Color, fall := 0.0, scatter := 4.0) -> Dictionary:
+	var parts := []
+	for i in count:
+		var way := dir.rotated(randf_range(-spread, spread)) if dir != Vector2.ZERO else Vector2.from_angle(randf() * TAU) * Vector2(1.0, 0.7)
+		parts.append([Vector2(randf_range(-scatter, scatter), randf_range(-scatter, scatter) * 0.7), way * speed * randf_range(0.35, 1.0),
+				size * randf_range(0.65, 1.25), randf_range(0.0, 0.22), randf() * TAU])
+	return {"kind": "feat", "what": "bits", "shape": shape, "pos": at, "parts": parts, "from": from, "to": to, "fall": fall, "t": 0.0, "dur": dur}
+
+
+## Something spilled: it spreads, lies there, and soaks away.
+static func puddle(at: Vector2, size: float, color: Color, dur: float) -> Dictionary:
+	var blobs := []
+	for i in 6:
+		blobs.append([Vector2.from_angle(i * TAU / 6.0 + randf_range(-0.4, 0.4)) * size * randf_range(0.45, 0.95), size * randf_range(0.25, 0.5)])
+	return {"kind": "feat", "what": "puddle", "low": true, "pos": at, "size": size, "blobs": blobs, "color": color, "t": 0.0, "dur": dur}
+
+
+## A ring of light opening along the ground.
+static func ring(at: Vector2, reach: float, color: Color, dur: float) -> Dictionary:
+	return {"kind": "feat", "what": "ring", "low": true, "pos": at, "size": reach, "color": color, "t": 0.0, "dur": dur}
+
+
+## feats_fx.gd's draw, for these three.
+static func draw(c: CanvasItem, e: Dictionary) -> void:
+	var k: float = e.t / e.dur
+	match e.what:
+		"bits":
+			for p in e.parts:
+				var life: float = (k - p[3]) / (1.0 - p[3])
+				if life <= 0.0 or life >= 1.0:
+					continue
+				var s: float = life * e.dur * (1.0 - p[3])
+				var at: Vector2 = e.pos + p[0] + p[1] * (1.0 - exp(-3.0 * s)) / 3.0 + Vector2(0.0, 0.5 * e.fall * s * s)
+				_bit(c, e.shape, at, p[1], p[2], p[4] + s * 9.0, life, Color(e.from.lerp(e.to, life), minf(life * 9.0, 1.0) * (1.0 - life * life)))
+		"puddle":
+			var wide := 1.0 - pow(1.0 - minf(k * 6.0, 1.0), 2.0)
+			var color := Color(e.color, e.color.a * (1.0 - smoothstep(0.55, 1.0, k)))
+			c.draw_set_transform(e.pos, 0.0, Vector2(1.0, FLAT))
+			c.draw_circle(Vector2.ZERO, e.size * 0.72 * wide, color)
+			for b in e.blobs:
+				c.draw_circle(b[0] * wide, b[1] * wide, color)
+			c.draw_circle(Vector2(-e.size * 0.2, -e.size * 0.25), e.size * 0.2 * wide, Color(e.color.lightened(0.5), 0.5 * color.a))
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"ring":
+			var out := 1.0 - (1.0 - k) * (1.0 - k)
+			c.draw_set_transform(e.pos, 0.0, Vector2(1.0, FLAT))
+			c.draw_arc(Vector2.ZERO, e.size * out, 0.0, TAU, 32, Color(e.color, 0.25 * (1.0 - k)), 6.0 * (1.0 - k) + 1.0)
+			c.draw_arc(Vector2.ZERO, e.size * out, 0.0, TAU, 32, Color(e.color.lightened(0.4), 0.8 * (1.0 - k)), 1.4)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _bit(c: CanvasItem, shape: String, at: Vector2, vel: Vector2, size: float, turn: float, life: float, color: Color) -> void:
+	match shape:
+		"flame":
+			var up := Vector2(sin(turn) * 0.35 - vel.x * 0.006, -1.0).normalized()
+			tear(c, at, up * size * 2.6 * (1.0 - 0.6 * life), size * (1.0 - 0.6 * life), color)
+		"dot":
+			c.draw_circle(at, size * 2.2 * (1.0 - 0.4 * life), Color(color, 0.16 * color.a))
+			c.draw_circle(at, size * (1.0 - 0.5 * life), color)
+		"drop":
+			tear(c, at, -vel.normalized() * size * 2.4 * (1.0 - life), size * (1.0 - 0.35 * life), color)
+		"leaf":
+			var way := Vector2.from_angle(cos(turn * 0.6) * 0.8 + turn * 0.2) * size
+			var side := way.orthogonal() * (0.2 + 0.25 * absf(sin(turn * 0.7)))
+			c.draw_colored_polygon(PackedVector2Array([at - way, at - way * 0.1 + side, at + way * 1.25, at - way * 0.1 - side]), color)
+		"star":
+			star(c, at, size * (1.0 - 0.6 * life) * (0.75 + 0.35 * sin(turn * 2.0)), turn * 0.15, color)
+		"smoke":
+			c.draw_circle(at, size * (0.6 + 1.3 * life), Color(color, 0.3 * color.a))
+
+
+## A flame, or a drop: round at the foot, drawn to a point along `way`.
+static func tear(c: CanvasItem, at: Vector2, way: Vector2, wide: float, color: Color) -> void:
+	if wide < 0.15 or way.length_squared() < 0.05:
+		return
+	var side := way.orthogonal().normalized() * wide
+	var back := way.normalized() * wide
+	var pts := PackedVector2Array()
+	for i in 7:  # round the foot...
+		var a := PI * i / 6.0
+		pts.append(at + side * cos(a) - back * sin(a))
+	for q in [[0.3, -0.8], [0.55, -0.46], [0.78, -0.2], [1.0, 0.0], [0.78, 0.2], [0.55, 0.46], [0.3, 0.8]]:  # ...and drawn in to the tip
+		pts.append(at + way * q[0] + side * q[1])
+	c.draw_colored_polygon(pts, color)
+
+
+static func star(c: CanvasItem, at: Vector2, r: float, turn: float, color: Color) -> void:
+	if r < 0.2:
+		return
+	var pts := PackedVector2Array()
+	for i in 8:
+		pts.append(at + Vector2.from_angle(turn + i * TAU / 8.0) * r * (1.0 if i % 2 == 0 else 0.28))
+	c.draw_colored_polygon(pts, color)
+
+
+# --- Bolts (main.gd's _draw_orb) ------------------------------------------------------------------
+
+## A bolt on its way, by its unit's "shot_look": at `at`, having come through e.trail, [where, when] points.
+static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void:
+	var flying: bool = e.t < e.flight
+	var going: Vector2 = e.to - e.pos
+	if e.trail.size() > 1 and e.trail[-1][0].distance_squared_to(e.trail[-2][0]) > 0.01:
+		going = e.trail[-1][0] - e.trail[-2][0]
+	going = going.normalized()
+	var n := 0
+	for pt in e.trail:
+		n += 1
+		var a: float = 1.0 - (e.t - pt[1]) / fade
+		if a <= 0.0:
+			continue
+		var sway := going.orthogonal() * sin(n * 2.4) * 2.6 * (1.0 - a)
+		match e.look:
+			"flame", "skull":
+				var heat := COAL.lerp(FLAME, minf(a * 1.6, 1.0)).lerp(HOT, maxf(a * 2.0 - 1.0, 0.0))
+				tear(c, pt[0] + sway - Vector2(0.0, 5.0 * (1.0 - a)), -going * 15.0 * a + Vector2(0.0, -3.0), 3.4 * a, Color(heat, 0.45 * a))
+			"ichor":
+				if n % 2 == 0:
+					c.draw_circle(pt[0] + sway + Vector2(0.0, 9.0 * (1.0 - a) * (1.0 - a)), 2.3 * a, Color(ICHOR, 0.85 * a))
+			"seed":
+				if n % 2 == 0:
+					c.draw_circle(pt[0] + sway * 1.4, 1.5 * a, Color(BLOOM.lightened(0.3), 0.8 * a))
+				c.draw_circle(pt[0], 3.0 * a, Color(BLOOM, 0.22 * a))
+			"fae":
+				c.draw_circle(pt[0], 1.7 * a, Color(FAE, 0.5 * a))
+				if n % 3 == 0:
+					star(c, pt[0] + sway * 1.6, 2.6 * a, n, Color(PINK if n % 2 == 0 else FAE.lightened(0.5), a))
+	if not flying:
+		return
+	match e.look:
+		"flame", "skull":
+			var lick := 1.0 + 0.2 * sin(e.t * 61.0)
+			tear(c, at, -going * 17.0 * lick, 6.2, Color(COAL, 0.6))
+			tear(c, at, -going * 13.0 * lick, 4.9, Color(FLAME, 0.95))
+			if e.look == "flame":
+				tear(c, at, -going * 8.0 * lick, 3.1, HOT)
+				c.draw_circle(at, 1.8, Color(1.0, 1.0, 0.9))
+			else:  # the Hellpriest's have somebody in them
+				var up := going.orthogonal() * (1.0 if going.x < 0.0 else -1.0)
+				if absf(going.x) < 0.2:
+					up = Vector2.UP
+				c.draw_circle(at, 3.5, Color(0.95, 0.88, 0.7))
+				c.draw_circle(at - up * 2.4 + going * 1.0, 2.1, Color(0.95, 0.88, 0.7))
+				for s in [-1.0, 1.0]:
+					c.draw_circle(at + going * (0.9 + 1.3 * s) + up * 0.4, 1.05, Color(0.3, 0.02, 0.0))
+		"ichor":
+			for i in 3:  # it wobbles as it goes
+				var a := e.t * 21.0 + i * TAU / 3.0
+				c.draw_circle(at + Vector2(cos(a), sin(a)) * 1.7, 4.0, ICHOR_DARK)
+			for i in 3:
+				var a := e.t * 21.0 + i * TAU / 3.0
+				c.draw_circle(at + Vector2(cos(a), sin(a)) * 1.7, 3.1, ICHOR)
+			c.draw_circle(at + Vector2(-1.4, -1.8), 1.2, ICHOR.lightened(0.7))
+		"seed":
+			c.draw_circle(at, 7.0, Color(BLOOM, 0.2))
+			for i in 3:  # three little leaves, spinning it along
+				var way := Vector2.from_angle(e.t * 26.0 + i * TAU / 3.0) * 6.5
+				var side := way.orthogonal() * 0.24
+				c.draw_colored_polygon(PackedVector2Array([at, at + way * 0.5 + side, at + way, at + way * 0.5 - side]), Color(0.35, 0.8, 0.35))
+			c.draw_circle(at, 2.7, BLOOM.lightened(0.55))
+		"fae":
+			c.draw_circle(at, 4.6, Color(FAE, 0.25))
+			star(c, at, 6.0, e.t * 14.0, Color(FAE, 0.9))
+			star(c, at, 3.4, e.t * 14.0 + PI / 4.0, Color(1.0, 1.0, 1.0, 0.95))

@@ -16,7 +16,8 @@ extends RefCounted
 ##   Dryad        the wood itself, throwing: a javelin with a whole step behind it, and flowers where she walked
 ##   Cleric       a saint: healing lifts her off her heels, and the light she gives takes its time getting there
 ##   Worker       a craftsman: every swing has his whole back in it, and the rock knows about it
-## (What the air and ground do round those six is drawn by feats_fx.gd.)
+##   Wildfire     a prisoner made of fire: it runs all of it down into one fist, and is dark for a moment after
+## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
 ## (The Treefolk's weight is in unit.gd _heavy_motion and treefolk_fx.gd: its windup is a rule.)
@@ -25,6 +26,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const BitsFx = preload("res://bits_fx.gd")
 
 ## foot: how far below the centre its feet are drawn, in radii. lead: seconds before a blow lands
 ## that it starts to draw back; run_lead: the same while it's still running in (0: it just runs).
@@ -67,6 +69,9 @@ const TYPES := {
 	"dryad": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.4, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.24, 5], [0.4, 6], [0.56, 7], [0.7, 8]]},
+	"wildfire": {"foot": 1.7, "lead": 0.46, "run_lead": 0.0,
+		"before": [[0.3, 1], [0.84, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.2, 5], [0.32, 6], [0.46, 7], [0.6, 8]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -79,8 +84,8 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44]}
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -397,6 +402,20 @@ func motion() -> Array:
 				lean = 0.02 * sin(u._walk * TAU)
 			else:  # a birch in a light wind
 				lean = 0.014 * sin(u._cast_clock * 1.3 + u._hover_phase)
+		"wildfire":
+			var bob := Vector2(0.0, -1.5 - 1.5 * sin(u._cast_clock * 3.1 + u._hover_phase))
+			if back > 0.0:  # it rears up over what it's holding
+				off = bob + fwd * -4.0 * back + Vector2(0.0, -4.0 * back)
+				lean = -0.09 * back * side
+				size = Vector2(1.0 - 0.03 * back, 1.0 + 0.07 * back)
+			elif hit > 0.02:  # and flares after it
+				off = bob + fwd * 9.0 * hit
+				lean = 0.13 * hit * side
+				size = Vector2(1.0 + 0.06 * hit, 1.0 - 0.07 * hit)
+			else:
+				off = bob
+				lean = 0.07 * side if u._moved else 0.0
+				size.y = 1.0 + 0.02 * sin(u._cast_clock * 7.0 + u._hover_phase)  # it's never still
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -491,6 +510,8 @@ func draw_over(body: Vector2) -> void:
 	elif u.type_id == "mage":
 		if _p > 0.0 and u._cast_t < 0.0:
 			FeatsFx.gather(u, body, _p)
+	elif u.type_id == "wildfire":
+		_draw_embers(body)
 	elif u.type_id == "cleric":
 		if u._healing and u.target != null:
 			_bless(body, u.target, 0.0)
@@ -513,6 +534,23 @@ func draw_over(body: Vector2) -> void:
 func _bless(body: Vector2, ally, phase: float) -> void:
 	var to: Vector2 = ally.pick_point() - u.position
 	FeatsFx.blessing(u, body + FeatsFx.on_model(u, Vector3(0.58, -0.15, 0.46)), to, ally.radius, u._cast_clock + phase, FeatsFx.SILVER if u.heal_targets > 1 else FeatsFx.GRACE)
+
+
+## Sparks going up off a Wildfire, or streaming out behind it on the move; and the light of what it's
+## about to throw.
+func _draw_embers(body: Vector2) -> void:
+	var drift: Vector2 = u._facing * -26.0 * clampf(run * 4.0, 0.0, 1.0)
+	for i in 7:
+		var ph := fposmod(u._cast_clock * (0.9 + 0.13 * (i % 3)) + i * 0.618, 1.0)
+		var at: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 0.9 + sin(ph * 6.0 + i) * 3.0, 5.0 - ph * (34.0 - drift.length() * 0.5)) + drift * ph
+		u.draw_circle(at, 1.5 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.9 * sin(ph * PI)))
+	if _p > 0.0:
+		var fist: Vector2 = body + FeatsFx.on_model(u, Vector3(-0.1, 0.36, 0.3))
+		_glow(fist, 9.0 * _p * (1.0 + 0.12 * sin(u._cast_clock * 47.0)), Color(BitsFx.FLAME, 0.16))
+		for i in 6:  # fire running down to it
+			var ph := fposmod(u._cast_clock * 2.6 + i / 6.0, 1.0)
+			var from := Vector2.from_angle(i * 2.4 + 1.0) * (20.0 * (1.0 - ph))
+			BitsFx.tear(u, fist + from, from * 0.4, 1.7 * ph * _p, Color(BitsFx.HOT, ph * _p))
 
 
 ## The fire in a Baloth's eyes: a glow over its face, and tongues of it streaming up and away, held
@@ -672,6 +710,10 @@ func struck(target) -> void:
 			if target.is_building:
 				target.jolt(dir * 4.0)
 				game._add_debris(at, Color(0.5, 0.47, 0.42), 11.0)
+		"wildfire":
+			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
+			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
+			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
 		"worker":
 			game._effects.append(spray(at, dir, 5, HOT if armoured else STEEL, 80.0))
 			if not target.is_building:
@@ -707,6 +749,17 @@ func struck(target) -> void:
 			down.t = -0.22
 			game._effects.append(down)
 			game._shake_at(u.position, 0.55)
+
+
+## Its shot lands at `at`.
+func landed(at: Vector2) -> void:
+	if not (_heard() and u.game.in_view(at)):
+		return
+	var way: Vector2 = (at - u.position).normalized()
+	match u.type_id:
+		"wildfire":
+			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 10, 70.0, 3.4, 0.5, BitsFx.HOT, BitsFx.COAL, -90.0))
+			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))
 
 
 ## It takes a hit: a Swordsman catches it on the shield.

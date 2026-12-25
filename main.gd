@@ -19,6 +19,7 @@ const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const BitsFx = preload("res://bits_fx.gd")
 const FireBeast = preload("res://fire_beast.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
@@ -2069,7 +2070,7 @@ func on_unit_fired(u, _target) -> void:
 		var flight: float = t.get("shot_time", 0.3)
 		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
 				"flight": flight, "bend": randf_range(-1.0, 1.0), "trail": [],
-				"color": t.get("shot_color", UnitTypes.ABILITIES.starfall.color), "small": u.flying,
+				"color": t.get("shot_color", UnitTypes.ABILITIES.starfall.color), "small": u.flying, "look": t.get("shot_look", ""),
 				"t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
 
@@ -2611,6 +2612,8 @@ func on_shot_landed(u, at: Vector2) -> void:
 	var sound: String = t.get("impact_sound", "")
 	if sound != "" and (u.player_id == HUMAN or is_visible_at(at)):
 		sfx.play(sound, at)
+		if u._feel != null:
+			u._feel.landed(at)
 		if t.get("shot_style", "") == "orb":
 			_add_sparks(at, t.get("shot_color", UnitTypes.ABILITIES.starfall.color), 7, 0.45, 40.0)
 		elif t.get("shot_style", "") == "fire":
@@ -4294,6 +4297,9 @@ func _draw_orb(e: Dictionary) -> void:
 	var now: float = e.t
 	if e.t < e.flight:
 		e.trail.append([at, now])
+	if e.look != "":  # a bolt with a look of its own (unit_types.gd "shot_look")
+		BitsFx.shot(overlay, e, at, ORB_TRAIL_FADE)
+		return
 	var c: Color = e.color
 	var k := 0.65 if e.get("small", false) else 1.0  # a Fae's bolt is a small bright mote
 	for pt in e.trail:

@@ -487,6 +487,7 @@ COMBAT = {
     "sabre_cut": (6, 0.3, [L(point(1.15, 0.03), 0, 0.4, 1.0, 5000), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.8, 0.9, 4500, 250, 0.09), L(k5("Punch_medium"), 0, 0.8, 1.05, 2600, decay=0.07),
                            L(["knife:Big Knife - Scrape 4", "knife:Big Knife - Scrape 6", "knife:Big Knife - Scrape 8"], 0.004, 0.25, 0.6, 3400, 350, 0.05)]),
     # The Mage: air and light drawn in to a point (arcane_bolt lets them go)
+    "wildfire_gather": (3, 0.5, [L(indraw(0.44), 0, 0.9, 0.85, 2000, 90), L(flame(0.4, 1300), 0, 0.5, 1.0, 2000, 90)]),
     "mage_gather": (4, 0.6, [L(indraw(0.54), 0, 0.8, 1.0, 2600, 150), L(lambda rng, v: notes([311.1, 392.0, 466.2, 622.3], 0.12, 0.16, "flute")(rng, v), 0.04, 0.3, 1.0, 2600)]),
     # The Gryphon: the air parting round it, then talons, and one great beat of its wings
     "gryphon_stoop": (4, 0.4, [L(lunge(0.26, 1700), 0, 1.0, 1.0, 3400, 120), L(["rpg:cloth1", "rpg:cloth2", "rpg:cloth3"], 0.0, 0.35, 0.6, 2000)]),

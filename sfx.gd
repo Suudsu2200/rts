@@ -90,6 +90,7 @@ const SOUNDS := {
 	"brood_spit": [4, -11.0, 1400.0, 1.07],      # a Broodmother spits
 	"brood_hit": [4, -13.0, 1300.0, 1.08],       # the ichor splats
 	"hellbolt": [5, -11.0, 1500.0, 1.06],        # a Hellpriest hurls hellfire
+	"wildfire_gather": [3, -18.0, 1200.0, 1.06], # the fire runs down into its fist
 	"wildfire_throw": [5, -13.0, 1500.0, 1.07],  # a Wildfire hurls flame
 	"wildfire_hit": [5, -15.0, 1300.0, 1.08],    # the flame splashes
 	"wildfire_flare": [3, -8.0, 2200.0, 1.05],   # a Wildfire flares up for its last charge
