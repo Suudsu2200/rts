@@ -17,6 +17,7 @@ Render from the repo root (Blender 3.0+):
 """
 import math
 import os
+import random
 import sys
 
 from mathutils import Vector
@@ -28,9 +29,14 @@ import faedrel as F  # noqa: E402
 
 NAME = "gryphon"
 C.reset_scene()
+P.SPAN = 4.2                                             # room for its wings
 m = F.Mats()
 fur = C.material("lion_fur", (0.42, 0.25, 0.09), rough=0.85)
 fur_dark = C.material("lion_fur_dark", (0.2, 0.11, 0.04), rough=0.9)
+tawny = C.material("lion_tawny", (0.58, 0.36, 0.14), rough=0.85)
+white_shade = C.material("eagle_shade", (0.58, 0.56, 0.52), rough=0.8)
+silver = C.material("gryphon_silver", (0.75, 0.78, 0.85), metal=1.0, rough=0.25)
+gaze = C.material("gryphon_gaze", (1.0, 0.7, 0.12), rough=0.2, emit=1.2)
 white = C.material("eagle_white", (0.8, 0.78, 0.72), rough=0.75)
 beak = C.material("beak_gold", (0.85, 0.55, 0.08), rough=0.35)
 scale = C.material("leg_scale", (0.7, 0.48, 0.1), rough=0.5)
@@ -53,19 +59,19 @@ def strand(mat, pts, radii, tip=True):
             b.blob(mat, pts[i + 1], (radii[i + 1],) * 3)
 
 
-def quill(q, way, long, wide, mat, end=None):
-    """One feather from q along way: narrow at the root, broad, and drawn to a point; its last third
-    in another colour if end is given."""
-    a, c = q + way * long * 0.45, q + way * long * 0.72
-    b.cone(mat, q, a, wide * 0.6, verts=8, radius2=wide, smooth=True)
-    b.cone(mat, a, c, wide, verts=8, radius2=wide * 0.92, smooth=True)
-    b.cone(end or mat, c, q + way * long, wide * 0.92, verts=8, radius2=0.005, smooth=True)
+def quill(q, way, long, wide, mat, end=None, face=(0, 0, 1), curl=0.1):
+    """One feather from q along way: a flat blade with a point to it, lying with its face up; its last
+    third in another colour if end is given."""
+    face = Vector(face)
+    F.blade(b, mat, q, way, long, wide, face=face, curl=curl)
+    if end is not None:
+        F.blade(b, end, q + way * long * 0.62 + face.normalized() * 0.012, way, long * 0.42, wide * 0.8, face=face, curl=curl)
 
 
 def wings(root_at, beat, spread=1.0, fold=0.0, lag=None):
     """Both wings from the shoulders. beat -1 (down) .. 1 (up); the hand of the wing follows by lag (its
-    own beat); fold sweeps them back along the body. Long dark primaries fingered at the tip and banded
-    in the team colour, brown secondaries under two rows of paler coverts."""
+    own beat); fold sweeps them back along the body. Long dark primaries fingered at the tip and dipped
+    in the team colour, barred secondaries, and three rows of coverts laid over them like slates."""
     lag = beat if lag is None else lag
     for s in (-1, 1):
         root = Vector((root_at.x, s * 0.2, root_at.z))
@@ -74,33 +80,57 @@ def wings(root_at, beat, spread=1.0, fold=0.0, lag=None):
 
         def out(long, up, back):
             c = math.cos(up)
-            return Vector((-math.sin(back) * c, s * math.cos(back) * c, math.sin(up))) * long * spread * 0.95
+            return Vector((-math.sin(back) * c, s * math.cos(back) * c, math.sin(up))) * long * spread
 
-        wrist = root + out(0.5, up1, back1)
-        tip = wrist + out(0.42, up2, back2)
-        # Which way its feathers trail: behind the wing, and a little down off a wing that's rising.
-        trail = Vector((-1.0, 0.0, -0.10 - 0.3 * (lag - beat)))
-        strand(feather, [root, root.lerp(wrist, 0.5) + Vector((0.02, 0, 0.02)), wrist, tip], [0.1, 0.085, 0.066, 0.03], tip=False)
-        n = 9
-        for k in range(n):                                    # primaries, spread like fingers
-            f = k / (n - 1)
-            q = wrist.lerp(tip, 0.12 + 0.88 * f)
-            way = (trail * (1.0 - 0.8 * f) + (tip - wrist).normalized() * (0.3 + 1.05 * f)).normalized()
-            quill(q, way, 0.44 + 0.2 * math.sin(0.4 + 1.9 * f), 0.047, primary if k % 2 else feather, m.team)
-        for k in range(10):                                   # secondaries along the arm
-            f = k / 9
+        wrist = root + out(0.6, up1, back1)
+        tip = wrist + out(0.5, up2, back2)
+        trail = Vector((-1.0, 0.0, -0.10 - 0.3 * (lag - beat)))   # behind the wing, and a little down off one that's rising
+
+        def top(way, along):                                  # which way a feather's upper side looks
+            n = along.cross(way) * s
+            return (n if n.length > 1e-3 else Vector((0, 0, 1))).normalized()
+        strand(feather, [root, root.lerp(wrist, 0.5) + Vector((0.02, 0, 0.02)), wrist, tip], [0.105, 0.085, 0.066, 0.026], tip=False)
+        hand, arm_ = (tip - wrist).normalized(), (wrist - root).normalized()
+        for k in range(11):                                   # primaries, spread like fingers
+            f = k / 10
+            q = wrist.lerp(tip, 0.06 + 0.94 * f)
+            way = (trail * (1.0 - 0.8 * f) + hand * (0.25 + 1.1 * f)).normalized()
+            n = top(way, hand)
+            quill(q - n * 0.004 * k, way, 0.56 + 0.26 * math.sin(0.4 + 1.9 * f), 0.074, primary if k % 2 else feather, m.team, face=n, curl=0.06)
+        for k in range(12):                                   # secondaries along the arm
+            f = k / 11
             q = root.lerp(wrist, 0.02 + 0.98 * f)
-            way = (trail + (wrist - root).normalized() * (0.10 + 0.34 * f)).normalized()
-            quill(q, way, 0.45 + 0.05 * math.sin(f * 3), 0.05, feather, feather_band)
-        lift_ = Vector((0, 0, 0.042))
-        for row, (long, wide, mat, gap) in enumerate(((0.28, 0.05, fur_dark, 13), (0.16, 0.05, neckring, 14))):
-            for k in range(gap):                              # coverts, over both
+            way = (trail + arm_ * (0.10 + 0.34 * f)).normalized()
+            n = top(way, arm_)
+            quill(q - n * 0.003 * k, way, 0.54 + 0.06 * math.sin(f * 3), 0.072, primary if k % 2 else feather, feather_band, face=n, curl=0.06)
+        for row, (long, wide, mats, gap) in enumerate(((0.36, 0.068, (fur_dark, feather), 16), (0.24, 0.06, (tawny, fur_dark), 18), (0.15, 0.055, (neckring, white), 20))):
+            for k in range(gap):                              # coverts
                 f = k / (gap - 1)
-                x = f * 1.75
+                x = f * 1.85
+                along = arm_ if x < 1 else hand
                 q = root.lerp(wrist, x) if x < 1 else wrist.lerp(tip, x - 1)
-                way = (trail + (tip - root).normalized() * (0.1 + 0.55 * f)).normalized()
-                quill(q + lift_ * (0.7 + 0.8 * row) + Vector((0.03 * row, 0, 0)), way, long * (1 - 0.3 * f), wide * (1 - 0.25 * f), mat)
-        b.blob(neckring, root + Vector((0.0, -0.02 * s, 0.03)), (0.17, 0.12, 0.1))
+                way = (trail + (tip - root).normalized() * (0.1 + 0.6 * f)).normalized()
+                n = top(way, along)
+                quill(q + n * (0.05 + 0.028 * row) * (1 - 0.45 * f) - way * 0.03 * row, way, long * (1 - 0.32 * f), wide * (1 - 0.25 * f), mats[k % 2], face=n, curl=0.14)
+        for k in range(12):                                   # and the shoulder it all grows out of
+            a = k * 2.39996
+            n = Vector((math.cos(a) * 0.7, s * 0.5 + 0.4 * math.sin(a), 0.9)).normalized()
+            quill(root + Vector((n.x * 0.12, n.y * 0.08, n.z * 0.05 + 0.01)), (Vector((-1, 0.25 * s, -0.1)) + n * 0.12).normalized(), 0.2, 0.055, neckring if k % 3 else white, face=n)
+
+
+def pelt(at, x0, x1, r0, r1, z0, z1, count, long, seed):
+    """Short fur over the lion in it: tufts lying back along a barrel from x0 to x1."""
+    rng = random.Random(seed)
+    for k in range(count):
+        f, a = (k + 0.5) / count, k * 2.39996
+        n = Vector((0, math.cos(a), math.sin(a)))
+        if n.z < -0.55:
+            continue
+        r = r0 + (r1 - r0) * f
+        x, z = x0 + (x1 - x0) * f, z0 + (z1 - z0) * f
+        q = at(x, n.y * r * 0.97, z + n.z * r * 0.97)
+        e = at(x - long, n.y * (r + 0.03), z + n.z * (r + 0.03) - 0.02)
+        quill(q, (e - q).normalized(), long * rng.uniform(0.8, 1.2), 0.045, (fur, tawny, fur_dark)[0 if k % 5 < 3 else (1 if k % 5 == 3 else 2)], face=n, curl=0.2)
 
 
 def build(lift=0.0, pitch=0.0, beat=0.5, spread=1.0, head_back=0.0, gape=0.0, fore=None, hind=None, tail_sw=0.0,
@@ -123,29 +153,35 @@ def build(lift=0.0, pitch=0.0, beat=0.5, spread=1.0, head_back=0.0, gape=0.0, fo
                 n = Vector((0.0, math.cos(a), math.sin(a)))
                 q = at(x, n.y * r * 0.88, 0.83 + 0.03 * ring + n.z * r)
                 e = at(x - long, n.y * r * 1.02, 0.80 + n.z * r * 1.02)
-                quill(q, (e - q).normalized(), long, 0.062, white if n.z < 0.35 + 0.3 * ring else neckring)
-        # A saddle cloth in the team colour, a harness of vine with glowing leaves.
-        for k in range(9):
-            a = math.pi * (0.06 + 0.88 * k / 8)
-            c0, c1 = at(-0.02, 0.24 * math.cos(a), 0.77 + 0.235 * math.sin(a)), at(-0.36, 0.215 * math.cos(a), 0.775 + 0.215 * math.sin(a))
-            b.cone(m.team, c0, c1, 0.052, verts=8, radius2=0.05, smooth=True)
-        b.ring(m.bark_light, at(-0.0, 0, 0.78), 0.262, 0.02, axis="X")
-        for k in range(6):
-            a = k * 1.05 + 0.3
-            b.blob(m.glow if k % 2 else m.leaf, at(0.02, math.cos(a) * 0.272, 0.78 + math.sin(a) * 0.272), (0.04, 0.03, 0.026))
+                quill(q, (e - q).normalized(), long * 1.15, 0.082, (white if k % 3 else white_shade) if n.z < 0.35 + 0.3 * ring else neckring, face=n, curl=0.18)
+        pelt(at, -0.24, -0.62, 0.2, 0.17, 0.775, 0.77, 110, 0.16, 4)
+        # A mantle of leaves in the team colour over its back, hanging down its sides, on a silver harness.
+        for row in range(4):
+            for k in range(11):
+                a = math.pi * (0.04 + 0.92 * (k + 0.5 * (row % 2)) / 10.5)
+                n = Vector((0, math.cos(a), math.sin(a)))
+                x = -0.3 + 0.1 * row
+                r = 0.225 + 0.012 * row
+                q = at(x, n.y * r, 0.775 + n.z * r)
+                way = (Vector((-1.0, 0, 0)) + Vector((0, n.y * 0.55, -0.5 * abs(n.y)))).normalized()
+                quill(q, way, 0.27 if (k + row) % 2 else 0.21, 0.078, m.leaf if (k * 3 + row * 5) % 7 == 0 else m.team, face=n, curl=0.24)
+        b.ring(silver, at(0.06, 0, 0.78), 0.268, 0.018, axis="X")
+        b.ring(silver, at(0.1, 0, 0.785), 0.272, 0.011, axis="X")
+        for k in range(7):
+            a = k * math.tau / 7 + 0.3
+            b.blob(m.glow if k % 2 else silver, at(0.08, math.cos(a) * 0.285, 0.78 + math.sin(a) * 0.285), (0.034, 0.028, 0.028))
         # The neck, ruffed; the head, held low in flight and drawn back to scream.
         neck = at(0.45, 0, 0.97)
         head = at(0.72 - 0.2 * head_back, 0, 1.13 + 0.09 * head_back - 0.1 * nod)
         b.cone(white, neck, head, 0.175, verts=14, radius2=0.12, smooth=True)
         axis = (head - neck).normalized()
         upn = Vector((-axis.z, 0, axis.x))
-        for ring, (f, r, long) in enumerate(((0.75, 0.115, 0.17), (0.35, 0.145, 0.22), (0.0, 0.17, 0.25))):
-            for k in range(11):
-                a = (k + 0.5 * (ring % 2)) / 11 * math.tau
+        for ring, (f, r, long) in enumerate(((0.9, 0.112, 0.16), (0.62, 0.13, 0.2), (0.32, 0.152, 0.25), (0.0, 0.175, 0.3))):
+            for k in range(14):
+                a = (k + 0.5 * (ring % 2)) / 14 * math.tau
                 n = upn * math.cos(a) + Vector((0, math.sin(a), 0))
                 q = neck.lerp(head, f) + n * r * 0.8
-                quill(q, (n * (0.42 + 0.7 * ruff) - axis).normalized(), long * (1 + 0.25 * ruff), 0.05, white)
-        b.ring(m.team, neck.lerp(head, 0.18), 0.178, 0.032, axis="X")
+                quill(q, (n * (0.42 + 0.7 * ruff) - axis).normalized(), long * (1 + 0.25 * ruff), 0.066, white if (k + ring) % 4 else white_shade, face=n, curl=0.22)
         b.blob(white, head, (0.15, 0.115, 0.12))
         dip = -0.12 - 0.45 * nod + 0.35 * max(pitch, 0.0) * 0.5
         fwd = Vector((math.cos(dip), 0, math.sin(dip)))
@@ -160,27 +196,33 @@ def build(lift=0.0, pitch=0.0, beat=0.5, spread=1.0, head_back=0.0, gape=0.0, fo
         if gape > 0.2:
             b.blob(mouth, on(0.13, 0, -0.02 - 0.03 * gape), (0.07, 0.045, 0.04 * gape))
         for s in (-1, 1):
-            b.cone(fur_dark, on(0.13, 0.06 * s, 0.062), on(-0.04, 0.115 * s, 0.075), 0.024, verts=8, smooth=True)     # a scowling brow
-            b.blob(m.glow, on(0.075, 0.088 * s, 0.03), (0.026, 0.02, 0.022))
-            quill(on(-0.05, 0.07 * s, 0.08), (fwd * -0.8 + top_ * (0.55 + 0.4 * ruff) + Vector((0, 0.25 * s, 0))).normalized(), 0.22, 0.036, white)  # ears
-        for k in range(5):                                    # a crest, in the team colour
-            quill(on(0.02 - 0.05 * k, 0, 0.1 - 0.005 * k), (fwd * -1 + top_ * (0.38 + 0.6 * ruff - 0.05 * k)).normalized(), 0.2 + 0.015 * k, 0.034, m.team)
+            b.cone(white_shade, on(0.145, 0.05 * s, 0.05), on(-0.03, 0.112 * s, 0.1), 0.03, verts=8, radius2=0.02, smooth=True)     # a scowling brow
+            b.blob(talon, on(0.075, 0.09 * s, 0.028), (0.032, 0.02, 0.022))
+            b.blob(gaze, on(0.08, 0.1 * s, 0.03), (0.026, 0.02, 0.02))
+            quill(on(-0.05, 0.07 * s, 0.08), (fwd * -0.8 + top_ * (0.55 + 0.4 * ruff) + Vector((0, 0.25 * s, 0))).normalized(), 0.3, 0.06, white, face=(0, s, 0.3))  # ears
+            quill(on(-0.06, 0.09 * s, 0.05), (fwd * -1 + top_ * (0.15 + 0.4 * ruff) + Vector((0, 0.45 * s, 0))).normalized(), 0.26, 0.05, white_shade, face=(0, s, 0.5))
+        for k in range(9):                                    # a crest, in the team colour, long plumes of it
+            j = k // 3
+            quill(on(0.03 - 0.055 * j, 0.034 * (k % 3 - 1), 0.1 - 0.008 * j), (fwd * -1 + top_ * (0.42 + 0.7 * ruff - 0.08 * j) + Vector((0, 0.2 * (k % 3 - 1), 0))).normalized(), 0.34 + 0.05 * j, 0.052, m.team, face=top_, curl=0.3)
         # Tail: a lion's, with a dark tuft.
         t0, t1 = at(-0.64, 0, 0.82), at(-0.9, 0.12 * tail_sw, 0.74)
         t2, t3 = at(-1.1, 0.3 * tail_sw, 0.82), at(-1.26, 0.46 * tail_sw, 0.98)
         strand(fur, [t0, t1, t2, t3], [0.05, 0.04, 0.035, 0.032], tip=False)
         way = (t3 - t2).normalized()
-        for k in range(6):
-            a = k * math.tau / 6
-            quill(t3, (way + Vector((0.0, math.cos(a), math.sin(a))) * 0.3).normalized(), 0.2, 0.045, fur_dark)
+        for k in range(14):
+            a = k * 2.39996
+            n = Vector((0.0, math.cos(a), math.sin(a)))
+            quill(t3 - way * 0.05 * (k % 3), (way + n * (0.22 + 0.25 * (k % 2))).normalized(), 0.3, 0.05, fur_dark if k % 3 else primary, face=n, curl=-0.15)
         # Legs: eagle forelegs with talons, lion hind legs with paws.
         for s in (-1, 1):
             hip = at(0.26, 0.17 * s, 0.68)
             ff = at(*fore[s]) if fore is not None else at(0.12, 0.17 * s, 0.42)
             knee = P.ik(hip, ff, 0.24, 0.26, at(0.7, 0.1 * s, 0.6) - at(0, 0, 0.7) if fore is None else (0.1, 0.35 * s, 0.6))
             strand(white, [hip, knee], [0.1, 0.06], tip=False)
-            for k in range(4):                                # feathered to the knee
-                quill(hip.lerp(knee, 0.2 + 0.2 * k), ((ff - hip).normalized() + Vector((-0.3, 0.2 * s, -0.1))).normalized(), 0.17, 0.05, white)
+            for k in range(9):                                # feathered to the knee
+                a = k * 2.39996
+                n = Vector((math.cos(a), math.sin(a), 0.1))
+                quill(hip.lerp(knee, 0.1 + 0.09 * k) + n * 0.06, ((ff - hip).normalized() + Vector((-0.4, 0.1 * s, -0.1)) + n * 0.15).normalized(), 0.2, 0.06, white if k % 3 else white_shade, face=n)
             strand(scale, [knee, ff], [0.05, 0.04], tip=False)
             d = (ff - knee).normalized()
             side = Vector((0, 1, 0))
@@ -197,6 +239,14 @@ def build(lift=0.0, pitch=0.0, beat=0.5, spread=1.0, head_back=0.0, gape=0.0, fo
             hf = at(*hind[s]) if hind is not None else at(-0.82, 0.17 * s, 0.5)
             hk = P.ik(haunch, hf, 0.27, 0.27, (0.6, 0.1 * s, 0.4))
             b.blob(fur, haunch, (0.18, 0.12, 0.19))
+            for k in range(26):                               # its haunches, furred
+                h, a = 1 - 2 * (k + 0.5) / 26, k * 2.39996
+                r = math.sqrt(1 - h * h)
+                n = Vector((r * math.cos(a), r * math.sin(a), h))
+                if n.y * s > -0.3:
+                    quill(haunch + Vector((n.x * 0.17, n.y * 0.115, n.z * 0.18)), (Vector((-0.8, 0, -0.75)) + n * 0.15).normalized(), 0.17, 0.05, (fur, tawny, fur_dark)[k % 3], face=n, curl=0.2)
+            for k in range(6):                                # and feathering behind the hock
+                quill(hk.lerp(hf, k / 6), (Vector((-0.7, 0.1 * s, -0.5))).normalized(), 0.12, 0.032, fur_dark if k % 2 else fur, face=(0, s, 0.2))
             strand(fur, [haunch, hk, hf], [0.13, 0.075, 0.05], tip=False)
             b.blob(fur_dark, hf + Vector((0.04, 0, -0.01)), (0.09, 0.062, 0.05))
         wings(at(0.12, 0, 0.98), beat, spread, fold, lag)
