@@ -2,9 +2,10 @@
 stage, passes, cropping and anchor bookkeeping this reuses) but grown, not built: organic,
 asymmetric shapes of trunk, root, cap and old stone on pads of glowing moss.
 
-  grove       the Heartgrove: a great tree with a broad, flat-topped canopy of team leaves like a
-              parasol, glowing spore lanterns hanging from its boughs, a hollow in its trunk
-              glowing amber between huge buttress roots, and glowcaps among the roots
+  grove       the Heartgrove: a vast twisted tree on gripping roots, its crown tier on tier of
+              team-coloured leaves hung with spore lanterns; a lit hall under a carved arch in
+              its foot, a stair winding up past lit windows; a moon pool, rune stones,
+              toadstools and ferns in the glade round it
   lantern     the Spore Lantern: a clump of tall glowcaps, the biggest with a team cap and a bulb
               of glowing spores hanging under it, toadstools round its foot
   hollow      the Wildwood Hollow: a mossy earth mound with a den mouth under a great arch of two
@@ -53,8 +54,17 @@ class Mats(F.Mats):
         self.old_stone = B.rough_surface("old_stone", (0.05, 0.055, 0.05), (0.16, 0.17, 0.15), scale=3.0, bump=0.7, voronoi=True)
         self.bark_tex = B.rough_surface("bark_tex", (0.025, 0.015, 0.008), (0.09, 0.055, 0.03), scale=12.0, bump=0.9)
         self.water = C.material("moon_water", (0.35, 0.7, 1.0), rough=0.05, emit=1.0)
+        self.pool = C.material("moon_pool", (0.12, 0.45, 0.8), rough=0.05, emit=0.75)
         self.water_deep = C.material("moon_water_deep", (0.05, 0.2, 0.45), rough=0.05, emit=0.6)
         self.flower = C.material("moonflower", (0.85, 0.9, 1.0), rough=0.5, emit=0.6)
+        self.team_leaf_low = B.rough_surface("team_leaf_low", (0.1, 0.1, 0.1), (0.24, 0.24, 0.24), scale=7.0, bump=0.8, team=True)
+        self.team_leaf = B.rough_surface("team_leaf_mid", (0.24, 0.24, 0.24), (0.5, 0.5, 0.5), scale=7.0, bump=0.8, team=True)
+        self.team_leaf_hi = B.rough_surface("team_leaf_hi", (0.46, 0.46, 0.46), (0.8, 0.8, 0.8), scale=7.0, bump=0.8, team=True)
+        self.team_cap = B.rough_surface("team_cap", (0.4, 0.4, 0.4), (0.7, 0.7, 0.7), scale=5.0, bump=0.3, team=True)
+        self.leaf_low = B.rough_surface("leaf_low", (0.008, 0.025, 0.006), (0.025, 0.07, 0.015), scale=7.0, bump=0.8)
+        self.leaf_mid = B.rough_surface("leaf_mid", (0.02, 0.06, 0.012), (0.06, 0.15, 0.03), scale=7.0, bump=0.8)
+        self.leaf_hi = B.rough_surface("leaf_hi", (0.05, 0.13, 0.025), (0.13, 0.28, 0.05), scale=7.0, bump=0.8)
+        self.lamp = C.material("hearth_light", (1.0, 0.72, 0.3), rough=0.3, emit=1.7)
         self.dark = C.material("den_dark", (0.004, 0.004, 0.003), rough=1.0)
         self.birch = B.rough_surface("silver_bark", (0.32, 0.33, 0.31), (0.62, 0.63, 0.6), scale=9.0, bump=0.5)
         self.birch_mark = C.material("birch_mark", (0.03, 0.03, 0.03), rough=0.9)
@@ -93,42 +103,192 @@ def buttress_roots(b, m, center, r, count, reach, seed, z_top=0.9, thick=0.3):
 # Each builds the model into b and its ground pad into g and returns (rects, rising) as in
 # buildings.py: rects is where the growth cocoon of roots goes, rising the parts that grow.
 
+def foliage(b, mats, center, radii, seed, leaves=60, size=0.2):
+    """A mass of leaves: a lumpy heart, and leaves all over it lying like shingles, each a pointed
+    blade. mats runs from the shaded underside to the sunlit top."""
+    rng = random.Random(seed)
+    c = Vector(center)
+    b.blob(mats[1], c, tuple(r * 0.86 for r in radii))
+    for k in range(leaves):
+        h = 1.0 - 1.55 * (k + 0.5) / leaves
+        a = k * 2.39996 + rng.uniform(-0.25, 0.25)
+        q = math.sqrt(max(1.0 - h * h, 0.0))
+        n = Vector((q * math.cos(a), q * math.sin(a), h))
+        p = c + Vector((n.x * radii[0], n.y * radii[1], n.z * radii[2])) * rng.uniform(0.86, 1.0)
+        droop = (Vector((n.x, n.y, 0)) * 0.9 + n * 0.35 + Vector((rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35), -0.55))).normalized()
+        long = size * rng.uniform(0.8, 1.35)
+        tone = mats[min(max(int((h + 0.55) / 1.55 * len(mats) + rng.uniform(-0.7, 0.7)), 0), len(mats) - 1)]
+        b.blob(tone, p + droop * long * 0.3, (long * 0.62, long * 0.4, long * 0.17), rot=(0.0, math.asin(max(-1.0, min(1.0, -droop.z))), math.atan2(droop.y, droop.x)))
+
+
+def fairy_light(b, m, top, drop, tone, size=0.11):
+    """A spore lantern hanging on a thread, with a little cap."""
+    low = Vector(top) - Vector((0, 0, drop))
+    b.rod(m.leaf, top, low, 0.016, verts=6)
+    b.blob(tone, low, (size, size, size * 1.3))
+    b.cone(m.bark_light, low + Vector((0, 0, size * 0.8)), low + Vector((0, 0, size * 1.7)), size * 0.85, verts=10, smooth=True)
+
+
+def rune_stone(b, m, x, y, h, lean=(0.0, 0.0), w=0.3):
+    """A mossy standing stone with a rune glowing on its face."""
+    b.cone(m.old_stone, (x, y, 0), (x + lean[0], y + lean[1], h), w, verts=6, radius2=w * 0.6)
+    b.blob(m.moss_light, (x + lean[0], y + lean[1], h), (w * 0.62, w * 0.62, 0.07))
+    b.blob(m.moss, (x, y, 0.05), (w * 1.35, w * 1.25, 0.1))
+    f = Vector((x + lean[0] * 0.5, y + lean[1] * 0.5 - w * 0.74, h * 0.52))
+    pts = [f + Vector(p) * w for p in ((-0.3, 0.0, 0.55), (0.3, 0.02, 0.2), (-0.3, -0.04, -0.2), (0.3, -0.06, -0.6))]
+    for p, q in zip(pts, pts[1:]):
+        b.rod(m.glow, p, q, 0.024, verts=6)
+
+
 def build_grove(b, g, m):
+    """The first tree: a vast twisted trunk astride a glowing hall, on roots like the fingers of a
+    hand, holding up tier on tier of leaves in the team colour hung with spore lanterns. A
+    stair of root and stone winds round it past lit windows; a moon pool wells up at its foot in a
+    ring of rune stones."""
     W, D = footprint(3)
     g.box(m.moss_pad, (0, 0, 0.03), (W - 0.2, D - 0.2, 0.06), bevel=0.25)
-    ty = 0.9
-    tr = 1.15
-    # Huge buttress roots and the trunk rising, leaning a little, the hollow at its foot.
-    buttress_roots(b, m, (0, ty, 0), tr, 9, 1.4, seed=4, z_top=1.3, thick=0.38)
-    pts = trunk(b, m.bark_tex, (0, ty, 0.0), (0.1, ty + 0.2, 4.6), tr * 1.15, 0.75, bend=(0.25, 0, 0))
-    b.blob(m.dark, (0.0, ty - tr + 0.1, 0.85), (0.55, 0.25, 0.8))          # the hollow
-    b.blob(m.amber, (0.0, ty - tr + 0.05, 0.75), (0.42, 0.18, 0.62))       # glowing inside
-    b.blob(m.bark_tex, (0.0, ty - tr - 0.05, 1.7), (0.6, 0.25, 0.18))      # its lip of bark
-    for s in (-1, 1):  # the doorway's root pillars
-        F.root(b, m.bark_tex, F.curve((0.55 * s, ty - tr - 0.05, 1.6), (0.7 * s, ty - tr - 0.35, 0.0), (0.1 * s, -0.1, 0)), 0.2, 0.14, verts=12)
-    # Boughs spreading out flat at the top, the parasol canopy on them.
-    top = pts[-1]
-    canopy_z = 5.3
+    rng = random.Random(21)
+    ty, tr = 0.75, 1.02
+    # Roots: long, forked, gripping the ground.
+    for k in range(13):
+        a = k / 13 * math.tau + rng.uniform(-0.12, 0.12) + 0.24
+        if -2.0 < a - math.tau * 0.75 < -5 or abs(math.sin(a) + 1) < 0.1:
+            continue                                                                    # the way in
+        d = Vector((math.cos(a), math.sin(a), 0))
+        reach = rng.uniform(1.15, 1.75) * (1.0 if d.y > -0.3 else 0.95)
+        top = Vector((0, ty, 1.25 + 0.4 * (k % 2))) + d * tr * 0.72
+        knee = Vector((0, ty, 0.42)) + d * (tr + reach * 0.42)
+        foot = Vector((0, ty, 0.0)) + d * (tr + reach) + Vector((-d.y, d.x, 0)) * rng.uniform(-0.35, 0.35)
+        F.root(b, m.bark_tex, F.curve(top, knee, (0, 0, 0.12), n=4), 0.34, 0.2, verts=14)
+        F.root(b, m.bark_tex, F.curve(knee, foot, (0, 0, 0.14), n=4), 0.2, 0.05, verts=12)
+        side = Vector((-d.y, d.x, 0)) * (1 if k % 2 else -1)
+        F.root(b, m.bark_tex, F.curve(knee, foot + side * 0.6 - d * 0.35, (0, 0, 0.1), n=3), 0.13, 0.03, verts=10)
+        b.blob(m.moss, top + d * 0.13 + Vector((0, 0, 0.05)), (0.2, 0.2, 0.09))
+        if k % 2:
+            b.blob(m.moss_light, knee + Vector((0, 0, 0.17)), (0.17, 0.17, 0.06))
+    # The trunk: strands of it twisted together, flaring at the foot and again under the crown.
+    crown = 5.3
+    for k in range(9):
+        a0 = k / 9 * math.tau
+        pts = []
+        for j in range(9):
+            f = j / 8
+            a = a0 + 1.5 * f
+            r = tr * (0.86 - 0.62 * math.sin(f * math.pi * 0.62) + 0.32 * f ** 3)
+            pts.append(Vector((r * math.cos(a) + 0.1 * math.sin(f * 3), ty + r * math.sin(a), crown * f)))
+        F.root(b, m.bark_tex, pts, 0.42, 0.24, verts=14)
+    b.cone(m.bark_tex, (0, ty, 0), (0, ty, 1.6), tr * 0.95, verts=20, radius2=tr * 0.55, smooth=True)
+    b.cone(m.bark_tex, (0, ty, 1.5), (0.05, ty, crown), tr * 0.56, verts=20, radius2=tr * 0.42, smooth=True)
+    for x, z, s in ((-0.24, 2.75, 0.14), (0.26, 3.3, 0.13), (-0.12, 3.95, 0.12), (0.52, 2.2, 0.11)):   # lit windows
+        y = ty - (0.6 if z > 2.5 else 0.74)
+        b.blob(m.bark_light, (x, y, z), (s * 1.45, 0.12, s * 1.75))
+        b.blob(m.amber, (x, y - 0.07, z), (s, 0.09, s * 1.3))
+    # The hall under it: a pointed arch of living wood, carved leaves over the door, light inside.
+    fy = ty - tr - 0.14
+    b.blob(m.dark, (0, fy + 0.26, 0.78), (0.52, 0.3, 0.92))
+    b.blob(m.amber, (0, fy + 0.2, 0.6), (0.38, 0.3, 0.78))
+    b.blob(m.lamp, (0, fy + 0.08, 0.38), (0.22, 0.24, 0.5))
+    for s in (-1, 1):
+        F.root(b, m.bark_tex, F.curve((s * 0.68, fy - 0.12, 0.0), (0.0, fy - 0.1, 1.92), (s * 0.34, -0.06, 0.1), n=7), 0.2, 0.1, verts=14)
+        F.root(b, m.bark_light, F.curve((s * 0.52, fy - 0.2, 0.0), (0.0, fy - 0.2, 1.68), (s * 0.27, -0.03, 0.06), n=7), 0.075, 0.05, verts=10)
+        for k in range(4):
+            b.blob(m.glow, (s * (0.61 - 0.05 * k * k * 0.45), fy - 0.29, 0.4 + 0.33 * k), (0.045, 0.03, 0.06))
+        fairy_light(b, m, (s * 0.86, fy - 0.2, 1.5), 0.42, m.amber, 0.1)
+    for k in range(5):
+        a = math.pi * (0.1 + 0.2 * k)
+        b.blob(m.team_leaf_hi if k % 2 else m.team_leaf, (0.27 * math.cos(a), fy - 0.24, 1.86 + 0.17 * math.sin(a)), (0.19, 0.07, 0.1), rot=(0, -a, 0))
+    # A stair winding up round the trunk, with a rail of vine.
+    last = None
+    for k in range(31):
+        f = k / 30
+        a = -2.3 - 5.5 * f                                                              # from left of the door, round the back
+        r = tr + 0.4 - 0.5 * f
+        p = Vector((r * math.cos(a), ty + r * math.sin(a), 0.25 + 4.1 * f))
+        b.box(m.bark_light, p, (0.46, 0.24, 0.07), bevel=0.02, rot=(0, 0, a))
+        F.root(b, m.bark_tex, [p - Vector((0, 0, 0.04)), Vector((0.7 * (p.x), ty + 0.7 * (p.y - ty), p.z - 0.32))], 0.06, 0.05, verts=8)
+        rail = p + Vector((0.21 * math.cos(a), 0.21 * math.sin(a), 0.3))
+        if k % 2 == 0:
+            b.rod(m.wood, p + Vector((0.21 * math.cos(a), 0.21 * math.sin(a), 0)), rail, 0.02, verts=6)
+            if last is not None:
+                b.rod(m.leaf, last, rail, 0.022, verts=6)
+            last = rail
+        if k % 4 == 1:
+            b.blob(m.glow, rail, (0.05, 0.05, 0.05))
+    # Boughs, and the crown they carry: tiers of leaves, dark beneath and bright on top.
+    team = [m.team_leaf_low, m.team_leaf_low, m.team_leaf, m.team_leaf, m.team_leaf_hi]
+    green = [m.leaf_low, m.leaf_low, m.leaf_mid, m.leaf_hi]
+    hub = Vector((0.05, ty, crown - 0.15))
+    masses = [(-1.75, -0.45, 5.45, 0.92), (1.8, -0.4, 5.55, 0.92), (0.05, -0.8, 6.0, 0.86), (-2.05, 0.95, 5.85, 0.98), (2.1, 1.0, 5.75, 0.98), (-1.2, 2.0, 6.1, 0.98), (1.25, 2.05, 6.15, 0.98),
+              (-0.95, 0.1, 6.5, 0.95), (1.0, 0.15, 6.55, 0.95), (0.0, 1.15, 7.0, 1.12), (0.0, 0.25, 7.35, 0.72)]
+    for k, (x, y, z, r) in enumerate(masses):
+        tip = Vector((x, y + ty * 0.75, z - 0.35))
+        if k < 7:
+            F.root(b, m.bark_tex, F.curve(hub, tip, (x * 0.12, y * 0.1, 0.35), n=5), 0.3, 0.09, verts=12)
+            F.root(b, m.bark_tex, F.curve(hub.lerp(tip, 0.55), tip + Vector((0.35 * (-1) ** k, -0.3, 0.05)), (0, 0, 0.1), n=3), 0.12, 0.04, verts=10)
+        at = (x, y + ty * 0.75, z)
+        foliage(b, team, at, (r, r * 0.95, r * 0.6), seed=40 + k, leaves=74, size=0.3)
+        for q in range(4):                                                              # sprigs of green among the colour
+            a = q * 1.57 + k
+            foliage(b, green, (x + r * 0.84 * math.cos(a), y + ty * 0.75 + r * 0.74 * math.sin(a), z + 0.05 * (q % 2) - 0.1), (0.3, 0.3, 0.2), seed=90 + k * 4 + q, leaves=16, size=0.21)
+        if k < 7:
+            for q in range(2):
+                a = -1.9 + 0.7 * q + k
+                fairy_light(b, m, (x + 0.55 * r * math.cos(a), y + ty * 0.75 - 0.6 * r, z - 0.4), 0.45 + 0.28 * ((k + q) % 3), (m.glow, m.amber, m.violet)[(k + q) % 3])
+        for q in range(5):                                                              # blossom
+            a, h = q * 1.257 + k * 0.7, 0.3 + 0.13 * (q % 3)
+            c = math.sqrt(1 - h * h)
+            b.blob(m.flower if q % 2 else m.glow, (x + r * 1.02 * c * math.cos(a), y + ty * 0.75 + r * 0.97 * c * math.sin(a), z + r * 0.62 * h + 0.06), (0.055, 0.055, 0.045))
+    for k in range(6):                                                                  # vines trailing from it
+        x = -2.3 + 0.92 * k
+        p = Vector((x, -0.6 + 0.12 * abs(x), 5.2))
+        for q in range(4 + k % 3):
+            n = p + Vector((0.05 * math.sin(q * 2 + k), 0, -0.24))
+            b.rod(m.leaf, p, n, 0.018, verts=6)
+            b.blob(m.leaf_mid if q % 2 else m.leaf_hi, n, (0.075, 0.05, 0.06))
+            p = n
+    # The moon pool, and the stream it lets fall toward the edge of the glade.
+    x, y = -1.45, -2.15
+    b.blob(m.moss, (x, y, 0.05), (1.12, 0.95, 0.12))
+    for k in range(17):
+        a = k / 17 * math.tau
+        s = rng.uniform(0.13, 0.2)
+        b.blob(m.old_stone, (x + 0.95 * math.cos(a), y + 0.79 * math.sin(a), 0.1), (s, s * 0.85, 0.14), rot=(0, 0, a))
+    b.blob(m.water_deep, (x, y, 0.12), (0.88, 0.72, 0.06))
+    b.blob(m.pool, (x + 0.04, y + 0.06, 0.145), (0.64, 0.5, 0.06))
+    b.blob(m.water, (x + 0.12, y + 0.14, 0.17), (0.25, 0.2, 0.05))
+    for a, q in ((0.4, 0.6), (2.2, 0.5), (3.9, 0.62)):
+        p = (x + 0.88 * q * math.cos(a), y + 0.72 * q * math.sin(a), 0.19)
+        b.blob(m.leaf_hi, p, (0.15, 0.13, 0.02))
+        b.blob(m.flower, (p[0], p[1], 0.23), (0.05, 0.05, 0.045))
+    rune_stone(b, m, -2.75, -2.75, 1.05, lean=(-0.08, 0.0))
+    rune_stone(b, m, -2.85, -1.35, 1.25, lean=(-0.1, 0.05))
+    rune_stone(b, m, 2.75, -1.1, 1.2, lean=(0.1, 0.0))
+    rune_stone(b, m, 2.55, -2.85, 1.0, lean=(0.08, -0.05))
+    rune_stone(b, m, 0.75, -3.45, 0.75, lean=(0.05, 0.0), w=0.24)
+    # A path of flat stones to the door; toadstools, ferns and flowers everywhere else.
     for k in range(6):
-        a = k / 6 * math.tau + 0.3
-        tip = Vector((math.cos(a) * 2.4, ty + 0.3 + math.sin(a) * 2.2, canopy_z - 0.35))
-        F.root(b, m.bark_tex, F.curve(top, tip, (0, 0, 0.5), n=3), 0.38, 0.12, verts=12)
-        # A spore lantern hanging from each bough.
-        hang = top.lerp(tip, 0.7) + Vector((0, 0, 0.1))
-        low = hang - Vector((0, 0, 1.0 + 0.3 * (k % 2)))
-        b.rod(m.leaf, hang, low, 0.02, verts=5)
-        b.blob(m.glow if k % 2 else m.amber, low, (0.17, 0.17, 0.22))
-    b.blob(m.leaf, (0.1, ty + 0.3, canopy_z - 0.15), (2.9, 2.7, 0.45))     # the underside, dark
-    F.leaf_cluster(b, m.team, (0.1, ty + 0.3, canopy_z + 0.15), 2.5, count=16, seed=11, flat=0.35)
-    for k in range(9):  # spores glowing in the canopy's edge
-        a = k / 9 * math.tau
-        b.blob(m.glow, (0.1 + math.cos(a) * 2.6, ty + 0.3 + math.sin(a) * 2.4, canopy_z + 0.05), (0.08,) * 3)
-    glowcaps(b, m, (-1.9, -1.2, 0.05), 7, seed=3, spread=0.8, size=0.16)
-    glowcaps(b, m, (2.0, -0.6, 0.05), 6, seed=8, spread=0.7, size=0.14)
-    for k in range(3):  # a few stepping stones to the hollow
-        b.blob(m.old_stone, (0.15 * (k % 2) - 0.05, ty - tr - 0.8 - 0.55 * k, 0.04), (0.3, 0.22, 0.07))
+        b.blob(m.old_stone, (0.16 * (-1) ** k + 0.05 * k, fy - 0.42 - 0.42 * k, 0.05), (0.27, 0.19, 0.06), rot=(0, 0, 0.3 * k))
+    for cx, cy, tall, cap in ((1.75, -2.35, 0.75, 0.42), (2.2, -2.15, 0.5, 0.3), (1.4, -2.75, 0.4, 0.25), (-2.75, 1.6, 0.6, 0.34), (2.8, 1.9, 0.65, 0.36)):
+        F.mushroom(b, m.team_cap, m.cream, (cx, cy, 0.03), tall, cap, tilt=(0.1, 0.05))
+        for q in range(5):
+            a = q * 1.257 + cx
+            b.blob(m.cream, (cx + cap * 0.62 * math.cos(a), cy + cap * 0.62 * math.sin(a), tall + cap * 0.2), (0.045, 0.045, 0.025))
+    glowcaps(b, m, (2.0, -1.55, 0.04), 7, seed=8, spread=0.5, size=0.12)
+    glowcaps(b, m, (-2.35, -0.35, 0.04), 7, seed=3, spread=0.5, size=0.12)
+    glowcaps(b, m, (-0.3, -3.35, 0.04), 5, seed=5, spread=0.4, size=0.1)
+    glowcaps(b, m, (2.7, 0.4, 0.04), 5, seed=6, spread=0.4, size=0.12)
+    for k in range(20):
+        a = rng.uniform(0, math.tau)
+        x, y = 2.95 * math.cos(a) * rng.uniform(0.8, 1.02), 3.5 * math.sin(a) * rng.uniform(0.75, 1.0)
+        if abs(x) < 0.6 and y < 0:
+            continue
+        for q in range(6):                                                              # a fern
+            t = q * 1.047 + k
+            b.cone(m.leaf_mid if q % 2 else m.leaf_hi, (x, y, 0.05), (x + 0.24 * math.cos(t), y + 0.24 * math.sin(t), 0.2), 0.045, verts=6)
+        if k % 3 == 0:
+            b.blob(m.flower, (x + 0.1, y - 0.1, 0.24), (0.05, 0.05, 0.05))
     rects = [(0, ty, 2 * tr + 1.0, 2 * tr + 1.0)]
-    return rects, rects + [(0.1, ty + 0.3, 6.0, 6.0)]
+    return rects, rects + [(0, 0.6, 6.4, 6.2)]
 
 
 def build_lantern(b, g, m):

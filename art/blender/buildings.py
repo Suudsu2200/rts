@@ -140,9 +140,9 @@ def bricks(name, c1, c2, mortar, brick_w, row_h, axes="x+y,z", mortar_size=0.02,
     return m
 
 
-def rough_surface(name, dark, light, scale=8.0, bump=0.4, rough=0.85, voronoi=False):
+def rough_surface(name, dark, light, scale=8.0, bump=0.4, rough=0.85, voronoi=False, team=False):
     """Plaster, dirt, straw, rock: two colours mixed by noise (or Voronoi cells), with bump."""
-    m = C.material(name, light, rough=rough)
+    m = C.material(name, light, rough=rough, team=team)
     nt = m.node_tree
     bsdf = nt.nodes["Principled BSDF"]
     bsdf.inputs["Specular"].default_value = 0.2
@@ -223,6 +223,10 @@ class Mats:
         self.water = C.material("water", (0.03, 0.06, 0.08), rough=0.1)
         self.steel = C.material("steel", (0.6, 0.62, 0.66), metal=1.0, rough=0.4)
         self.bone = C.material("bone", (0.72, 0.66, 0.52), rough=0.6)
+        self.pale_stone = bricks("pale_stone", (0.4, 0.37, 0.31), (0.31, 0.285, 0.24), (0.15, 0.14, 0.12), 0.34, 0.17, mortar_size=0.012, bump=0.35)
+        self.candle = C.material("candlelight", (1.0, 0.6, 0.2), emit=1.6)
+        self.leaves = rough_surface("leaves", (0.02, 0.05, 0.012), (0.07, 0.16, 0.035), scale=9.0, bump=1.2)
+        self.leaves_light = rough_surface("leaves_light", (0.04, 0.09, 0.02), (0.12, 0.23, 0.05), scale=9.0, bump=1.2)
 
 
 # ---------------------------------------------------------------- parts
@@ -424,68 +428,200 @@ def scaffold(b, m, rects, top):
 # (cx, cy, w, d): where scaffolding goes, and the parts that rise during construction (parts
 # elsewhere, like props and fences, only appear once it is finished).
 
+def merlons(b, mat, a, c, z, step=0.36, size=(0.2, 0.2, 0.26)):
+    """Battlements along the top of a wall from a to c (x, y)."""
+    n = max(2, round(math.hypot(c[0] - a[0], c[1] - a[1]) / step))
+    for k in range(n + 1):
+        f = k / n
+        b.box(mat, (a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f, z), size, bevel=0.015)
+
+
+def lit_window(b, m, x, y, z, w=0.13, h=0.36):
+    """A tall arched window with candlelight behind it, on a wall facing the camera."""
+    b.box(m.dark_stone, (x, y, z), (w + 0.12, 0.07, h + 0.12), bevel=0.02)
+    b.box(m.candle, (x, y - 0.03, z), (w, 0.05, h), bevel=0.0)
+    b.rod(m.candle, (x, y - 0.055, z + h / 2), (x, y - 0.005, z + h / 2), w / 2, verts=12)
+    b.box(m.timber, (x, y - 0.05, z), (0.02, 0.04, h + w * 0.8), bevel=0.0)
+
+
+def round_tower(b, m, x, y, r, h, roof, seed=0, flagged=False, slits=(0.45, 0.75)):
+    """A round tower: battered foot, a corbelled crown of battlements, a tiled cone of a roof."""
+    b.cone(m.dark_stone, (x, y, 0.0), (x, y, 0.6), r + 0.16, verts=24, radius2=r + 0.02)
+    b.rod(m.stone, (x, y, 0.0), (x, y, h), r, verts=24)
+    b.rod(m.pale_stone, (x, y, h * 0.6), (x, y, h * 0.6 + 0.08), r + 0.035, verts=24)
+    b.cone(m.pale_stone, (x, y, h - 0.26), (x, y, h - 0.04), r, verts=24, radius2=r + 0.13)
+    b.rod(m.stone, (x, y, h - 0.05), (x, y, h + 0.12), r + 0.13, verts=24)
+    n = max(8, round(r * 15))
+    for k in range(n):
+        a = k / n * math.tau
+        b.box(m.pale_stone, (x + (r + 0.07) * math.cos(a), y + (r + 0.07) * math.sin(a), h + 0.21), (0.13, 0.17, 0.2), bevel=0.015, rot=(0, 0, a))
+    b.cone(m.roof_y, (x, y, h + 0.1), (x, y, h + 0.1 + roof * 0.3), r + 0.02, verts=24, radius2=r * 0.72, smooth=True)
+    b.cone(m.roof_y, (x, y, h + 0.1 + roof * 0.3), (x, y, h + 0.1 + roof), r * 0.72, verts=24, smooth=True)
+    b.blob(m.gold, (x, y, h + 0.12 + roof), (0.055, 0.055, 0.08))
+    for k, z in enumerate(slits):
+        b.box(m.window, (x + (0.12 if k % 2 else -0.12), y - r * 0.99, h * z), (0.08, 0.06, 0.32), bevel=0.0)
+    if flagged:
+        flag(b, m, (x, y, h + 0.1 + roof), 0.6, w=0.55, h=0.3)
+
+
+def tree(b, m, x, y, s=1.0, seed=1):
+    rng = random.Random(seed)
+    b.rod(m.timber, (x, y, 0.0), (x, y, 0.45 * s), 0.05 * s, verts=8)
+    for k in range(9):
+        a, d = k * 2.4, 0.16 * s * (0.3 + 0.7 * rng.random())
+        r = 0.17 * s * rng.uniform(0.75, 1.15)
+        b.blob(m.leaves if k % 3 else m.leaves_light, (x + d * math.cos(a), y + d * math.sin(a), (0.5 + 0.06 * k) * s), (r, r, r * 0.85))
+
+
 def build_hq(b, g, m):
+    """A castle: a great keep with four turrets behind a walled court, the lord's hall on one side
+    and the chapel on the other, a twin-towered gatehouse, and the miners' yard in the middle."""
     W, D = footprint(3)
     g.box(m.cobble, (0, 0, 0.04), (W - 0.15, D - 0.15, 0.08), bevel=0.03)
-    hall_y, hall_w, hall_d = -0.75, 4.5, 2.9
-    front = hall_y - hall_d / 2
-    # Square keep behind the hall.
-    ky, kw = 1.9, 2.5
-    b.box(m.stone, (0, ky, 2.4), (kw, kw, 4.8), bevel=0.03)
-    b.box(m.dark_stone, (0, ky, 0.3), (kw + 0.12, kw + 0.12, 0.6), bevel=0.03)   # plinth
-    b.box(m.stone, (0, ky, 4.65), (kw + 0.2, kw + 0.2, 0.3), bevel=0.03)        # parapet corbel
-    n = 5
-    for i in range(n):
-        t = -kw / 2 + (i + 0.5) * kw / n
-        for (x, y) in ((t, ky - kw / 2 - 0.05), (t, ky + kw / 2 + 0.05), (-kw / 2 - 0.05, ky + t), (kw / 2 + 0.05, ky + t)):
-            b.box(m.stone, (x, y, 5.0), (0.3, 0.3, 0.42), bevel=0.02)            # merlons
-    pyramid(b, m.roof_y, (0, ky, 4.8), kw / 2 - 0.15, 1.7)
-    flag(b, m, (0, ky, 6.4), 1.1)
-    for x in (-0.55, 0.55):
-        b.box(m.window, (x, ky - kw / 2 - 0.01, 3.9), (0.14, 0.04, 0.45), bevel=0.0)  # arrow slits
-    banner(b, m, 0, ky - kw / 2, 4.45, w=0.6, h=1.0)
-
-    # The hall: stone ground floor, plastered timber-framed upper floor, tiled roof.
-    b.box(m.stone, (0, hall_y, 0.8), (hall_w, hall_d, 1.6), bevel=0.03)
-    b.box(m.dark_stone, (0, hall_y, 0.15), (hall_w + 0.1, hall_d + 0.1, 0.3), bevel=0.03)
-    b.box(m.plaster, (0, hall_y, 2.1), (hall_w + 0.1, hall_d + 0.1, 1.0), bevel=0.02)
-    xs = [-hall_w / 2, -1.15, 0.0, 1.15, hall_w / 2]
-    timber_frame(b, m, -hall_w / 2 - 0.05, hall_w / 2 + 0.05, front - 0.06, 1.6, 2.6, xs)
-    timber_frame(b, m, -hall_w / 2 - 0.05, hall_w / 2 + 0.05, hall_y + hall_d / 2 + 0.06, 1.6, 2.6, xs)
-    for x in (-1.72, -0.58, 0.58, 1.72):
-        window(b, m, x, front - 0.06, 2.12)
-    gable_roof(b, m, (0, hall_y, 2.6), hall_w + 0.1, hall_d + 0.1, 1.25, overhang=0.25, gable_mat=m.plaster)
-    # Door with stone surround, steps, banners and torches.
-    b.box(m.dark_stone, (0, front - 0.06, 0.75), (1.1, 0.14, 1.5), bevel=0.03)
-    b.box(m.window, (0, front - 0.12, 0.65), (0.78, 0.06, 1.25), bevel=0.0)
-    for x in (-0.19, 0.19):
-        b.box(m.wood, (x, front - 0.15, 0.6), (0.36, 0.05, 1.15), bevel=0.01)
-    b.box(m.iron, (0, front - 0.18, 0.6), (0.7, 0.02, 0.05), bevel=0.0)
-    b.box(m.dark_stone, (0, front - 0.35, 0.07), (1.5, 0.5, 0.14), bevel=0.02)
-    for x in (-1.25, 1.25):
-        banner(b, m, x, front, 1.5, w=0.42, h=0.95)
-        window(b, m, x * 1.45, front - 0.02, 0.9, w=0.16, h=0.4)
-    for x in (-0.72, 0.72):
-        torch(b, m, x, front - 0.06, 1.15)
-    # Round towers at the front corners.
+    fx, fy, by, wall = 2.7, -2.75, 3.1, 1.25
+    # The curtain wall, a walk along its top behind battlements.
+    for a, c in (((-fx, fy), (-1.05, fy)), ((1.05, fy), (fx, fy)), ((-fx, fy), (-fx, by)), ((fx, fy), (fx, by)), ((-fx, by), (fx, by))):
+        along = abs(c[0] - a[0]) > 0.1
+        mid = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
+        long = abs(c[0] - a[0]) + abs(c[1] - a[1])
+        dims = (long, 0.42) if along else (0.42, long)
+        b.box(m.stone, (*mid, wall / 2), (*dims, wall), bevel=0.02)
+        b.box(m.dark_stone, (*mid, 0.16), (dims[0] + 0.1, dims[1] + 0.1, 0.32), bevel=0.02)
+        b.box(m.pale_stone, (*mid, wall - 0.05), (dims[0] + 0.08, dims[1] + 0.08, 0.08), bevel=0.01)
+        out = 0.15 * (-1 if (a[1] < 0 if along else a[0] < 0) else 1)
+        merlons(b, m.pale_stone, (a[0] + (0 if along else out), a[1] + (out if along else 0)), (c[0] + (0 if along else out), c[1] + (out if along else 0)), wall + 0.11)
+    for s in (-1, 1):                                                                       # shields hung along the front wall
+        for k in range(3):
+            x = s * (1.42 + 0.34 * k)
+            b.blob(m.gold, (x, fy - 0.235, 0.78), (0.135, 0.03, 0.155))
+            b.blob(m.banner, (x, fy - 0.25, 0.78), (0.11, 0.035, 0.13))
+    # Towers at its corners.
     for s in (-1, 1):
-        tx, ty, r = s * 2.4, front - 0.1, 0.72
-        b.rod(m.stone, (tx, ty, 0.0), (tx, ty, 3.3), r, verts=20, bevel=0.0)
-        b.rod(m.dark_stone, (tx, ty, 0.0), (tx, ty, 0.55), r + 0.06, verts=20)
-        b.rod(m.stone, (tx, ty, 3.2), (tx, ty, 3.45), r + 0.1, verts=20)
-        b.cone(m.roof_y, (tx, ty, 3.4), (tx, ty, 4.95), r + 0.18, verts=20, smooth=True)
-        b.blob(m.gold, (tx, ty, 5.0), (0.07, 0.07, 0.07))
-        for z in (1.4, 2.6):
-            b.box(m.window, (tx - s * 0.2, ty - r + 0.02, z), (0.12, 0.08, 0.36), bevel=0.0)
-    # Clutter on the square.
-    barrel(b, m, 1.3, front - 0.55)
-    barrel(b, m, 1.68, front - 0.45)
-    crate(b, m, -1.45, front - 0.55, rot=0.3)
-    crate(b, m, -1.45, front - 0.55, s=0.28, z=0.38, rot=0.6)
-    sack(b, m, -1.05, front - 0.5)
-    rects = [(0, ky, kw, kw), (0, hall_y, hall_w, hall_d)]
-    towers = [(s * 2.4, front - 0.1, 1.8, 1.8) for s in (-1, 1)]
-    return rects, rects + towers
+        round_tower(b, m, s * fx, fy, 0.56, 2.35, 1.45, flagged=False)
+        round_tower(b, m, s * (fx - 0.05), by, 0.5, 2.7, 1.35)
+        banner(b, m, s * fx, fy - 0.57, 1.72, w=0.34, h=0.8)
+    # The gatehouse.
+    for s in (-1, 1):
+        x = s * 0.82
+        b.cone(m.dark_stone, (x, fy - 0.2, 0), (x, fy - 0.2, 0.45), 0.5, verts=20, radius2=0.4)
+        b.rod(m.stone, (x, fy - 0.2, 0), (x, fy - 0.2, 2.1), 0.4, verts=20)
+        b.cone(m.pale_stone, (x, fy - 0.2, 1.88), (x, fy - 0.2, 2.06), 0.4, verts=20, radius2=0.5)
+        b.rod(m.stone, (x, fy - 0.2, 2.05), (x, fy - 0.2, 2.18), 0.5, verts=20)
+        for k in range(9):
+            a = k / 9 * math.tau
+            b.box(m.pale_stone, (x + 0.44 * math.cos(a), fy - 0.2 + 0.44 * math.sin(a), 2.27), (0.12, 0.16, 0.2), bevel=0.015, rot=(0, 0, a))
+        b.box(m.window, (x, fy - 0.6, 1.15), (0.08, 0.05, 0.34), bevel=0.0)
+        torch(b, m, x - s * 0.32, fy - 0.52, 0.98)
+    b.box(m.stone, (0, fy, 1.0), (1.3, 0.75, 2.0), bevel=0.02)
+    merlons(b, m.pale_stone, (-0.4, fy - 0.32), (0.4, fy - 0.32), 2.1, step=0.27)
+    b.box(m.window, (0, fy - 0.36, 0.55), (0.74, 0.08, 1.0), bevel=0.0)
+    b.rod(m.window, (0, fy - 0.4, 1.05), (0, fy - 0.3, 1.05), 0.37, verts=20)
+    for k in range(9):                                                                      # voussoirs round the arch
+        a = math.pi * k / 8
+        b.box(m.pale_stone, (0.43 * math.cos(a), fy - 0.4, 1.05 + 0.43 * math.sin(a)), (0.13, 0.1, 0.15), bevel=0.01, rot=(0, -a, 0))
+    for x in (-0.24, -0.08, 0.08, 0.24):                                                    # portcullis, raised
+        b.rod(m.iron, (x, fy - 0.42, 0.72), (x, fy - 0.42, 1.32), 0.02, verts=6)
+        b.cone(m.iron, (x, fy - 0.42, 0.73), (x, fy - 0.42, 0.62), 0.028, verts=6)
+    for z in (0.84, 1.02, 1.2):
+        b.rod(m.iron, (-0.34, fy - 0.42, z), (0.34, fy - 0.42, z), 0.016, verts=6)
+    b.box(m.banner, (0, fy - 0.41, 1.66), (0.52, 0.03, 0.36), bevel=0.01)
+    b.box(m.gold, (0, fy - 0.43, 1.68), (0.16, 0.03, 0.16), bevel=0.01, rot=(0, math.pi / 4, 0))
+    for k in range(3):                                                                      # the way up to it
+        b.box(m.planks_floor, (0, fy - 0.62 - 0.22 * k, 0.085), (0.98, 0.2, 0.07), bevel=0.01)
+
+    # The keep.
+    ky, kw, kh = 1.75, 2.5, 3.9
+    b.box(m.dark_stone, (0, ky, 0.35), (kw + 0.2, kw + 0.2, 0.7), bevel=0.04)
+    b.box(m.stone, (0, ky, kh / 2), (kw, kw, kh), bevel=0.03)
+    for z in (1.55, 2.75):
+        b.box(m.pale_stone, (0, ky, z), (kw + 0.08, kw + 0.08, 0.09), bevel=0.015)
+    b.box(m.pale_stone, (0, ky, kh - 0.08), (kw + 0.24, kw + 0.24, 0.16), bevel=0.02)
+    e = kw / 2 + 0.06
+    for a, c in (((-e, ky - e), (e, ky - e)), ((-e, ky + e), (e, ky + e)), ((-e, ky - e), (-e, ky + e)), ((e, ky - e), (e, ky + e))):
+        merlons(b, m.pale_stone, a, c, kh + 0.12, step=0.38, size=(0.22, 0.22, 0.28))
+    for x in (-0.75, 0.75):                                                                 # buttresses
+        b.box(m.pale_stone, (x, ky - kw / 2 - 0.07, 1.2), (0.17, 0.2, 2.4), bevel=0.02)
+    pyramid(b, m.roof_y, (0, ky, kh + 0.02), kw / 2 - 0.2, 0.55)
+    b.box(m.stone, (0, ky, kh + 0.6), (1.2, 1.2, 1.3), bevel=0.02)                          # the lantern tower on top of it
+    b.box(m.pale_stone, (0, ky, kh + 1.24), (1.34, 1.34, 0.1), bevel=0.015)
+    pyramid(b, m.roof_y, (0, ky, kh + 1.28), 0.74, 1.5)
+    b.blob(m.gold, (0, ky, kh + 2.8), (0.07, 0.07, 0.1))
+    flag(b, m, (0, ky, kh + 2.8), 0.85, w=0.85, h=0.46)
+    for x in (-0.3, 0.3):
+        lit_window(b, m, x, ky - 0.61, kh + 0.82, w=0.15, h=0.36)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * (kw / 2), ky + sy * (kw / 2)
+            b.cone(m.pale_stone, (x, y, 2.6), (x, y, 3.05), 0.08, verts=16, radius2=0.33)
+            b.rod(m.stone, (x, y, 3.0), (x, y, 4.75), 0.33, verts=16)
+            b.rod(m.pale_stone, (x, y, 4.68), (x, y, 4.8), 0.39, verts=16)
+            b.cone(m.roof_y, (x, y, 4.8), (x, y, 5.85), 0.43, verts=20, smooth=True)
+            b.blob(m.gold, (x, y, 5.88), (0.05, 0.05, 0.07))
+            b.box(m.window, (x, y - 0.33, 4.15), (0.07, 0.04, 0.3), bevel=0.0)
+    for x in (-0.42, 0.42):
+        lit_window(b, m, x, ky - kw / 2 - 0.03, 3.2)
+    banner(b, m, 0, ky - kw / 2 - 0.02, 3.62, w=0.42, h=1.55)
+    # Its door, up a flight of steps.
+    b.box(m.pale_stone, (0, ky - kw / 2 - 0.05, 1.0), (0.86, 0.16, 1.1), bevel=0.03)
+    b.box(m.wood, (0, ky - kw / 2 - 0.12, 0.92), (0.56, 0.08, 0.86), bevel=0.02)
+    b.box(m.iron, (0, ky - kw / 2 - 0.17, 0.95), (0.54, 0.02, 0.05), bevel=0.0)
+    for k in range(4):
+        b.box(m.pale_stone, (0, ky - kw / 2 - 0.24 - 0.17 * k, 0.21 - 0.05 * k), (1.0 + 0.08 * k, 0.2, 0.42 - 0.1 * k), bevel=0.015)
+
+    # The hall, on the left: stone below, timber and plaster above.
+    hx, hy, hw, hd = -1.78, -0.35, 1.45, 1.75
+    b.box(m.stone, (hx, hy, 0.5), (hw, hd, 1.0), bevel=0.02)
+    b.box(m.plaster, (hx, hy, 1.3), (hw + 0.08, hd + 0.08, 0.64), bevel=0.02)
+    timber_frame(b, m, hx - hw / 2 - 0.04, hx + hw / 2 + 0.04, hy - hd / 2 - 0.05, 1.0, 1.62, [hx - hw / 2, hx - 0.24, hx + 0.24, hx + hw / 2])
+    gable_roof(b, m, (hx, hy, 1.62), hw + 0.08, hd + 0.08, 0.85, overhang=0.14, thick=0.09, gable_mat=m.plaster)
+    for x in (-0.48, 0.0, 0.48):
+        b.box(m.candle, (hx + x, hy - hd / 2 - 0.06, 1.3), (0.2, 0.04, 0.26), bevel=0.0)
+        b.box(m.timber, (hx + x, hy - hd / 2 - 0.08, 1.3), (0.025, 0.04, 0.26), bevel=0.0)
+    b.box(m.wood, (hx + 0.1, hy - hd / 2 - 0.03, 0.38), (0.36, 0.06, 0.72), bevel=0.015)
+    b.box(m.stone, (hx - 0.45, hy + 0.35, 2.2), (0.26, 0.26, 1.2), bevel=0.015)              # chimney
+    b.box(m.pale_stone, (hx - 0.45, hy + 0.35, 2.8), (0.34, 0.34, 0.09), bevel=0.015)
+    # The chapel, on the right: a round window and a bell.
+    cx, cy, cw, cd = 1.85, -0.25, 1.3, 1.55
+    b.box(m.pale_stone, (cx, cy, 0.7), (cw, cd, 1.4), bevel=0.02)
+    gable_roof(b, m, (cx, cy, 1.4), cw, cd, 0.95, overhang=0.13, thick=0.09, gable_mat=m.pale_stone)
+    for x in (-0.38, 0.38):
+        lit_window(b, m, cx + x, cy - cd / 2 - 0.02, 0.72, w=0.15, h=0.5)
+    b.box(m.wood, (cx, cy - cd / 2 - 0.03, 0.4), (0.3, 0.05, 0.62), bevel=0.015)
+    b.box(m.stone, (cx + 0.36, cy + 0.1, 2.25), (0.42, 0.42, 1.0), bevel=0.02)
+    b.box(m.window, (cx + 0.36, cy - 0.12, 2.42), (0.22, 0.04, 0.34), bevel=0.0)
+    b.blob(m.gold, (cx + 0.36, cy - 0.14, 2.38), (0.08, 0.05, 0.1))
+    pyramid(b, m.roof_y, (cx + 0.36, cy + 0.1, 2.74), 0.29, 0.62)
+
+    # The yard: a well, a heap of cut crystal waiting to be stored, a cart, and what's lying about.
+    wx, wy = 0.0, -1.2
+    b.rod(m.pale_stone, (wx, wy, 0), (wx, wy, 0.32), 0.36, verts=16)
+    b.rod(m.water, (wx, wy, 0.3), (wx, wy, 0.335), 0.27, verts=16)
+    for s in (-1, 1):
+        b.rod(m.timber, (wx + s * 0.31, wy, 0.3), (wx + s * 0.31, wy, 0.92), 0.035, verts=8)
+    prism(b, m.roof, (wx, wy, 0.9), 0.95, 0.62, 0.3)
+    rng = random.Random(5)
+    for k in range(11):
+        x, y = 1.35 + rng.uniform(-0.28, 0.28), -1.75 + rng.uniform(-0.2, 0.22)
+        b.cone(m.crystal, (x, y, 0), (x + rng.uniform(-0.12, 0.12), y + rng.uniform(-0.05, 0.1), rng.uniform(0.25, 0.55)), rng.uniform(0.07, 0.12), verts=6)
+    crate(b, m, 0.82, -2.05, s=0.3, rot=0.3)
+    crate(b, m, 1.95, -1.75, s=0.34, rot=-0.2)
+    barrel(b, m, -0.8, -2.1, r=0.14, h=0.36)
+    barrel(b, m, -1.08, -2.02, r=0.14, h=0.36)
+    sack(b, m, -0.95, -1.78, r=0.14)
+    b.box(m.wood, (-1.75, -1.85, 0.32), (0.72, 0.42, 0.1), bevel=0.02, rot=(0, 0, 0.15))      # a cart of hay
+    b.blob(m.straw, (-1.75, -1.85, 0.44), (0.34, 0.2, 0.17))
+    for sx in (-1, 1):
+        b.rod(m.timber, (-1.75 + sx * 0.2, -2.09, 0.2), (-1.75 + sx * 0.2, -2.05, 0.2), 0.17, verts=14)
+    tree(b, m, -2.35, 1.35, 1.35, seed=3)
+    tree(b, m, 2.3, 1.25, 1.25, seed=4)
+    tree(b, m, -2.1, 2.2, 1.1, seed=5)
+    tree(b, m, 2.05, 2.25, 1.2, seed=6)
+    for s in (-1, 1):                                                                       # outside the gate
+        tree(b, m, s * 1.95, -3.4, 0.85, seed=8 + s)
+        for k in range(4):
+            b.blob(m.leaves if k % 2 else m.leaves_light, (s * (1.2 + 0.32 * k), -3.22, 0.1), (0.16, 0.12, 0.13))
+    rects = [(0, ky, kw, kw)]
+    return rects, rects + [(0, 0, 6.6, 6.6)]
 
 
 def build_depot(b, g, m):

@@ -259,7 +259,8 @@ class Builder:
 class Prim(ctypes.Structure):
     _fields_ = [("kind", ctypes.c_int), ("inv", ctypes.c_float * 12), ("r0", ctypes.c_float), ("r1", ctypes.c_float),
                 ("col", ctypes.c_float * 3), ("metal", ctypes.c_float), ("rough", ctypes.c_float), ("emit", ctypes.c_float),
-                ("team", ctypes.c_int), ("bc", ctypes.c_float * 3), ("br", ctypes.c_float)]
+                ("team", ctypes.c_int), ("bc", ctypes.c_float * 3), ("br", ctypes.c_float), ("clip", ctypes.c_float), ("tex", ctypes.c_int),
+                ("org", ctypes.c_float * 3)]
 
 
 def _library():
@@ -289,7 +290,7 @@ def shoot(b, size):
         if id(parent) not in worlds:
             worlds[id(parent)] = parent.world()
         m = worlds[id(parent)] @ local
-        p.kind, p.r0, p.r1 = kind, r0, r1
+        p.kind, p.r0, p.r1, p.clip = kind, r0, r1, 1e9
         p.inv[:] = np.linalg.inv(m)[:3].ravel().tolist()
         p.col[:] = mat.rgb
         p.metal, p.rough, p.emit, p.team = mat.metal, mat.rough, mat.emit, int(mat.team)
@@ -303,7 +304,7 @@ def shoot(b, size):
             p.br = (max(np.linalg.norm(a[:, i]) for i in range(3)) if kind == 0 else np.linalg.norm(np.abs(a).sum(1))) * 1.001
     f = ctypes.c_float
     out = np.zeros((size, size, 5), np.float32)
-    _lib.render(prims, len(prims), size, SS, f(stage["scale"]), (f * 3)(*stage["look"]), f(math.radians(55.0)),
+    _lib.render(prims, len(prims), None, prims, len(prims), size, SS, f(stage["scale"]), (f * 3)(*stage["look"]), f(math.radians(55.0)),
                 (f * len(LIGHTS))(*LIGHTS), len(LIGHTS) // 4, (f * 3)(*WORLD), out.ctypes.data_as(ctypes.POINTER(f)))
     rgb = np.clip(out[..., :3], 0, 1)
     rgb = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - 0.055)

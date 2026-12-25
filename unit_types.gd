@@ -486,7 +486,7 @@ const BUILDINGS := {
 
 	# --- The Abyssal Horde: summoned, not built (UnitTypes.is_summoned). A Drudge is thrown into
 	# the pit: the building claws its way up out of a hellfire rift by itself, and the Drudge is gone.
-	"hellmaw": {"name": "Hellmaw", "desc": "The heart of an Abyssal base: a burning pit under a demon's ribs. Trains Goblin Drudges, who bring it their minerals.",
+	"hellmaw": {"name": "Hellmaw", "desc": "The heart of an Abyssal base: a demon's skull roaring over a lake of fire. Trains Goblin Drudges, who bring it their minerals.",
 		"race": "abyssal", "hq": true, "dropoff": true,
 		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
 		"trains": ["drudge"], "key": "H"},
