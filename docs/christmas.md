@@ -51,6 +51,8 @@ The numbers are guesses to start from. The computer players build one Bear for e
 | **Infernal Engine**, travelling and anchored, are two different shapes: a covered wagon with its fires out, or up on four burning claws with its ribs raised. There's a drawn change between them (backwards when it packs), new sounds for both, and it dies differently in each. The stakes and chains are gone | `359d297` |
 | **Treefolk** stomps instead of slamming its fists. Same damage, reach and timing. The crater and the roots behind it are now drawn under the units. Its wind-up lost its creak | `359d297` |
 | **Runestone Golem**: no banners; your colour is painted on its shoulders, back, brow and forearms. It throws one-handed | `359d297` |
+| **Runestone Golem**'s boulder shows its whole path from the moment it's thrown: where it lands, and the way it'll roll, stopping short at walls and buildings. The marks are the size the damage is measured at | `20915af` |
+| The **Engine**'s rings are less than half as strong | `20915af` |
 
 Every unit has now been run through the game's own scripts outside Godot (`tools/stage`), with no script errors. That
 covers walking, attacking and dying, not abilities, terrain, the interface or a whole match.

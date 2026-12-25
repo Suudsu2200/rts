@@ -21,6 +21,7 @@ const FRAMES := 8
 const SIZE := 11.0            # its radius on the ground, px
 const ROLL_END := 0.5         # how much of the damage is left when it stops
 const SLOWEST := 0.25         # how much of its pace is left when it stops
+const HALF := SIZE * 0.8      # how far to either side of its path it reaches, rolling
 const APEX := 58.0            # how high it's thrown, at its full range
 const RUNE := Color(0.66, 0.4, 1.0)
 const ROCK := Color(0.42, 0.42, 0.45)
@@ -33,11 +34,22 @@ static func throw(game, u, target) -> void:
 	if target.is_building:
 		to = u.position + (target.position - u.position).limit_length(u.gap_to(target) + u.radius + 14.0)
 	var dir: Vector2 = (to - u.position).normalized()
-	game._effects.append({"kind": "boulder", "pos": u.position + dir * u.radius, "lift": u.position.y + dir.y * u.radius - from.y, "to": to, "at": u.position, "dir": dir if dir != Vector2.ZERO else u._facing,
+	var way := dir if dir != Vector2.ZERO else Vector2(u._facing)
+	game._effects.append({"kind": "boulder", "run": _run(game, to, way, t.roll), "pos": u.position + dir * u.radius, "lift": u.position.y + dir.y * u.radius - from.y, "to": to, "at": u.position, "dir": way,
 			"flight": t.shot_time, "owner": u.player_id, "shooter": u, "type": u.type_id, "state": 0, "rolled": 0.0, "hit": [],
 			"apex": APEX * clampf(u.position.distance_to(to) / t.range, 0.35, 1.0), "turn": 0.0, "t": 0.0, "dur": t.shot_time + 4.0})
 	if u.player_id == game.HUMAN or game.is_visible_at(u.position):
 		game.sfx.play(t.attack_sound, u.position)
+
+
+## How far it'll roll from `from` before something stops it (as step() has it). Only for drawing where it's going.
+static func _run(game, from: Vector2, dir: Vector2, roll: float) -> float:
+	if game.terrain.is_solid_at(from):
+		return 0.0
+	var far := 0.0
+	while far < roll and not game.terrain.is_solid_at(from + dir * (far + SIZE * 0.6)):
+		far += 4.0
+	return minf(far, roll)
 
 
 ## One logic step of it.
@@ -67,7 +79,7 @@ static func step(game, e: Dictionary, delta: float) -> void:
 	e.at = next
 	e.rolled += ahead
 	e.turn += ahead / (TAU * SIZE)
-	_hurt(game, e, SIZE * 0.8, t.damage * lerpf(1.0, ROLL_END, k))
+	_hurt(game, e, HALF, t.damage * lerpf(1.0, ROLL_END, k))
 
 
 ## Every ground foe within reach of it that it hasn't been over already.
@@ -132,11 +144,46 @@ static func draw_ground(c: CanvasItem, e: Dictionary) -> void:
 	var up := _height(e)
 	c.draw_set_transform(e.at + Vector2(0.0, SIZE * 0.6), 0.0, Vector2(1.0, 0.5))
 	c.draw_circle(Vector2.ZERO, SIZE * (1.0 + up / 90.0), Color(0.0, 0.0, 0.0, 0.32 / (1.0 + up / 40.0)))
-	if e.state == 0:  # where it's going to come down
-		var k: float = clampf(e.t / e.flight, 0.0, 1.0)
-		c.draw_set_transform(e.to + Vector2(0.0, SIZE * 0.6), 0.0, Vector2(1.0, 0.5))
-		c.draw_arc(Vector2.ZERO, 34.0 - 14.0 * k, 0.0, TAU, 28, Color(RUNE, 0.55 * k), 1.6)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_path(c, e)
+
+
+## What it's going to go over, drawn to the size the damage is measured at: a circle where it comes down, with the
+## way it'll roll running out of it. In the air, a wider ring closes on the circle and meets it as it lands, and
+## arrowheads light up along the way one after another. Rolling, it's only what's left ahead of it.
+static func _draw_path(c: CanvasItem, e: Dictionary) -> void:
+	var t: Dictionary = UnitTypes.get_type(e.type)
+	var hue := RUNE.lightened(0.25)
+	var dir: Vector2 = e.dir
+	var flying: bool = e.state == 0
+	var k: float = clampf(e.t / e.flight, 0.0, 1.0) if flying else 1.0
+	var seen: float = minf(k * 8.0, 1.0) if flying else 1.0
+	var from: Vector2 = e.to if flying else e.at
+	var left: float = e.run if flying else e.run - e.rolled
+	var r: float = t.splash if flying else HALF
+	var a := dir.angle()
+	var neck := asin(HALF / r) if flying else PI * 0.5       # where the way out leaves the circle
+	var line := PackedVector2Array()
+	for i in 25:  # round the back of the circle, from one side of the way out to the other...
+		line.append(from + Vector2.from_angle(a + neck + (TAU - 2.0 * neck) * i / 24.0) * r)
+	if left > r:
+		for i in 11:  # ...and round the end of it
+			line.append(from + dir * left + Vector2.from_angle(a - PI * 0.5 + PI * i / 10.0) * HALF)
+	elif not flying:
+		return  # nearly done
+	c.draw_colored_polygon(line, Color(hue, 0.07 * seen))
+	line.append(line[0])
+	c.draw_polyline(line, Color(hue, 0.36 * seen), 1.6)
+	if flying:
+		c.draw_arc(from, r * lerpf(2.3, 1.0, k), 0.0, TAU, 40, Color(hue, (0.12 + 0.24 * k) * seen), 1.4)
+	var side := dir.orthogonal() * HALF * 0.55
+	for i in 6:  # fainter the further it's gone, as the blow is
+		var far: float = t.splash + 12.0 + i * 22.0
+		if far > e.run or (not flying and far < e.rolled + SIZE):
+			continue
+		var lit: float = clampf(k * 7.0 - i, 0.0, 1.0)
+		var tip: Vector2 = e.to + dir * far
+		c.draw_polyline(PackedVector2Array([tip - dir * 5.0 + side, tip, tip - dir * 5.0 - side]), Color(hue, (0.1 + 0.36 * lit) * (1.0 - 0.09 * i) * seen), 1.6)
 
 
 static func _height(e: Dictionary) -> float:
