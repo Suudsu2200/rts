@@ -62,20 +62,23 @@ const TYPES := {
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
 		"ability": "starfall",
 		"cost": 200, "time": 28.0, "supply": 2, "key": "M"},
-	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it spits
-	## gobs of fire. shot_style "fire": the gob arcs to the target and lands after shot_time,
-	## doing damage to it and setting it and any foe within splash px of it alight: burning units
-	## take burn_dps for burn_time seconds (armor doesn't help; a new hit restarts the burn).
+	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it breathes
+	## fire. shot_style "breath": a stream that pours for breath_time s in breath_pulses pulses, adding
+	## up to its damage, on its target and (at half) on foes in the way; all of them catch fire: burning
+	## units take burn_dps for burn_time seconds (armor doesn't help; a new hit restarts the burn).
+	## fireborn: it can't be set alight, and on foot, burning ground mends it fire_mend health a second.
+	## hellfire_dps: what the ground its Firewake leaves burning does (fire_beast.gd has the rules).
 	## The Bestiary's Draconic Aspect gives it wings: it flies (see Unit.flying).
-	"salamander": {"name": "Salamander", "desc": "A great fire lizard. Slow, huge and hard to kill; spits fire that sets foes alight.",
+	"salamander": {"name": "Salamander", "desc": "A furnace with legs. Slow, huge and hard to kill; breathes a stream of fire that burns everything in its way. Firewake (F): it surges forward and leaves the ground burning behind it. On foot, fire heals it.",
 		"hp": 300, "armor": 2, "damage": 17, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
 		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1], "requires": "tower",
 		"sprite": "salamander", "sprite_scale": 1.0, "frame_px": 256, "muzzle": Vector3(0.95, 0.0, 0.42),
 		"death": "salamander_death", "death_frames": 10,
-		"walk": "salamander_walk", "walk_frames": 8, "walk_stride": 1.5,
-		"attack": "salamander_attack", "attack_frames": 6, "attack_time": 0.75, "attack_hit": 0.5,
-		"shot_style": "fire", "shot_time": 0.32, "splash": 28.0, "burn_dps": 5.0, "burn_time": 4.0,
-		"attack_sound": "fire_spit", "impact_sound": "fire_hit",
+		"walk": "salamander_walk", "walk_frames": 10, "walk_stride": 1.5,
+		"attack": "salamander_attack", "attack_frames": 10, "attack_time": 1.0, "attack_hit": 0.0,
+		"shot_style": "breath", "breath_time": 0.8, "breath_pulses": 4, "breath_width": 15.0, "burn_dps": 5.0, "burn_time": 4.0,
+		"fireborn": true, "fire_mend": 12.0, "hellfire_dps": 10.0,
+		"attack_sound": "fire_breath", "ability": "firewake",
 		"cost": 250, "time": 40.0, "supply": 4, "key": "S"},
 	## Light cavalry from the Bestiary: the fastest unit, a sabre that cuts deep into anything
 	## without armor (unarmored_bonus: extra damage, as a fraction, against units with 0 armor:
@@ -419,6 +422,11 @@ const ABILITIES := {
 	## `radius` px jump to the point picked, at most `range` px away.
 	"blink": {"name": "Dimensional Blink", "key": "S", "range": 320.0, "radius": 110.0, "channel": 2.0,
 		"cooldown": 45.0, "color": Color(0.55, 0.45, 1.0)},
+	## The Salamander's Firewake: no target. For `time` s it moves `speed` faster and leaves patches of
+	## burning ground behind it, `radius` px across the middle (dropped from the air: air_radius), each
+	## burning `burn` s (fire_beast.gd).
+	"firewake": {"name": "Firewake", "key": "F", "time": 4.0, "speed": 0.35, "radius": 20.0, "air_radius": 25.0, "burn": 5.0,
+		"cooldown": 20.0, "color": Color(1.0, 0.45, 0.1)},
 	"root": {"name": "Root", "key": "F", "self": true, "armor": 3.0, "regen": 10.0, "cooldown": 0.0,
 		"color": Color(0.55, 0.8, 0.3)},
 	## The Hellpriest's Blood Offering: aimed at one of your own units (within pick px of the

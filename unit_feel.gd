@@ -12,6 +12,7 @@ extends RefCounted
 ##   Horseman     a raider: he never stops moving, and cuts first from one side, then from the other
 ##   Gryphon      a bird of prey: up, a hang in the air, and down with both feet
 ##   Infernal Engine  a siege gun: it strains, bucks the whole frame, and is wound back a notch at a time
+##   Salamander   a furnace: it fills, slowly, until you can see the fire through it; then it lets go
 ##   Cleric       a saint: healing lifts her off her heels, and the light she gives takes its time getting there
 ##   Worker       a craftsman: every swing has his whole back in it, and the rock knows about it
 ## (What the air and ground do round those six is drawn by feats_fx.gd.)
@@ -59,6 +60,9 @@ const TYPES := {
 	"engine": {"foot": 1.4, "lead": 0.7, "run_lead": 0.0,
 		"before": [[0.4, 1], [0.91, 2], [1.0, 3]],
 		"after": [[0.08, 4], [0.2, 5], [0.32, 6], [0.5, 7], [1.1, 8], [1.7, 9], [2.3, 10], [2.8, 11], [3.4, 12], [4.1, 13]]},
+	"salamander": {"foot": 1.1, "lead": 0.62, "run_lead": 0.0,
+		"before": [[0.28, 1], [0.6, 2], [1.0, 3]],
+		"after": [[0.12, 4], [0.34, 5], [0.56, 6], [0.8, 7], [0.9, 8], [1.02, 9]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -71,7 +75,7 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6]}
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55]}
 const FEATS := ["mage", "horseman", "gryphon", "engine", "worker"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
@@ -363,6 +367,20 @@ func motion() -> Array:
 			elif blown > 0.02:  # and going, throws him back; he drifts to a stop
 				off = fwd * -9.0 * blown * smoothstep(0.0, 0.07, u._attack_age) + Vector2(0.0, -4.0 * hit)
 				lean = -0.05 * blown * side
+		"salamander":
+			if back > 0.0:  # it swells
+				off = fwd * -5.0 * back
+				lean = -0.04 * back * side
+				size = Vector2(1.0 + 0.03 * back, 1.0 + 0.05 * back)
+			elif u._attack_age < 0.95:  # and the fire shoves it backwards the whole time it pours
+				var pour := clampf((0.85 - u._attack_age) / 0.2, 0.0, 1.0)
+				off = fwd * (6.0 * exp(-u._attack_age * 10.0) - 2.5 * pour) + Vector2(sin(u._cast_clock * 67.0), cos(u._cast_clock * 79.0)) * 0.7 * pour
+				size = Vector2(1.0 + 0.03 * hit, 1.0 - 0.04 * hit)
+			elif u._walk >= 0.0 and not u.flying:
+				var sink := exp(-fposmod(u._walk * 2.0 + 0.25, 1.0) * 5.0)
+				size = Vector2(1.0 + 0.01 * sink, 1.0 - 0.025 * sink)
+			elif not u.flying:
+				size.y = 1.0 + 0.022 * sin(u._cast_clock * 1.6 + u._hover_phase)  # breathing, slow and deep
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -452,6 +470,8 @@ func draw_over(body: Vector2) -> void:
 			u.draw_line(from, from - u._facing * (10.0 + 8.0 * ph), Color(STEEL, 0.5 * sin(ph * PI)), 1.2)
 	if u.type_id == "baloth":
 		_draw_eyes(body)
+	elif u.type_id == "salamander":
+		u._beast.draw_over(body)
 	elif u.type_id == "mage":
 		if _p > 0.0 and u._cast_t < 0.0:
 			FeatsFx.gather(u, body, _p)

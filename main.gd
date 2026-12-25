@@ -19,6 +19,7 @@ const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const FireBeast = preload("res://fire_beast.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -344,9 +345,20 @@ func _seed_supply(pid: int, planned := true) -> int:
 	return total
 
 
+## Salamanders' fire, on the ground where it can't hide anyone standing in it.
+func _draw_ground_fire() -> void:
+	for e in _effects:
+		if e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+			FireBeast.draw_patch(bloom_layer, e)
+	for u in units:
+		if u._beast != null and in_view(u.position) and (u.player_id == HUMAN or is_visible_at(u.position)):
+			u._beast.draw_ground(bloom_layer)
+
+
 ## The Bloom: a glow of moss and spores round each Faedrel building, fading out at its edge (only
 ## where the local player can see the building).
 func _draw_bloom() -> void:
+	_draw_ground_fire()
 	var now := Time.get_ticks_msec() * 0.001
 	var c := UnitTypes.BLOOM_COLOR
 	for b in buildings:
@@ -420,7 +432,7 @@ func _physics_process(delta: float) -> void:
 			if not e.landed and e.t >= e.flight:
 				e.landed = true
 				landed.append(e)
-		elif e.kind == "hellfire":
+		elif e.kind == "hellfire" and e.t >= 0.0:  # (before that it's still falling: fire_beast.gd)
 			e.tick -= delta
 			if e.tick <= 0.0:
 				e.tick = 0.25
@@ -1206,6 +1218,11 @@ func _ai_cast(army: Array) -> void:
 			# A badly hurt Wildfire with foes close goes up now, while it can still reach them.
 			if u.rush_left <= 0.0 and u.hp < u.max_hp * 0.35 and nearest_enemy_unit(u, 120.0) != null:
 				u.start_rush()
+			continue
+		if u.ability == "firewake":
+			# A Salamander lights its wake as it closes on three or more foes on the ground.
+			if u.ability_ready() and units_near(u.position, 120.0).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying).size() >= 3:
+				u._beast.start_wake()
 			continue
 		if u.ability == "offering" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Offer up a unit that's nearly spent (a timed one close to the end, or badly hurt) in
@@ -3085,6 +3102,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("each blow sweeps every foe in front and to its sides")
 	if t.get("scout", false):
 		extra.append("can't attack")
+	if t.has("breath_time"):
+		extra.append("its breath burns all foes in its way")
 	if t.has("burn_dps"):
 		extra.append("burns %d/s for %d s" % [t.burn_dps, t.burn_time])
 	if not extra.is_empty():
@@ -3154,6 +3173,14 @@ func card_buttons() -> Array:
 			if not flames.is_empty():
 				var t: Dictionary = UnitTypes.TYPES.wildfire
 				b[6] = _btn("immolate", UnitTypes.ABILITIES.immolate.key, "Immolate: the Wildfire flares up (%d health) and charges the nearest foe for %d s, bursting for %d damage round it if it gets there. Killed first, it gutters out" % [t.rush_hp, t.rush_time, t.blast], "")
+			var beasts := selection.filter(func(u): return is_instance_valid(u) and u.ability == "firewake")
+			if not beasts.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.firewake
+				var ready := beasts.filter(func(u): return u.ability_ready())
+				var fw := _btn("firewake", ab.key, "Firewake: for %d s the Salamander moves %d%% faster and leaves the ground burning behind it (%d s, %d damage a second). On foot, standing in fire heals it; winged, the fire falls wider. %d s cooldown" % [ab.time, ab.speed * 100, ab.burn, UnitTypes.TYPES.salamander.hellfire_dps, ab.cooldown], "", not ready.is_empty())
+				if ready.is_empty():
+					fw.cool = beasts.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[7] = fw
 			var dryads := selection.filter(func(u): return is_instance_valid(u) and u.ability == "entangle")
 			if not dryads.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.entangle
@@ -3276,6 +3303,13 @@ func run_card_command(id: String) -> void:
 			_acknowledge(flames)
 			for u in flames:
 				u.start_rush()
+		"firewake":
+			var beasts := selection.filter(func(u): return is_valid_target(u) and u.ability == "firewake" and u.ability_ready())
+			if beasts.is_empty():
+				announce("Firewake is recharging.", Color(1.0, 0.7, 0.4))
+			_acknowledge(beasts)
+			for u in beasts:
+				u._beast.start_wake()
 		"anchor":
 			var engines := selection.filter(func(u): return is_valid_target(u) and u.ability == "anchor")
 			var on := not engines.all(func(u): return u.rooted)
@@ -4414,7 +4448,8 @@ func _draw_overlay_now() -> void:
 			"fireball":
 				_draw_fireball(e)
 			"hellfire":
-				_draw_hellfire(e)
+				if not e.has("low"):  # (a Salamander's is drawn under everyone: _draw_bloom)
+					_draw_hellfire(e)
 			"fireball_impact":
 				_draw_fireball_impact(e)
 			"soul":

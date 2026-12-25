@@ -62,6 +62,9 @@ const SOUNDS := {
 	"plate_step": [4, -23.0, 800.0, 1.1],        # his armoured tread
 	"shield_block": [4, -14.0, 1200.0, 1.08],    # a blow caught on his shield
 	"knight_fall": [4, -8.0, 1600.0, 1.05],      # he goes down, plate and all
+	"fire_breath": [4, -8.0, 1600.0, 1.05],      # a Salamander's fire pours out
+	"beast_inhale": [4, -16.0, 1300.0, 1.05],    # it fills first
+	"firewake": [3, -9.0, 1800.0, 1.04],         # and sets off, leaving the ground alight
 	"mage_gather": [4, -17.0, 1200.0, 1.06],     # a Mage draws his power in
 	"sabre_swish": [5, -15.0, 1200.0, 1.08],     # a Horseman's sabre coming round
 	"sabre_cut": [5, -9.0, 1500.0, 1.07],        # and going through

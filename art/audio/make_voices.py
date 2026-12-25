@@ -122,6 +122,22 @@ def flame(length=0.4, bright=1400.0):
     return make
 
 
+def stream(length=0.8):
+    """Fire pouring under pressure: on at once, wavering while it holds, and out."""
+    def make(rng, v):
+        n = n_of(length + 0.25)
+        t = taxis(n)
+        low = biquad(noise(rng, n), "bp", 260 + 40 * v, q=0.7)
+        high = biquad(noise(rng, n), "bp", 900 + 500 * np.exp(-t / 0.15), q=0.8)
+        flutter = 0.8 + 0.2 * np.sin(2 * np.pi * (11 + v) * t + 2.0 * np.sin(2 * np.pi * 3.1 * t))
+        shape = np.clip(t / 0.035, 0, 1) * np.clip((length + 0.2 - t) / 0.3, 0, 1)
+        m = Mix(length + 0.25)
+        m.add((low / np.max(np.abs(low)) + 0.6 * high / np.max(np.abs(high))) * shape * flutter, 0.0, 1.0)
+        S.crackle(rng, m, 9, 0.05, length * 0.9, 0.18)
+        return m.buf
+    return make
+
+
 def blade(k, speed=1.0, decay=0.12):
     return lambda rng, v: steel(k + v, speed, 200, 4500, decay)
 
@@ -461,6 +477,11 @@ COMBAT = {
     "centaur_fall": (3, 1.5, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.0, 0.45, 1.15, 2600), L(k5("Soft_heavy"), 0.27, 0.8, 0.75), L(k5("Wood_medium"), 0.28, 0.35, 0.8),
                               L(k5("Punch_heavy"), 0.53, 1.0, 0.62, 2200), L(k5("Soft_heavy", 2), 0.54, 0.9, 0.6), L(rumble(72, 34, 0.14), 0.53, 0.8), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.58, 0.2, 0.7, 2300),
                               L(k5("Wood_light"), 0.62, 0.4, 0.8), L(blade(3, 1.2, 0.06), 0.63, 0.2, 1.0, 3500), L(k5("Wood_light", 2), 0.74, 0.28, 0.9), L(k5("Wood_light", 3), 0.82, 0.18, 1.0), L(k5("Soft_medium"), 0.86, 0.25, 0.9)]),
+    # The Salamander. A long breath in; then a roar of fire that swells, holds and gutters, with the beast's
+    # own voice low inside it.
+    "beast_inhale": (4, 0.66, [L(indraw(0.55), 0, 1.0, 0.75, 1700, 70), L(["beast2:snore_02", "beast2:monster_08", "beast2:snore_02", "beast2:monster_09"], 0.0, 0.3, 0.6, 1300, decay=0.2)]),
+    "fire_breath": (5, 1.15, [L(stream(0.82), 0, 1.0, 1.0, 3000, 90), L(["beast:roar_01", "beast2:roar_04", "beast2:roar_05", "beast2:roar_06", "beast:roar_01"], 0.0, 0.32, 0.55, 1100, 60, 0.32), L(k5("Soft_heavy"), 0, 0.5, 0.7, 1600)]),
+    "firewake": (3, 1.5, [L(["beast2:roar_05", "beast2:roar_04", "beast2:roar_06"], 0, 0.7, 0.7, 1700, 70), L(flame(1.2, 1900), 0.08, 1.0, 1.0, 2900, 90), L(rumble(70, 38, 0.2), 0.05, 0.5)]),
     # The Horseman: a thin quick edge, then a slice with a little weight and no ring at all
     "sabre_swish": (5, 0.3, [L(lunge(0.18, 3000), 0, 1.0, 1.0, 5000, 350)]),
     "sabre_cut": (6, 0.3, [L(point(1.15, 0.03), 0, 0.4, 1.0, 5000), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.8, 0.9, 4500, 250, 0.09), L(k5("Punch_medium"), 0, 0.8, 1.05, 2600, decay=0.07),

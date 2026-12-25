@@ -480,6 +480,17 @@ def i_immolate(b):
         b.strand("g_fire", [V((-0.42, -0.62 + 0.28 * k, 0)), V((-0.95, -0.66 + 0.3 * k, 0))], [0.06], tip=True)
 
 
+def i_firewake(b):
+    # clawed prints, burning, one after another
+    for k, (x, y, r) in enumerate(((-0.55, -0.62, 0.2), (0.0, -0.12, 0.25), (0.5, 0.42, 0.3))):
+        b.blob(mat("dark"), (x, y, -0.05), (r * 1.5, r * 1.15, 0.06))
+        b.blob(mat("g_fire"), (x, y, 0), (r * 0.8, r * 0.7, 0.12))
+        for q in (0.2, 0.8, 1.4):
+            w = V((math.cos(q), math.sin(q), 0))
+            b.cone(mat("g_hot"), V((x, y, 0.04)) + w * r * 0.7, V((x, y, 0.04)) + w * r * 1.65, r * 0.26)
+        b.flame((x - r * 0.1, y + r * 0.1, 0.1), r * 0.52)
+
+
 def i_offering(b):
     # a crooked knife over a bowl
     b.strand("steel", [V((-0.1, 0.05, 0.2)), V((0.2, 0.32, 0.2)), V((0.36, 0.62, 0.2)), V((0.3, 0.95, 0.2))], [0.12, 0.13, 0.09], tip=True)

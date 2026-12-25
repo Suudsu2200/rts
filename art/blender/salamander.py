@@ -1,23 +1,24 @@
-"""Salamander: a great fire lizard raised in the Bestiary. Low, long and heavy: a broad flat head
-with glowing eyes and an ember-lit throat, a thick body in deep red scales over a yellow belly,
-black mottling and glowing ember spots along the back, a crest of team-coloured spines from
-head to tail, four splayed clawed legs and a long tapering tail.
+"""Salamander: a furnace with legs. A long, low, heavy beast in overlapping plates of cooled black-red
+rock, the fire in it showing through every gap; a great sail along its back in the team colour; a wedge
+of a head, all brow and jaw; a throat and belly that light up from inside when it draws breath.
 
-Renders the standing sprite plus two animations:
-  salamander_walk    8 frames: the lizard gait. Diagonal legs step together while the spine
-                     swings side to side, the tail whipping after the body.
-  salamander_attack  6 frames: it rears back, throat glowing brighter, then lunges and spits a
-                     gob of fire (at t = 0.5) and settles.
+Renders the standing sprite plus three animations:
+  salamander_walk    10 frames: the lizard gait. Diagonal legs step together while the spine swings from
+                     side to side, the tail whipping after the body.
+  salamander_attack  10 frames: it rears and fills (1 to 3), belly and throat blazing, then throws its head
+                     forward with its jaws wide (4) and pours fire, sweeping a little (5 to 7), shuts its
+                     mouth on the last of it (8) and settles. unit_feel.gd times it.
+  salamander_death   10 frames
 
-With --upgraded (the Bestiary's Draconic Aspect) it has great dragon wings, membranes in a
-glowing ember orange on dark ribs, and golden horns, and the sheets are named salamander_up*:
-the walk becomes the flight, with the wings beating, legs tucked under and tail streaming.
+With --upgraded (the Bestiary's Draconic Aspect) it has dragon wings, dark-ribbed and lit from behind at
+the edges, and horns of gold; the sheets are named salamander_up*, and the walk becomes the flight.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/salamander.py [-- --upgraded]
 """
 import math
 import os
+import random
 import sys
 
 from mathutils import Vector
@@ -31,43 +32,35 @@ NAME = "salamander_up" if UPGRADED else "salamander"
 
 C.reset_scene()
 m = P.Mats()
-# Blender colours are linear: these read as deep scarlet, warm yellow and glowing ember.
-skin = C.material("salamander_skin", (0.2, 0.012, 0.004), rough=0.4)
-skin_dark = C.material("salamander_dark", (0.025, 0.006, 0.004), rough=0.5)
-belly = C.material("salamander_belly", (0.9, 0.42, 0.03), rough=0.55)
-ember = C.material("ember", (1.0, 0.32, 0.04), rough=0.3, emit=1.3)
-eye = C.material("eye", (1.0, 0.85, 0.2), rough=0.2, emit=1.4)
-claw = C.material("claw", (0.08, 0.07, 0.06), rough=0.4)
-horn = C.material("horn_gold", (1.0, 0.72, 0.28), metal=1.0, rough=0.25) if UPGRADED else \
-    C.material("horn", (0.2, 0.15, 0.1), rough=0.5)
-wing_rib = C.material("wing_rib", (0.08, 0.02, 0.01), rough=0.5)
-wing_web = C.material("wing_web", (0.55, 0.07, 0.01), rough=0.6, emit=0.18)
+rock = [C.material("sal_plate", (0.07, 0.026, 0.02), rough=0.75), C.material("sal_plate_red", (0.14, 0.03, 0.015), rough=0.7),
+        C.material("sal_plate_dark", (0.036, 0.016, 0.014), rough=0.8)]
+hide = C.material("sal_hide", (0.12, 0.022, 0.01), rough=0.8)
+ridge = C.material("sal_ridge", (0.3, 0.085, 0.03), rough=0.7)
+claw = C.material("sal_claw", (0.03, 0.026, 0.024), rough=0.35)
+tooth = C.material("sal_tooth", (0.8, 0.72, 0.55), rough=0.4)
+gum = C.material("sal_gum", (0.3, 0.02, 0.01), rough=0.5)
+eye = C.material("sal_eye", (1.0, 0.8, 0.2), rough=0.2, emit=1.6)
+horn = C.material("horn_gold", (1.0, 0.62, 0.16), metal=0.5, rough=0.3, emit=0.12) if UPGRADED else \
+    C.material("horn", (0.16, 0.11, 0.075), rough=0.6)
+wing_rib = C.material("wing_rib", (0.06, 0.018, 0.012), rough=0.6)
+wing_web = C.material("wing_web", (0.17, 0.02, 0.01), rough=0.75, emit=0.04)
+wing_edge = C.material("wing_edge", (1.0, 0.24, 0.02), rough=0.5, emit=0.75)
+FIRE = {}
+
+
+def fire(heat):
+    """The fire inside it, from a dull ember (0) to white hot (1)."""
+    q = round(max(0.0, min(heat, 1.0)) * 6) / 6
+    if q not in FIRE:
+        FIRE[q] = C.material("fire_%d" % round(q * 6), (0.75 + 0.25 * q, 0.07 + 0.42 * q, 0.005 + 0.12 * q), rough=0.4, emit=0.35 + 1.15 * q)
+    return FIRE[q]
+
 
 b = C.Builder("salamander")
 
 
 def raw_mesh(mat, verts, faces):
-    """A part from raw vertices and faces (both sides lit: the wing membranes are open sheets)."""
-    if hasattr(b, "sheet"):                              # art/soft/render.py, which needs no Blender
-        return b.sheet(mat, verts, faces)
-    import bmesh
-    import bpy
-    me = bpy.data.meshes.new("part")
-    me.from_pydata([tuple(v) for v in verts], [], faces)
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    o = bpy.data.objects.new("part", me)
-    bpy.context.scene.collection.objects.link(o)
-    for s in bpy.context.selected_objects:
-        s.select_set(False)
-    o.select_set(True)
-    bpy.context.view_layer.objects.active = o
-    mod = o.modifiers.new("thick", "SOLIDIFY")
-    mod.thickness = 0.02
-    return b._finish(o, mat, smooth=False)
+    P.sheet(b, mat, verts, faces)
 
 
 # --- The body, rebuilt for every pose --------------------------------------------------------
@@ -76,19 +69,19 @@ def raw_mesh(mat, verts, faces):
 # (sway: sideways, in units of the body's width; lift: up) and place the feet.
 
 SPINE = [  # (x, z, half-width, half-height) from the head back
-    (0.86, 0.36, 0.15, 0.1),   # snout
-    (0.68, 0.4, 0.19, 0.13),   # head
-    (0.48, 0.38, 0.17, 0.14),  # neck
-    (0.25, 0.36, 0.25, 0.19),  # chest
-    (0.0, 0.35, 0.27, 0.2),    # belly
-    (-0.25, 0.33, 0.24, 0.18), # hips
-    (-0.48, 0.28, 0.17, 0.13), # tail root
-    (-0.7, 0.22, 0.12, 0.1),
-    (-0.9, 0.16, 0.085, 0.075),
-    (-1.08, 0.12, 0.055, 0.05),
-    (-1.22, 0.09, 0.03, 0.03), # tail tip
+    (0.99, 0.39, 0.12, 0.085),  # snout
+    (0.77, 0.44, 0.17, 0.125),  # head
+    (0.55, 0.42, 0.135, 0.13),  # neck
+    (0.29, 0.38, 0.235, 0.195),  # chest
+    (0.03, 0.37, 0.25, 0.215),  # belly
+    (-0.24, 0.35, 0.235, 0.185),  # hips
+    (-0.46, 0.30, 0.145, 0.13),  # tail root
+    (-0.67, 0.24, 0.098, 0.095),
+    (-0.86, 0.18, 0.068, 0.068),
+    (-1.03, 0.14, 0.046, 0.046),
+    (-1.18, 0.11, 0.035, 0.035),  # tail tip
 ]
-SHOULDER_X, HIP_X = 0.25, -0.25
+SHOULDER_X, HIP_X = 0.29, -0.24
 
 
 def spine_points(sway, lift=0.0, rear=0.0, tail_lift=0.0):
@@ -102,181 +95,265 @@ def spine_points(sway, lift=0.0, rear=0.0, tail_lift=0.0):
     return pts
 
 
-def build_body(pts, feet, mouth=0.0, glow=1.0):
-    """Builds the beast along the spine `pts`; feet maps (side, 'front'/'back') to foot points;
-    mouth (0..1) opens the jaw; glow brightens the throat and back embers."""
-    for i, (p, w, h) in enumerate(pts):
-        if i == 0:
-            continue  # the snout is built with the head
-        mat = skin
-        b.blob(mat, p, (max(w, 0.06) * 1.25, w, h))
-        if 2 <= i <= 7:  # yellow belly under the body
-            b.blob(belly, p + Vector((0, 0, -h * 0.45)), (w * 1.15, w * 0.8, h * 0.6))
-        if i < len(pts) - 1:  # fill the gap to the next segment
-            q, w2, h2 = pts[i + 1]
-            b.blob(mat, (p + q) / 2, ((p - q).length * 0.75, (w + w2) / 2, (h + h2) / 2))
-    # Mottling and glowing ember spots along the back, crest spines in team colour.
-    for i in range(2, 9):
+def along(pts, f):
+    """The spine at f (0 at the snout, len - 1 at the tail tip): where, how wide, how high."""
+    i = min(int(f), len(pts) - 2)
+    k = f - i
+    (p, w, h), (q, w2, h2) = pts[i], pts[i + 1]
+    k = k * k * (3 - 2 * k) if False else k
+    return p.lerp(q, k), w + (w2 - w) * k, h + (h2 - h) * k
+
+
+def build_body(pts, feet, mouth=0.0, glow=1.0, breath=0.0, flare=0.0):
+    """Builds the beast along the spine `pts`; feet maps (side, 'front'/'back') to foot points; mouth (0..1)
+    opens the jaw; glow is how hot it is inside (1 at rest); breath (0..1) swells its belly and throat; flare (0..1)
+    throws open the frill round its neck."""
+    rng = random.Random(5)
+    heat = 0.42 * glow
+    n = len(pts)
+    # Inside: the fire, and dark hide over the flanks. Plates go on top, and don't quite meet.
+    for i in range(1, n - 1):
         p, w, h = pts[i]
-        for s in (-1, 1):
-            b.blob(skin_dark, p + Vector((0.03 * s, s * w * 0.7, h * 0.5)), (w * 0.3, w * 0.12, h * 0.22))
-        if 3 <= i <= 7:
-            for s in (-1, 1):  # glowing ember spots either side of the crest
-                b.blob(ember, p + Vector((-0.02, s * w * 0.38, h * 0.82)), (w * 0.2 * glow ** 0.5, w * 0.14 * glow ** 0.5, 0.035))
-        spine_h = (0.15 if i <= 5 else 0.11 - 0.012 * (i - 6)) * (1.0 if i > 2 else 0.8)
-        top = p + Vector((0, 0, h * 0.85))
-        b.cone(m.paint, top, top + Vector((-0.1, 0, spine_h)), w * 0.24, verts=8)
-    # Head: broad flat skull, snout, glowing eyes, horns, an ember throat, the lower jaw.
+        q, w2, h2 = pts[i + 1]
+        swell = 1.0 + 0.2 * breath * (1.0 if i in (2, 3, 4) else 0.0)
+        hot = fire(heat + (0.42 * breath if i <= 5 else 0.0) - 0.05 * max(i - 5, 0))
+        b.blob(hot, p, (max(w, 0.06) * 1.15, w * 0.95 * swell, h * 0.95 * swell))
+        b.blob(hot, (p + q) / 2, ((p - q).length * 0.72, (w + w2) / 2 * 0.95 * swell, (h + h2) / 2 * 0.95 * swell))
+    for f in [1.6 + 0.5 * k for k in range(17)]:           # rows of plates from the neck to the tail tip
+        p, w, h = along(pts, f)
+        ahead, _, _ = along(pts, max(f - 0.5, 0.0))
+        fwd = (ahead - p).normalized()
+        side = Vector((0, 0, 1)).cross(fwd).normalized()
+        up = fwd.cross(side).normalized()
+        row = int(round((f - 1.6) / 0.5))
+        count = 7 if w > 0.14 else (5 if w > 0.07 else 3)
+        swell = 1.0 + 0.2 * breath * (1.0 if 1.8 <= f <= 4.6 else 0.0)
+        for k in range(count):
+            a = (k - (count - 1) / 2) / count * 4.1 + (0.29 if row % 2 else 0.0) * 4.1 / count
+            if abs(a) > 1.95:
+                continue
+            out = up * math.cos(a) + side * math.sin(a)
+            at = p + side * math.sin(a) * w * 0.94 * swell + up * math.cos(a) * h * 0.94 * swell
+            size = (0.022 + 0.27 * w) * rng.uniform(0.86, 1.12)
+            tip = at - fwd * size * 1.25 + out * size * 0.5
+            tone = rock[rng.choice((0, 0, 1, 2, 2))]
+            b.cone(tone, at + fwd * size * 0.7 - out * size * 0.3, tip, size * 0.8, verts=6, radius2=size * 0.34)
+            if abs(a) < 1.2 and w > 0.1 and k % 2 == row % 2:
+                b.cone(ridge, at - fwd * size * 0.5 + out * size * 0.32, tip + out * size * 0.28 - fwd * size * 0.25, size * 0.26, verts=5)
+    for i in range(2, 7):                                    # its belly, banded, the light in it coming and going
+        p, w, h = pts[i]
+        q, w2, h2 = pts[i + 1]
+        for k in (0.0, 0.5):
+            c = p.lerp(q, k)
+            b.blob(fire(heat + 0.12 + 0.5 * breath * (1.0 if i < 6 else 0.4)), c - Vector((0, 0, (h + (h2 - h) * k) * 0.5)), (0.085, (w + (w2 - w) * k) * 0.84 * (1 + 0.2 * breath), (h + (h2 - h) * k) * 0.6))
+    # The sail: spines standing off its back, and a skin between them in the team colour.
+    crest = []
+    for k in range(13):
+        f = 2.0 + 0.52 * k
+        p, w, h = along(pts, f)
+        tall = 0.4 * math.sin(math.pi * min((k + 1.2) / 13.5, 1.0)) ** 0.8 * (0.72 if UPGRADED else 1.0)
+        foot = p + Vector((0, 0, h * 0.8))
+        tip = foot + Vector((-0.10 - 0.06 * tall, 0.5 * (p.y - pts[min(int(f) + 1, n - 1)][0].y), tall))
+        crest.append((foot, tip))
+        b.cone(ridge, foot, tip + (tip - foot) * 0.14, 0.024, verts=6, radius2=0.006)
+    for (f0, t0), (f1, t1) in zip(crest, crest[1:]):
+        dip = ((t0 + t1) / 2).lerp((f0 + f1) / 2, 0.2)
+        for off in (-0.012, 0.012):
+            o = Vector((0, off, 0))
+            raw_mesh(m.paint, [f0 + o, t0 + o, dip + o, t1 + o, f1 + o], [[0, 1, 2], [0, 2, 4], [4, 2, 3]])
+    # The frill: laid back along its neck, or thrown wide open round its head.
+    c, cw, ch = along(pts, 1.75)
+    fw = (pts[1][0] - pts[2][0]).normalized()
+    fs = Vector((0, 0, 1)).cross(fw).normalized()
+    fu = fw.cross(fs).normalized()
+    lay = 0.42 + 1.05 * flare
+    ribs = []
+    for k in range(11):
+        a = (k - 5) / 5 * 2.0
+        out = fu * math.cos(a) + fs * math.sin(a)
+        base = c + fs * math.sin(a) * cw * 0.95 + fu * math.cos(a) * ch * 0.95
+        long = (0.34 + 0.08 * flare) * (1.0 - 0.18 * (abs(a) / 2.0) ** 2) * (1.0 if k % 2 == 0 else 0.93)
+        end = base + (out * math.sin(lay) - fw * math.cos(lay)) * long
+        ribs.append((base, end))
+        b.cone(ridge, base, end + (end - base) * 0.12, 0.02, verts=6, radius2=0.005)
+    for (b0, e0), (b1, e1) in zip(ribs, ribs[1:]):
+        dip = ((e0 + e1) / 2).lerp((b0 + b1) / 2, 0.14)
+        for off in (0.0, 0.014):
+            o = fw * off
+            raw_mesh(m.paint, [b0 + o, e0 + o, dip + o, e1 + o, b1 + o], [[0, 1, 2], [0, 2, 4], [4, 2, 3]])
+        b.cone(fire(heat + 0.4 * flare), b0.lerp(b1, 0.5) + fw * 0.02, dip.lerp((b0 + b1) / 2, 0.35) + fw * 0.02, 0.012, verts=5)      # veins, alight
+    # The head.
     head, hw, hh = pts[1]
     snout, sw, sh = pts[0]
     fwd = (snout - head).normalized()
     side = Vector((0, 0, 1)).cross(fwd).normalized()
     up = fwd.cross(side).normalized()
-    b.blob(skin, head + up * 0.01, (0.21, hw * 1.12, hh * 0.85))  # broad, flat skull
-    b.blob(skin, snout + fwd * 0.04, (0.16, sw, sh * 0.85))
+
+    def on(x, y, z):
+        return head + fwd * x + side * y + up * z
+    b.blob(hide, on(0.0, 0, 0.015), (0.17, 0.165, 0.11))
+    b.cone(hide, on(0.05, 0, 0.02), on(0.33, 0, -0.005), 0.13, verts=14, radius2=0.075, smooth=True)
+    b.blob(hide, on(0.33, 0, -0.005), (0.075, 0.085, 0.058))
     for s in (-1, 1):
-        b.blob(eye, head + fwd * 0.07 + side * s * hw * 0.78 + up * hh * 0.45, (0.04, 0.035, 0.035))
-        b.blob(skin_dark, head + fwd * 0.07 + side * s * hw * 0.8 + up * hh * 0.75, (0.06, 0.04, 0.02))  # brow
-        base = head - fwd * 0.08 + side * s * hw * 0.55 + up * hh * 0.7
-        prev = base
-        for k in range(1, 4):  # swept-back horns
-            a = k / 3
-            at = base - fwd * 0.16 * a + side * s * 0.05 * a + up * (0.1 * a - 0.04 * a * a)
-            b.rod(horn, prev, at, 0.035 - 0.009 * k, verts=8)
-            prev = at
-    jaw_open = 0.35 * mouth
-    jaw_dir = (fwd * math.cos(jaw_open) - up * math.sin(jaw_open)).normalized()
-    b.blob(belly, head - up * hh * 0.55 + jaw_dir * 0.14, (0.19, hw * 0.8, 0.05))
-    b.blob(ember, head - up * hh * 0.4 + fwd * 0.05, (0.12 * glow, hw * 0.55, 0.05 * glow))  # throat
-    if mouth > 0.4:  # fire welling in the open mouth
-        b.blob(ember, snout + fwd * 0.1 - up * 0.05, (0.08 * mouth, 0.06 * mouth, 0.05 * mouth))
-    # Legs: splayed out from the shoulders and hips, elbows high, clawed feet flat on the ground.
+        P.strand(b, rock[0], [on(-0.1, 0.12 * s, 0.09), on(0.06, 0.115 * s, 0.115), on(0.2, 0.07 * s, 0.075)], [0.05, 0.052, 0.03])           # a heavy brow
+        b.blob(eye, on(0.115, 0.112 * s, 0.062), (0.036, 0.026, 0.026))
+        b.blob(rock[2], on(0.37, 0.035 * s, 0.04), (0.02, 0.018, 0.014))
+        b.cone(rock[1], on(-0.02, 0.13 * s, 0.0), on(-0.17, 0.23 * s, 0.03), 0.055, verts=6)                  # spikes at the jaw
+        b.cone(rock[1], on(-0.05, 0.12 * s, -0.05), on(-0.17, 0.2 * s, -0.06), 0.045, verts=6)
+        P.strand(b, horn, [on(-0.06, 0.085 * s, 0.1), on(-0.2, 0.13 * s, 0.18), on(-0.33, 0.15 * s, 0.2), on(-0.45, 0.12 * s, 0.27)], [0.046, 0.039, 0.027])
+        for k in range(4):                                   # upper teeth
+            x = 0.33 - 0.065 * k
+            b.cone(tooth, on(x, (0.062 + 0.016 * k) * s, -0.045), on(x + 0.008, (0.064 + 0.016 * k) * s, -0.045 - (0.075 if k == 0 else 0.048)), 0.016, verts=5)
+    for k in range(3):
+        b.cone(rock[k % 3], on(0.24 - 0.1 * k, 0, 0.06 + 0.02 * k), on(0.13 - 0.1 * k, 0, 0.12 + 0.022 * k), 0.05, verts=6)
+    drop = 0.62 * mouth
+    jd = (fwd * math.cos(drop) - up * math.sin(drop)).normalized()
+    ju = (up * math.cos(drop) + fwd * math.sin(drop)).normalized()
+    hinge = on(-0.02, 0, -0.06)
+    b.cone(hide, hinge, hinge + jd * 0.33, 0.115, verts=14, radius2=0.062, smooth=True)
+    b.cone(fire(heat + 0.15 + 0.5 * breath), hinge - ju * 0.035, hinge + jd * 0.24 - ju * 0.03, 0.1, verts=12, radius2=0.05, smooth=True)     # its throat lights the underside
+    for s in (-1, 1):
+        for k in range(3):
+            q = hinge + jd * (0.31 - 0.07 * k) + side * s * (0.05 + 0.014 * k) + ju * 0.03
+            b.cone(tooth, q, q + ju * (0.065 if k == 0 else 0.042), 0.014, verts=5)
+    if mouth > 0.25:
+        b.blob(fire(0.6 + 0.4 * mouth), hinge + jd * 0.14 + ju * (0.05 + 0.05 * mouth), (0.13, 0.075, 0.05 * mouth + 0.015))
+    # The throat, which swells.
+    neck, nw, nh = pts[2]
+    b.blob(fire(heat + 0.15 + 0.55 * breath), neck.lerp(head, 0.35) - Vector((0, 0, nh * 0.55)), (0.13 + 0.05 * breath, 0.1 + 0.07 * breath, 0.075 + 0.06 * breath))
+    # Legs: thick, splayed from the shoulders and hips, elbows high, clawed feet flat on the ground.
     for (s, end), foot in feet.items():
-        i = 3 if end == "front" else 5
-        p, w, h = pts[i]
-        root = p + Vector((0, s * w * 0.8, -h * 0.2))
+        p, w, h = pts[3 if end == "front" else 5]
+        root = p + Vector((0, s * w * 0.75, -h * 0.05))
         foot = Vector(foot)
-        knee = (root + foot) / 2 + Vector((0, s * 0.1, 0.1))
-        b.rod(skin, root, knee, 0.09, verts=12)
-        b.blob(skin, knee, (0.09, 0.09, 0.09))
-        b.rod(skin, knee, foot + Vector((0, 0, 0.04)), 0.075, verts=12)
-        b.blob(skin_dark, foot + Vector((0.02, 0, 0.03)), (0.09, 0.07, 0.035))
-        for t in (-0.6, 0.0, 0.6):  # claws
-            d = Vector((math.cos(t), s * math.sin(t) * 0.8, 0))
-            b.cone(claw, foot + d * 0.07 + Vector((0, 0, 0.02)), foot + d * 0.15, 0.02, verts=6)
+        knee = (root + foot) / 2 + Vector((-0.05 if end == "back" else 0.03, s * 0.11, 0.135))
+        b.cone(hide, root, knee, 0.115, verts=12, radius2=0.09, smooth=True)
+        b.blob(fire(heat), knee - Vector((0, 0, 0.03)), (0.088, 0.088, 0.075))
+        b.cone(hide, knee, foot + Vector((0, 0, 0.055)), 0.085, verts=12, radius2=0.062, smooth=True)
+        for k in range(3):                                   # plates down the outside
+            q = root.lerp(knee, 0.3 + 0.35 * k) if k < 2 else knee.lerp(foot, 0.35)
+            out = Vector((0, s * 0.6, 0.75)).normalized()
+            d = (knee - root).normalized() if k < 2 else (foot - knee).normalized()
+            b.cone(rock[k % 2], q - d * 0.05 + out * 0.055, q + d * 0.1 + out * 0.095, 0.075 - 0.01 * k, verts=6, radius2=0.02)
+        b.cone(rock[2], knee, knee + Vector((-0.07, s * 0.09, 0.08)), 0.045, verts=6)
+        b.blob(hide, foot + Vector((0.02, 0, 0.04)), (0.1, 0.08, 0.045))
+        for t in (-0.75, -0.25, 0.25, 0.75):
+            d = Vector((math.cos(t), math.sin(t) * 0.9, 0))
+            q = foot + d * 0.085 + Vector((0.01, 0, 0.035))
+            b.blob(hide, q, (0.04, 0.032, 0.03))
+            b.cone(claw, q + d * 0.02, q + d * 0.115 + Vector((0, 0, -0.03)), 0.024, verts=6)
 
 
 def build_wings(pts, beat, fold=0.0):
-    """Dragon wings from the shoulders: an arm bone up to the wrist, four finger bones fanning out
-    and an ember membrane between them. beat (-1 down .. 1 up) swings them about the body's
-    axis; the finger tips lag behind the arm, so they curl through the stroke."""
+    """Dragon wings from the shoulders: an arm up to a clawed wrist, long fingers fanning back from it, and
+    skin between them that glows where it's thinnest. beat (-1 down .. 1 up) swings them about the body's
+    axis; the fingertips lag behind the arm, so they curl through the stroke."""
     chest, w, h = pts[3]
     for s in (-1, 1):
-        root = chest + Vector((-0.04, s * w * 0.55, h * 0.75))
-        ang = 0.55 * beat + 0.1           # the arm's lift above level
-        tip_ang = 0.75 * beat + 0.05      # the fingers swing further (they lag and whip)
+        root = chest + Vector((-0.04, s * w * 0.6, h * 0.7))
+        ang = 0.6 * beat + 0.12
+        tip_ang = 0.8 * beat + 0.04
         span = 1.0 - 0.45 * fold
 
         def out(length, a, back):
             return Vector((-back, s * length * math.cos(a) * span, length * math.sin(a) * span))
 
-        wrist = root + out(0.62, ang, 0.08)
-        b.rod(wing_rib, root, wrist, 0.035, verts=8)
-        b.blob(wing_rib, wrist, (0.045, 0.045, 0.045))
-        tips = []
-        for k, (length, back) in enumerate(((0.62, -0.1), (0.66, 0.22), (0.56, 0.5), (0.4, 0.72))):
-            tip = wrist + out(length, tip_ang - 0.12 * k, back)
-            b.rod(wing_rib, wrist, tip, 0.022 - 0.003 * k, verts=6)
-            b.cone(horn, tip, tip + (tip - wrist).normalized() * 0.07, 0.022, verts=6)  # tip claws
+        elbow = root + out(0.28, ang + 0.25, 0.12)
+        wrist = root + out(0.6, ang, -0.06)
+        P.strand(b, hide, [root, elbow, wrist], [0.075, 0.055, 0.045], tip=False)
+        b.cone(horn, wrist, wrist + Vector((0.13, s * 0.04, 0.05)), 0.028, verts=6)
+        tips, mids = [], []
+        for k, (length, back) in enumerate(((0.62, 0.02), (0.68, 0.32), (0.58, 0.6), (0.4, 0.82))):
+            tip = wrist + out(length, tip_ang - 0.13 * k, back)
+            mid_ = wrist.lerp(tip, 0.5) + Vector((0.05, 0, 0.05 * (1 - k * 0.2)))
+            P.strand(b, wing_rib, [wrist, mid_, tip], [0.028, 0.021, 0.013], tip=False)
+            b.cone(horn, tip, tip + (tip - mid_).normalized() * 0.08, 0.02, verts=6)
             tips.append(tip)
-        trail = root + Vector((-0.62, s * 0.08, 0.02))  # the membrane's back edge meets the body
-        verts = [root, wrist] + tips + [trail]
-        faces = [[0, 1, 2]] + [[1, 2 + k, 3 + k] for k in range(3)] + [[0, 1, 5], [0, 5, 6]]
-        # Scalloped trailing edge: the membrane sags a little between finger tips.
-        sag = []
-        for k in range(3):
-            mid = (tips[k] + tips[k + 1]) / 2
-            sag.append(mid.lerp(wrist, 0.18))
-        verts += sag
-        faces = [[0, 1, 2], [1, 2, 7], [1, 7, 3], [1, 3, 8], [1, 8, 4], [1, 4, 9], [1, 9, 5], [0, 1, 5], [0, 5, 6]]
-        raw_mesh(wing_web, verts, faces)
+            mids.append(mid_)
+        trail = root + Vector((-0.62, s * 0.03, -0.02))
+        sag = [((tips[k] + tips[k + 1]) / 2).lerp(wrist, 0.24) for k in range(3)] + [((tips[3] + trail) / 2).lerp(wrist, 0.2)]
+        ends = tips + [trail]
+        inner = mids + [(wrist + trail) / 2]
+        for k in range(4):                                   # each panel: dark by the arm, alight along the edge
+            raw_mesh(wing_web, [wrist, inner[k], inner[k + 1], ends[k], sag[k], ends[k + 1]], [[0, 1, 2], [1, 3, 4], [1, 4, 2], [2, 4, 5]])
+            P.strand(b, wing_edge, [ends[k], sag[k], ends[k + 1]], [0.009, 0.014, 0.009], tip=False)
+        raw_mesh(wing_web, [root, elbow, wrist, trail], [[0, 1, 3], [1, 2, 3]])
 
 
 # --- Poses ---------------------------------------------------------------------------------
 
 STAND_FEET = {
-    (1, "front"): (0.33, 0.37, 0.0), (-1, "front"): (0.33, -0.37, 0.0),
-    (1, "back"): (-0.22, 0.36, 0.0), (-1, "back"): (-0.22, -0.36, 0.0),
+    (1, "front"): (0.37, 0.4, 0.0), (-1, "front"): (0.37, -0.4, 0.0),
+    (1, "back"): (-0.22, 0.39, 0.0), (-1, "back"): (-0.22, -0.39, 0.0),
 }
 
 
-def pose(pts, feet, mouth=0.0, glow=1.0, beat=None):
+def tucked(pts):
+    return {(s, end): (pts[3 if end == "front" else 5][0].x - 0.2, pts[3 if end == "front" else 5][0].y + s * 0.3, pts[3 if end == "front" else 5][0].z - 0.22)
+            for s in (-1, 1) for end in ("front", "back")}
+
+
+def pose(pts, feet, mouth=0.0, glow=1.0, beat=None, breath=0.0, flare=0.0, fold=0.0):
     with b.rebuild("all"):
-        build_body(pts, feet, mouth, glow)
+        build_body(pts, feet, mouth, glow, breath, flare)
         if UPGRADED:
-            build_wings(pts, 0.55 if beat is None else beat, fold=0.0)
+            build_wings(pts, 0.55 if beat is None else beat, fold)
 
 
 def stand_pose():
-    pts = spine_points(lambda i: 0.0, tail_lift=0.0)
+    curve = lambda i: 0.035 * math.sin(i * 0.8 - 0.6) * (0.4 + 0.12 * i)  # noqa: E731  (never quite straight)
     if UPGRADED:  # the portrait: up off the ground, wings raised
-        pts = spine_points(lambda i: 0.0, lift=0.12, tail_lift=-0.05)
-    pose(pts, STAND_FEET)
+        pts = spine_points(curve, lift=0.12, tail_lift=-0.05)
+        return pose(pts, tucked(pts))
+    pose(spine_points(curve, tail_lift=0.03), STAND_FEET)
 
 
 def walk_pose(t):
     """The gait: front-left and back-right step together, then the other pair. The spine bends
     away from the stepping front foot, the wave running down into a whipping tail."""
     a = t * math.tau
-    sway = lambda i: 0.09 * math.sin(a - i * 0.55) * (0.4 + 0.12 * i)  # noqa: E731
-    pts = spine_points(sway)
+    sway = lambda i: 0.1 * math.sin(a - i * 0.55) * (0.4 + 0.12 * i)  # noqa: E731
+    pts = spine_points(sway, lift=0.012 * math.cos(2 * a), rear=0.06 * math.cos(2 * a + 0.6), tail_lift=0.05)
     feet = {}
     stride = 0.25
     for (s, end), base in STAND_FEET.items():
         phase = a + (0.0 if (s == 1) == (end == "front") else math.pi)
         x = base[0] + stride * math.cos(phase)                 # forward while swinging
-        z = 0.09 * max(0.0, math.sin(phase))                   # lifted during the swing
+        z = 0.11 * max(0.0, math.sin(phase))                   # lifted during the swing
         feet[(s, end)] = (x, base[1], z)
-    pose(pts, feet)
+    pose(pts, feet, glow=1.0 + 0.12 * math.sin(a))
 
 
 def fly_pose(t):
-    """Flight: the wings beat (down fast, up slower), the body rises on each downstroke, legs
-    tucked back under the belly and the tail streaming and swaying."""
+    """Flight: the wings drive down fast and lift slowly, the body rising on each stroke, legs tucked back
+    under the belly and the tail streaming and swaying."""
     a = t * math.tau
-    beat = math.cos(a) ** 3 * 0.8 + 0.1 * math.cos(a)  # snaps down, glides up
-    rise = 0.12 + 0.05 * math.sin(a + 1.0)
-    sway = lambda i: 0.05 * math.sin(a * 1.0 - i * 0.5) * (0.3 + 0.1 * i)  # noqa: E731
-    pts = spine_points(sway, lift=rise, tail_lift=-0.05 + 0.04 * math.sin(a - 1.5))
-    feet = {}
-    for (s, end), base in STAND_FEET.items():
-        p = pts[3 if end == "front" else 5][0]
-        feet[(s, end)] = (p.x - 0.18, p.y + s * 0.3, p.z - 0.2)
-    with b.rebuild("all"):
-        build_body(pts, feet)
-        build_wings(pts, beat)
+    beat = P.keyframes([(0.0, 0.95), (0.12, 0.75), (0.28, -0.35), (0.38, -0.7), (0.5, -0.45), (0.7, 0.2), (0.86, 0.75), (1.0, 0.95)], t)[0]
+    rise = 0.10 - 0.06 * math.cos(a - 2.0)
+    sway = lambda i: 0.055 * math.sin(a * 1.0 - i * 0.5) * (0.3 + 0.12 * i)  # noqa: E731
+    pts = spine_points(sway, lift=rise, tail_lift=-0.05 + 0.05 * math.sin(a - 1.5))
+    pose(pts, tucked(pts), beat=beat, glow=1.0 + 0.12 * math.sin(a))
+
+
+FLARE = (0.0, 0.25, 0.8, 1.0, 1.0, 1.0, 1.0, 0.9, 0.5, 0.15)
+BREATH = [   # rear, mouth, glow, breath held, lunge, head swung to one side, wings
+    (0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.5),
+    (0.35, 0.1, 1.2, 0.35, -0.05, 0.0, 0.75),
+    (0.8, 0.15, 1.5, 0.8, -0.11, 0.0, 1.0),
+    (1.0, 0.1, 1.8, 1.0, -0.13, 0.0, 1.1),       # full
+    (0.05, 1.0, 1.9, 0.85, 0.2, 0.0, -0.2),      # out it comes
+    (0.1, 0.92, 1.7, 0.6, 0.17, 0.07, -0.45),
+    (0.06, 0.96, 1.5, 0.4, 0.18, -0.07, -0.1),
+    (0.08, 0.85, 1.3, 0.2, 0.15, 0.03, 0.3),
+    (0.02, 0.25, 1.1, 0.0, 0.08, 0.0, 0.55),     # and shuts its mouth on the last of it
+    (0.0, 0.05, 1.0, 0.0, 0.03, 0.0, 0.55)]
 
 
 def attack_pose(t):
-    """Rear back with the throat flaring, lunge and spit at t = 0.5, settle."""
-    rear, mouth, glow, lunge = P.keyframes([
-        (0.0, 0.0, 0.0, 1.0, 0.0),
-        (0.35, 1.0, 0.3, 2.0, -0.1),   # reared, throat blazing
-        (0.5, 0.15, 1.0, 2.4, 0.22),   # lunge: the gob leaves
-        (0.7, 0.05, 0.6, 1.4, 0.12),
-        (1.0, 0.0, 0.0, 1.0, 0.0),
-    ], t)
-    lift = 0.12 if UPGRADED else 0.0
-    pts = spine_points(lambda i: 0.0, lift=lift, rear=rear)
+    rear, mouth, glow, breath, lunge, swing, beat = BREATH[int(round(t * len(BREATH)))]
+    pts = spine_points(lambda i: swing * max(0.0, (4 - i) / 4.0) ** 1.4, lift=0.12 if UPGRADED else -0.03 * max(lunge, 0.0) / 0.2, rear=rear, tail_lift=0.05 + 0.12 * breath)
     pts = [(p + Vector((lunge * max(0.0, (p.x + 0.3) / 1.2), 0, 0)), w, h) for p, w, h in pts]
-    feet = STAND_FEET
-    if UPGRADED:
-        feet = {k: (pts[3 if k[1] == "front" else 5][0].x - 0.18, pts[3 if k[1] == "front" else 5][0].y + k[0] * 0.3,
-                    pts[3 if k[1] == "front" else 5][0].z - 0.2) for k in STAND_FEET}
-    with b.rebuild("all"):
-        build_body(pts, feet, mouth, glow)
-        if UPGRADED:  # a strong back-beat to hang in the air for the shot
-            build_wings(pts, 0.7 - 1.0 * rear * 0.5 + 0.3 * math.sin(t * math.tau))
+    pose(pts, tucked(pts) if UPGRADED else STAND_FEET, mouth, glow, beat, breath, FLARE[int(round(t * len(BREATH)))])
 
 
 def death_pose(t, facing=0):
@@ -292,8 +369,9 @@ def death_pose(t, facing=0):
         pts = spine_points(lambda i: 0.12 * wave * math.sin(i * 0.7), rear=0.4 * rear, lift=-0.12 * min(t / 0.5, 1), tail_lift=0.0)
         beat = P.keyframes([(0.0, 0.5), (0.15, 1.1), (0.5, 1.25), (0.62, -0.5), (0.72, 0.05), (0.85, -0.3), (1.0, -0.28)], t)[0]
         flat = {k: (v[0], v[1] * (1 + 0.35 * min(t / 0.6, 1)), 0.0) for k, v in STAND_FEET.items()}
-        pose(pts, flat, mouth, glow, beat)
-        P.upright(b)
+        down = min(max((t - 0.45) / 0.3, 0.0), 1.0)
+        pose(pts, flat, mouth, glow, beat, fold=0.75 * down)
+        P.roll_over(b, facing, 1.05 * down + 0.12 * math.sin(math.pi * min(max((t - 0.62) / 0.3, 0.0), 1.0)), 0.24)
     else:
         pose(pts, feet, mouth, glow)
         P.roll_over(b, facing, roll, 0.24)
@@ -306,7 +384,7 @@ stand_pose()
 P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
-P.render_anim(b, NAME + "_walk", 8, fly_pose if UPGRADED else walk_pose)
-P.render_anim(b, NAME + "_attack", 6, attack_pose)
+P.render_anim(b, NAME + "_walk", 10, fly_pose if UPGRADED else walk_pose)
+P.render_anim(b, NAME + "_attack", 10, attack_pose)
 P.render_anim(b, NAME + "_death", 10, death_pose)
 print("DONE")

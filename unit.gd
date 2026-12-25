@@ -4,6 +4,7 @@ extends Node2D
 
 const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
+const FireBeast = preload("res://fire_beast.gd")
 
 enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
 
@@ -116,6 +117,7 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _beast = null        # a Salamander's breath and wake (fire_beast.gd)
 var _feel = null         # how it looks and sounds in motion (unit_feel.gd), for the types that have one
 var _wound := false      # wound up for a heavy blow (types with a windup): it's coming
 var _winding := false    # still at it this tick; if it isn't (new order, target gone), it's called off
@@ -305,6 +307,8 @@ func speed_now() -> float:
 		k *= 1.0 + UnitTypes.BLOOM_SPEED + game.bloom_bonus(player_id, "bloom_speed")
 	if _bloodlust > 0.0:
 		k *= 1.0 + _bloodlust_speed
+	if _beast != null and _beast.wake > 0.0:
+		k *= 1.0 + UnitTypes.ABILITIES.firewake.speed
 	if rush_left > 0.0:
 		k *= UnitTypes.get_type(type_id).rush_speed
 	if march_speed > 0.0 and order == Order.ATTACK_MOVE and target == null:
@@ -329,6 +333,7 @@ func set_type(id: String) -> void:
 	type_id = id
 	_tdef = t
 	_feel = UnitFeel.make(self)
+	_beast = FireBeast.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -388,7 +393,7 @@ func pick_point() -> Vector2:
 ## Sets the unit alight: it loses dps health a second for `time` seconds, armor or not. A new
 ## burn replaces a weaker or shorter one.
 func ignite(dps: float, time: float, by: int) -> void:
-	if dead:
+	if dead or _tdef.get("fireborn", false):
 		return
 	if dps >= _burn_dps or time > _burn_time:
 		_burn_dps = maxf(dps, _burn_dps if _burn_time > 0.0 else 0.0)
@@ -868,6 +873,8 @@ func _physics_process(delta: float) -> void:
 	if not _healing:
 		_heal_sound = 0.0  # chime straight away when healing starts again
 	_advance_walk(delta)
+	if _beast != null:
+		_beast.tick(delta)
 	if game.in_view(position):
 		queue_redraw()  # (off screen, the drawing can wait till it's back in view)  # (crowds are pushed apart for every unit at once: main.gd's _separate_all)
 
@@ -1160,6 +1167,11 @@ func _engage(delta: float) -> void:
 		if _tdef.get("shot_style", "") == "fireball":
 			_shot_time = 0.0  # no tracer, no generic landing: main.gd flies and lands the fireball
 			game.launch_fireball(self, target)  # lobbed high; it comes down where the target stood
+			return
+		if _beast != null:
+			_shot_time = 0.0  # no tracer: the breath lands its own damage
+			_beast.breathe(target)
+			game.on_unit_fired(self, target)
 			return
 		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
 			_orb_target = target  # the damage lands with the orb or fire gob (_land_orb)
