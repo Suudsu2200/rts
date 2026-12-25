@@ -29,6 +29,9 @@ class Mats:
         self.black = C.material("black", (0.02, 0.02, 0.02), metal=0.0, rough=0.9)
 
 
+SPAN = 3.2   # how many units across a frame is; a model that needs more room sets it (and its sprite_scale, to match)
+
+
 def limb(b, upper, fore, shoulder, elbow, hand, r_up=0.07, r_fore=0.065, joint=None, hand_mat=None,
          hand_r=0.055):
     """An arm (or anything jointed): upper part, elbow, forearm, round hand."""
@@ -251,7 +254,7 @@ def shrink(b, key, about, k):
 
 def render(b, name):
     upright(b)
-    C.setup_stage(look_at=(0.0, 0.0, 0.95), ortho_scale=3.2)
+    C.setup_stage(look_at=(0.0, 0.0, 0.95), ortho_scale=SPAN)
     C.render_unit(
         b, name,
         out_dir=os.path.join(ROOT, "assets", "units"),
