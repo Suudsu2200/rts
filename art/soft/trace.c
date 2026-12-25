@@ -17,9 +17,8 @@ static V cross(V a, V b) { return v(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z
 // Nearest hit past tmin in the shape's own space; n gets the normal there.
 static float hit_whole(const Prim *p, V o, V d, float tmin, V *n) {
     const float *m = p->inv;
-    if (p->kind == 4 && !n) return 1e9f;                  // an outline casts no shadow
-    if (p->kind >= 3) {                                   // triangle: a corner and two edges (4: only seen from behind)
-        V e1 = v(m[3], m[4], m[5]), e2 = v(m[6], m[7], m[8]), h = cross(d, e2); float det = dot(e1, h); if (fabsf(det) < 1e-12f || (p->kind == 4 && det > 0)) return 1e9f;
+    if (p->kind == 3) {                                   // triangle: a corner and two edges
+        V e1 = v(m[3], m[4], m[5]), e2 = v(m[6], m[7], m[8]), h = cross(d, e2); float det = dot(e1, h); if (fabsf(det) < 1e-12f) return 1e9f;
         V s = v(o.x - m[0], o.y - m[1], o.z - m[2]); float u = dot(s, h) / det; if (u < 0 || u > 1) return 1e9f;
         V q = cross(s, e1); float w = dot(d, q) / det; if (w < 0 || u + w > 1) return 1e9f;
         float t = dot(e2, q) / det; if (t < tmin) return 1e9f; if (n) *n = norm(cross(e1, e2)); return t;
@@ -63,7 +62,7 @@ static float hit_whole(const Prim *p, V o, V d, float tmin, V *n) {
     return best;
 }
 static int inside(const Prim *p, V o) {
-    const float *m = p->inv; if (p->kind >= 3) return 0;
+    const float *m = p->inv; if (p->kind == 3) return 0;
     V a = v(m[0]*o.x + m[1]*o.y + m[2]*o.z + m[3], m[4]*o.x + m[5]*o.y + m[6]*o.z + m[7], m[8]*o.x + m[9]*o.y + m[10]*o.z + m[11]);
     if (p->kind == 0) return dot(a, a) < 1;
     if (p->kind == 1) { float r = p->r0 + (p->r1 - p->r0) * a.z; return a.z > 0 && a.z < 1 && a.x*a.x + a.y*a.y < r*r; }

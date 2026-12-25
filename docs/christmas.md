@@ -54,6 +54,7 @@ The numbers are guesses to start from. The computer players build one Bear for e
 | **Runestone Golem**'s boulder shows its whole path from the moment it's thrown: where it lands, and the way it'll roll, stopping short at walls and buildings. The marks are the size the damage is measured at | `20915af` |
 | The **Engine**'s rings are less than half as strong | `20915af` |
 | **Runestone Golem** rebuilt out of cut blocks, pale beside dark, each with a dark outline. No cracks: the glow is only in the gaps between stones. The boulder is split the same way (looks only) | `1532719` |
+| **Runestone Golem** again, to match the rest of the game: no outlines, weathered stone, worn paint. Pale and heavy up top, dark and plain below (looks only; the outlined one is `1532719`) | NEXT1 |
 
 Every unit has now been run through the game's own scripts outside Godot (`tools/stage`), with no script errors. That
 covers walking, attacking and dying, not abilities, terrain, the interface or a whole match.

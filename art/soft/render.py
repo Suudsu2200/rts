@@ -267,18 +267,23 @@ class Builder:
             self.blob(mat, at + turn @ (inner * (np.array(c) * 2 - 1)), (r, r, r))
 
 
-    def ink(self, mat, verts, faces):
-        """An outline: a shell a little bigger than the thing inside it, faces wound outward, of which only the far
-        side is seen, so all that shows is a rim round the edge."""
-        self.sheet(mat, verts, faces, kind=4)
+    def mesh(self, verts, faces, colours, team, rough):
+        """A lot of triangles at once: verts (n, 3), faces (m, 3), and for each face a colour and whether it's team
+        (whose colour should be about TEAM_GREY)."""
+        pts = np.asarray(verts, float) - np.array(tuple(Vector(self._parent["at"])))
+        a, b, c = (pts[faces[:, k]] for k in range(3))
+        part = (5, (colours, np.asarray(team), rough), np.stack([a, b - a, c - a], 1), 0.0, 0.0, self._parent)
+        self.parts.append(part)
+        if self._group is not None:
+            self._group.append(part)
 
-    def sheet(self, mat, verts, faces, kind=3):
+    def sheet(self, mat, verts, faces):
         """An open sheet (a wing) as triangles, each kept as a 3 x 3: a corner and two edges."""
         at = np.array(tuple(Vector(self._parent["at"])))
         pts = [np.array(tuple(Vector(p))) - at for p in verts]
         for f in faces:
             for j, k in zip(f[1:], f[2:]):
-                part = (kind, mat, np.stack([pts[f[0]], pts[j] - pts[f[0]], pts[k] - pts[f[0]]]), 0.0, 0.0, self._parent)
+                part = (3, mat, np.stack([pts[f[0]], pts[j] - pts[f[0]], pts[k] - pts[f[0]]]), 0.0, 0.0, self._parent)
                 self.parts.append(part)
                 if self._group is not None:
                     self._group.append(part)
@@ -289,6 +294,9 @@ class Prim(ctypes.Structure):
                 ("col", ctypes.c_float * 3), ("metal", ctypes.c_float), ("rough", ctypes.c_float), ("emit", ctypes.c_float),
                 ("team", ctypes.c_int), ("bc", ctypes.c_float * 3), ("br", ctypes.c_float), ("clip", ctypes.c_float), ("tex", ctypes.c_int),
                 ("org", ctypes.c_float * 3)]
+
+
+FIELDS = np.dtype([(n, "i4" if t is ctypes.c_int else "f4", (t._length_,) if hasattr(t, "_length_") else ()) for n, t in Prim._fields_])
 
 
 def _library():
@@ -312,15 +320,30 @@ def shoot(b, size):
     """One picture as [rgba (sRGB, straight alpha), team share], floats 0..1."""
     global _lib
     _lib = _lib or _library()
-    prims = (Prim * len(b.parts))()
+    meshes = [p for p in b.parts if p[0] == 5]
+    singles = [p for p in b.parts if p[0] != 5]
+    prims = (Prim * (len(singles) + sum(len(p[2]) for p in meshes)))()
+    at = len(singles)
+    table = np.frombuffer(prims, FIELDS)
+    for _, (colours, team, rough), tris, _, _, parent in meshes:
+        w = parent.world()
+        t = tris @ w[:3, :3].T
+        t[:, 0] += w[:3, 3]
+        rows = table[at:at + len(t)]
+        at += len(t)
+        rows["kind"], rows["clip"], rows["rough"], rows["col"], rows["team"] = 3, 1e9, rough, colours, team
+        rows["inv"][:, :9] = t.reshape(-1, 9)
+        mid = t[:, 0] + (t[:, 1] + t[:, 2]) / 3
+        rows["bc"] = mid
+        rows["br"] = np.max([np.linalg.norm(q - mid, axis=1) for q in (t[:, 0], t[:, 0] + t[:, 1], t[:, 0] + t[:, 2])], 0) * 1.001
     worlds = {}
-    for p, (kind, mat, local, r0, r1, parent) in zip(prims, b.parts):
+    for p, (kind, mat, local, r0, r1, parent) in zip(prims, singles):
         if id(parent) not in worlds:
             worlds[id(parent)] = parent.world()
-        if kind >= 3:                                    # a triangle: turned about, not inverted
+        if kind == 3:                                    # a triangle: turned about, not inverted
             w = worlds[id(parent)]
             tri = np.stack([w[:3, :3] @ local[0] + w[:3, 3], w[:3, :3] @ local[1], w[:3, :3] @ local[2]])
-            p.kind, p.r0, p.r1, p.clip = kind, 0.0, 0.0, 1e9
+            p.kind, p.r0, p.r1, p.clip = 3, 0.0, 0.0, 1e9
             p.inv[:] = tri.ravel().tolist() + [0.0, 0.0, 0.0]
             p.col[:] = mat.rgb
             p.metal, p.rough, p.emit, p.team = mat.metal, mat.rough, mat.emit, int(mat.team)
