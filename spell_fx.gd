@@ -107,7 +107,7 @@ static func _vine(c: CanvasItem, a: Vector2, mid: Vector2, b: Vector2, wide: flo
 	for k in range(1, steps):
 		if pts[k].distance_squared_to(pts[k - 1]) < 0.04:
 			continue  # hardly out of the ground yet
-		var way := (pts[k] - pts[k - 1]).normalized()
+		var way: Vector2 = (pts[k] - pts[k - 1]).normalized()
 		var side := way.orthogonal() * (1.0 if k % 2 == 0 else -1.0)
 		if k % 3 == 0:  # a leaf
 			var leaf := (side + way * 0.6).normalized() * 6.0

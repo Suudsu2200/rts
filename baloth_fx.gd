@@ -89,7 +89,7 @@ static func _draw_tears(c: CanvasItem, e: Dictionary, t: float) -> void:
 		if k <= 0.0 or k >= 1.0:
 			continue
 		var goal: Vector2 = at + rip.line[int(m[1] * STEPS)]
-		var away := Vector2.from_angle(m[2]) * m[3]
+		var away: Vector2 = Vector2.from_angle(m[2]) * m[3]
 		var p := goal + away * (1.0 - k * k)
 		c.draw_line(p, p + away * 0.16 * (0.3 + k), Color(RIM.lightened(0.35), 0.8 * k), 1.3)
 

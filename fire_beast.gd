@@ -182,7 +182,7 @@ func draw_over(body: Vector2) -> void:
 		for i in 9:
 			var ph := fposmod(u._cast_clock * 1.5 + i * 0.618, 1.0)
 			var a := i * 2.4
-			var at := body + Vector2(cos(a) * u.radius * 1.2, sin(a) * u.radius * 0.6 - 2.0 - 16.0 * ph) - u._facing * 12.0 * ph
+			var at: Vector2 = body + Vector2(cos(a) * u.radius * 1.2, sin(a) * u.radius * 0.6 - 2.0 - 16.0 * ph) - u._facing * 12.0 * ph
 			u.draw_circle(at, 1.9 * (1.0 - ph) + 0.4, Color(HOT.lerp(COOL, ph), 0.75 * glow * sin(ph * PI)))
 	if not breathing():
 		return

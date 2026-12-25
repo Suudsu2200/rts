@@ -168,7 +168,7 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 			var turn: float = p[0] + 1.7 * k + 0.35 * sin(e.t * 5.0 + p[3])
 			var at: Vector2 = e.pos + Vector2(cos(turn), sin(turn) * 0.6) * p[1] * out + Vector2(0.0, -p[2] * k + 2.5 * sin(e.t * 11.0 + p[3]))
 			var beat: float = 0.2 + 0.8 * absf(sin(e.t * 17.0 + p[3]))  # its wings, opening and closing
-			var ahead := Vector2.from_angle(turn + 1.1) * p[4]
+			var ahead: Vector2 = Vector2.from_angle(turn + 1.1) * p[4]
 			var side := ahead.orthogonal() * beat
 			var shown := minf(k * 9.0, 1.0) * (1.0 - smoothstep(0.65, 1.0, k))
 			var hue: Color = p[5]
