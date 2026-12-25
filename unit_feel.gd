@@ -18,6 +18,9 @@ extends RefCounted
 ##   Worker       a craftsman: every swing has his whole back in it, and the rock knows about it
 ##   Wildfire     a prisoner made of fire: it runs all of it down into one fist, and is dark for a moment after
 ##   Hellpriest   a very old goblin inside a very large religion: the staff goes up, back, over; what leaves it has teeth
+##   Gnawer       a rat with nothing left to lose: scuttle, spring, bite, and again before you've noticed
+##   Spiderling   the same, with too many legs
+##   Broodmother  a slow, brimming horror: she rears, swells, and heaves it at you
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -76,6 +79,15 @@ const TYPES := {
 	"hellpriest": {"foot": 1.5, "lead": 0.52, "run_lead": 0.0,
 		"before": [[0.32, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.13, 4], [0.26, 5], [0.4, 6], [0.54, 7], [0.66, 8]]},
+	"gnawer": {"foot": 1.1, "lead": 0.22, "run_lead": 0.2,
+		"before": [[0.4, 1], [1.0, 2]],
+		"after": [[0.1, 3], [0.18, 4], [0.27, 5]]},
+	"broodling": {"foot": 1.1, "lead": 0.24, "run_lead": 0.2,
+		"before": [[0.3, 1], [0.6, 2], [1.0, 3]],
+		"after": [[0.08, 5], [0.15, 6], [0.22, 7], [0.3, 8]]},
+	"broodmother": {"foot": 1.2, "lead": 0.75, "run_lead": 0.0,
+		"before": [[0.25, 1], [0.5, 2], [0.8, 3], [1.0, 4]],
+		"after": [[0.12, 5], [0.26, 6], [0.4, 7], [0.54, 8], [0.7, 9]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -89,7 +101,7 @@ const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
 const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest"]  # what feats_fx.gd draws for
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -434,6 +446,32 @@ func motion() -> Array:
 				lean = 0.055 * sin(u._walk * TAU)
 			else:  # muttering, rocking
 				lean = 0.022 * sin(u._cast_clock * 1.7 + u._hover_phase)
+		"gnawer", "broodling":
+			if back > 0.0:  # down on its haunches, and off
+				var go := smoothstep(0.45, 1.0, _p)
+				off = fwd * (-3.0 * back * (1.0 - go) + 7.0 * go) + Vector2(0.0, -8.0 * sin(go * PI))
+				lean = (-0.06 * back * (1.0 - go) + 0.12 * go) * side
+			elif hit > 0.02:  # it hangs on and worries at you
+				off = fwd * 7.0 * hit + fwd.orthogonal() * sin(u._attack_age * 55.0) * 1.6 * hit
+				lean = 0.09 * hit * side
+				size = Vector2(1.0 + 0.06 * hit, 1.0 - 0.07 * hit)
+			elif u._walk >= 0.0:  # never quite in a straight line
+				off = fwd.orthogonal() * 1.3 * sin(u._cast_clock * 5.0 + u._hover_phase) + Vector2(0.0, -1.2 * absf(sin(u._walk * TAU)))
+				lean = 0.03 * sin(u._walk * TAU)
+			else:  # sniffing: still, then a twitch
+				off = fwd * 0.9 * pow(maxf(sin(u._cast_clock * 2.3 + u._hover_phase), 0.0), 12.0)
+		"broodmother":
+			if back > 0.0:  # she rears, filling
+				off = fwd * -8.0 * back + Vector2(0.0, -3.0 * back)
+				lean = -0.05 * back * side
+				size = Vector2(1.0 + 0.03 * back, 1.0 + 0.04 * back) * (1.0 + 0.008 * sin(u._cast_clock * 40.0) * _p)
+			elif u._attack_age < 0.7:  # and it goes, and all that weight comes down after it
+				var slow := exp(-u._attack_age * 6.0)
+				off = fwd * 10.0 * slow
+				lean = 0.05 * hit * side
+				size = Vector2(1.0 + 0.05 * slow * cos(u._attack_age * 22.0), 1.0 - 0.06 * slow * cos(u._attack_age * 22.0))
+			else:  # brimming: she never stops shifting
+				size = Vector2(1.0 + 0.012 * sin(u._cast_clock * 2.1 + u._hover_phase), 1.0 - 0.012 * sin(u._cast_clock * 2.1 + u._hover_phase))
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -530,6 +568,12 @@ func draw_over(body: Vector2) -> void:
 			FeatsFx.gather(u, body, _p)
 	elif u.type_id == "wildfire":
 		_draw_embers(body)
+	elif u.type_id == "broodmother":
+		if _p > 0.3 or u._attack_age < 0.5:  # it runs out of the corners of her mouth
+			var maw: Vector2 = body + FeatsFx.on_model(u, Vector3(0.95, 0.0, -0.25))
+			for i in 4:
+				var ph := fposmod(u._cast_clock * 1.7 + i / 4.0, 1.0)
+				BitsFx.tear(u, maw + Vector2((i - 1.5) * 3.0, 13.0 * ph * ph), Vector2(0.0, -4.0), 1.4 * (1.0 - ph * 0.6), Color(BitsFx.ICHOR, 1.0 - ph))
 	elif u.type_id == "hellpriest":
 		if _p > 0.0 and u._cast_t < 0.0:
 			var cage: Vector2 = body + FeatsFx.on_model(u, Vector3(0.22, 0.32, 0.45).lerp(Vector3(-0.32, 0.36, 0.65), smoothstep(0.0, 0.5, _p)))
@@ -735,6 +779,17 @@ func struck(target) -> void:
 			if target.is_building:
 				target.jolt(dir * 4.0)
 				game._add_debris(at, Color(0.5, 0.47, 0.42), 11.0)
+		"gnawer", "broodling":
+			var bitten: Vector2 = target.position + Vector2(0.0, -5.0) - dir * (minf(target.radius, 40.0) * 0.6)
+			game._effects.append(slash(bitten - dir * 6.0, dir, 1.0 if blows % 2 == 0 else -1.0, 2, 13.0, 1.1, Color(0.9, 0.85, 0.7) if u.type_id == "gnawer" else BitsFx.ICHOR))
+			game._effects.append(BitsFx.burst("drop", bitten, -dir, 1.2, 4, 80.0, 1.0, 0.35, Color(0.5, 0.05, 0.06) if u.type_id == "gnawer" else BitsFx.ICHOR, Color(0.2, 0.02, 0.03) if u.type_id == "gnawer" else BitsFx.ICHOR_DARK, 260.0))
+			if not target.is_building:
+				target.jolt((dir + dir.orthogonal() * (0.8 if blows % 2 == 0 else -0.8)) * 2.0)
+		"broodmother":
+			var maw: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.95, 0.0, -0.25))
+			game._effects.append(BitsFx.burst("drop", maw, dir, 0.55, 14, 170.0, 2.0, 0.5, BitsFx.ICHOR, BitsFx.ICHOR_DARK, 300.0))
+			game._effects.append(plume(_feet() + dir * 10.0, dir, 5, 18.0, 0.6))
+			game._shake_at(u.position, 0.12)
 		"wildfire":
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
@@ -787,6 +842,10 @@ func landed(at: Vector2) -> void:
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	match u.type_id:
+		"broodmother":
+			u.game._effects.append(BitsFx.puddle(at + Vector2(0.0, 9.0), 15.0, Color(BitsFx.ICHOR_DARK, 0.75), 3.6))
+			u.game._effects.append(BitsFx.puddle(at + Vector2(0.0, 9.0), 11.0, Color(BitsFx.ICHOR, 0.6), 3.2))
+			u.game._effects.append(BitsFx.burst("drop", at, Vector2.ZERO, 0.0, 14, 130.0, 2.1, 0.55, BitsFx.ICHOR, BitsFx.ICHOR_DARK, 320.0))
 		"hellpriest":
 			u.game._effects.append(BitsFx.burst("flame", at, way, 1.4, 11, 85.0, 3.6, 0.5, BitsFx.HOT, BitsFx.COAL, -80.0))
 			u.game._effects.append(FeatsFx.chips(at, way, 5, Color(0.8, 0.72, 0.55)))  # bits of skull

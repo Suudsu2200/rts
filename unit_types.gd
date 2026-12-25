@@ -313,7 +313,7 @@ const TYPES := {
 		"death": "broodmother_death", "death_frames": 12,
 		"walk": "broodmother_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "broodmother_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.55,
-		"shot_style": "orb", "shot_time": 0.45, "shot_color": Color(0.4, 0.95, 0.1),
+		"shot_style": "orb", "shot_look": "ichor", "shot_time": 0.45, "shot_color": Color(0.4, 0.95, 0.1),
 		"attack_sound": "brood_spit", "impact_sound": "brood_hit",
 		"cost": 225, "time": 45.0, "supply": 4, "key": "B"},
 	## minion: a summoned thing, not a real unit (nothing bursts out of it; it lives 12 s).
