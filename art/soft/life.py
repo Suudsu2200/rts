@@ -59,6 +59,7 @@ class Set:
         self.anchor = (ax - self.x0, ay - self.y0)
         self.Y, self.X = np.mgrid[0:self.h, 0:self.w].astype(np.float32)
         self.plain = self.shot()
+        self.plain_team = self.team
 
     def cut(self, a):
         return a[self.y0:self.y0 + self.h, self.x0:self.x0 + self.w]
@@ -71,14 +72,17 @@ class Set:
 
     def shot(self, **moved):
         b, g = self.model(**moved)
-        return self.cut(self.stage.render(b, g)[0])
+        color, team, _ = self.stage.render(b, g)
+        self.team = self.cut(team)[..., 3]                                  # where it's in the player's colour
+        return self.cut(color)
 
     def changed(self, **moved):
         """What's different in the picture when these parts move, as a layer to lay over it."""
         a = self.shot(**moved)
         diff = np.abs(a[..., :3] - self.plain[..., :3]).max(-1)
         out = a.copy()
-        out[..., 3] = np.clip((diff - 0.02) * 25, 0, 1) * a[..., 3]
+        # These sheets aren't tinted: leave alone what was in the player's colour and still is.
+        out[..., 3] = np.clip((diff - 0.02) * 25, 0, 1) * a[..., 3] * (1 - np.clip(np.minimum(self.team, self.plain_team) * 1.6, 0, 1))
         return out
 
     def glow(self):
