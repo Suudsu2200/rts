@@ -197,7 +197,7 @@ def build(grip, hand, mode, bow_up=(-0.05, 0.0, 1.0), feet=None, lift=0.0, lean=
             tube(m.dark_leather, elbow, elbow.lerp(reach, 0.9), 0.052, 0.036)
             b.cone(m.gold, elbow.lerp(reach, 0.2), elbow.lerp(reach, 0.27), 0.055, verts=10, radius2=0.054)
             b.blob(m.skin, h, (0.04, 0.038, 0.04))
-    with b.rebuild("dropped"):                      # not part of the body: it falls its own way
+    with b.rebuild("dropped"), b.under(b.ground):                      # not part of the body: it falls its own way
         if dropped is not None:
             bow(*dropped)
 
@@ -251,32 +251,27 @@ def attack_pose(t):
     build(feet=((0.2, 0, 0), (-0.2, 0, 0.15)), lift=-0.03, **SHOTS[min(int(t * 7 + 0.5), 6)])
 
 
-def death_pose(t, facing):
-    """Struck, down on his knees, and over onto his side; his legs always end up pointing away from
-    the camera (toward it, he'd look to be standing)."""
-    way = -1.0 if 4 < facing < 12 else 1.0
-    drop, roll, lean, nod, wind, spread = P.keyframes([
-        (0.0, 0.02, 0.0, -0.22, -0.25, 0.35, 0.0),
-        (0.2, 0.2, 0.05, 0.05, 0.15, 0.4, 0.4),
-        (0.4, 0.4, 0.15, 0.3, 0.35, 0.3, 0.8),
-        (0.6, 0.38, 0.8, 0.35, 0.3, 0.25, 0.9),
-        (0.8, 0.3, 1.45, 0.25, 0.2, 0.12, 0.6),
-        (1.0, 0.28, 1.5, 0.22, 0.25, 0.06, 0.5),
-    ], t)
-    over = math.sin(min(roll, math.pi / 2))
-    whole.rotation_euler = (roll * way, 0, 0)
-    whole.location = (0, 0.55 * over * way, 0.17 * over)
-    knees = min(drop / 0.4, 1.0)
-    # The bow slips from the hand at once, tips over as it falls, and lies flat in the grass.
-    dropped = None
-    if t > 0.05:
-        k = min((t - 0.05) / 0.4, 1.0)
-        turn = math.pi / 2 * min(k * 1.05, 1.0) ** 1.3
-        flat = Vector((0.2, -0.98 * way, 0.0))
-        dropped = (Vector((0.45 + 0.27 * k, 0.3 - (0.3 + 0.2 * way) * k, 1.08 - 1.035 * k * k)),
-                   Vector((0, 0, 1)) * math.cos(turn) + flat * math.sin(turn), Vector((0.98, 0.2 * way, 0.0)))
-    build(Vector((0.4 - 0.1 * spread, 0.3, 1.1 - 0.5 * spread)), Vector((0.24, -0.12, 1.15 - 0.1 * spread)), "rest", bow_up=(-0.5, 0.2 + 0.4 * spread, 0.9),
-          feet=((0.05 - 0.38 * knees, 0.02, 0.6 * knees), (-0.12 - 0.3 * knees, 0.02, 0.6 * knees)), lift=-drop, lean=lean, nod=nod, wind=wind, phase=t * 0.8, dropped=dropped)
+def death_pose(t, facing=0):
+    """The shot goes out of him: the bow slips from his hand, his knees go, and he falls back full length
+    with his arms thrown wide and the cloak spread under him. The bow lies beside him."""
+    whole.location, whole.rotation_euler = (0, 0, 0), (0, 0, 0)
+    tip, gone, fling = P.drop(t)
+    wind = P.keyframes([(0.0, 0.2), (0.12, 0.05), (0.35, 0.35), (0.55, 0.55), (0.66, 0.0), (0.76, 0.16), (0.88, 0.02), (1.0, 0.04)], t)[0]
+    spread = min(tip / 1.5, 1.0)
+    f = min(fling, 1.15)
+    build(Vector((0.4, 0.3, 1.1)).lerp(Vector((0.02, 0.72, 1.52)), f), Vector((0.24, -0.12, 1.15)).lerp(Vector((0.04, -0.72, 1.3)), f), "rest",
+          feet=((0.1 - 0.42 * gone * (1 - spread) + 0.12 * spread, 0.02 + 0.2 * spread, 0.6 * gone * (1 - spread)),
+                (-0.1 - 0.3 * gone * (1 - spread) + 0.1 * spread, 0.02, 0.5 * gone * (1 - spread))),
+          lift=-0.24 * gone * (1 - 0.75 * spread), lean=0.12 * gone * (1 - spread) - 0.06 * spread, nod=-0.2 * fling, wind=wind, phase=t * 0.8, hem=0.12 * spread,
+          dropped=loose_bow(t, facing) if t > 0.05 else None)
+    P.topple(b, facing, tip, lift=0.2, slide=0.72)
+
+
+def loose_bow(t, facing):
+    grip, up = P.let_go(t, facing, (0.4, 0.3, 1.1), (-0.3, 0.1, 1.0), 0.55, 0.55, when=0.05, down=0.42, out=0.6, along=0.3)
+    flat = Vector((0, 0, 1)).cross(up)
+    aim = flat.normalized() if flat.length > 0.35 else Vector((1, 0, 0)) - up * up.x
+    return grip, up, aim.normalized()
 
 
 death_pose.per_facing = True

@@ -191,14 +191,15 @@ def cast_pose(t):
 
 
 def death_pose(t, facing=0):
-    """She goes down on her knees, head back, and folds over sideways like something cut."""
+    """She goes down on her knees, head back, the spear gone from her hand, and folds over sideways like something cut."""
     down, tip, fling = P.keyframes([
         (0.00, 0.0, 0.00, 0.0), (0.10, 0.15, -0.1, 0.8), (0.24, 1.0, -0.02, 0.5), (0.38, 1.0, 0.08, 0.7),
         (0.50, 0.95, 0.50, 1.0), (0.62, 0.8, 1.60, 1.2), (0.72, 0.8, 1.44, 0.85), (0.84, 0.75, 1.57, 1.0), (1.00, 0.75, 1.55, 1.0)], t)
     P.kneel(hips, knees, body, KNEE_Z, down)
     body.rotation_euler = (0, -0.14 * down * (1 - tip / 1.6), 0.25 * tip)
-    r = REST_R.lerp(Vector((-0.05, -0.55, 1.35)), fling)
-    arms(REST_L.lerp(Vector((0.1, 0.5, 1.6)), fling), r, UPRIGHT.lerp(Vector((0.1, -0.5, 1.0)), min(fling * min(t * 2, 1), 1.0)))
+    arms(REST_L.lerp(Vector((0.1, 0.5, 1.6)), fling), REST_R.lerp(Vector((0.05, -0.55, 1.45)), fling))
+    with b.rebuild("loose"), b.under(b.ground):              # the spear stands a moment without her
+        spear(*P.let_go(t, facing, REST_R, UPRIGHT, 0.45, 1.01, down=0.5, stands=1.5, out=0.55, along=0.0))
     P.topple(b, facing, tip, back=False, lift=0.17, slide=0.5)
 
 

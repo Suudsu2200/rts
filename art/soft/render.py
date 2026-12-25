@@ -179,6 +179,7 @@ class Builder:
     def __init__(self, name):
         self.root = Pivot()
         self.tumble = Pivot(self.root)
+        self.ground = Pivot(self.root)                    # what has left its hands: it falls its own way
         self.parts = []
         self._parent = self.tumble
         self._group = None

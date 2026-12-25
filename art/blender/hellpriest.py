@@ -86,9 +86,10 @@ def pyre(size, up):
             b.cone(m.fire if k % 2 else m.fire_dim, p, p + Vector((0.09 * math.cos(a), 0.09 * math.sin(a), 0.34)) * size, 0.085 * size, verts=8, smooth=True)
 
 
-def staff(hand, top_dir=(0.1, 0.0, 1.0), glow=1.0):
-    """The staff through the hand: down to the ground-ish, up to a horned skull with a coal."""
-    with b.rebuild("staff"), b.under(body):
+def staff(hand, top_dir=(0.1, 0.0, 1.0), glow=1.0, loose=False):
+    """The staff through the hand: down to the ground-ish, up to a horned skull with a coal. loose:
+    it has been dropped."""
+    with b.rebuild("staff"), b.under(b.ground if loose else body):
         hand = Vector(hand)
         d = Vector(top_dir).normalized()
         top = hand + d * 0.55
@@ -197,7 +198,12 @@ def death_pose(t, facing=0):
     build_body(lean=0.5 * tip)
     r = Vector((0.22, -0.28, 0.72)).lerp(Vector((0.18, -0.34, 1.32)), reach)
     arms(Vector((0.15, 0.25, 0.7)).lerp(Vector((0.18, 0.4, 1.36)), reach), r)
-    staff(r, Vector((0.1, 0.0, 1.0)).lerp(Vector((0.35, -0.3, 1.0)), reach), glow=0.15 + 0.95 * min(fire, 1.0) if t > 0.1 else 1.0)
+    glow = 0.15 + 0.95 * min(fire, 1.0) if t > 0.1 else 1.0
+    held, up_ = r, Vector((0.1, 0.0, 1.0)).lerp(Vector((0.35, -0.3, 1.0)), min(reach, 1.0))
+    if t < 0.44:
+        staff(held, up_, glow=glow)
+    else:                                                    # it goes out of his hand as he goes over
+        staff(*P.let_go(t, facing, (0.18, -0.34, 1.14), (0.35, -0.3, 1.0), 0.6, 0.62, when=0.44, down=0.3, out=0.55, along=0.1, thick=0.06), glow=glow, loose=True)
     no_knife()
     pyre(fire, up)
     P.topple(b, facing, tip, back=False, lift=0.24, slide=0.36)

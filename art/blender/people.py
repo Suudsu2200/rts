@@ -157,6 +157,41 @@ def drop(t):
     return tip, gone, fling
 
 
+def let_go(t, facing, grip, d, butt, tip, when=0.06, down=0.4, stands=1.0, out=0.6, along=0.0, thick=0.035, skew=0.3):
+    """Something dropped, at t: (where its grip is, which way it points), in the unit's space but free of
+    its body (build it under b.ground). It leaves the hand at `when` from `grip` pointing along d, and
+    falls: pulled down faster and faster, tipping over about its foot, landing with one small bounce,
+    lying flat beside the body. butt and tip are its length below and above the grip; stands above 1
+    keeps it on end longer before it goes; out is how far to one side it lies and along how far toward
+    the way it faced, on the screen; skew turns it so it never lies square to the body."""
+    turn = facing * math.tau / C.DIRECTIONS
+    c, s = math.cos(turn), math.sin(turn)
+
+    def here(x, y):                                      # from the screen (right, away) to the unit's own space
+        return Vector((x * c - y * s, x * s + y * c, 0.0))
+    grip, d = Vector(grip), Vector(d).normalized()
+    k = min(max((t - when) / down, 0.0), 1.0)
+    away = grip.y * c - grip.x * s                       # is that hand on the far side of it?
+    side = 1.0 if away > 0.15 else -1.0
+    way = 1.0 if c > -0.01 else -1.0                     # it points the way the unit was facing, clear of its head
+    rest = here(along * way, out * side * (1.2 if side > 0 else 1.05))
+    flat = here(way * math.cos(skew), side * math.sin(skew) * -0.8)
+    tilt = math.pi / 2 * min(k * 1.02, 1.0) ** (1.5 * stands)
+    side_on = (flat - d * d.dot(flat)).normalized()
+    after = min(max((t - when - down) / 0.22, 0.0), 1.0)
+    if k >= 1.0:                                         # one bounce: the head comes up a little and drops
+        now = (flat + Vector((0, 0, 0.13 * math.sin(math.pi * after)))).normalized()
+    else:
+        now = (d * math.cos(tilt) + side_on * math.sin(tilt)).lerp(flat, k ** 3).normalized()
+    at = grip.lerp(rest, k * (2.0 - k) if stands <= 1.0 else k)
+    z = grip.z + (thick - grip.z) * k * k + (0.05 * math.sin(math.pi * after) if k >= 1.0 else 0.0)
+    if now.z > 0.0:
+        z = max(z, thick + butt * now.z)                 # its foot is on the ground
+    else:
+        z = max(z, thick - tip * now.z)
+    return Vector((at.x, at.y, z)), now
+
+
 def kneel(hips, knees, body, knee_z, amount):
     """Down onto the knees: the shins fold back under it."""
     stand(body, hips, knees)

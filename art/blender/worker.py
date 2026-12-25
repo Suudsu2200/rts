@@ -93,6 +93,16 @@ def pickaxe(grip, haft):
     b.cone(iron, head, head - blade * 0.26 - haft * 0.04, 0.055, verts=6)  # back pick
 
 
+def empty_hands(left, right, l_pole, grip, haft):
+    """The pick lies where it fell; his hands are open."""
+    with b.rebuild("tool"):
+        with b.under(b.ground):
+            pickaxe(grip, haft)
+        with b.under(body):
+            arm(P.R, right, (-0.2, -1.0, -0.7))
+            arm(P.L, left, l_pole)
+
+
 def hold(grip, haft, left_hand=None, l_pole=(0.3, 1.0, -0.6)):
     with b.rebuild("tool"), b.under(body):
         pickaxe(grip, haft)
@@ -134,13 +144,15 @@ def walk_pose(t):
 
 
 def death_pose(t, facing=0):
-    """Struck: his hat jumps, his knees go, and he lands flat on his back with his arms flung out. The
+    """Struck: his hat jumps, his knees go, and he lands flat on his back with his arms flung out, the pick
+    dropped beside him. The
     hat comes down after him."""
     tip, gone, fling = P.drop(t)
     P.give(hips, knees, body, HIP_Z, gone)
     body.rotation_euler = (0, 0.25 * gone * (1 - tip / 1.6), 0)
-    grip = CARRY_GRIP.lerp(Vector((0.05, -0.62, 1.2)), fling)
-    hold(grip, CARRY_HAFT.lerp(Vector((0.15, -0.75, 0.5)), fling), left_hand=Vector((0.04, 0.34, 0.86)).lerp(Vector((0.05, 0.66, 1.45)), fling), l_pole=(-0.6, 0.3, -0.4))
+    left = Vector((0.04, 0.34, 0.86)).lerp(Vector((0.05, 0.66, 1.45)), fling)
+    empty_hands(left, CARRY_GRIP.lerp(Vector((0.05, -0.62, 1.32)), fling), (-0.6, 0.3, -0.4),
+                *P.let_go(t, facing, CARRY_GRIP, CARRY_HAFT, 0.1, 0.62, down=0.36, out=0.62, along=0.35, thick=0.07))
     off, turn = P.keyframes([(0.0, 0.0, 0.0), (0.1, 0.16, -0.2), (0.3, 0.42, 0.5), (0.5, 0.5, 1.1), (0.68, 0.34, 1.75), (0.78, 0.38, 1.45), (0.9, 0.34, 1.6), (1.0, 0.34, 1.6)], t)
     hat.location = (0.22 * min(t * 3, 1), 0.12 * min(t * 3, 1), 1.57 + off)
     hat.rotation_euler = (0.2 * turn, -turn * 0.15, 0)

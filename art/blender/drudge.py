@@ -57,6 +57,17 @@ def build_body(lean=0.0, grin=0.0):
         A.goblin_head(b, m, (0.2 + 0.08 * lean, 0.0, 0.88 - 0.04 * lean), scale=0.95, grin=grin)
 
 
+def loose_pick(hand, d):
+    """The pick once it's out of its hand."""
+    with b.rebuild("pick"), b.under(b.ground):
+        top = hand + d * 0.42
+        b.rod(m.wood, hand - d * 0.1, top, 0.018, verts=6)
+        fwd = Vector((0, 0, 1)).cross(d)
+        fwd = fwd.normalized() if fwd.length > 0.1 else Vector((1, 0, 0))
+        b.cone(m.rust, top, top + fwd * 0.22, 0.035, verts=6)
+        b.cone(m.rust, top, top - fwd * 0.12, 0.03, verts=6)
+
+
 def pick(hand, angle):
     """The pick in the right hand: the haft along `angle` (radians from straight up, toward +X)."""
     with b.rebuild("pick"), b.under(body):
@@ -124,7 +135,7 @@ def death_pose(t, facing=0):
     body.rotation_euler = (0, 0.15 * (1 - fling), 0)
     build_body(lean=0.3 - 0.6 * min(fling, 1.0), grin=min(fling, 1.0))
     arms(Vector((0.18, 0.24, 0.45)).lerp(Vector((0.02, 0.44, 0.92)), fling), Vector((0.22, -0.22, 0.5)).lerp(Vector((0.02, -0.46, 0.84)), fling))
-    pick(Vector((0.22, -0.22, 0.5)).lerp(Vector((-0.06, -0.56, 0.7)), fling), 0.5 - 0.5 * fling)
+    loose_pick(*P.let_go(t, facing, (0.22, -0.22, 0.5), (0.48, 0.0, 0.88), 0.1, 0.42, down=0.3, out=0.42, along=0.25))
     P.topple(b, facing, tip, lift=0.2, slide=0.32)
 
 

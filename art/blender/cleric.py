@@ -101,6 +101,22 @@ def staff_arm(hand, up=STAFF_UP):
                hand_mat=m.skin, hand_r=0.045)
 
 
+def loose_staff(grip, up, hand):
+    """The staff let go, and the empty hand that held it."""
+    with b.rebuild("staff"):
+        with b.under(b.ground):
+            foot, top = grip - up * 1.08, grip + up * 0.79
+            b.rod(m.wood, foot, top, 0.025)
+            sun = top + up * 0.06
+            b.ring(m.gold, sun, 0.09, 0.016, axis="X" if abs(up.z) > 0.6 else "Z")
+            b.blob(holy, sun, (0.06, 0.06, 0.06))
+            b.cone(m.gold, top - up * 0.04, top, 0.04, radius2=0.025)
+        with b.under(body):
+            shoulder = Vector((0.0, -0.20, 1.34))
+            P.limb(b, m.linen, m.linen, shoulder, P.ik(shoulder, hand, 0.27, 0.29, (-0.3, -1.0, -0.6)), hand, r_up=0.06, r_fore=0.075,
+                   hand_mat=m.skin, hand_r=0.045)
+
+
 SHOULDER = Vector((0.0, 0.20, 1.34))
 REST_HAND = Vector((0.38, 0.16, 1.25))
 
@@ -152,7 +168,7 @@ def stand_pose():
 
 
 def death_pose(t, facing=0):
-    """She sways, the light goes up out of her hand and away, and she falls back after it, slowly
+    """She sways and lets go of the staff, which stands a moment and tips over; the light goes up out of her hand and away, and she falls back after it, slowly
     and then all at once, her robe settling last."""
     tip, gone, fling = P.drop(t)
     stand_pose()
@@ -170,7 +186,8 @@ def death_pose(t, facing=0):
     else:
         with b.rebuild("soul"):
             pass
-    staff_arm(STAFF_HAND.lerp(Vector((0.12, -0.5, 1.0)), min(fling, 1.0)), STAFF_UP.lerp(Vector((-0.05, -0.35, 1.0)), min(fling, 1.0)))
+    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 1.08, 0.88, down=0.62, stands=1.7, out=0.62, along=0.05),
+                STAFF_HAND.lerp(Vector((0.12, -0.6, 1.42)), min(fling, 1.0)))
     P.topple(b, facing, tip, lift=0.22, slide=0.72)
 
 

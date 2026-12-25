@@ -145,6 +145,16 @@ def pose_arms(staff_hand, staff_up, free_hand, glow=1.0, spin=0.0, wisp=0.025, b
         return gem
 
 
+def loose_staff(grip, up, right, left, glow, spin):
+    """The staff let go, and both hands empty."""
+    with b.rebuild("arms"):
+        with b.under(b.ground):
+            staff(grip, up, glow, spin)
+        with b.under(body):
+            arm(R_SHOULDER, right, (-0.3, -1.0, -0.6))
+            arm(L_SHOULDER, left, (0.1, 1.0, -0.5))
+
+
 def stand_pose():
     body.location = (0, 0, 0)
     body.rotation_euler = (0, 0, 0)
@@ -220,7 +230,8 @@ def death_pose(t, facing=0):
     hat.rotation_euler = (0.25 * roll, 0.3 * roll, 0)
     glow = P.keyframes([(0.0, 1.0), (0.12, 2.0), (0.4, 0.8), (0.7, 0.45), (1.0, 0.3)], t)[0]
     f = min(fling, 1.0)
-    pose_arms(STAFF_HAND.lerp(Vector((0.08, -0.52, 1.1)), f), STAFF_UP.lerp(Vector((-0.05, -0.4, 1.0)), f), REST_HAND.lerp(Vector((0.08, 0.56, 1.5)), f), glow=glow, spin=t * 2, wisp=0.0)
+    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 0.95, 0.95, down=0.56, stands=1.5, out=0.62, along=0.05, thick=0.05),
+                STAFF_HAND.lerp(Vector((0.08, -0.58, 1.42)), f), REST_HAND.lerp(Vector((0.08, 0.56, 1.5)), f), glow, t * 2)
     P.topple(b, facing, tip, lift=0.2, slide=0.78)
 
 

@@ -119,7 +119,7 @@ def staff(grip, direction, glow=1.0):
     b.blob(m.leaf, top - d * 0.15 + side * 0.04, (0.05, 0.03, 0.02))
 
 
-def arms(l_hand, r_hand, staff_dir, glow=1.0):
+def arms(l_hand, r_hand, staff_dir, glow=1.0, dropped=None):
     with b.rebuild("arms"), b.under(body):
         for sh, hand, pole in ((L_SHOULDER, l_hand, (0.0, 1.0, -0.6)), (R_SHOULDER, r_hand, (-0.3, -1.0, -0.4))):
             hand = Vector(hand)
@@ -128,7 +128,11 @@ def arms(l_hand, r_hand, staff_dir, glow=1.0):
             b.cone(robe_dark, elbow, elbow.lerp(hand, 0.55), 0.08, verts=10, radius2=0.06)
             b.rod(m.skin_wood, elbow.lerp(hand, 0.5), hand, 0.03, verts=8)
             b.blob(m.skin_wood, hand, (0.04,) * 3)
-        staff(Vector(r_hand), staff_dir, glow)
+        if dropped is None:
+            staff(Vector(r_hand), staff_dir, glow)
+        else:                                                    # (where it is, which way it points)
+            with b.under(b.ground):
+                staff(*dropped, glow)
 
 
 REST_L = Vector((0.2, 0.26, 0.95))
@@ -175,7 +179,10 @@ def death_pose(t, facing=0):
     body.rotation_euler = (0, bow, 0)
     low = min(tip / 1.5, 1.0)
     grip = REST_R.lerp(Vector((0.36, -0.2, 1.3)), down).lerp(Vector((0.1, -0.5, 1.2)), low)
-    arms(REST_L.lerp(Vector((0.34, -0.06, 1.12)), down).lerp(Vector((0.15, 0.45, 1.35)), low), grip, UPRIGHT.lerp(Vector((0.1, -0.35, 1.0)), low), glow)
+    dropped = None
+    if t >= 0.5:                                             # it slides out of his hands as he lies down
+        dropped = P.let_go(t, facing, (0.5, -0.12, 1.12), (0.12, -0.02, 1.0), 1.15, 0.8, when=0.48, down=0.34, out=0.6, along=0.1, thick=0.05)
+    arms(REST_L.lerp(Vector((0.34, -0.06, 1.12)), down).lerp(Vector((0.15, 0.45, 1.35)), low), grip.lerp(Vector((0.12, -0.5, 1.4)), low), UPRIGHT, glow, dropped)
     P.topple(b, facing, tip, back=False, lift=0.27, slide=0.5)
 
 

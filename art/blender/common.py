@@ -78,6 +78,11 @@ class Builder:
         self.tumble = bpy.data.objects.new(name + "_tumble", None)  # the whole figure, for falling over (people.topple)
         bpy.context.scene.collection.objects.link(self.tumble)
         self.tumble.parent = self.root
+        self.tumble["at"] = (0.0, 0.0, 0.0)
+        self.ground = bpy.data.objects.new(name + "_ground", None)  # what has left its hands: it falls its own way
+        bpy.context.scene.collection.objects.link(self.ground)
+        self.ground.parent = self.root
+        self.ground["at"] = (0.0, 0.0, 0.0)
         self.parts = []
         self._parent = self.tumble
         self._parent_at = Vector()

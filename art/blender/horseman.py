@@ -100,20 +100,29 @@ with b.under(rider):
     b.cone(m.team, (-0.04, 0.0, 1.95), (-0.32, 0.0, 1.9), 0.04, verts=10)
 
 
-def pose_arms(hand, blade_dir, rein=Vector((0.32, 0.16, 1.35))):
+def sabre(hand, d):
+    b.box(m.gold, hand + d * 0.04, (0.04, 0.12, 0.025), rot=(0, 0, 0))   # guard
+    tip = hand + d * 0.9
+    side = d.cross(Vector((0, 0, 1)))
+    side = side if side.length > 0.05 else Vector((0, 1, 0))
+    curve = d.cross(side).normalized() * 0.07   # the sabre's curve
+    mid = hand + d * 0.45 + curve
+    b.rod(m.steel, hand + d * 0.05, mid, 0.018, verts=6)
+    b.rod(m.steel, mid, tip, 0.014, verts=6)
+
+
+def pose_arms(hand, blade_dir, rein=Vector((0.32, 0.16, 1.35)), dropped=None):
     """Sword arm reaching to `hand`, the sabre pointing along blade_dir; the other hand on the reins."""
     with b.rebuild("arms"), b.under(rider):
         elbow = P.ik(R_SHOULDER, hand, 0.25, 0.25, (-0.2, -1.0, -0.6))
         P.limb(b, m.dark_steel, m.dark_steel, R_SHOULDER, elbow, hand, r_up=0.05, r_fore=0.045,
                hand_mat=m.leather, hand_r=0.045)
         d = Vector(blade_dir).normalized()
-        b.box(m.gold, hand + d * 0.04, (0.04, 0.12, 0.025), rot=(0, 0, 0))   # guard
-        tip = hand + d * 0.9
-        side = d.cross(Vector((0, 0, 1)))
-        curve = d.cross(side).normalized() * 0.07   # the sabre's curve
-        mid = hand + d * 0.45 + curve
-        b.rod(m.steel, hand + d * 0.05, mid, 0.018, verts=6)
-        b.rod(m.steel, mid, tip, 0.014, verts=6)
+        if dropped is None:
+            sabre(hand, d)
+        else:                                       # (where it is, which way it points)
+            with b.under(b.ground):
+                sabre(*dropped)
         elbow2 = P.ik(L_SHOULDER, rein, 0.25, 0.25, (-0.2, 1.0, -0.6))
         P.limb(b, m.dark_steel, m.dark_steel, L_SHOULDER, elbow2, rein, r_up=0.05, r_fore=0.045,
                hand_mat=m.leather, hand_r=0.045)
@@ -182,7 +191,8 @@ def attack_pose(t):
 
 
 def death_pose(t, facing=0):
-    """The horse goes over on its side and he is thrown clear of the saddle, sabre and all; its legs
+    """The horse goes over on its side and he is thrown clear of the saddle, his sabre
+    spinning out of his hand; its legs
     gallop once more on nothing, and its head goes down last."""
     stand_pose()
     tip, rear, out, neck_y, run = P.keyframes([
@@ -198,7 +208,8 @@ def death_pose(t, facing=0):
     tail.rotation_euler = (0, -0.6 * (1 - out) + 0.1 * run, 0.3 * run)
     rider.location = RIDER_AT + Vector((-0.12 * out, 0.0, 0.12 * out + 0.25 * math.sin(math.pi * min(out, 1.0))))
     rider.rotation_euler = (0.0, -1.25 * out, 0.0)
-    pose_arms(REST_HAND.lerp(Vector((0.0, -0.5, 1.95)), out), REST_BLADE.lerp(Vector((0.1, -0.6, 0.8)), out), rein=Vector((0.32, 0.16, 1.35)).lerp(Vector((0.0, 0.52, 1.95)), out))
+    pose_arms(REST_HAND.lerp(Vector((0.0, -0.5, 1.95)), out), REST_BLADE.lerp(Vector((0.1, -0.6, 0.8)), out), rein=Vector((0.32, 0.16, 1.35)).lerp(Vector((0.0, 0.52, 1.95)), out),
+              dropped=P.let_go(t, facing, (0.13, -0.32, 1.42), REST_BLADE, 0.05, 0.9, when=0.1, down=0.42, out=1.15, along=0.35, thick=0.03) if t > 0.08 else None)
     P.roll_over(b, facing, tip, 0.25, axis_z=0.0, slide=0.7)
 
 
