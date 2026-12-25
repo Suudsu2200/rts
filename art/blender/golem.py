@@ -35,8 +35,11 @@ TONES = np.array(((0.072, 0.074, 0.088), (0.145, 0.147, 0.165), (0.40, 0.375, 0.
 STONE = [C.material("golem_stone_%d" % i, tuple(c), rough=0.95) for i, c in enumerate(TONES)]
 paint = C.material("golem_paint", (1, 1, 1), rough=0.8, team=True)
 glow = C.material("golem_glow", (0.2, 0.035, 0.7), rough=0.8, emit=0.95)
-glow_hot = C.material("golem_glow_hot", (0.6, 0.32, 1.0), rough=0.6, emit=1.1)
+glow_hot = C.material("golem_glow_hot", (0.46, 0.17, 1.0), rough=0.7, emit=1.15)
 glow_low = C.material("golem_glow_low", (0.2, 0.08, 0.42), rough=0.5, emit=0.5)
+socket = C.material("golem_socket", (0.012, 0.01, 0.02), rough=1.0)
+VIOLET = (0.26, 0.05, 0.85)
+SPILL = 0.11                                                                   # how far over a stone the light from a gap reaches
 b = C.Builder("golem")
 HIP_Z = 0.6
 
@@ -155,8 +158,9 @@ def frame(z, roll=0.0):
     return x * c + y * s, y * c - x * s, z
 
 
-def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=(), painted=None, over=0.8):
-    """One stone: size is its half-widths across, across and along. painted: which way its painted faces look."""
+def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=(), painted=None, over=0.8, lights=(), bright=1.0):
+    """One stone: size is its half-widths across, across and along. painted: which way its painted faces look.
+    lights: what's glowing near it (where, how big), which it's lit up by where it looks into the gap."""
     pts, tris, light, face, edge, rub = solid(seed, square, cuts, 4 if max(size) > 0.17 else 3)
     m = np.array([tuple(a) for a in frame(along, roll)]).T
     vs = (pts * np.array(size)) @ m.T + np.array(tuple(V(at)))
@@ -166,16 +170,28 @@ def rock(at, size, seed, tone=1, along=(0, 0, 1), roll=0.0, square=True, cuts=()
         way /= np.linalg.norm(way, axis=1)[:, None]
         team = (way @ np.array(tuple(V(painted).normalized())) > over) & (edge + 0.2 * rub > 0.2) & (rub > -0.7)
     if hasattr(b, "mesh"):
-        b.mesh(vs, tris, np.where(team[:, None], 0.52, TONES[tone][None]) * light[:, None] ** np.where(team, 1.5, 1.0)[:, None], team, 0.95)
+        c = vs[tris].mean(1)
+        n = np.cross(vs[tris[:, 1]] - vs[tris[:, 0]], vs[tris[:, 2]] - vs[tris[:, 0]])
+        n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12
+        lit = np.zeros(len(tris))
+        for p, r in lights:
+            r = np.array(r if hasattr(r, "__len__") else (r, r, r))
+            to = np.array(tuple(V(p))) - c
+            away = np.linalg.norm(to / r, axis=1)
+            near = np.clip(1 - (away - 0.95) * r.min() / SPILL, 0, 1) ** 2
+            lit += near * np.clip((to * n).sum(1) / (np.linalg.norm(to, axis=1) + 1e-9) + 0.55, 0, 1)
+        lit = np.where(team, 0, np.clip(lit, 0, 1)) * min(max(bright, 0.0), 1.0)
+        base = np.where(team[:, None], 0.52, TONES[tone][None]) * light[:, None] ** np.where(team, 1.5, 1.0)[:, None]
+        b.mesh(vs, tris, base + (np.array(VIOLET) - base) * 0.9 * lit[:, None], team, 0.95, 1.25 * lit)
     else:
         P.sheet(b, STONE[tone], [V(p) for p in vs], [list(map(int, f)) for f in tris])
 
 
 def spark(p, r, light):
-    """The light between two stones: a lump of it, that they're both half sunk in."""
+    """The light between two stones: a small hot lump of it, well down in the gap. (The stones round it do the rest.)"""
     if light > 0.05:
         r = r if hasattr(r, "__len__") else (r, r, r)
-        b.blob(glow if light > 0.5 else glow_low, V(p), tuple(0.9 * q * (0.5 + 0.5 * min(light, 1.2)) for q in r))
+        b.blob(glow_hot if light > 0.5 else glow_low, V(p), tuple(0.74 * q * (0.5 + 0.5 * min(light, 1.2)) for q in r))
 
 
 CLEFT = ((0.25, 1.0, 0.45), (1.0, -0.35, 0.5))                                 # how a boulder's split
@@ -186,8 +202,8 @@ def boulder(at, r, roll=0.0):
     along = (math.sin(roll), 0.0, math.cos(roll))
     for k, (i, j) in enumerate(((1, 1), (1, -1), (-1, 1), (-1, -1))):
         cuts = tuple((tuple(c * s for c in n), -0.1) for n, s in zip(CLEFT, (i, j)))
-        rock(at, (r, r, r), 77, (2, 1, 1, 2)[k], along, square=False, cuts=cuts)
-    spark(at, r * 0.8, 1.0)
+        rock(at, (r, r, r), 77, (2, 1, 1, 2)[k], along, square=False, cuts=cuts, lights=((at, r * 0.72),))
+    spark(at, r * 0.95, 1.0)
 
 
 # --- The figure -------------------------------------------------------------------------------
@@ -248,26 +264,31 @@ def stones(lean=0.0, twist=0.0, bob=0.0, hands=None, feet=None, nod=0.0):
     return out, lights, up, turn, head
 
 
-def lay(s, turn):
+def lay(s, turn, lights=(), bright=1.0):
     """Puts down one of stones()'s."""
     more = dict(SHAPES.get(s[2], {}))
     if s[2] in PAINT:
         more.update(painted=turn(*PAINT[s[2]][0]), over=PAINT[s[2]][1])
     elif s[2] in FOREARM:
         more.update(painted=V((0, 1.0 if s[2] == 81 + L else -1.0, 0.6)), over=0.75)
-    rock(s[0], s[1], 8 if s[2] == 9 else s[2], s[3], s[4], s[5], **more)
+    rock(s[0], s[1], 8 if s[2] == 9 else s[2], s[3], s[4], s[5], lights=lights, bright=bright, **more)
 
 
 def eyes(turn, head, light):
+    """Two slits, burning well down in the dark, under one heavy brow."""
+    b.blob(socket, head + turn(0.132, 0, 0.052), (0.045, 0.13, 0.04), rot=(0, 0.5, 0))
     for q in (-1, 1):
-        b.blob(glow_hot if light > 0.3 else STONE[0], head + turn(0.13, 0.066 * q, 0.055), (0.034, 0.04, 0.03))
+        inner, outer = head + turn(0.17, 0.036 * q, 0.05), head + turn(0.142, 0.1 * q, 0.082)
+        if light > 0.3:
+            P.strand(b, glow_hot, [inner, inner.lerp(outer, 0.5), outer], [0.021, 0.025, 0.013], tip=False)
+    rock(head + turn(0.07, 0, 0.112), (0.055, 0.16, 0.05), 144, 2, turn(0.4, 0, 1))
 
 
 def build(light=1.0, stone=None, **pose):
     with b.rebuild("all"):
         out, lights, up, turn, head = stones(**pose)
         for s in out:
-            lay(s, turn)
+            lay(s, turn, lights, light)
         for p, r in lights:
             spark(p, r, light)
         eyes(turn, head, light)
@@ -342,7 +363,7 @@ def death_pose(t, facing=0):
                 along = V((along.x * c + along.z * q, along.y, along.z * c - along.x * q))
             else:
                 at = at + V((shudder, -shudder, 0))
-            lay((at, size, s[2], s[3], along, s[5]), turn)
+            lay((at, size, s[2], s[3], along, s[5]), turn, lights if go <= 0.05 else (), light * (1 - min(max((t - 0.12) / 0.16, 0.0), 1.0)))
         for p, r in lights:
             gone = min(max((t - 0.12) / 0.16, 0.0), 1.0)
             if gone < 1:
