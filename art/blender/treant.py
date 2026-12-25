@@ -19,6 +19,7 @@ Render from the repo root (Blender 3.0+):
 """
 import math
 import os
+import random
 import sys
 
 from mathutils import Euler, Vector
@@ -38,6 +39,26 @@ whole = b.pivot("whole", (0.0, 0.0, 0.0))
 HIP_Z = 0.8
 L_REST = Vector((0.25, 0.52, 0.78))
 R_REST = Vector((0.25, -0.52, 0.78))
+
+
+def crown(tones, center, radii, seed, count=26, size=0.12, open_=0.0):
+    """A bough's worth of real leaves, pointed ones, laid over a dark heart from the bottom up and hanging
+    outward. open_ (0..1) flares them, as when the crown is thrown about."""
+    rng = random.Random(seed)
+    c = Vector(center)
+    b.blob(tones[0], c, tuple(r * 0.8 for r in radii))
+    n = int(count * 1.9)
+    for k in range(n):
+        h = -0.75 + 1.72 * (k + 0.5) / n
+        a = k * 2.39996 + rng.uniform(-0.3, 0.3)
+        q = math.sqrt(max(1.0 - h * h, 0.0))
+        out = Vector((q * math.cos(a), q * math.sin(a), h))
+        p = c + Vector((out.x * radii[0], out.y * radii[1], out.z * radii[2])) * (rng.uniform(0.78, 0.98) + 0.28 * open_)
+        way = Vector((out.x, out.y, 0)).normalized() + Vector((rng.uniform(-0.45, 0.45), rng.uniform(-0.45, 0.45), -0.6 * q + 1.1 * open_ + 0.1))
+        long = size * rng.uniform(1.15, 1.75)
+        mix = tones if k % 7 else leafy.green                 # the odd green one among the colour
+        tone = mix[min(max(int((h + 0.75) / 1.72 * len(mix) + rng.uniform(-0.5, 0.5)), 1), len(mix) - 1)]
+        F.blade(b, tone, p - way.normalized() * long * 0.3, way, long, long * 0.3 * rng.uniform(0.85, 1.15), face=out + Vector((0, 0, 0.4)), curl=0.16 + 0.3 * open_)
 
 
 def claw_hand(hand, elbow, s):
@@ -97,7 +118,7 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
             base = at(-0.06, 0.12 * s, z)
             tip = at(-0.2, 0.38 * s, z + 0.22)
             F.root(b, m.bark_light, [base, tip], 0.025, 0.008, verts=6)
-            F.leaves(b, leafy.green, tip, (0.06, 0.06, 0.045), seed=70 + s, count=7, size=0.1)
+            crown(leafy.green, tip, (0.06, 0.06, 0.045), seed=70 + s, count=7, size=0.1)
         if UPGRADED:  # iron-grey bark bands round the trunk, runes glowing on them
             for z, r in ((1.0, 0.2), (1.34, 0.18)):
                 b.rod(m.iron_bark, at(0.03, 0.0, z - 0.06), at(0.03, 0.0, z + 0.06), r, verts=14)
@@ -127,7 +148,7 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
                 b.blob(m.rune, elbow.lerp(hand, 0.48) + Vector((0, 0, 0.07)), (0.022,) * 3)
             p = elbow.lerp(hand, 0.4)  # a leafy twig off the forearm
             F.root(b, m.bark_light, [p, p + Vector((-0.06, 0.1 * s, 0.18))], 0.02, 0.008, verts=5)
-            F.leaves(b, leafy.green, p + Vector((-0.06, 0.1 * s, 0.2)), (0.06, 0.06, 0.045), seed=60 + s, count=7, size=0.1)
+            crown(leafy.green, p + Vector((-0.06, 0.1 * s, 0.2)), (0.06, 0.06, 0.045), seed=60 + s, count=7, size=0.1)
             claw_hand(hand, elbow, s)
         # Crown: the trunk splits into branches, clumps of leaves at their tips.
         cs = Vector((-0.04 + 0.06 * sway, 0.05 * sway, -0.26 * min(abs(lean - 0.12), 1.0)))     # it closes up as it bends
@@ -142,9 +163,9 @@ def build(lean=0.12, roll=0.0, twist=0.0, l_hand=None, r_hand=None, feet=((0.0, 
             F.root(b, m.bark, [pts[1], twig], 0.028, 0.01, verts=6)
             fling = min(abs(sway) * 0.45, 0.6)                     # thrown about, the leaves flare
             front = 0.8 if out.x > 0 else 1.0                      # smaller over the face
-            F.leaves(b, leafy.team if k != 3 else leafy.green, tip + Vector((0, 0, 0.02)), (0.21 * front, 0.21 * front, 0.15), seed=11 + k, count=28, size=0.125, open_=fling)
-            F.leaves(b, leafy.green if k % 2 == 0 else leafy.team, twig, (0.12, 0.12, 0.08), seed=31 + k, count=12, size=0.1, open_=fling)
-        F.leaves(b, leafy.team, at(-0.12, 0.0, 2.2) + cs * 1.3, (0.2, 0.2, 0.14), seed=51, count=26, size=0.125, open_=min(abs(sway) * 0.45, 0.6))
+            crown(leafy.team if k != 3 else leafy.green, tip + Vector((0, 0, 0.02)), (0.21 * front, 0.21 * front, 0.15), seed=11 + k, count=28, size=0.125, open_=fling)
+            crown(leafy.green if k % 2 == 0 else leafy.team, twig, (0.12, 0.12, 0.08), seed=31 + k, count=12, size=0.1, open_=fling)
+        crown(leafy.team, at(-0.12, 0.0, 2.2) + cs * 1.3, (0.2, 0.2, 0.14), seed=51, count=26, size=0.125, open_=min(abs(sway) * 0.45, 0.6))
         for k in range(5):  # a few glowing spores among the leaves
             a = k * 2.3
             b.blob(m.glow, at(math.cos(a) * 0.38, math.sin(a) * 0.42, 2.15 + 0.12 * math.sin(a * 3)) + cs, (0.022,) * 3)

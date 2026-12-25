@@ -25,6 +25,7 @@ const FeatsFx = preload("res://feats_fx.gd")
 const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const FireBeast = preload("res://fire_beast.gd")
+const HellShot = preload("res://hell_shot.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -363,6 +364,8 @@ func _draw_ground_fire() -> void:
 			GolemStone.draw_ground(bloom_layer, e)
 		elif e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			FireBeast.draw_patch(bloom_layer, e)
+		elif e.kind == "hellfire" and not e.has("low") and in_view(e.pos):
+			_draw_hellfire(e)
 	for u in units:
 		if u._beast != null and in_view(u.position) and (u.player_id == HUMAN or is_visible_at(u.position)):
 			u._beast.draw_ground(bloom_layer)
@@ -2326,88 +2329,28 @@ func _draw_fireball(e) -> void:
 	overlay.draw_circle(Vector2.ZERO, 6.0 + 12.0 * low, Color(0, 0, 0, 0.1 + 0.35 * low))
 	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var at := ground - Vector2(0.0, h)
-	# The trail: where it was a moment ago, smoke billowing and embers falling behind.
-	for j in range(10, 0, -1):
-		var kj := k - j * 0.018
+	var path := PackedVector2Array([at])  # where it is, and where it was a moment ago
+	for j in range(1, 15):
+		var kj := k - j * 0.013
 		if kj <= 0.0:
-			continue
+			break
 		var pj: Array = _fireball_at(e, kj)
-		var q: Vector2 = pj[0] - Vector2(0.0, pj[1])
-		var fade := 1.0 - j / 10.0
-		overlay.draw_circle(q + Vector2(sin(now * 3.0 + j) * 2.0, -j * 0.6), 3.0 + j * 0.9, Color(0.08, 0.05, 0.05, 0.28 * fade))
-		overlay.draw_circle(q + Vector2(sin(now * 9.0 + j * 2.1) * 3.0, j * 0.8), 1.6 * fade + 0.4, Color(1.0, 0.5 + 0.3 * fade, 0.1, 0.8 * fade))
-	# The ball: a glow, a churning body, a white-hot heart, tongues of flame streaming back (long
-	# and ragged as it plunges).
-	var pk: Array = _fireball_at(e, maxf(k - 0.01, 0.0))
-	var dir: Vector2 = (at - (pk[0] - Vector2(0.0, pk[1])))
-	dir = dir.normalized() if dir.length() > 0.01 else Vector2.DOWN
-	var hang := clampf(1.0 - absf(k - 0.48) / 0.14, 0.0, 1.0)  # swelling at the top of the arc
-	var size := 8.0 + 3.0 * hang + 1.2 * sin(now * 17.0)
-	overlay.draw_circle(at, size * 2.6, Color(1.0, 0.25, 0.02, 0.12 + 0.08 * hang))
-	overlay.draw_circle(at, size * 1.6, Color(1.0, 0.35, 0.05, 0.4))
-	for i in 7:
-		var a := -dir.angle() * 0.0 + dir.angle() + PI + (i - 3) * 0.32 + 0.15 * sin(now * 11.0 + i)
-		var len := size * (1.3 + 0.5 * sin(now * 13.0 + i * 1.7) + 2.2 * clampf((k - 0.62) / 0.38, 0.0, 1.0))
-		var tip := at + Vector2.from_angle(a) * len
-		overlay.draw_line(at, tip, Color(1.0, 0.4 + 0.1 * (i % 2), 0.05, 0.75), size * 0.55)
-	overlay.draw_circle(at, size, Color(1.0, 0.55, 0.12))
-	overlay.draw_circle(at + Vector2(sin(now * 21.0), cos(now * 19.0)) * 1.5, size * 0.6, Color(1.0, 0.85, 0.4))
-	overlay.draw_circle(at, size * 0.3, Color(1.0, 1.0, 0.9))
+		path.append(pj[0] - Vector2(0.0, pj[1]))
+	HellShot.ball(overlay, path, now, low, clampf(1.0 - absf(k - 0.48) / 0.14, 0.0, 1.0))
 
 
-## Hellfire on the ground where a fireball landed: scorched earth glowing and tongues of flame
 ## licking up out of it, dying down at the end.
 func _draw_hellfire(e) -> void:
 	if not (e.owner == HUMAN or is_visible_at(e.pos)):
 		return
 	var a := clampf(e.t / 0.2, 0.0, 1.0) * clampf((e.dur - e.t) / 0.8, 0.0, 1.0)
-	var now := Time.get_ticks_msec() * 0.001 + float(e.seed)
-	var r: float = e.radius
-	overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.5))
-	overlay.draw_circle(Vector2.ZERO, r * 1.1, Color(0.06, 0.02, 0.0, 0.55 * a))
-	overlay.draw_circle(Vector2.ZERO, r * 0.9, Color(0.9, 0.2, 0.0, (0.18 + 0.06 * sin(now * 5.0)) * a))
-	overlay.draw_circle(Vector2.ZERO, r * 0.5, Color(1.0, 0.45, 0.05, 0.16 * a))
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	for i in 16:
-		var ang := float(e.seed) + i * 2.4
-		var rr := r * 0.95 * sqrt(fposmod(i * 0.618 + 0.1, 1.0))
-		var base: Vector2 = e.pos + Vector2(cos(ang), sin(ang) * 0.5) * rr
-		var life := fposmod(now * (1.4 + 0.3 * (i % 3)) + i * 0.37, 1.0)
-		var tall := (7.0 + 7.0 * sin(life * PI)) * a
-		var sway := sin(now * 6.0 + i) * 2.0
-		var w := 3.2 * a
-		if tall < 1.5 or w < 0.6:
-			continue
-		overlay.draw_colored_polygon(PackedVector2Array([base + Vector2(-w, 0), base + Vector2(w, 0), base + Vector2(sway, -tall)]), Color(1.0, 0.3, 0.03, 0.8))
-		overlay.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.5, 0), base + Vector2(w * 0.5, 0), base + Vector2(sway * 0.6, -tall * 0.6)]), Color(1.0, 0.75, 0.25, 0.9))
-		if life > 0.7:
-			overlay.draw_circle(base + Vector2(sway, -tall - (life - 0.7) * 40.0), 1.0, Color(1.0, 0.6, 0.2, (1.0 - life) * 3.0 * a))
+	HellShot.ground(bloom_layer, e.pos, e.radius, a, Time.get_ticks_msec() * 0.001 + float(e.seed), float(e.seed))
 
 
 ## The fireball hits: a white flash, a shockwave ring racing out, a column of fire climbing and a
 ## blast of flame and black smoke rolling up.
 func _draw_fireball_impact(e) -> void:
-	var k: float = e.t / e.dur
-	var r: float = e.radius
-	var at: Vector2 = e.pos
-	overlay.draw_set_transform(at, 0.0, Vector2(1.0, 0.5))
-	overlay.draw_arc(Vector2.ZERO, r * lerpf(0.3, 2.2, sqrt(k)), 0.0, TAU, 56, Color(1.0, 0.75, 0.4, 0.9 * (1.0 - k)), 4.0 * (1.0 - k) + 1.0)
-	overlay.draw_circle(Vector2.ZERO, r * lerpf(0.5, 1.3, sqrt(k)), Color(1.0, 0.4, 0.05, 0.5 * (1.0 - k)))
-	overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if k < 0.18:  # the flash
-		overlay.draw_circle(at, r * (0.6 + k * 3.0), Color(1.0, 0.95, 0.8, 0.85 * (1.0 - k / 0.18)))
-	var col := clampf(1.0 - k * 1.6, 0.0, 1.0)
-	if col > 0.0:  # the column of fire
-		var w := r * 0.5 * col
-		var top := at - Vector2(0.0, 70.0 + 90.0 * k)
-		overlay.draw_colored_polygon(PackedVector2Array([at + Vector2(-w, 0), at + Vector2(w, 0), top + Vector2(w * 0.3, 0), top - Vector2(w * 0.3, 0)]), Color(1.0, 0.45, 0.08, 0.7 * col))
-		overlay.draw_colored_polygon(PackedVector2Array([at + Vector2(-w * 0.45, 0), at + Vector2(w * 0.45, 0), top + Vector2(0, 20)]), Color(1.0, 0.85, 0.45, 0.8 * col))
-	for i in 9:  # fire and smoke rolling up and out
-		var ang := float(e.seed) + i * TAU / 9.0
-		var out := Vector2(cos(ang), sin(ang) * 0.5) * r * (0.3 + 0.9 * sqrt(k))
-		var up := Vector2(0.0, -40.0 * k * (0.6 + 0.4 * sin(i * 1.3)))
-		overlay.draw_circle(at + out + up * 1.4, 6.0 + 14.0 * k, Color(0.1, 0.07, 0.06, 0.45 * (1.0 - k)))
-		overlay.draw_circle(at + out * 0.8 + up, (9.0 + 6.0 * k) * (1.0 - k), Color(1.0, 0.4 + 0.2 * (i % 2), 0.05, 0.8 * (1.0 - k)))
+	HellShot.impact(overlay, e.pos, e.radius, e.t / e.dur, float(e.seed))
 
 
 # --- The Souldrinker -----------------------------------------------------------------
@@ -4484,8 +4427,7 @@ func _draw_overlay_now() -> void:
 			"fireball":
 				_draw_fireball(e)
 			"hellfire":
-				if not e.has("low"):  # (a Salamander's is drawn under everyone: _draw_bloom)
-					_draw_hellfire(e)
+				pass  # (drawn under everyone: _draw_bloom)
 			"fireball_impact":
 				_draw_fireball_impact(e)
 			"boulder":

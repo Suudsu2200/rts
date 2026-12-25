@@ -233,7 +233,7 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 				var hop := clampf((t - 0.34) / 0.18, 0.0, 1.0)
 				var up: float = p[1] * 4.0 * f * (1.0 - f) + p[1] * 0.8 * hop * (1.0 - hop)
 				var here: Vector2 = e.pos + p[0] * (f + 0.25 * hop) * Vector2(1.0, 0.7) - Vector2(0.0, up)
-				var way := Vector2.from_angle(p[3] + 14.0 * minf(t, 0.5)) * p[2]
+				var way: Vector2 = Vector2.from_angle(p[3] + 14.0 * minf(t, 0.5)) * p[2]
 				c.draw_colored_polygon(PackedVector2Array([here - way * 1.4, here + way.orthogonal() * 0.7, here + way * 1.4, here - way.orthogonal() * 0.7]), Color(p[4], 1.0 - smoothstep(0.7, 1.0, k)))
 		"gust":
 			for p in e.parts:

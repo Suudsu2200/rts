@@ -793,7 +793,7 @@ func _draw_sparkle(body: Vector2) -> void:
 			"imp":
 				u.draw_circle(at, 1.2 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), a))
 			"fae":
-				BitsFx.star(u, at, 2.6 * (1.0 - 0.5 * ph), seed + ph * 2.0, Color(BitsFx.PINK if i % 2 == 0 else BitsFx.FAE.lightened(0.4), a))
+				BitsFx.star(u, at, 2.6 * (1.0 - 0.5 * ph), key + ph * 2.0, Color(BitsFx.PINK if i % 2 == 0 else BitsFx.FAE.lightened(0.4), a))
 			"wisp":
 				u.draw_circle(at, 3.4 * (1.0 - ph), Color(0.5, 0.85, 1.0, 0.16 * a))
 				u.draw_circle(at, 1.3 * (1.0 - ph) + 0.3, Color(0.8, 0.95, 1.0, 0.8 * a))
