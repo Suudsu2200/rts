@@ -9,18 +9,19 @@ const SMOKE := Color(0.09, 0.07, 0.07)
 
 ## Where it's coming down, from the moment it's thrown. The inner circle is exactly what the blast will reach (round,
 ## not flattened: that's how the damage is measured), and it doesn't move. The outer one closes on it at a steady
-## rate, and they meet as it lands. Lines only, so nobody standing there is hidden.
+## rate, and they meet as it lands. Lines only, and faint ones, so
+## nobody standing there is hidden.
 static func warning(c: CanvasItem, at: Vector2, r: float, k: float) -> void:
 	var seen := minf(k * 14.0, 1.0)
-	c.draw_arc(at, r, 0.0, TAU, 64, Color(0.12, 0.02, 0.0, 0.45 * seen), 4.0)  # (a dark edge, to read on any ground)
-	c.draw_arc(at, r, 0.0, TAU, 64, Color(BitsFx.FLAME.lerp(BitsFx.COAL, 0.35), 0.9 * seen), 2.0)
+	c.draw_arc(at, r, 0.0, TAU, 64, Color(0.12, 0.02, 0.0, 0.14 * seen), 4.0)  # (a dark edge, to read on any ground)
+	c.draw_arc(at, r, 0.0, TAU, 64, Color(BitsFx.FLAME.lerp(BitsFx.COAL, 0.35), 0.4 * seen), 2.0)
 	var wide := r * lerpf(2.3, 1.0, k)
 	var heat := BitsFx.FLAME.lerp(BitsFx.HOT, k)
-	c.draw_arc(at, wide, 0.0, TAU, 72, Color(heat, (0.3 + 0.65 * k) * seen), 1.4 + 1.6 * k)
+	c.draw_arc(at, wide, 0.0, TAU, 72, Color(heat, (0.14 + 0.28 * k) * seen), 1.4 + 1.6 * k)
 	for i in 4:  # four teeth on the closing one, pointing in
 		var way := Vector2.from_angle(i * TAU / 4.0 + PI * 0.25)
 		var side := way.orthogonal() * 3.2
-		c.draw_colored_polygon(PackedVector2Array([at + way * wide + side, at + way * wide - side, at + way * (wide - 6.5)]), Color(heat, (0.4 + 0.55 * k) * seen))
+		c.draw_colored_polygon(PackedVector2Array([at + way * wide + side, at + way * wide - side, at + way * (wide - 6.5)]), Color(heat, (0.16 + 0.28 * k) * seen))
 
 
 ## In flight. path: where it is, and where it has been, newest first; low: 0 at the top of its arc, 1 at the ground.
