@@ -31,6 +31,7 @@ The numbers are guesses to start from. The computer players build one Bear for e
 | **Buildings burn and fall**: they smoke below two thirds of their health and burn below 45%. Destroyed, a Human one collapses, a Faedrel one sheds its leaves and flowers come up through it, an Abyssal one is swallowed by the ground. This was an orange circle | `6627e71` |
 | **The end of a match**: a board in your race's frame with both sides' numbers and your surviving army. This was a line of text. The Centaur's charge is also a little quieter | `0fdac5a` |
 | **Gryphon** rebuilt: flat layered feathers, bigger wings, a mantle of leaves | `c6b6853` |
+| **Gryphon in the air**: against another flyer it goes in level, talons first. It used to dive under it, as if it were on the ground. Same damage, same timing | the commit after `d6e0569` |
 
 ![Centaur](pictures/centaur.jpg)
 ![The forest](pictures/forest.jpg)
