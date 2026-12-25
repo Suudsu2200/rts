@@ -330,8 +330,8 @@ The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. 
 - **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into flower,
   in all colours: in the grass at its foot, then its arms, then its crown. Anyone who can see it can tell how far on it
   is. Then the trunk splits, and he walks out of it. **Each Elder Ancient can only do this once**; the flowers stay.
-- **The wait.** Light comes up in the cracks of the bark, from the tree's fingers and roots in toward where he'll step out,
-  and beats like a heart: slowly at first, quicker as he nears. At the end the bark is just parting, and the tree shivers.
+- **The wait.** Besides the flowers, a soft gold light comes up in the hollow under the tree's face, where he'll step out, and beats
+  like a heart: slowly at first, quicker as he nears. At the end the tree shivers.
 - **His step out** takes 7.2 s, up from 4 (`hart.gd` SPLIT, STEP_OUT, REAR). He can't be ordered until it's over, so this is a
   small **rules change**: he's yours 3.2 s later. The tree stands open 1.1 s, he walks out over 4.6 s, stopping with one
   hoof in the grass to look, then rears. `docs/pictures/white-hart-steps.png`
