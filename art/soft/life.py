@@ -9,12 +9,17 @@
   warren_*     Gnawers pop out of the burrows, look about and duck; dirt flies as a litter comes out
   nest_*       the great egg beats like a heart while spiderlings circle it; it bursts
   altar_*      the blood heaves and drifts up to the sigil; a column of it stands on the altar
+  hollow_*     a wolf looks out of the den and fireflies go round the hill; a howl, and leaves blow out
+  moonwell_*   the moon's light falls on the water and the rings go out; the pool leaps up in a column
+  enchanted_*  lights chase round the fairy ring and the veil stirs; the gate flares and petals fly
+  ancient_*    its eyes open and close as it dozes, light in its leaves; it wakes, and shakes its crown
   works_*      the ram is hauled up and dropped on the block; the furnace roars
 
 Where something moves (the smith, the portcullis) the building's own model is rendered again with
 it moved, and what changed is kept. Light is found the same way: the model rendered with nothing
 but its glowing parts, so what a leaf hides stays hidden. Needs what buildings.py needs:
-    python art/soft/life.py [hq] [grove] [warren] [nest] [altar] [works] [--out dir]
+    python art/soft/life.py [hq] [grove] [warren] [nest] [altar] [works] [hollow] [moonwell]
+                              [enchanted] [ancient] [--out dir]
 """
 import math
 import os
@@ -298,6 +303,244 @@ def grove(B, C, out):
     save(frames, "grove_ready", out)
 
 
+def forest():
+    argv, sys.argv = sys.argv, ["faedrel_buildings.py", "--", "nothing"]
+    F = runpy.run_path(os.path.join(R.UNITS, "faedrel_buildings.py"), run_name="forest")
+    sys.argv = argv
+    return F
+
+
+TEAL, VIOLET, GOLD, MOON = (0.45, 1.0, 0.86), (0.75, 0.6, 1.0), (1.0, 0.82, 0.45), (0.78, 0.92, 1.0)
+
+
+def halo(shine, wide=1.0):
+    """The light round everything that shines (it shines already itself)."""
+    bloom = blur(shine, 2.5 * wide) * 1.0 + blur(shine, 7.0 * wide) * 1.6
+    return bloom * (1 - 0.8 * np.clip(shine.max(-1, keepdims=True) * 1.6, 0, 1))
+
+
+def leaves(s, at, t, count, seed, arc, speed, lift, fall, size, tones):
+    """Leaves blown out of a point, turning over as they go."""
+    q = np.random.default_rng(seed)
+    out = np.zeros((s.h, s.w, 4), np.float32)
+    for j in range(count):
+        a, v, up, spin, k = q.uniform(*arc), q.uniform(*speed), q.uniform(*lift), q.uniform(0, 6.3), size * q.uniform(0.7, 1.3)
+        go = 1 - (1 - t) ** 1.7
+        x = at[0] + math.cos(a) * v * go + 5 * math.sin(spin + 7 * t)
+        y = at[1] + math.sin(a) * v * 0.6 * go - up * go + fall * t * t
+        turn, thin = spin + 5 * t, 0.3 + 0.7 * abs(math.sin(spin + 9 * t))
+        c, n = math.cos(turn), math.sin(turn)
+        u, w = (s.X - x) * c + (s.Y - y) * n, (-(s.X - x) * n + (s.Y - y) * c) / thin
+        m = np.clip((1 - (u / (k * 1.9)) ** 2 - (w / k) ** 2) * k, 0, 1) * min((1 - t) * 3, 1) * min(t * 12, 1)
+        out = over(np.concatenate([np.broadcast_to(np.array(tones[j % len(tones)], np.float32), (s.h, s.w, 3)), m[..., None]], -1), out)
+    return out
+
+
+def ring(s, at, r, width, squash=SIN):
+    d = np.hypot(s.X - at[0], (s.Y - at[1]) / squash)
+    return np.where(d > r, np.exp(-((d - r) / width) ** 2), np.exp(-((r - d) / (width * 3)) ** 2))
+
+
+def flies(s, t, count, seed, centre, wide, high, tones, size=1.9):
+    """Lights wandering round a place, each on its own looping path."""
+    q = np.random.default_rng(seed)
+    out = np.zeros((s.h, s.w, 3), np.float32)
+    for j in range(count):
+        a, turns, ph, k = q.uniform(0, math.tau), int(q.integers(1, 3)) * (1 if j % 2 else -1), q.uniform(0, math.tau), q.uniform(0.5, 1.05)
+        for tail in range(4):
+            w = math.tau * (t - 0.008 * tail)
+            x = centre[0] + wide * k * math.cos(a + turns * w) + 7 * math.sin(2 * w + ph)
+            y = centre[1] + wide * 0.5 * k * math.sin(a + turns * w) - high * (0.5 + 0.5 * math.sin(w + ph))
+            pulse = 0.45 + 0.55 * math.sin(2 * w + ph * 2)
+            out += tone(s.spot(x, y, size * (1 - 0.15 * tail)) * (1 - 0.24 * tail) * max(pulse, 0.12) + (s.spot(x, y, size * 3.4) * 0.28 * max(pulse, 0) if tail == 0 else 0), tones[j % len(tones)])
+    return out
+
+
+def ease(a, b, x):
+    k = min(max((x - a) / (b - a), 0.0), 1.0)
+    return k * k * (3 - 2 * k)
+
+
+LEAF = ((0.12, 0.3, 0.06), (0.22, 0.46, 0.1), (0.4, 0.58, 0.16), (0.72, 0.68, 0.3))
+PETAL = ((0.98, 0.95, 1.0), (0.85, 0.72, 1.0), (0.98, 0.82, 0.92))
+
+
+def hollow(B, C, out):
+    F = forest()
+    s = Set(B, C, F["build_hollow"], F["Mats"], 10.0, 1.0, (92, 170, 184, 285))
+    print("hollow anchor", s.anchor)
+    bloom = halo(s.glow())
+    door = s.at(0.04, -1.0, 0.55)
+    n, frames, memo = 36, [], {}
+    for k in range(n):
+        t = k / n
+        # It draws back into the dark, waits, then comes out to look: quick out, slow to settle.
+        peek = round(0.55 - 0.55 * ease(0.04, 0.16, t) + 0.78 * ease(0.42, 0.52, t) - 0.23 * ease(0.6, 0.74, t), 2)
+        eyes = 0.0 if k in (9, 10, 24, 25) else 1.0
+        if (peek, eyes) not in memo:
+            memo[(peek, eyes)] = s.changed(peek=peek, eyes=eyes)
+        rays = bloom * (0.35 + 0.35 * math.sin(math.tau * t)) + flies(s, t, 13, 5, s.at(0.1, 0.4, 1.3), 74, 34, (GOLD, TEAL, GOLD))
+        frames.append(over(light(np.maximum(rays, 0)), memo[(peek, eyes)]))
+    save(frames, "hollow_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        peek = round(0.55 - 0.4 * ease(0.0, 0.14, t) + 1.15 * ease(0.16, 0.3, t) - 0.75 * ease(0.62, 1.0, t), 2)      # back, and out
+        layer = s.changed(peek=peek)
+        since = (t - 0.2) / 0.8
+        rays = bloom * (0.4 + 1.2 * math.exp(-((t - 0.3) / 0.16) ** 2))
+        if since > 0:
+            for j in range(3):                                               # the howl, going out over the grass
+                p = (since - 0.13 * j) / (1 - 0.13 * j)
+                if p > 0:
+                    rays = rays + tone(ring(s, (door[0], door[1] + 8), 10 + 88 * (1 - (1 - p) ** 1.7), 1.5) * (1 - p) ** 1.5 * 0.55, MOON)
+            layer = over(leaves(s, door, since, 24, 7, (0.15, 3.0), (26, 95), (4, 60), 46, 2.6, LEAF), layer)
+        frames.append(over(light(rays), layer))
+    save(frames, "hollow_ready", out)
+
+
+def moonwell(B, C, out):
+    F = forest()
+    s = Set(B, C, F["build_moonwell"], F["Mats"], 10.0, 1.0, (92, 196, 184, 311))
+    print("moonwell anchor", s.anchor)
+    bloom = halo(s.glow())
+    pool, drop = s.at(-0.05, -0.05, 0.32), s.at(0.0, 0.62, 1.26)
+    inside = np.hypot((s.X - s.at(0, 0, 0.32)[0]), (s.Y - s.at(0, 0, 0.32)[1]) / SIN) < 41
+    clear = np.clip((s.Y - drop[1] - 26) / 8, 0, 1)                          # not over the crescent
+    q = np.random.default_rng(12)
+    motes = [(q.uniform(), q.uniform(0, math.tau), q.uniform(6, 36), q.uniform(1.5, 2.4), j % 3) for j in range(16)]
+    n, frames = 32, []
+    for k in range(n):
+        t = k / n
+        breath = 0.5 + 0.5 * math.sin(math.tau * t)
+        rays = bloom * (0.3 + 0.55 * breath)
+        for j in range(3):                                                   # rings on the water, each from a drop
+            p = (t + j / 3) % 1.0
+            rays = rays + tone(ring(s, pool, 3 + 36 * p, 1.3) * inside * clear * (1 - p) * 0.8, (0.85, 1.0, 1.0))
+        fall = (t * 3) % 1.0                                                 # the drop that makes it, falling from the moon
+        y = drop[1] + 8 + (pool[1] - drop[1] - 8) * fall * fall
+        rays = rays + tone(s.spot(drop[0], y, 1.6 + 0.5 * fall, 1.6) * min(fall * 6, 1) + s.spot(*drop, 8) * 0.5 * breath, MOON)
+        width = 9 + 0.2 * np.maximum(s.Y - drop[1] + 60, 0)                   # moonlight slanting down on it
+        beam = np.exp(-((s.X - drop[0] + 0.12 * (s.Y - pool[1])) / width) ** 2) * np.clip((s.Y - drop[1] + 74) / 50, 0, 1) * np.clip((pool[1] + 26 - s.Y) / 22, 0, 1)
+        rays = rays + tone(beam * (0.12 + 0.1 * breath), MOON)
+        for ph, a, wide, size, tint in motes:
+            p = (t + ph) % 1.0
+            x, y = pool[0] + wide * math.cos(a + p * 4), pool[1] + wide * 0.6 * math.sin(a + p * 4) - 92 * p
+            rays = rays + tone((s.spot(x, y, size) + 0.25 * s.spot(x, y, size * 3.2)) * math.sin(math.pi * p) ** 0.7, (MOON, TEAL, VIOLET)[tint])
+        frames.append(light(rays))
+    save(frames, "moonwell_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        up = max(math.sin(min(t / 0.62, 1) * math.pi), 0) ** 0.6 if t > 0.06 else -0.3
+        tall = 118 * max(up, 0)
+        above = pool[1] - s.Y
+        wobble = 2.2 * np.sin(above / 8 + t * 24)
+        body = np.exp(-((s.X - pool[0] + wobble) / (5.5 + 9 * np.exp(-np.maximum(above, 0) / 13) + 0.03 * np.maximum(above, 0))) ** 4) * np.clip(above + 5, 0, 1) * np.clip((tall - above) / 12, 0, 1)
+        core = np.exp(-((s.X - pool[0] + wobble) / 3.2) ** 2) * np.clip(above + 4, 0, 1) * np.clip((tall - above) / 20, 0, 1)
+        water = np.concatenate([np.broadcast_to(np.array((0.4, 0.78, 0.98), np.float32), (s.h, s.w, 3)) * (0.75 + 0.35 * np.sin(above / 6 + t * 30))[..., None], (body * 0.82)[..., None]], -1)
+        rays = bloom * (0.4 + 1.2 * max(up, 0)) + tone(core * 0.9, (0.9, 1.0, 1.0)) + tone(s.spot(pool[0], pool[1], 38, 0.7) * 0.5 * max(up, 0), MOON)
+        if up < 0:                                                           # it draws in before it goes
+            rays = rays + tone(ring(s, pool, 40 * (1 - t / 0.08), 2) * 0.8, MOON)
+        since = max((t - 0.12) / 0.88, 0)
+        rays = rays + tone(ring(s, (pool[0], pool[1] + 3), 38 + 62 * (1 - (1 - since) ** 2), 1.8) * (1 - since) ** 1.5 * 0.6 * (since > 0), TEAL)
+        rays = rays + specks(s, (pool[0], pool[1] - 60), since, 34, 15, (0, math.tau), (10, 62), (0, 55), 120, 2.0, (0.75, 0.95, 1.0))
+        frames.append(over(light(rays), water))
+    save(frames, "moonwell_ready", out)
+
+
+def enchanted(B, C, out):
+    F = forest()
+    s = Set(B, C, F["build_enchanted"], F["Mats"], 10.0, 1.2, (92, 170, 184, 285))
+    print("enchanted anchor", s.anchor)
+    bloom = halo(s.glow())
+    cy, fy = 0.25, -0.95
+    lights = [s.at(math.cos(k / 16 * math.tau) * 0.95, cy + math.sin(k / 16 * math.tau) * 0.8, 0.14) for k in range(16)]
+    gx, base = s.at(0, fy, 0.0)
+    tall = 1.86 * COS * 40
+    inside = np.clip(1.15 - ((s.X - gx) / 31) ** 2 - (np.maximum(base - s.Y, 0) / tall) ** 2.6, 0, 1) * 3 * np.clip(base + 1 - s.Y, 0, 1)
+    inside = np.clip(inside, 0, 1) * (1 - np.clip(s.changed(veil=0.0)[..., 3] * -1 + 1, 0, 1))       # only where the veil itself can be seen
+    n, frames = 32, []
+    for k in range(n):
+        t = k / n
+        rays = bloom * (0.32 + 0.3 * math.sin(math.tau * t) ** 2)
+        for i, (x, y) in enumerate(lights):                                  # three lights chasing round the ring, tails behind them
+            d = min(((i / 16 - t - j / 3) % 1.0) for j in range(3))
+            glow = math.exp(-((1 / 3 - d) if d > 0.2 else d) * 16)
+            rays = rays + tone((s.spot(x, y, 2.6) + 0.35 * s.spot(x, y, 7.5)) * glow, (TEAL, VIOLET, MOON)[i % 3])
+        silk = 0.5 + 0.5 * np.sin((s.X - gx) / 5.5 + 2.2 * np.sin(math.tau * t + s.Y / 13.0)) * np.sin(s.Y / 9.0 + math.tau * t)
+        rays = rays + tone(inside * silk ** 2 * 0.62, (0.62, 0.72, 1.0)) + tone(s.spot(gx, base - 18, 34, 0.9) * 0.13, VIOLET)
+        rays = rays + flies(s, t, 10, 9, s.at(0, 0.5, 1.4), 56, 30, (TEAL, VIOLET, GOLD))
+        frames.append(light(np.maximum(rays, 0)))
+    save(frames, "enchanted_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        flare = (t / 0.2) ** 2 * 0.6 if t < 0.2 else math.exp(-((t - 0.24) / 0.3) ** 2)
+        rays = bloom * (0.4 + flare) + tone(inside * flare * 1.1, (0.86, 0.9, 1.0)) + tone(s.spot(gx, base - 16, 40, 0.9) * 0.5 * flare, (0.8, 0.72, 1.0))
+        down = np.maximum(s.Y - base, 0)                                     # light laid down the path in front of it
+        rays = rays + tone(np.exp(-((s.X - gx) / (26 + 0.45 * down)) ** 4) * (s.Y > base - 1) * np.exp(-down / 34) * 0.55 * flare, (0.8, 0.8, 1.0))
+        since = max((t - 0.2) / 0.8, 0)
+        for i, (x, y) in enumerate(lights):
+            rays = rays + tone(s.spot(x, y - 26 * since, 2.6) * (1 - since) * min(t * 9, 1), (TEAL, VIOLET, MOON)[i % 3])
+        layer = leaves(s, (gx, base - 22), since, 34, 17, (0.0, math.tau), (20, 88), (0, 42), 44, 2.1, PETAL) if since > 0 else np.zeros((s.h, s.w, 4), np.float32)
+        frames.append(over(layer, light(rays)))
+    save(frames, "enchanted_ready", out)
+
+
+def ancient(B, C, out):
+    F = forest()
+    s = Set(B, C, F["build_ancient"], F["Mats"], 16.0, 2.4, (150, 330, 300, 475))
+    print("ancient anchor", s.anchor)
+    bloom = halo(s.glow())
+    fy = 0.9 - 1.55 - 0.1
+    eyes = [s.at(0.44 * e, fy - 0.36, 2.17) for e in (-1, 1)]
+    foot, crown = s.at(0, 0.9, 0)[1], s.at(0, 1.0, 7.0)[1]
+    lum = np.clip(s.plain[..., :3].max(-1), 0, 1) * s.plain[..., 3]
+    alone, _ = s.stage.shoot(s.model()[0].shapes, [], [0, 0, 1, 1])
+    tree = np.clip(blur(s.cut(alone)[..., 3], 1.0), 0, 1) * np.clip((s.at(0, -1.2, 0)[1] - s.Y) / 24, 0, 1)      # it, not the ground
+    q = np.random.default_rng(18)
+    drift = [(q.uniform(), q.uniform(-95, 95), q.uniform(0, math.tau), q.uniform(0.8, 1.2), j % 4) for j in range(11)]
+    n, frames, memo = 40, [], {}
+    for k in range(n):
+        t = k / n
+        # Dozing: the lids sink, start open, and sink again.
+        wake = round(0.35 - 0.35 * ease(0.1, 0.4, t) + 0.6 * ease(0.52, 0.6, t) - 0.25 * ease(0.72, 0.98, t), 2)
+        if wake not in memo:
+            memo[wake] = s.changed(wake=wake)
+        wave = 0.5 + 0.5 * np.sin(math.tau * (t + (s.Y - foot) / 230.0))
+        rays = bloom * (0.3 + 0.7 * wave ** 1.5)[..., None] + tone(tree * wave ** 5 * lum * 0.16, TEAL)
+        for x, y in eyes:
+            rays = rays + tone(s.spot(x, y, 15, 0.7) * 0.5 * wake, TEAL)
+        layer = memo[wake]
+        for ph, x, sway, size, kind in drift:                                # a leaf or two always coming down
+            p = (t + ph) % 1.0
+            px, py = s.anchor[0] + x + 10 * math.sin(sway + p * 7), crown + 130 + 205 * p
+            thin, turn = 0.35 + 0.65 * abs(math.sin(sway + p * 11)), sway + 1.2 * math.sin(p * 7)
+            c, d = math.cos(turn), math.sin(turn)
+            u, w = (s.X - px) * c + (s.Y - py) * d, (-(s.X - px) * d + (s.Y - py) * c) / thin
+            m = np.clip((1 - (u / (5.4 * size)) ** 2 - (w / (2.9 * size)) ** 2) * 3, 0, 1) * min(p * 8, 1) * min((1 - p) * 6, 1)
+            layer = over(np.concatenate([np.broadcast_to(np.array(LEAF[kind], np.float32), (s.h, s.w, 3)), m[..., None]], -1), layer)
+        frames.append(over(light(rays), layer))
+    save(frames, "ancient_work", out)
+    frames = []
+    for k in range(20):
+        t = k / 19
+        wake = round(min(0.35 - 0.35 * ease(0, 0.12, t) + 1.15 * ease(0.14, 0.26, t) - 0.8 * ease(0.66, 1.0, t), 1.2), 2)
+        fade = 1 - ease(0.5, 1.0, t)
+        front = foot + (crown - 20 - foot) * min(max(t - 0.12, 0) / 0.42, 1)
+        band = np.exp(-np.maximum(front - s.Y, 0) ** 2 / 110.0) * np.exp(-np.maximum(s.Y - front, 0) / 60.0)
+        rays = bloom * (0.4 + 1.3 * band * fade)[..., None] + tone(tree * band * (0.15 + 0.85 * lum) * 0.8 * fade * (t > 0.1), (0.66, 1.0, 0.84))
+        for x, y in eyes:
+            rays = rays + tone((s.spot(x, y, 24, 0.7) * 0.8 + np.exp(-((s.Y - y) / 1.7) ** 2) * np.exp(-np.abs(s.X - x) / 22) * 0.6) * max(wake - 0.35, 0) * fade, TEAL)
+        layer = s.changed(wake=wake)
+        since = max((t - 0.3) / 0.7, 0)
+        if since > 0:
+            layer = over(leaves(s, (s.anchor[0], crown + 92), since, 44, 21, (0, math.tau), (60, 150), (-10, 50), 120, 3.0, LEAF), layer)
+        frames.append(over(light(rays), layer))
+    save(frames, "ancient_ready", out)
+
+
 # --- The Horde ----------------------------------------------------------------------------------
 
 def horde():
@@ -551,7 +794,8 @@ if __name__ == "__main__":
         castle(B, C, out)
     if not args or "grove" in args:
         grove(B, C, out)
-    for name, make in (("warren", warren), ("nest", nest), ("altar", altar), ("works", works)):
+    for name, make in (("warren", warren), ("nest", nest), ("altar", altar), ("works", works),
+                       ("hollow", hollow), ("moonwell", moonwell), ("enchanted", enchanted), ("ancient", ancient)):
         if not args or name in args:
             make(B, C, out)
     print("DONE")

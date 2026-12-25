@@ -483,7 +483,7 @@ const BUILDINGS := {
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
 		"hp": 315, "armor": 1, "size": 1, "cost": 125, "time": 30.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T",
-		"damage": 10, "cooldown": 1.0, "range": 170, "shot_time": 0.16, "muzzle_height": 46.0,
+		"damage": 10, "cooldown": 1.0, "range": 170, "shot_time": 0.16, "muzzle_height": 41.0,
 		"slow": 0.3, "slow_time": 1.2},
 	## heal_aura: friendly units within heal_range px of its edge regrow heal_aura health a second.
 	"moonwell": {"name": "Moonwell", "desc": "A pool of moonlight. Trains Wisps; researches the Bloom's blessings: Verdant Embrace, Wild Fervor, Mossguard and Swiftmoss.",
