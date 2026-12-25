@@ -11,7 +11,7 @@
   altar_*      the blood heaves and drifts up to the sigil; a column of it stands on the altar
   hollow_*     a wolf looks out of the den and fireflies go round the hill; a howl, and leaves blow out
   moonwell_*   the moon's light falls on the water and the rings go out; the pool leaps up in a column
-  enchanted_*  the great bud stirs, lights chase round the fairy ring, blossom falls; it bursts into flower
+  enchanted_*  the great bud stirs, lights chase round the fairy ring; it bursts into flower
   ancient_*    its eyes open and close as it dozes, light in its leaves; it wakes, and shakes its crown
   works_*      the ram is hauled up and dropped on the block; the furnace roars
 
@@ -462,7 +462,7 @@ def enchanted(B, C, out):
     falling = [(q.uniform(), q.uniform(-92, 92), q.uniform(0, math.tau), q.uniform(0.8, 1.2), j % 3) for j in range(13)]
 
     def petals(t):
-        """Blossom always coming down off the birches."""
+        """A leaf or two always coming down off the birches."""
         layer = np.zeros((s.h, s.w, 4), np.float32)
         for ph, x, sway, size, kind in falling:
             p = (t + ph) % 1.0
@@ -471,7 +471,7 @@ def enchanted(B, C, out):
             c, d = math.cos(turn), math.sin(turn)
             u, w = (s.X - px) * c + (s.Y - py) * d, (-(s.X - px) * d + (s.Y - py) * c) / thin
             a = np.clip((1 - (u / (3.4 * size)) ** 2 - (w / (2.1 * size)) ** 2) * 2.5, 0, 1) * min(p * 8, 1) * min((1 - p) * 6, 1)
-            layer = over(np.concatenate([np.broadcast_to(np.array(BLOSSOM[kind], np.float32), (s.h, s.w, 3)), a[..., None]], -1), layer)
+            layer = over(np.concatenate([np.broadcast_to(np.array(LEAF[kind], np.float32), (s.h, s.w, 3)), a[..., None]], -1), layer)
         return layer
 
     n, frames, memo = 36, [], {}

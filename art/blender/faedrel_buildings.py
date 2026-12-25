@@ -786,55 +786,86 @@ def build_ancient(b, g, m, wake=0.35):
     return rects, rects + [(0, ty, 6.0, 6.0)]
 
 
+def blade(b, path, width, light, dark, rib, cup=0.3, veins=0):
+    """A leaf-shaped blade along `path`: narrow where it starts, widest a little before the middle, then
+    sweeping in to a drawn-out point; creased down the middle, one side of the crease in shadow."""
+    n = len(path) - 1
+
+    def half(f):
+        if f < 0.4:
+            return 0.16 + 0.84 * math.sin(math.pi / 2 * f / 0.4) ** 0.85
+        g = (f - 0.4) / 0.6
+        return max(math.cos(math.pi / 2 * min(g / 0.9, 1.0)) ** 1.12, 0.07 * (1.0 - g))
+    rows = []
+    for k, p in enumerate(path):
+        t = (path[min(k + 1, n)] - path[max(k - 1, 0)]).normalized()
+        flat = Vector((-t.y, t.x, 0.0))
+        flat = flat.normalized() if flat.length > 1e-3 else rows[-1][3]
+        if rows and flat.dot(rows[-1][3]) < 0:
+            flat = flat * -1.0
+        up = t.cross(flat).normalized()
+        up = up if up.z >= 0 or k and up.dot(rows[-1][4]) > 0 else up * -1.0
+        w = width * half(k / n)
+        rows.append((p + flat * w + up * (cup * w), p, p - flat * w + up * (cup * w), flat, up, w))
+    for side, mat in ((0, light), (2, dark)):
+        verts, faces = [], []
+        for k, r in enumerate(rows):
+            verts += [r[side], r[1].lerp(r[side], 0.5) - r[4] * (0.09 * r[5]), r[1]]
+            if k:
+                q = 3 * k
+                for c in (0, 1):
+                    faces += [[q - 3 + c, q - 2 + c, q + 1 + c], [q - 3 + c, q + 1 + c, q + c]]
+        B.mesh(b, mat, verts, faces)
+    for k in range(n):
+        r = 0.02 * (1.0 - 0.75 * k / n) * width / 0.36
+        b.rod(rib, path[k] + rows[k][4] * 0.008, path[k + 1] + rows[k + 1][4] * 0.008, r, verts=6)
+    for q in range(veins):                                                   # veins sweeping forward from the crease
+        k = int(n * (0.16 + 0.62 * q / max(veins - 1, 1)))
+        z = min(k + max(2, n // 9), n)
+        for side in (0, 2):
+            b.rod(rib, rows[k][1] + rows[k][4] * 0.004, rows[z][1].lerp(rows[z][side], 0.82) + rows[z][4] * 0.004, 0.005 * width / 0.36, verts=4)
+
+
 def great_bloom(b, m, at, open_, size=1.0):
     """The flower the Dryads come out of, taller than a man: a bud when open_ is 0, spread wide at 1, gold
-    light in its heart."""
+    light in its heart. Every petal has the shape of a leaf."""
     at = Vector(at)
-    for k in range(9):                                                       # sepals lying round it, in the team colour
-        a = k / 9 * math.tau + 0.2
+    for k in range(8):                                                       # sepals lying round it, in the team colour
+        a = k / 8 * math.tau + 0.2
         d = Vector((math.cos(a), math.sin(a) * 0.95, 0))
-        long = size * (1.02 if k % 2 else 0.84)
-        p = [at + d * long * f + Vector((0, 0, size * (0.12 + 0.34 * math.sin(f * 2.7)))) for f in (0.15, 0.45, 0.75, 1.0)]
-        for q, (u, v) in enumerate(zip(p, p[1:])):
-            t = v - u
-            b.blob((m.team_leaf, m.team_leaf_hi, m.team_leaf_hi)[q], u.lerp(v, 0.5), (t.length * 0.68, size * (0.23, 0.22, 0.12)[q], size * 0.045),
-                   rot=(0, -math.asin(max(-1, min(1, t.z / t.length))), a))
-    b.cone(m.leaf_mid, at, at + Vector((0, 0, 0.45 * size)), 0.42 * size, verts=16, radius2=0.3 * size, smooth=True)
-    b.blob(m.lamp, at + Vector((0, 0, 0.72 * size)), (0.24 * size, 0.24 * size, 0.3 * size))
+        long = size * (1.12 if k % 2 else 0.96)
+        path = [at + d * (0.12 * size + long * f) + Vector((0, 0, size * (0.1 + 0.3 * math.sin(f * 2.75)))) for f in (q / 14 for q in range(15))]
+        blade(b, path, 0.23 * size, m.team_leaf_hi, m.team_leaf, m.team_leaf_low)
+    b.cone(m.leaf_mid, at, at + Vector((0, 0, 0.45 * size)), 0.36 * size, verts=16, radius2=0.24 * size, smooth=True)
+    b.blob(m.lamp, at + Vector((0, 0, 0.66 * size)), (0.22 * size, 0.22 * size, 0.28 * size))
     for k in range(9):                                                       # stamens
         a = k * 2.4
-        tip = at + Vector((0.27 * math.cos(a) * size, 0.27 * math.sin(a) * size, (0.98 + 0.06 * (k % 3)) * size))
-        b.rod(m.cream, at + Vector((0.1 * math.cos(a) * size, 0.1 * math.sin(a) * size, 0.65 * size)), tip, 0.016 * size, verts=5)
-        b.blob(m.amber, tip, (0.045 * size,) * 3)
-    for ring, (n, tones, wide, tall, lag) in enumerate(((6, (m.petal_low, m.petal, m.petal_hi), 0.34, 1.12, 0.25), (7, (m.petal_low, m.petal_low, m.petal), 0.4, 1.0, 0.0))):
+        tip = at + Vector((0.25 * math.cos(a) * size, 0.25 * math.sin(a) * size, (0.92 + 0.06 * (k % 3)) * size))
+        b.rod(m.cream, at + Vector((0.1 * math.cos(a) * size, 0.1 * math.sin(a) * size, 0.6 * size)), tip, 0.016 * size, verts=5)
+        b.blob(m.amber, tip, (0.042 * size,) * 3)
+    for ring, (n, light, dark, wide, tall, lag) in enumerate(((6, m.petal_hi, m.petal, 0.35, 1.18, 0.25), (7, m.petal, m.petal_low, 0.39, 1.02, 0.0))):
         o = max(0.0, min(1.0, open_ * 1.25 - lag * (1 - open_)))              # the outer ring goes first
         for k in range(n):
             a = k / n * math.tau + ring * 0.45 - math.pi / 2
             d = Vector((math.cos(a), math.sin(a), 0))
             path = []
-            for q in range(7):
-                f = q / 6
-                shut = (0.16 + 0.36 * math.sin(f * 2.75), 0.34 + tall * 1.08 * f)          # bellied, closing at the top
-                wide_open = (0.2 + 1.02 * f, 0.36 + (0.75 - 0.2 * ring) * math.sin(f * 2.3) - 0.12 * f)
-                out, up = (shut[0] + (wide_open[0] - shut[0]) * o, shut[1] + (wide_open[1] - shut[1]) * o)
+            for q in range(23):
+                f = q / 22
+                shut = (0.13 + 0.42 * math.sin(f * 2.95), 0.3 + tall * 1.1 * f)            # bellied, the points meeting at the top
+                spread = (0.15 + 1.28 * f, 0.32 + (0.72 - 0.22 * ring) * math.sin(f * 2.25) - 0.1 * f)
+                out, up = (shut[0] + (spread[0] - shut[0]) * o, shut[1] + (spread[1] - shut[1]) * o)
                 path.append(at + (d * out + Vector((0, 0, up))) * size)
-            for q in range(6):
-                u, v = path[q], path[q + 1]
-                t = v - u
-                w = wide * math.sin(0.55 + 2.3 * (q + 0.5) / 6) * size
-                b.blob(tones[min(q // 2, 2)], u.lerp(v, 0.5), (t.length * 0.85, w, 0.045 * size),
-                       rot=(0, -math.asin(max(-1.0, min(1.0, t.z / max(t.length, 1e-6)))), a if t.x * d.x + t.y * d.y >= 0 else a + math.pi))
+            blade(b, path, wide * size, light, dark, m.petal if ring == 0 else m.petal_low, cup=0.34 - 0.12 * o, veins=5)
 
 
 def build_enchanted(b, g, m, open_=0.0):
-    """A glade got up for a feast: slim silver birches in a ring, in pink blossom, strung from one to the
-    next with pennants in the team colour; and in the middle a flower taller than a man, from which the
+    """A glade got up for a feast: slim silver birches in a ring, strung from one to the
+    next with pennants in the team colour; and in the middle, the only pink in the wood, a flower taller than a man, from which the
     wood's daughters step. open_ (0..1) is how far it has opened."""
     W, D = footprint(2)
     g.box(m.moss_pad, (0, 0, 0.03), (W - 0.15, D - 0.15, 0.06), bevel=0.25)
     cy = -0.1
     rng = random.Random(61)
-    pink = [m.petal_low, m.petal, m.petal, m.petal_hi]
     b.blob(m.moss_light, (0, cy, 0.05), (1.5, 1.42, 0.07))
     for k in range(20):                                                      # the fairy ring
         a = k / 20 * math.tau
@@ -859,8 +890,8 @@ def build_enchanted(b, g, m, open_=0.0):
         for q, (dx, dy, dz, rad) in enumerate(((0.0, 0.0, 0.12, 0.44), (-0.34, 0.05, -0.18, 0.3), (0.34, -0.03, -0.26, 0.3))):
             at = top + Vector((dx, dy, dz))
             F.root(b, m.birch, [top - Vector((0, 0, 0.35)), at], 0.035, 0.015, verts=6)
-            foliage(b, pink, at, (rad, rad * 0.95, rad * 0.68), seed=70 + 5 * k + q, leaves=34 if q == 0 else 22, size=0.155)
-        foliage(b, team_tones(m), top + Vector((0.16 * (-1) ** k, -0.2, 0.32)), (0.25, 0.22, 0.17), seed=170 + k, leaves=16, size=0.16)
+            foliage(b, team_tones(m), at, (rad, rad * 0.95, rad * 0.68), seed=70 + 5 * k + q, leaves=34 if q == 0 else 22, size=0.155)
+        foliage(b, green_tones(m), top + Vector((0.3 * (-1) ** k, -0.22, -0.12)), (0.17, 0.15, 0.11), seed=170 + k, leaves=11, size=0.13)
         trees.append(pts)
     for k, (u, v) in enumerate(zip(trees, trees[1:])):                       # the garland and its pennants
         a, z = u[0].lerp(u[-1], 0.66 if len(u) else 0), v[0].lerp(v[-1], 0.62)
@@ -887,9 +918,9 @@ def build_enchanted(b, g, m, open_=0.0):
         b.cone(m.silver, tip, tip + (tip - base).normalized() * 0.24, 0.055, verts=6)
         b.blob(m.team, tip, (0.05, 0.05, 0.06))
     flagstones(b, m, [(0.06 * math.sin(k * 2.0), -1.68 - 0.3 * k) for k in range(3)], seed=34, size=0.25)
-    for k in range(34):                                                      # blossom lying everywhere
+    for k in range(34):                                                      # its petals round about, and the birches' leaves
         a, q = k * 2.39996, math.sqrt((k + 0.5) / 34)
-        b.blob(m.petal_hi if k % 3 else m.petal, (2.0 * q * math.cos(a), 2.4 * q * math.sin(a), 0.075), (0.07, 0.045, 0.018), rot=(0, 0, a))
+        b.blob((m.petal_hi if k % 3 else m.petal) if q < 0.72 else (m.team_leaf_hi if k % 3 else m.team_leaf), (2.0 * q * math.cos(a), 2.4 * q * math.sin(a), 0.075), (0.07, 0.045, 0.018), rot=(0, 0, a))
     glade(b, m, W, D, 67, lambda x, y: math.hypot(x, y - cy) < 1.5 or (abs(x) < 0.4 and y < cy) or math.hypot(x - sx, y - sy) < 0.4, ferns=6, flowers=9, fallen=0)
     rects = [(0, cy, 3.6, 3.4)]
     return rects, rects + [(0, cy, 3.9, 4.2)]
