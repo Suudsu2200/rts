@@ -7,7 +7,7 @@ Renders the standing sprite plus three animations:
   cleric_cast   10 frames, looping: healing. She's lifted onto her toes by it, staff high and her hand
                 out to whoever needs it, robes and hair floating up in the light. (feats_fx.gd draws
                 the light itself.)
-  cleric_death  9 frames
+  cleric_death 12 frames
 
 With --upgraded (the Armory's Blessed Silver) her gold turns to polished silver, sky-blue bands edge her
 robe, her light turns pale blue and a halo stands behind her head; the sheets are named cleric_up*.
@@ -24,6 +24,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
 import people as P  # noqa: E402
+import faedrel as F  # noqa: E402
 
 UPGRADED = "--upgraded" in sys.argv
 NAME = "cleric_up" if UPGRADED else "cleric"
@@ -41,6 +42,7 @@ hair = C.material("hair", (0.42, 0.2, 0.06), metal=0.0, rough=0.5)
 hair_light = C.material("hair_light", (0.62, 0.36, 0.12), metal=0.0, rough=0.5)
 white = C.material("robe_white", (0.86, 0.84, 0.78), rough=0.85)
 ivory = C.material("robe_ivory", (0.66, 0.62, 0.54), rough=0.9)
+plume = C.material("light_plume", (0.8, 0.9, 1.0) if UPGRADED else (1.0, 0.93, 0.72), rough=0.6, emit=0.75)
 b = C.Builder("cleric")
 body = b.pivot("body", (0.0, 0.0, 0.0))
 robe = b.pivot("robe", (0.0, 0.0, 1.0), parent=body)   # the skirt sways from the waist
@@ -243,29 +245,41 @@ def stand_pose():
     robe.rotation_euler = (0, 0, 0)
 
 
+def light_wings(size, at, fold):
+    """Wings, and all of them light: long feathers fanned from between her shoulders."""
+    with b.rebuild("wings"), b.under(body):
+        if size < 0.02:
+            return
+        for s in (-1, 1):
+            root = Vector((-0.1, 0.05 * s, at))
+            for row, (n, long, wide) in enumerate(((9, 1.05, 0.12), (7, 0.62, 0.1))):
+                for k in range(n):
+                    f = k / (n - 1)
+                    a = 1.25 - 1.75 * f - fold * (0.5 + f)
+                    way = Vector((-0.32, s * math.cos(a), math.sin(a)))
+                    F.blade(b, plume if (k + row) % 3 else holy, root + way * 0.1 + Vector((0.03 * row, 0, 0)), way, 0.88 * long * size * (1.0 - 0.45 * f), wide * size, face=(1, 0, 0.3), curl=-0.12)
+
+
 def death_pose(t, facing=0):
-    """She sways and lets go of the staff, which stands a moment and tips over; the light goes up out of her hand and away, and she falls back after it, slowly
-    and then all at once, her robe settling last."""
-    tip, gone, fling = P.drop(t)
+    """She doesn't fall. The light she carried comes up through her and lifts her off her feet; for a moment
+    it has wings; and it takes her, from the hem up. Her staff stands where she left it, and then tips over."""
+    P.whole(b)
     stand_pose()
-    body.location = (0, 0, -0.05 * gone)
-    body.rotation_euler = (0.05 * math.sin(t * 9.0) * (1 - t), 0.1 * gone * (1 - tip / 1.6), 0)
-    billow = P.keyframes([(0.0, 0.0), (0.2, 0.1), (0.5, 0.42), (0.66, 0.5), (0.78, -0.12), (0.9, 0.05), (1.0, 0.0)], t)[0]
-    robe.rotation_euler = (0, -billow, 0)
-    cloth(t, 0.25 * max(billow, 0.0), 0.5 * math.sin(math.pi * min(t / 0.7, 1.0)), 0.05 * math.sin(t * 9.0) * (1 - t))
+    up, lean, rise, open_, wing, line, fold = P.keyframes([
+        (0.00, 0.00, 0.00, 0.0, 0.0, 0.00, -0.5, 1.0), (0.09, 0.00, -0.12, 0.2, 0.2, 0.00, -0.5, 1.0), (0.17, 0.05, 0.10, 0.5, 0.5, 0.10, -0.5, 0.9), (0.26, 0.16, -0.05, 0.9, 0.9, 0.55, -0.4, 0.45),
+        (0.34, 0.27, -0.13, 1.1, 1.0, 0.95, 0.1, 0.0), (0.42, 0.34, -0.15, 1.2, 1.0, 1.05, 0.55, -0.12), (0.50, 0.38, -0.15, 1.2, 1.05, 1.0, 1.0, 0.0), (0.59, 0.44, -0.15, 1.2, 1.1, 0.9, 1.5, 0.1),
+        (0.67, 0.52, -0.12, 1.2, 1.1, 0.7, 2.0, 0.0), (0.75, 0.80, -0.1, 1.2, 1.1, 0.4, 2.9, -0.3), (0.84, 0.9, 0.0, 1.0, 1.0, 0.0, 9.0, 0.0), (1.00, 0.9, 0.0, 1.0, 1.0, 0.0, 9.0, 0.0)], t)
+    body.location = (0, 0, up)
+    body.rotation_euler = (0, lean, 0)
     for s in (P.L, P.R):
-        feet[s].location = (0.08 + 0.12 * gone + 0.3 * billow, 0.09 * s, 0.04)
-    hand = REST_HAND.lerp(Vector((0.2, 0.42, 1.62)), min(fling, 1.0))
-    light_arm(hand, 0.0)
-    if t < 0.72:                                             # the light, leaving
-        with b.rebuild("soul"), b.under(body):
-            b.blob(holy, hand + Vector((0.1 + 0.35 * t, 0.0, 0.05 + 0.9 * t)), (max(0.075 * (1 - t / 0.72), 0.005),) * 3)
-    else:
-        with b.rebuild("soul"):
-            pass
-    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 1.05, 1.06, down=0.62, stands=1.7, out=0.62, along=0.05),
-                STAFF_HAND.lerp(Vector((0.12, -0.6, 1.42)), min(fling, 1.0)))
-    P.topple(b, facing, tip, lift=0.22, slide=0.78)
+        feet[s].location = (0.02, 0.05 * s, 0.0)
+    cloth(t * 1.5, 0.0, rise)
+    light_arm(REST_HAND.lerp(Vector((0.16, 0.5, 1.5)), open_), 0.045 + 0.04 * open_, t * 2, rise)
+    light_wings(wing, 1.36, fold)
+    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 1.05, 1.06, when=0.6, down=0.3, stands=1.3, out=0.5, along=0.05),
+                STAFF_HAND.lerp(Vector((0.16, -0.5, 1.5)), open_))
+    if t > 0.3:
+        P.dissolve(b, holy, line)
 
 
 death_pose.per_facing = True
@@ -280,5 +294,5 @@ if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_cast", 10, cast_pose)
-P.render_anim(b, NAME + "_death", 9, death_pose)
+P.render_anim(b, NAME + "_death", 12, death_pose)
 print("DONE")

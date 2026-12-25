@@ -29,6 +29,10 @@ class Mats:
         self.black = C.material("black", (0.02, 0.02, 0.02), metal=0.0, rough=0.9)
 
 
+SPAN = 3.2   # how many units across a frame is; a model that needs more room sets it (and its sprite_scale, to match)
+LOOK = 0.95  # and how high up the camera looks
+
+
 def limb(b, upper, fore, shoulder, elbow, hand, r_up=0.07, r_fore=0.065, joint=None, hand_mat=None,
          hand_r=0.055):
     """An arm (or anything jointed): upper part, elbow, forearm, round hand."""
@@ -220,6 +224,53 @@ def let_go(t, facing, grip, d, butt, tip, when=0.06, down=0.4, stands=1.0, out=0
     return Vector((at.x, at.y, z)), now
 
 
+def whole(b):
+    """Undoes warp and dissolve: call it before posing the next frame."""
+    if getattr(b, "_whole", None) is not None:
+        b.parts, b._whole = b._whole, None
+
+
+def warp(b, about, wide, tall, turn, keep=()):
+    """(art/soft/render.py only) Squeezes the finished figure about a point, and turns it: into a streak, or
+    down to nothing. What hangs from the pivots in keep, or lies on b.ground, is left as it is."""
+    import numpy as np
+    b._whole = b.parts
+    c, s = math.cos(turn), math.sin(turn)
+    k = np.array([[c * wide, -s * wide, 0], [s * wide, c * wide, 0], [0, 0, tall]])
+    at = np.array(tuple(about))
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = k, at - k @ at
+    b.root.rotation_euler = (0, 0, 0)
+    out = []
+    for part in b.parts:
+        kind, mat, local, r0, r1, parent = part
+        if parent is b.ground or any(parent is q for q in keep):
+            out.append(part)
+            continue
+        w = m @ parent.world()
+        out.append((kind, mat, np.stack([w[:3, :3] @ local[0] + w[:3, 3], w[:3, :3] @ local[1], w[:3, :3] @ local[2]]) if kind == 3 else w @ local, r0, r1, b.ground))
+    b.parts = out
+
+
+def dissolve(b, glow, line, band=0.22):
+    """(art/soft/render.py only) Eats the finished figure away from the ground up: what's below `line` is gone,
+    and what's just above it burns with glow. What lies on b.ground is left."""
+    b._whole = b.parts
+    b.root.rotation_euler = (0, 0, 0)
+    out = []
+    for i, part in enumerate(b.parts):
+        kind, mat, local, r0, r1, parent = part
+        if parent is not b.ground:
+            w = parent.world()
+            z = float(w[2, :3] @ (local[0] if kind == 3 else local[:3, 3]) + w[2, 3]) + 0.16 * math.sin(i * 12.9898)
+            if z < line:
+                continue
+            if z < line + band:
+                part = (kind, glow, local, r0, r1, parent)
+        out.append(part)
+    b.parts = out
+
+
 def kneel(hips, knees, body, knee_z, amount):
     """Down onto the knees: the shins fold back under it."""
     stand(body, hips, knees)
@@ -251,7 +302,7 @@ def shrink(b, key, about, k):
 
 def render(b, name):
     upright(b)
-    C.setup_stage(look_at=(0.0, 0.0, 0.95), ortho_scale=3.2)
+    C.setup_stage(look_at=(0.0, 0.0, LOOK), ortho_scale=SPAN)
     C.render_unit(
         b, name,
         out_dir=os.path.join(ROOT, "assets", "units"),

@@ -17,6 +17,8 @@ const TreefolkFx = preload("res://treefolk_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
+const RuinFx = preload("res://ruin_fx.gd")
+const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const FeatsFx = preload("res://feats_fx.gd")
@@ -929,9 +931,7 @@ func on_building_destroyed(b, killer_id: int) -> void:
 			p.supply_used -= UnitTypes.train_supply(id)
 	_update_supply()
 	if b.player_id == HUMAN or is_visible_at(b.position):
-		_add_effect("explosion", b.position, b.color, 0.8)
-		_add_debris(b.position, b.color, b.half * 0.6)
-		sfx.play("collapse", b.position)
+		RuinFx.fall(b)
 	if killer_id >= 0:
 		players[killer_id].kills += 1
 	if not buildings.any(func(o): return o.player_id == p.id):
@@ -1087,14 +1087,19 @@ func _ai_tick(p: Player) -> void:
 	# Tower a Salamander for every eight.
 	var beasts := army.filter(func(u): return u.type_id == "salamander").size()
 	var riders := army.filter(func(u): return u.type_id == "horseman").size()
+	var bears := army.filter(func(u): return u.type_id == "bear").size()
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train()):
 		beasts += best.queue.count("salamander")
 		riders += best.queue.count("horseman")
+		bears += best.queue.count("bear")
 		if not best.queue.is_empty():
 			continue
 		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - riders and p.minerals >= 300:
 			if queue_unit(best, "salamander"):
 				beasts += 1
+		elif bears * 9 < army.size() - beasts - riders - bears and p.minerals >= 275:  # and a Bear for every nine
+			if queue_unit(best, "bear"):
+				bears += 1
 		elif riders * 5 < army.size() - beasts - riders and p.minerals >= 175:
 			if queue_unit(best, "horseman"):
 				riders += 1
@@ -1242,6 +1247,14 @@ func _ai_cast(army: Array) -> void:
 			# A Salamander lights its wake as it closes on three or more foes on the ground.
 			if u.ability_ready() and units_near(u.position, 120.0).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying).size() >= 3:
 				u._beast.start_wake()
+			continue
+		if u.ability == "stand_fast":
+			# A Bear roars when there are three or more foes close by and as many friends to look after.
+			if u.ability_ready():
+				var about := units_near(u.position, UnitTypes.ABILITIES.stand_fast.radius).filter(func(o): return not o.dead and o != u)
+				var foes := about.filter(func(o): return o.player_id != u.player_id).size()
+				if foes >= 3 and about.size() - foes >= 3:
+					u._bulwark.stand_fast()
 			continue
 		if u.ability == "offering" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Offer up a unit that's nearly spent (a timed one close to the end, or badly hurt) in
@@ -3124,6 +3137,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("rends all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
+	if t.has("guard"):
+		extra.append("takes %d%% of the damage meant for anyone beside him" % roundi(t.guard * 100.0))
 	if t.has("roll"):
 		extra.append("its boulder rolls on for %d, over everyone in its way" % t.roll)
 	if t.has("stoke"):
@@ -3219,6 +3234,14 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					fw.cool = beasts.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[7] = fw
+			var bears := selection.filter(func(u): return is_instance_valid(u) and u.ability == "stand_fast")
+			if not bears.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.stand_fast
+				var ready := bears.filter(func(u): return u.ability_ready())
+				var sf := _btn("stand_fast", ab.key, "Stand Fast: the Bear rears up and roars, and for %d s takes %d%% of whatever hurts anyone near him (it's %d%% the rest of the time, and only right beside him). %d s cooldown" % [ab.time, roundi(ab.guard * 100.0), roundi(UnitTypes.TYPES.bear.guard * 100.0), ab.cooldown], "", not ready.is_empty())
+				if ready.is_empty():
+					sf.cool = bears.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[7] = sf
 			var dryads := selection.filter(func(u): return is_instance_valid(u) and u.ability == "entangle")
 			if not dryads.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.entangle
@@ -3348,6 +3371,13 @@ func run_card_command(id: String) -> void:
 			_acknowledge(beasts)
 			for u in beasts:
 				u._beast.start_wake()
+		"stand_fast":
+			var bears := selection.filter(func(u): return is_valid_target(u) and u.ability == "stand_fast" and u.ability_ready())
+			if bears.is_empty():
+				announce("Stand Fast is recharging.", Color(1.0, 0.85, 0.5))
+			_acknowledge(bears)
+			for u in bears:
+				u._bulwark.stand_fast()
 		"anchor":
 			var engines := selection.filter(func(u): return is_valid_target(u) and u.ability == "anchor")
 			var on := not engines.all(func(u): return u.rooted)
@@ -3600,11 +3630,14 @@ func _update_timer_hud(delta: float) -> void:
 
 
 func _end_game(title: String) -> void:
+	if game_over:
+		return
 	game_over = true
 	fog_enabled = false  # reveal the map
 	target_mode = ""
-	hud_center.text = "%s\nMinerals gathered: %d    Kills: %d\n\nPress R to play again" % [title, players[HUMAN].mined, players[HUMAN].kills]
-	hud_center.visible = true
+	var finale := Finale.new()
+	finale.start(self, title)
+	hud_center.get_parent().add_child(finale)
 
 
 # --- Fog of war ----------------------------------------------------------------
@@ -4478,7 +4511,7 @@ func _draw_overlay_now() -> void:
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
-			"motes", "shed":
+			"motes", "shed", "bolt", "flutter":
 				Falls.draw(overlay, e)
 			"bite":
 				WolfFx.draw(overlay, e)

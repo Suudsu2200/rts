@@ -1,14 +1,14 @@
-"""Centaur: a wild forest centaur of the Faedrel, trained at the Enchanted Grove. A dappled
-moss-grey horse body girded with a band of team leaves, a weathered man's torso with a bark
-pauldron and a sash of team leaves, a mane of team leaves down his back, short branching antlers,
-and a long ash-wood spear with a silver leaf blade, held in both hands.
+"""Centaur: the wild end of the Faedrel's line. A big dappled chestnut stallion, deep in the chest and
+feathered at the heel, and out of it a man built to match: braided, bearded, painted for war in light, with a
+stag's antlers grown wide. A mantle of broad leaves on his shoulders, another over his rump, in the team colour.
+His spear is a young ash tree with a leaf of moon-silver on the end as long as his forearm.
 
 Renders the standing sprite plus three animations:
   centaur_walk    8 frames: the gallop (the horse legs strike in turn, the body rocks), the man's
                   torso riding steady over it, the spear held low and forward, mane streaming.
-  centaur_attack  6 frames: he rears a little and draws the spear back, then drives it down and
-                  forward in a hard two-handed thrust (it lands at t = 0.45) and recovers.
-  centaur_death  9 frames : struck, he throws up his arms and the spear flies loose; the forelegs
+  centaur_attack  9 frames: forehand up and the spear drawn right back (1, 2), coming over with all that
+                  weight behind it (3), home at full stretch (4), leant on (5), pulled out (6 to 8)
+  centaur_death   9 frames : struck, he throws up his arms and the spear flies loose; the forelegs
                  buckle, the chest goes in (t = 0.3), the hindquarters come down after it and he
                  crashes onto his side (t = 0.6), legs kicking once, and lies still.
 
@@ -27,13 +27,22 @@ import people as P  # noqa: E402
 import faedrel as F  # noqa: E402
 
 C.reset_scene()
+P.SPAN = 4.45   # he and his spear need the room (unit_types.gd sprite_scale makes up for it)
 m = F.Mats()
-coat = C.material("centaur_coat", (0.17, 0.17, 0.14), rough=0.6)
-dapple = C.material("centaur_dapple", (0.24, 0.24, 0.2), rough=0.6)
-coat_dark = C.material("centaur_dark", (0.04, 0.04, 0.03), rough=0.6)
-hoof = C.material("centaur_hoof", (0.06, 0.05, 0.04), rough=0.5)
-skin = C.material("centaur_skin", (0.4, 0.24, 0.14), rough=0.6)
-ash = C.material("ash_wood", (0.45, 0.36, 0.22), rough=0.6)
+V = Vector
+coat = C.material("centaur_coat", (0.27, 0.105, 0.04), rough=0.6)
+coat_hi = C.material("centaur_coat_hi", (0.4, 0.18, 0.075), rough=0.6)
+dapple = C.material("centaur_dapple", (0.47, 0.25, 0.115), rough=0.65)
+coat_dark = C.material("centaur_dark", (0.055, 0.028, 0.018), rough=0.65)
+feather = C.material("centaur_feather", (0.72, 0.6, 0.42), rough=0.8)
+hoof = C.material("centaur_hoof", (0.05, 0.04, 0.035), rough=0.4)
+skin = C.material("centaur_skin", (0.52, 0.29, 0.16), rough=0.6)
+skin_low = C.material("centaur_skin_low", (0.36, 0.18, 0.095), rough=0.65)
+hair = C.material("centaur_hair", (0.08, 0.035, 0.02), rough=0.75)
+antler = C.material("centaur_antler", (0.58, 0.46, 0.3), rough=0.6)
+ash = C.material("ash_wood", (0.5, 0.38, 0.22), rough=0.6)
+leather = C.material("centaur_leather", (0.13, 0.07, 0.035), rough=0.8)
+team_low = C.material("centaur_leaf_low", (0.7, 0.7, 0.7), rough=0.75, team=True)
 
 b = C.Builder("centaur")
 body = b.pivot("body", (0.0, 0.0, 0.0))
@@ -48,73 +57,131 @@ for end, x in (("front", 0.36), ("back", -0.45)):
         y = 0.15 * s
         hip = b.pivot(f"hip_{end}{s}", (x, y, HIP_Z), parent=body)
         knee = b.pivot(f"knee_{end}{s}", (x, y, 0.42), parent=hip)
+        big = end == "back"
         with b.under(hip):
-            b.blob(coat, (x, y, 0.72), (0.13, 0.09, 0.2))
-            b.rod(coat, (x, y, 0.72), (x, y, 0.42), 0.065, verts=12)
+            if big:                                                        # the haunch, and the second thigh under it
+                b.blob(coat, (x - 0.01, y, 0.88), (0.19, 0.115, 0.2))
+                P.strand(b, coat, [V((x + 0.05, y, 0.8)), V((x + 0.05, y, 0.62)), V((x - 0.015, y, 0.45))], [0.125, 0.088, 0.058], tip=False)
+                b.blob(coat_hi, (x + 0.02, y + 0.075 * s, 0.86), (0.12, 0.05, 0.13))
+            else:                                                          # shoulder and forearm
+                b.blob(coat, (x, y, 0.84), (0.14, 0.1, 0.2))
+                P.strand(b, coat, [V((x, y, 0.76)), V((x + 0.01, y, 0.6)), V((x, y, 0.45))], [0.1, 0.076, 0.054], tip=False)
         with b.under(knee):
-            b.blob(coat, (x, y, 0.42), (0.065, 0.065, 0.065))
-            b.rod(coat_dark, (x, y, 0.42), (x, y, 0.1), 0.045, verts=12)
-            b.blob(m.moss_light, (x, y, 0.13), (0.065, 0.065, 0.05))       # shaggy feathering
-            b.cone(hoof, (x + 0.01, y, 0.0), (x + 0.01, y, 0.08), 0.06, verts=12, radius2=0.045)
+            b.blob(coat_dark, (x + 0.008, y, 0.42), (0.062, 0.056, 0.066))
+            P.strand(b, coat_dark, [V((x, y, 0.4)), V((x - 0.012, y, 0.26)), V((x - 0.005, y, 0.13))], [0.046, 0.037, 0.045], tip=False)
+            for k in range(9):                                             # feathering, long over the hoof
+                a = k / 9 * math.tau
+                P.strand(b, feather, [V((x + 0.03 * math.cos(a), y + 0.03 * math.sin(a), 0.22)), V((x + 0.07 * math.cos(a) - 0.01, y + 0.068 * math.sin(a), 0.11)), V((x + 0.088 * math.cos(a) - 0.02, y + 0.082 * math.sin(a), 0.03))], [0.026, 0.032])
+            b.cone(hoof, (x + 0.02, y, 0.0), (x + 0.005, y, 0.1), 0.078, verts=14, radius2=0.052)
         legs[(s, end)] = (hip, knee)
 
+
+def swirl(at, across, up, r, turns=1.4):
+    """A coil of war paint, lit."""
+    at, across, up = V(at), V(across), V(up)
+    n = 13
+    pts = [at + (across * math.cos(k / n * turns * math.tau) + up * math.sin(k / n * turns * math.tau)) * r * (1 - 0.8 * k / n) for k in range(n)]
+    P.strand(b, m.glow, pts, [0.006] + [0.013] * (n - 2) + [0.008], tip=False)
+
+
+import random  # noqa: E402
+rng = random.Random(5)
 with b.under(body):
-    # The horse: barrel, chest and rump, dappled.
-    b.blob(coat, (-0.05, 0.0, 1.0), (0.52, 0.24, 0.24))
-    b.blob(coat, (0.3, 0.0, 0.98), (0.25, 0.23, 0.26))
-    b.blob(coat, (-0.42, 0.0, 1.02), (0.26, 0.25, 0.25))
-    for k, (x, z) in enumerate([(-0.5, 1.12), (-0.3, 1.18), (-0.1, 1.08), (0.1, 1.16), (-0.38, 0.9), (0.0, 0.92)]):
-        for s in (-1, 1):
-            b.blob(dapple, (x, s * (0.215 + 0.015 * (k % 2)), z), (0.07, 0.02, 0.05))
-    # A girdle of team leaves round the barrel, a strap and a pouch of moss.
-    for k in range(14):
-        a = k / 14 * math.tau
-        b.blob(m.team, (-0.05, math.cos(a) * 0.255, 1.0 + math.sin(a) * 0.245), (0.09, 0.03, 0.06), rot=(a, 0, 0))
-    b.box(m.bark, (-0.05, 0.0, 1.0), (0.05, 0.53, 0.51), bevel=0.02)
-    b.blob(m.moss, (-0.3, -0.26, 0.92), (0.1, 0.05, 0.09))
+    # The horse: chest, barrel, loin and rump in one line, then what lies over it.
+    P.strand(b, coat, [V((0.44, 0, 0.98)), V((0.28, 0, 1.0)), V((0.02, 0, 1.0)), V((-0.22, 0, 1.03)), V((-0.46, 0, 1.03))], [0.21, 0.255, 0.232, 0.215, 0.235], tip=False)
+    b.blob(coat_hi, (0.5, 0.0, 1.0), (0.13, 0.175, 0.19))                   # breast
+    for s in (-1, 1):
+        b.blob(coat_hi, (0.55, 0.075 * s, 0.97), (0.085, 0.085, 0.13))
+        for k in range(26):                                                # dapples, thickest on the quarters
+            x = -0.62 + 0.72 * rng.random() ** 1.5
+            a = rng.uniform(0.35, 1.75)
+            r = 0.225 if x < -0.3 else 0.214
+            size = rng.uniform(0.022, 0.042)
+            b.blob(dapple, (x, math.sin(a) * r * s, 1.025 + math.cos(a) * r), (size, 0.012, size) if a > 0.9 else (size, size, 0.012))
+        swirl((-0.44, 0.262 * s, 0.98), (1, 0, 0), (0, 0, 1), 0.085)          # his mark, on each quarter
+    # Leaves over his rump and round his girth: broad ones, laid like tiles.
+    for row, (x, n, r, long) in enumerate(((-0.52, 9, 0.225, 0.24), (-0.36, 9, 0.225, 0.25), (-0.2, 9, 0.22, 0.25))):
+        for k in range(n):
+            a = (k - (n - 1) / 2) * 0.34 + (0.17 if row % 2 else 0)
+            out = V((0, math.sin(a), math.cos(a)))
+            F.blade(b, m.team if (k + row) % 3 else team_low, V((x, 0, 1.03)) + out * r, V((-0.75, math.sin(a) * 0.9, -0.25 - 0.55 * abs(math.sin(a)))), long * rng.uniform(0.9, 1.15), 0.085, face=out, curl=0.16)
+    P.strand(b, leather, [V((0.1, 0.245 * math.cos(a), 1.0 + 0.245 * math.sin(a))) for a in [k / 16 * math.tau for k in range(17)]], [0.026] * 17, tip=False)
+    for k in range(5):                                                     # a strap of leaves across his breast
+        a = (k - 2) * 0.42
+        F.blade(b, m.team if k % 2 == 0 else team_low, (0.56 + 0.07 * math.cos(a), 0.2 * math.sin(a), 1.1), (0.35, math.sin(a) * 0.4, -1.0), 0.21, 0.066, face=(1, math.sin(a), 0.3))
+    b.blob(m.moss, (0.06, -0.27, 0.9), (0.09, 0.05, 0.1))                  # a bag at his girth, with herbs in it
+    for k in range(3):
+        F.blade(b, m.moss_light, (0.06, -0.28, 0.98), (0.4 * (k - 1), -0.3, 1.0), 0.14, 0.035, face=(0, -1, 0.3))
 
 with b.under(tail):
-    b.cone(coat_dark, (-0.62, 0.0, 1.08), (-0.88, 0.0, 0.5), 0.08, verts=12, radius2=0.03)
-    b.blob(m.leaf, (-0.82, 0.0, 0.6), (0.05, 0.05, 0.08))
+    for k in range(11):
+        y = (k - 5) * 0.014
+        long = 0.72 - 0.04 * abs(k - 5)
+        P.strand(b, hair if k % 3 else m.team, [V((-0.62, y, 1.12)), V((-0.76, y * 2.0, 1.06)), V((-0.88, y * 3.4, 0.98 - long * 0.5)), V((-0.92 - 0.012 * (k % 3), y * 3.0, 1.0 - long))], [0.034, 0.042, 0.042])
+    P.strand(b, leather, [V((-0.73, 0.036 * math.cos(a), 1.075 + 0.046 * math.sin(a))) for a in [k / 8 * math.tau for k in range(9)]], [0.016] * 9, tip=False)
 
-R_SHOULDER = Vector((0.45, -0.19, 1.68))
-L_SHOULDER = Vector((0.45, 0.19, 1.68))
+R_SHOULDER = Vector((0.45, -0.22, 1.7))
+L_SHOULDER = Vector((0.45, 0.22, 1.7))
 
 with b.under(torso):
-    # The man: waist rising out of the horse's chest, torso, shoulders.
-    b.blob(skin, (0.42, 0.0, 1.22), (0.17, 0.2, 0.16))
-    b.blob(skin, (0.44, 0.0, 1.42), (0.15, 0.21, 0.17))
-    b.blob(skin, (0.44, 0.0, 1.62), (0.13, 0.24, 0.1))
-    b.blob(skin, (0.52, 0.0, 1.5), (0.05, 0.16, 0.1))                  # chest
-    # A sash of team leaves over the right shoulder, a bark pauldron on the left.
-    for k in range(9):
-        f = k / 8
-        p = Vector((0.55, -0.17, 1.64)).lerp(Vector((0.56, 0.17, 1.2)), f)
-        b.blob(m.team, p, (0.05, 0.08, 0.05), rot=(0.9, 0, 0))
-    b.blob(m.bark_light, (0.44, 0.22, 1.66), (0.12, 0.1, 0.07), rot=(0.4, 0, 0))
-    for k in range(3):
-        b.blob(m.bark, (0.44 + 0.07 * (k - 1), 0.25, 1.62), (0.04, 0.05, 0.07))
-    b.rod(m.glow, (0.5, 0.25, 1.68), (0.38, 0.25, 1.68), 0.008, verts=5)  # a glowing rune in it
-    # Neck and head: a strong face, beard of moss, glowing eyes.
-    b.rod(skin, (0.45, 0.0, 1.66), (0.46, 0.0, 1.78), 0.06, verts=10)
-    b.blob(skin, (0.48, 0.0, 1.88), (0.1, 0.09, 0.11))
-    b.blob(m.moss, (0.54, 0.0, 1.8), (0.06, 0.07, 0.06))                # beard
+    # The man: his waist grows up out of the horse's shoulders and widens all the way.
+    P.strand(b, coat, [V((0.4, 0, 1.06)), V((0.42, 0, 1.2))], [0.21, 0.165], tip=False)
+    P.strand(b, skin, [V((0.42, 0, 1.2)), V((0.43, 0, 1.36)), V((0.43, 0, 1.54)), V((0.43, 0, 1.64))], [0.16, 0.152, 0.17, 0.15], tip=False)
     for s in (-1, 1):
-        b.blob(m.glow, (0.57, 0.035 * s, 1.9), (0.014, 0.013, 0.01))
-    # Short branching antlers.
+        b.blob(skin, (0.52, 0.082 * s, 1.575), (0.08, 0.105, 0.082))        # chest
+        b.blob(skin, (0.42, 0.13 * s, 1.55), (0.12, 0.09, 0.14))            # and the width of his back
+        b.blob(skin, (0.45, 0.205 * s, 1.69), (0.09, 0.09, 0.088))          # shoulders
+        for k in range(3):                                                 # stomach
+            b.blob(skin_low if k == 9 else skin, (0.56 - 0.006 * k, 0.04 * s, 1.45 - 0.072 * k), (0.034, 0.041, 0.036))
+        P.strand(b, coat_dark, [V((0.6, 0.012 * s, 1.52)), V((0.605, 0.07 * s, 1.505)), V((0.56, 0.16 * s, 1.53))], [0.006, 0.009, 0.006], tip=False)
+        P.strand(b, m.glow, [V((0.598, 0.045 * s, 1.63)), V((0.585, 0.11 * s, 1.6)), V((0.535, 0.175 * s, 1.62))], [0.008, 0.013, 0.008], tip=False)   # paint
+    P.strand(b, leather, [V((0.575, -0.13, 1.68)), V((0.61, -0.02, 1.5)), V((0.56, 0.13, 1.3)), V((0.42, 0.185, 1.22))], [0.022] * 4, tip=False)
+    # The mantle: two rows of leaves off his shoulders, open at the front.
+    for row, (n, r, z, long, drop) in enumerate(((13, 0.19, 1.69, 0.25, -0.85), (11, 0.13, 1.74, 0.2, -0.55))):
+        for k in range(n):
+            a = 0.75 + (k + 0.5 * row) / (n - 1 + row) * (math.tau - 1.5)
+            c, q = math.cos(a), math.sin(a)
+            F.blade(b, m.team if (k + row) % 3 else team_low, (0.42 + c * r * 0.8, q * r * 1.3, z), (c, q * 1.1, drop), long * rng.uniform(0.9, 1.15), 0.075, face=(c * 0.5, q * 0.5, 1.0), curl=0.2)
+    # Head: strong-jawed, bearded, with a band round it and a stare.
+    P.strand(b, skin, [V((0.44, 0, 1.68)), V((0.46, 0, 1.82))], [0.085, 0.07], tip=False)
+    head = V((0.485, 0.0, 1.93))
+    b.blob(skin, head, (0.105, 0.09, 0.11))
+    b.cone(skin, head + V((0.09, 0, 0.02)), head + V((0.13, 0, -0.02)), 0.026, verts=8, radius2=0.018, smooth=True)
+    P.strand(b, skin_low, [head + V((0.088, 0.055, 0.045)), head + V((0.108, 0, 0.038)), head + V((0.088, -0.055, 0.045))], [0.016, 0.018, 0.016], tip=False)
     for s in (-1, 1):
-        base = Vector((0.45, 0.06 * s, 1.97))
-        tip = base + Vector((-0.08, 0.16 * s, 0.2))
-        b.rod(m.bark_light, base, tip, 0.018, verts=6)
-        b.rod(m.bark_light, base.lerp(tip, 0.5), base.lerp(tip, 0.5) + Vector((0.08, 0.05 * s, 0.1)), 0.013, verts=6)
-        b.rod(m.bark_light, tip, tip + Vector((-0.06, 0.05 * s, 0.07)), 0.011, verts=6)
-    # A mane of team leaves from his crown down his back.
-    b.blob(m.team, (0.44, 0.0, 1.95), (0.1, 0.1, 0.05))
-    for k in range(7):
-        y = (k - 3) * 0.05
-        top = Vector((0.42, y, 1.95))
-        low = Vector((0.26 - 0.01 * abs(k - 3), y * 1.2, 1.4 + 0.05 * abs(k - 3)))
-        F.root(b, m.team, F.curve(top, low, (-0.08, 0, 0.0), n=3), 0.045, 0.025)
+        b.blob(m.glow, head + V((0.098, 0.036 * s, 0.018)), (0.013, 0.015, 0.011))
+        P.strand(b, skin, [head + V((-0.01, 0.085 * s, 0.01)), head + V((-0.05, 0.16 * s, 0.05))], [0.028, 0.022])          # long ears
+        P.strand(b, m.glow, [head + V((0.097, 0.05 * s, -0.005)), head + V((0.085, 0.066 * s, -0.045))], [0.007, 0.007], tip=False)
+        P.strand(b, hair, [head + V((0.1, 0.012 * s, -0.035)), head + V((0.1, 0.055 * s, -0.06)), head + V((0.07, 0.078 * s, -0.11))], [0.016, 0.022])
+        P.strand(b, hair, [head + V((-0.01, 0.09 * s, 0.03)), head + V((0.06, 0.13 * s, -0.12)), head + V((0.11, 0.12 * s, -0.27)), head + V((0.12, 0.11 * s, -0.37))], [0.03, 0.03, 0.026])   # a braid each side
+        for q in (0.35, 0.7):
+            b.blob(m.silver, V(head + V((0.06, 0.13 * s, -0.12))).lerp(head + V((0.12, 0.11 * s, -0.37)), q), (0.029, 0.029, 0.016))
+    for k in range(7):                                                     # beard, in locks
+        y = (k - 3) / 3
+        P.strand(b, hair, [head + V((0.075, 0.062 * y, -0.055)), head + V((0.115 - 0.02 * abs(y), 0.055 * y, -0.12)), head + V((0.12 - 0.02 * abs(y), 0.035 * y, -0.225 + 0.05 * abs(y)))], [0.03, 0.03])
+    P.strand(b, leather, [head + V((0.108 * math.cos(a), 0.095 * math.sin(a), 0.06)) for a in [k / 12 * math.tau for k in range(13)]], [0.016] * 13, tip=False)
+    b.blob(m.silver, head + V((0.112, 0, 0.062)), (0.014, 0.022, 0.024))
+    for k in range(13):                                                    # hair, off his brow and right down his back
+        y = (k - 6) / 6
+        P.strand(b, hair if k % 4 else m.team, [head + V((0.045, 0.075 * y, 0.095 - 0.03 * y * y)), head + V((-0.09, 0.1 * y, 0.085 - 0.03 * y * y)), head + V((-0.19, 0.135 * y, -0.1)), head + V((-0.24, 0.12 * y, -0.33)), head + V((-0.3 - 0.03 * (k % 2), 0.09 * y, -0.56 + 0.07 * abs(y)))], [0.036, 0.045, 0.046, 0.04])
+    # Antlers: a stag's, wide and tined, with leaves come out on them.
+    for s in (-1, 1):
+        beam = [head + V((-0.01, 0.05 * s, 0.09)), head + V((-0.07, 0.15 * s, 0.17)), head + V((-0.1, 0.27 * s, 0.26)), head + V((-0.06, 0.35 * s, 0.38)), head + V((0.0, 0.37 * s, 0.49))]
+        P.strand(b, antler, beam, [0.028, 0.026, 0.023, 0.019])
+        for f, d in ((1, (0.1, 0.02 * s, 0.13)), (2, (0.07, 0.05 * s, 0.17)), (3, (0.05, 0.1 * s, 0.1))):
+            P.strand(b, antler, [beam[f], beam[f] + V(d) * 0.5 + V((0.01, 0, 0)), beam[f] + V(d)], [0.018, 0.015])
+        for f in (1, 2, 3):
+            F.blade(b, m.team if f == 2 else m.moss_light, beam[f], (-0.4, 0.5 * s, 0.4), 0.1, 0.03, face=(0, 0, 1))
+
+
+def arm(sh, elbow, hand):
+    P.strand(b, skin, [sh, sh.lerp(elbow, 0.5), elbow], [0.078, 0.074, 0.05], tip=False)
+    P.strand(b, skin, [elbow, elbow.lerp(hand, 0.35), hand], [0.052, 0.058, 0.036], tip=False)
+    w0, w1 = elbow.lerp(hand, 0.45), elbow.lerp(hand, 0.9)
+    b.cone(leather, w0, w1, 0.062, verts=12, radius2=0.05, smooth=True)      # a bracer, laced, with a leaf on it
+    for f in (0.1, 0.9):
+        b.blob(m.silver, w0.lerp(w1, f), (0.058, 0.058, 0.014) if abs((w1 - w0).normalized().z) > 0.7 else (0.02, 0.058, 0.058))
+    b.blob(skin, hand, (0.052, 0.048, 0.05))
 
 
 def pose_arms(grip, spear_dir, hands=None):
@@ -123,18 +190,15 @@ def pose_arms(grip, spear_dir, hands=None):
     those, and the spear flies free (grip and spear_dir are then in the unit's space, not his
     torso's)."""
     d = Vector(spear_dir).normalized()
-    right, left = hands or (grip, grip + d * 0.32)
+    right, left = hands or (grip, grip + d * 0.34)
     with b.rebuild("arms"):
         with b.under(torso):
-            e1 = P.ik(R_SHOULDER, right, 0.27, 0.26, (-0.6, -1.0, -0.4))
-            if hands:  # an arm is only so long
-                right = e1 + (right - e1).normalized() * min((right - e1).length, 0.27)
-            P.limb(b, skin, skin, R_SHOULDER, e1, right, r_up=0.055, r_fore=0.048, hand_mat=skin, hand_r=0.045)
-            b.rod(m.bark, e1.lerp(right, 0.4), e1.lerp(right, 0.85), 0.055, verts=10)   # bracer
-            e2 = P.ik(L_SHOULDER, left, 0.27, 0.26, (-0.4, 1.0, -0.6))
-            if hands:
-                left = e2 + (left - e2).normalized() * min((left - e2).length, 0.27)
-            P.limb(b, skin, skin, L_SHOULDER, e2, left, r_up=0.055, r_fore=0.048, hand_mat=skin, hand_r=0.045)
+            e1 = P.ik(R_SHOULDER, right, 0.28, 0.27, (-0.6, -1.0, -0.4))
+            right = e1 + (right - e1).normalized() * min((right - e1).length, 0.28)   # an arm is only so long
+            arm(R_SHOULDER, e1, right)
+            e2 = P.ik(L_SHOULDER, left, 0.28, 0.27, (-0.4, 1.0, -0.6))
+            left = e2 + (left - e2).normalized() * min((left - e2).length, 0.28)
+            arm(L_SHOULDER, e2, left)
             if not hands:
                 spear(grip, d)
         if hands:
@@ -142,12 +206,20 @@ def pose_arms(grip, spear_dir, hands=None):
 
 
 def spear(grip, d):
-    butt = grip - d * 0.3
-    head = grip + d * 0.95
-    b.rod(ash, butt, head, 0.022, verts=8)
-    b.blob(m.silver, head + d * 0.13, (0.05, 0.05, 0.17), rot=d.to_track_quat("Z", "Y").to_euler())
-    b.blob(m.team, head - d * 0.04, (0.04, 0.04, 0.04))                # a tuft of leaves tied on
-    b.rod(m.leaf, head - d * 0.04, head - d * 0.04 + Vector((0, 0, -0.18)), 0.008, verts=5)
+    butt, head = grip - d * 0.42, grip + d * 0.92
+    side = d.cross(V((0, 0, 1)))
+    side = side.normalized() if side.length > 0.1 else V((0, 1, 0))
+    up = side.cross(d)
+    P.strand(b, ash, [butt, butt.lerp(head, 0.35) + up * 0.008, butt.lerp(head, 0.7) - up * 0.006, head], [0.022, 0.026, 0.025, 0.022], tip=False)
+    b.cone(m.silver, butt, butt - d * 0.09, 0.026, verts=8)
+    for f in (0.3, 0.36, 0.42):
+        b.blob(leather, butt.lerp(head, f), (0.034, 0.034, 0.034))
+    F.blade(b, m.silver, head - d * 0.02, d, 0.44, 0.078, face=up, curl=0.0)     # the leaf: two of them crossed, so it's never edge-on
+    F.blade(b, m.silver, head - d * 0.02, d, 0.44, 0.05, face=side, curl=0.0)
+    P.strand(b, m.glow, [head + d * 0.05 + up * 0.012, head + d * 0.33 + up * 0.006], [0.009, 0.005], tip=False)
+    for k in range(4):                                                     # leaves tied below it
+        a = k * 1.7
+        F.blade(b, m.team, head - d * 0.05, -d * 0.7 + side * math.cos(a) + up * (math.sin(a) - 0.4), 0.2, 0.048, face=up)
 
 
 REST_GRIP = Vector((0.6, -0.2, 1.42))
@@ -184,26 +256,34 @@ def gallop_pose(t):
     pose_arms(REST_GRIP + Vector((0.04, 0, 0.02 * math.sin(a * 2))), REST_DIR + Vector((0.1, 0, -0.05)))
 
 
+THRUST = [   # rear, spear back, spear out, lean of the man, twist, whole body forward
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+    (0.55, 0.6, 0.0, -0.1, -0.2, -0.05),
+    (1.0, 1.15, 0.0, -0.22, -0.4, -0.1),          # up on his haunches, the spear drawn right back past his ear
+    (0.45, 0.35, 0.45, 0.12, 0.05, 0.04),
+    (-0.35, 0.0, 1.25, 0.42, 0.38, 0.16),          # home, with half a ton behind it
+    (-0.3, 0.0, 1.15, 0.38, 0.34, 0.14),
+    (-0.1, 0.0, 0.6, 0.2, 0.16, 0.06),
+    (0.0, 0.12, 0.2, 0.08, 0.02, 0.02),
+    (0.0, 0.05, 0.05, 0.02, 0.0, 0.0)]
+
+
 def attack_pose(t):
-    """A little rear and a draw back, then a hard thrust down and forward (lands at t = 0.45)."""
     stand_pose()
-    draw, thrust, rear = P.keyframes([
-        (0.0, 0.0, 0.0, 0.0),
-        (0.28, 1.0, 0.0, 1.0),    # drawn back, forehand lifting
-        (0.45, 0.0, 1.0, 0.0),    # the thrust lands
-        (0.65, 0.0, 0.8, 0.0),
-        (1.0, 0.0, 0.0, 0.0),
-    ], t)
-    body.rotation_euler = (0, -0.12 * rear, 0)
-    body.location = (0, 0, 0.06 * rear)
+    rear, back, out, lean, twist, fwd = THRUST[int(round(t * len(THRUST)))]
+    body.rotation_euler = (0, -0.3 * rear, 0)
+    body.location = (fwd - 0.12 * max(rear, 0.0), 0, 0.12 * max(rear, 0.0))
     for (s, end), (hip, knee) in legs.items():
         if end == "front":
-            hip.rotation_euler = (0, -0.5 * rear, 0)
-            knee.rotation_euler = (0, 1.0 * rear, 0)
-    torso.rotation_euler = (0, 0.15 * thrust - 0.12 * draw, -0.15 * draw + 0.1 * thrust)
-    grip = REST_GRIP + Vector((-0.3 * draw + 0.35 * thrust, -0.05 * draw, 0.15 * draw - 0.12 * thrust))
-    sdir = REST_DIR.lerp(Vector((0.85, 0.1, -0.15)), draw).lerp(Vector((0.85, 0.0, -0.55)), thrust)
-    tail.rotation_euler = (0, -0.3 * rear, 0)
+            hip.rotation_euler = (0, -0.75 * max(rear, 0.0) * (1.0 if s > 0 else 0.7) - 0.35 * max(-rear, 0.0) * s, 0)
+            knee.rotation_euler = (0, 1.5 * max(rear, 0.0) * (1.0 if s > 0 else 1.2), 0)
+        else:
+            hip.rotation_euler = (0, 0.3 * rear + 0.25 * max(-rear, 0.0), 0)
+            knee.rotation_euler = (0, -0.25 * abs(rear), 0)
+    torso.rotation_euler = (0, lean, twist)
+    grip = REST_GRIP + Vector((-0.34 * back + 0.2 * out, -0.1 * back, 0.32 * back - 0.06 * out))
+    sdir = REST_DIR.lerp(Vector((0.95, 0.12, -0.2)), min(back, 1.0)).lerp(Vector((0.95, -0.12, -0.42)), min(out, 1.0))
+    tail.rotation_euler = (0, -0.5 * abs(rear), 0)
     pose_arms(grip, sdir)
 
 
@@ -287,6 +367,6 @@ P.render(b, "centaur")
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "centaur_walk", 8, gallop_pose)
-P.render_anim(b, "centaur_attack", 6, attack_pose)
+P.render_anim(b, "centaur_attack", 9, attack_pose)
 P.render_anim(b, "centaur_death", 9, death_pose, span=0.9)
 print("DONE")

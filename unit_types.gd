@@ -42,7 +42,7 @@ const TYPES := {
 		"heal": 9.0, "heal_range": 60, "heal_color": Color(1.0, 0.85, 0.4),
 		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
 		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.52, -0.15, 0.45),
-		"death": "cleric_death", "death_frames": 9,
+		"death": "cleric_death", "death_frames": 12,
 		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
 		"attack": "cleric_cast", "attack_frames": 10, "attack_time": 1.2,
 		"cost": 90, "time": 25.0, "supply": 1, "key": "C"},
@@ -55,7 +55,7 @@ const TYPES := {
 		"hp": 40, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
 		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
 		"sprite": "mage", "sprite_scale": 1.1, "muzzle": Vector3(1.1, 0.19, 0.85), "hover": true,
-		"death": "mage_death", "death_frames": 10,
+		"death": "mage_death", "death_frames": 12,
 		"walk": "mage_walk", "walk_frames": 8, "walk_stride": 4.2,
 		"attack": "mage_attack", "attack_frames": 10, "attack_time": 0.7, "attack_hit": 0.4,
 		"cast": "mage_cast", "cast_frames": 10, "cast_time": 0.9, "cast_hit": 0.75,
@@ -88,7 +88,7 @@ const TYPES := {
 		"unarmored_bonus": 1.0,
 		"radius": 12, "shape": "round", "barrel": [1.3, 0.4, 1],
 		"sprite": "horseman", "sprite_scale": 1.05, "frame_px": 256,
-		"death": "horseman_death", "death_frames": 10,
+		"death": "horseman_death", "death_frames": 10, "loose": "horseman_loose", "loose_frames": 11,
 		"walk": "horseman_walk", "walk_frames": 12, "walk_stride": 2.6,
 		"attack": "horseman_attack", "attack_frames": 9, "attack2": "horseman_attack2", "attack2_frames": 9, "attack_time": 0.6, "attack_hit": 0.4,
 		"attack_sound": "sabre_cut",
@@ -203,10 +203,10 @@ const TYPES := {
 		"hp": 240, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 22, "speed": 110, "sight": 270,
 		"armored_bonus": 0.5, "impale": 60.0, "impale_max": 2, "charge_bonus": 1.0, "charge_time": 0.8,
 		"radius": 13, "shape": "round", "barrel": [1.4, 0.4, 1],
-		"sprite": "centaur", "sprite_scale": 1.1, "frame_px": 256,
-		"walk": "centaur_walk", "walk_frames": 8, "walk_stride": 2.6,
+		"sprite": "centaur", "sprite_scale": 1.53, "frame_px": 256, "portrait_scale": 1.2,
+		"walk": "centaur_walk", "walk_frames": 8, "walk_stride": 1.87,
 		"death": "centaur_death", "death_frames": 9,
-		"attack": "centaur_attack", "attack_frames": 6, "attack_time": 0.7, "attack_hit": 0.45,
+		"attack": "centaur_attack", "attack_frames": 9, "attack_time": 0.7, "attack_hit": 0.45,
 		"attack_sound": "spear",
 		"cost": 175, "time": 32.0, "supply": 3, "key": "C"},
 	## bloom_aura: carries the Bloom with it, this many px round it (main.gd on_bloom): its
@@ -228,9 +228,9 @@ const TYPES := {
 		"race": "faedrel", "flies": true, "hits_air": true,
 		"hp": 400, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 14, "speed": 100, "sight": 300,
 		"radius": 8.5, "shape": "round", "barrel": [1.3, 0.5, 1],
-		"sprite": "gryphon", "sprite_scale": 1.25, "frame_px": 256, "portrait_scale": 0.62,
+		"sprite": "gryphon", "sprite_scale": 1.64, "frame_px": 256, "portrait_scale": 0.55,
 		"death": "gryphon_death", "death_frames": 10,
-		"walk": "gryphon_walk", "walk_frames": 12, "walk_stride": 1.0,
+		"walk": "gryphon_walk", "walk_frames": 12, "walk_stride": 0.76,
 		"attack": "gryphon_attack", "attack_frames": 9, "attack_time": 0.6, "attack_hit": 0.45,
 		"cast": "gryphon_cast", "cast_frames": 8, "cast_time": 0.7, "cast_hit": 0.45,
 		"attack_sound": "gryphon_rake", "ability": "screech",
@@ -303,6 +303,19 @@ const TYPES := {
 		"shot_style": "boulder", "shot_time": 0.65, "splash": 18.0, "roll": 150.0, "roll_speed": 270.0,
 		"attack_sound": "golem_throw",
 		"cost": 275, "time": 44.0, "supply": 4, "key": "G"},
+	## guard, guard_radius: how much of what hurts his comrades within that many px he takes himself (bulwark.gd).
+	"bear": {"name": "Bulwark Bear", "desc": "A great brown bear in a knight's plate, and a wall that's fond of you. Whoever fights beside him has a third of their hurt taken by him, on a hide much thicker than theirs. Stand Fast (F): he rears up and roars, and for 6 s it's half, for everyone round about. Slow, and not much of a killer; put him where it's worst. Can't hit flyers.",
+		"race": "human",
+		"hp": 380, "armor": 3, "damage": 18, "cooldown": 1.7, "range": 8, "speed": 76, "sight": 250,
+		"guard": 0.33, "guard_radius": 46.0,
+		"radius": 15, "shape": "round", "barrel": [1.2, 0.5, 1],
+		"sprite": "bear", "sprite_scale": 1.15, "frame_px": 256, "portrait_scale": 1.0,
+		"death": "bear_death", "death_frames": 11,
+		"walk": "bear_walk", "walk_frames": 8, "walk_stride": 0.72,
+		"roar": "bear_roar", "roar_frames": 10,
+		"attack": "bear_attack", "attack_frames": 9, "attack_time": 0.8, "attack_hit": 0.45,
+		"attack_sound": "bear_swipe", "ability": "stand_fast",
+		"cost": 225, "time": 36.0, "supply": 4, "key": "B"},
 	## air_bonus: extra damage (fraction) against flyers.
 	"imp": {"name": "Imp", "desc": "A small, winged, delighted thing with a handful of fire. The Horde's only flyer, and what it sends up after other people's: it does half as much damage again to anything in the air. A good hit from anybody will swat it.",
 		"race": "abyssal", "flies": true,
@@ -479,6 +492,10 @@ const ABILITIES := {
 	## point). It dies, and every one of your units within radius px of it flies into a Bloodlust
 	## for `time` seconds: haste faster attacks, speed faster movement.
 	## The Wildfire's Immolate: it flares up and charges at once (see "rush" on the Wildfire).
+	## The Bulwark Bear's Stand Fast: at once, where he stands. He roars for `roar` s, and for `time` s guards everyone
+	## within `radius` px, taking `guard` of what hurts them (bulwark.gd).
+	"stand_fast": {"name": "Stand Fast", "key": "F", "time": 6.0, "radius": 100.0, "guard": 0.5, "roar": 1.1, "cooldown": 28.0,
+		"color": Color(1.0, 0.8, 0.35)},
 	"immolate": {"name": "Unchain", "key": "D", "cooldown": 0.0, "color": Color(1.0, 0.5, 0.1)},
 	## The Infernal Engine's Anchor: stakes driven in (deploy s before it can shoot; pack s to pull
 	## them up again before it can move), +armor while anchored.
@@ -512,9 +529,9 @@ const BUILDINGS := {
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Trains Mages and wakes Runestone Golems; researches Dimensional Blink.",
 		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": ["mage", "golem"], "researches": ["blink"], "key": "W", "requires": "barracks"},
-	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
+	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen and Bulwark Bears, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["horseman", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
+		"trains": ["horseman", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 
 	# --- The Faedrel: grown, not built (UnitTypes.is_grown). bloom: the Bloom's radius in px.
 	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",

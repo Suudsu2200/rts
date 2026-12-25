@@ -11,11 +11,14 @@ const UnitFeel = preload("res://unit_feel.gd")
 ## falls), spread (px), size, s they last]. shake: how hard a big one lands. A flyer comes down as it dies.
 const TYPES := {
 	"worker": {"time": 0.76, "lands": 0.5, "slide": 6.0, "dust": 5, "sound": "man_fall"},
-	"cleric": {"time": 0.85, "lands": 0.56, "slide": 5.0, "dust": 4, "sound": "robe_fall",
-		"motes": [9, 0.1, Color(1.0, 0.9, 0.55), 46.0, 12.0, 1.7, 1.4]},
-	"mage": {"time": 0.85, "lands": 0.56, "slide": 6.0, "dust": 4, "sound": "robe_fall",
-		"motes": [14, 0.08, Color(0.72, 0.42, 1.0), 24.0, 22.0, 1.6, 1.1]},
-	"horseman": {"time": 0.86, "lands": 0.52, "slide": -20.0, "dust": 11, "sound": "centaur_fall", "shake": 0.25},
+	## (She doesn't fall. The light takes her, and leaves the staff.)
+	"cleric": {"time": 1.75, "lands": 1.5, "slide": 0.0, "dust": 0, "sound": "cleric_rise", "feathers": [9, 0.95, Color(1.0, 0.95, 0.78)],
+		"motes": [24, 0.6, Color(1.0, 0.88, 0.5), 52.0, 17.0, 1.7, 1.7]},
+	## (Nor he: he goes into his own magic, and his hat comes down after.)
+	"mage": {"time": 1.35, "lands": 1.02, "slide": 0.0, "dust": 2, "sound": "mage_gone",
+		"motes": [20, 0.56, Color(0.72, 0.42, 1.0), 24.0, 26.0, 1.6, 1.3]},
+	## (The rider. bolts: his horse gets away: see bolt().)
+	"horseman": {"time": 0.86, "lands": 0.47, "slide": 7.0, "dust": 7, "sound": "horse_bolts", "shake": 0.12, "lie": 1.9, "bolts": true},
 	"salamander": {"time": 0.95, "lands": 0.6, "slide": 0.0, "dust": 9, "sound": "beast_fall", "shake": 0.35,
 		"motes": [16, 0.12, Color(1.0, 0.5, 0.12), 34.0, 24.0, 1.8, 1.3]},
 	"mycolid": {"time": 0.8, "lands": 0.5, "slide": 5.0, "dust": 3, "sound": "shroom_fall",
@@ -25,8 +28,9 @@ const TYPES := {
 		"motes": [16, 0.8, Color(1.0, 0.9, 0.6), 22.0, 18.0, 1.4, 1.7]},
 	"tender": {"time": 1.25, "lands": 0.9, "slide": 0.0, "dust": 3, "sound": "tender_fall", "leaves": 10,
 		"motes": [14, 0.7, Color(0.35, 1.0, 0.8), 20.0, 20.0, 1.6, 1.8]},
-	"fae": {"time": 1.0, "lands": 0.76, "slide": 0.0, "dust": 0, "sound": "fae_fall",
-		"motes": [12, 0.1, Color(0.65, 1.0, 0.8), -10.0, 16.0, 1.3, 1.3]},
+	## (There one moment, and then only butterflies. lie, below zero: she's gone before her death sheet is through.)
+	"fae": {"time": 1.0, "lands": 0.9, "slide": 0.0, "dust": 0, "sound": "fae_scatter", "lie": -0.68, "flutter": 8,
+		"motes": [12, 0.16, Color(0.65, 1.0, 0.8), 14.0, 14.0, 1.3, 1.1]},
 	"wisp": {"time": 0.75, "lands": 0.6, "slide": 0.0, "dust": 0, "sound": "wisp_out",
 		"motes": [12, 0.08, Color(0.5, 0.85, 1.0), 40.0, 18.0, 1.6, 1.2]},
 	"gryphon": {"time": 0.85, "lands": 0.56, "slide": -14.0, "dust": 10, "sound": "gryphon_fall", "shake": 0.35, "leaves": 12},
@@ -38,6 +42,8 @@ const TYPES := {
 		"motes": [22, 0.2, Color(1.0, 0.5, 0.12), 60.0, 22.0, 2.0, 1.3]},
 	"broodmother": {"time": 1.05, "lands": 0.57, "slide": 0.0, "dust": 9, "sound": "brood_fall", "shake": 0.3,
 		"motes": [14, 0.55, Color(0.5, 0.95, 0.15), -26.0, 26.0, 2.0, 0.8]},
+	## (He doesn't fall either: he lies down.)
+	"bear": {"time": 1.7, "lands": 0.5, "slide": 0.0, "dust": 7, "sound": "bear_fall", "lie": 2.0},
 	"golem": {"time": 1.45, "lands": 0.62, "slide": 0.0, "dust": 15, "sound": "golem_fall", "shake": 0.5,
 		"motes": [24, 0.2, Color(0.66, 0.4, 1.0), 52.0, 22.0, 2.0, 1.8]},
 	"imp": {"time": 0.9, "lands": 0.58, "slide": 0.0, "dust": 2, "sound": "imp_fall",
@@ -65,6 +71,8 @@ static func fall(u) -> void:
 	var body := UnitFeel.fallen(u, 1.2, f.time, back, f.time + f.get("lie", LIE))
 	body.lift = u.FLY_LIFT if u.flying else 0.0
 	body.lands = f.lands
+	if f.has("bolts"):  # (under him: he's thrown clear of it)
+		game._effects.append(bolt(u))
 	game._effects.append(body)
 	if f.dust > 0:
 		var dust := UnitFeel.plume(feet + back * 0.7 - Vector2(0.0, 5.0), Vector2.RIGHT.rotated(randf() * TAU), f.dust, u.radius * 1.5, 0.75)
@@ -78,8 +86,45 @@ static func fall(u) -> void:
 	if f.has("leaves"):  # a Gryphon's are feathers
 		var hue: Color = Color(0.93, 0.9, 0.84) if u.type_id == "gryphon" else u.color
 		game._effects.append(shed(u.position - Vector2(0.0, u.radius + body.lift), f.leaves, u.radius * 1.6, body.lift, hue))
+	if f.has("feathers"):  # [how many, s from the start, colour]
+		var down := shed(u.position - Vector2(0.0, u.radius * 2.4), f.feathers[0], u.radius * 1.9, u.radius * 1.6, f.feathers[2])
+		down.t = -f.feathers[1]
+		game._effects.append(down)
+	if f.has("flutter"):
+		game._effects.append(flutter(u.position - Vector2(0.0, body.lift), f.flutter, u.color))
+	if f.has("bolts"):
+		for i in 3:  # and is heard going
+			game.get_tree().create_timer(0.55 + 0.4 * i, false).timeout.connect(game.sfx.play.bind("gallop", u.position))
 	if f.has("shake"):
 		game.get_tree().create_timer(f.lands, false).timeout.connect(game._shake_at.bind(u.position, f.shake))
+
+
+const BOLT_REAR := 0.32     # s a riderless horse is up on its hind legs first
+const BOLT_TIME := 2.1      # s until it's out of sight
+
+
+## The horse of a Horseman who's been killed: up on its hind legs, then round and away from whatever did it, flat out.
+## It's only a picture: nothing can hit it, and it gets in nobody's way.
+static func bolt(u) -> Dictionary:
+	var way: Vector2 = u._facing
+	var round_: float = 2.5 if (way.x < 0.0) == (way.y > 0.0) else -2.5  # wheeling the way that keeps it side-on
+	var path := []  # [where it is, which way it's going] every 1/30 s
+	var at := Vector2.ZERO
+	for i in int(BOLT_TIME * 30.0) + 2:
+		var s := i / 30.0 - BOLT_REAR
+		var heading := way.rotated(round_ * smoothstep(0.0, 0.7, s))
+		path.append([at, heading])
+		at += heading * lerpf(0.0, 175.0, smoothstep(0.0, 0.8, s)) / 30.0
+	return {"kind": "bolt", "pos": u.position, "type": u.type_id, "r": u.radius, "color": u.color, "path": path, "t": 0.0, "dur": BOLT_TIME}
+
+
+## What a Fae leaves: butterflies, each off its own way.
+static func flutter(at: Vector2, count: int, color: Color) -> Dictionary:
+	var parts := []
+	for i in count:
+		var hue: Color = color.lightened(0.25) if i % 2 == 0 else (Color(1.0, 0.62, 0.88) if i % 4 == 1 else Color(0.7, 1.0, 0.82))
+		parts.append([i * TAU / count + randf_range(-0.3, 0.3), randf_range(26.0, 48.0), randf_range(16.0, 40.0), randf() * TAU, randf_range(3.4, 4.8), hue])
+	return {"kind": "flutter", "pos": at, "parts": parts, "color": color, "t": -0.2, "dur": 2.0}
 
 
 ## Specks of light coming off something, drifting as they rise (or fall) and going out one by one.
@@ -104,6 +149,35 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 	if e.t < 0.0:
 		return  # not yet
 	var k: float = e.t / e.dur
+	if e.kind == "bolt":
+		var i := mini(int(e.t * 30.0), e.path.size() - 2)
+		var step: Array = e.path[i]
+		var next: Array = e.path[i + 1]
+		var from: Vector2 = step[0]
+		var here: Vector2 = e.pos + from.lerp(next[0], clampf(e.t * 30.0 - i, 0.0, 1.0))
+		var gone := 1.0 - smoothstep(0.62, 1.0, k)
+		var frame: int = mini(int(e.t / BOLT_REAR * 3.0), 2) if e.t < BOLT_REAR else 3 + int((e.t - BOLT_REAR) / 0.05) % 8
+		c.draw_set_transform(here + Vector2(0.0, e.r * 0.7), 0.0, Vector2(1.0, 0.5))
+		c.draw_circle(Vector2.ZERO, e.r * 1.25, Color(0.0, 0.0, 0.0, 0.22 * gone))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		UnitTypes.draw_body(c, e.type, here, e.r, step[1], Color(e.color, gone), 0.0, "loose", (frame + 0.5) / 11.0)
+		return
+	if e.kind == "flutter":
+		for p in e.parts:
+			var out: float = 1.0 - pow(1.0 - k, 2.0)
+			var turn: float = p[0] + 1.7 * k + 0.35 * sin(e.t * 5.0 + p[3])
+			var at: Vector2 = e.pos + Vector2(cos(turn), sin(turn) * 0.6) * p[1] * out + Vector2(0.0, -p[2] * k + 2.5 * sin(e.t * 11.0 + p[3]))
+			var beat: float = 0.2 + 0.8 * absf(sin(e.t * 17.0 + p[3]))  # its wings, opening and closing
+			var ahead := Vector2.from_angle(turn + 1.1) * p[4]
+			var side := ahead.orthogonal() * beat
+			var shown := minf(k * 9.0, 1.0) * (1.0 - smoothstep(0.65, 1.0, k))
+			var hue: Color = p[5]
+			for s in [-1.0, 1.0]:
+				var w: Vector2 = side * s
+				c.draw_colored_polygon(PackedVector2Array([at, at + ahead * 0.75 + w * 0.75, at + ahead * 0.45 + w * 1.15, at + w * 0.5]), Color(hue, 0.95 * shown))
+				c.draw_colored_polygon(PackedVector2Array([at, at + w * 0.8, at - ahead * 0.6 + w * 0.7, at - ahead * 0.35 + w * 0.15]), Color(hue.darkened(0.22), 0.95 * shown))
+			c.draw_line(at - ahead * 0.4, at + ahead * 0.5, Color(0.15, 0.08, 0.15, shown), 1.0)
+		return
 	if e.kind == "motes":
 		for p in e.parts:
 			var life: float = clampf((k - p[4]) / (1.0 - p[4]), 0.0, 1.0)

@@ -1,6 +1,6 @@
 # If the Salamander goes to the Abyssals
 
-A proposal: nothing here is in the game. The pictures are real renders in the game's own style
+A proposal: only the Bear is in the game so far. The pictures are real renders in the game's own style
 (`art/blender/concept_beasts.py`): `docs/pictures/bestiary-ideas.png`.
 
 ## What the Humans' beast should be
@@ -23,7 +23,7 @@ The lion off the banners. Its mane is daylight.
 - **Watch out for:** its Roar mustn't become a copy of the Hellpriest's Bloodlust. Bloodlust is speed, paid for
   with a life; the Roar should be steadiness, and free.
 
-### 2. The Bulwark Bear
+### 2. The Bulwark Bear (this one is in the game now: [christmas.md](christmas.md))
 
 A wall that's fond of you.
 

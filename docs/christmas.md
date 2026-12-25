@@ -1,0 +1,59 @@
+# Christmas Day
+
+Everything below is on the branch **`christmas`** (it starts from `overnight`; `master` hasn't been touched), one commit
+for each change. **None of it has been run in Godot**: there's no Godot on the machine I work on. The code has been
+through a syntax check and read over by hand, and the films are drawn from the game's own art and timings by a script of
+mine that copies its effects.
+
+**To try it all at once: branch `try-me`.** That's `christmas` with `texture-memory` and `calm-terrain` merged in.
+
+## Changes to the rules
+
+There's one, and it's the one you asked for.
+
+| Change | Commit | What it does |
+|---|---|---|
+| **Bulwark Bear** (Bestiary, 225, 4 supply) | `29b8fa5` | 380 health, 3 armor, 18 damage. Takes a third of whatever is meant for a friend standing right beside it. **Stand Fast** (F): for 6 s it takes half, for everyone close by, then rests for 28 s |
+
+The numbers are guesses to start from. The computer players build one Bear for every nine fighters and use Stand Fast.
+**To take it out:** delete `"bear"` from the Bestiary's `trains` list in `unit_types.gd` and the lines that name it in
+`main.gd`. The Salamander is still in the Bestiary: moving it is yours to decide.
+
+![Bear](pictures/bear.jpg)
+
+## Changes you only see and hear
+
+| Change | Commit |
+|---|---|
+| **Centaur** rebuilt | `e7903b5` |
+| **The forest** regrown: real leaves, needled firs, ferns, berry bushes, split rock. The same trees in the same places | `3f14a62` |
+| **Four more unique deaths**: the Cleric is lifted on wings of light, the Mage goes into his own magic and leaves his hat, the Horseman is thrown and his horse bolts, the Fae scatters into butterflies | `5c75590` |
+| **Buildings burn and fall**: they smoke below two thirds of their health and burn below 45%. Destroyed, a Human one collapses, a Faedrel one sheds its leaves and flowers come up through it, an Abyssal one is swallowed by the ground. This was an orange circle | `6627e71` |
+| **The end of a match**: a board in your race's frame with both sides' numbers and your surviving army. This was a line of text. The Centaur's charge is also a little quieter | `0fdac5a` |
+| **Gryphon** rebuilt: flat layered feathers, bigger wings, a mantle of leaves | `c6b6853` |
+
+![Centaur](pictures/centaur.jpg)
+![The forest](pictures/forest.jpg)
+![Four deaths](pictures/unique-deaths-2.jpg)
+![Razing a building](pictures/razing.jpg)
+![The end of a match](pictures/match-end.jpg)
+![Gryphon](pictures/gryphon.jpg)
+
+## Undoing things
+
+- **All of it:** stay on `overnight`, or go back to it.
+- **Everything after a certain point:** `git checkout <commit>`. In order: `e7903b5`, `29b8fa5`, `3f14a62`, `5c75590`,
+  `6627e71`, `0fdac5a`, `c6b6853`.
+- **One change:** I tried `git revert` on each by itself. It works straight off for `3f14a62` (the forest), `0fdac5a`
+  (the board) and `c6b6853` (the Gryphon). For `6627e71` (buildings), revert `0fdac5a` first; for `5c75590` (the four deaths), those two first. The Centaur and the Bear
+  share files with what came after them, so git will ask you to sort out the clash; ask me and I'll do it.
+
+## When you're home
+
+1. Open `try-me` in the editor and let it import the new pictures and sounds.
+2. Things I'd check first: a Bear beside a Swordsman who's being hit, a building burning and falling (one of each
+   race), and the board at the end of a match.
+3. For multiplayer: the Bear's rule is in `bulwark.gd` with small hooks in `unit.gd`, and has nothing random in it.
+   Everything else here is only drawn. `finale.gd` replaces two lines of `_end_game` and `ruin_fx.gd` three lines of
+   `on_building_destroyed`, both in `main.gd`. The board shows whoever `HUMAN` is, and R still restarts the
+   match: your home branch will want to change both.

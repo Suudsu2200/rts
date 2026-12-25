@@ -28,6 +28,7 @@ extends RefCounted
 ##   Fae          a spark: here, there, and a star let go in between
 ##   Wisp         a light in the trees, always just leaving
 ##   Golem        a landslide with manners: down, into the ground, up, and over; everything it does shakes something
+##   Bear         a wall that's fond of you: rolls along, clouts what's in front of him, and stands up when it matters
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -48,8 +49,8 @@ const TYPES := {
 		"before": [[0.25, 1], [0.5, 2], [0.86, 3], [1.0, 4]],
 		"after": [[0.13, 5], [0.2, 6], [0.34, 7], [0.42, 8], [0.5, 9], [0.58, 10]]},
 	"centaur": {"foot": 1.95, "lead": 0.45, "run_lead": 0.0,
-		"before": [[0.2, 0], [0.9, 1], [1.0, 2]],
-		"after": [[0.22, 3], [0.34, 4], [0.46, 5]]},
+		"before": [[0.12, 0], [0.4, 1], [0.86, 2], [1.0, 3]],
+		"after": [[0.13, 4], [0.22, 5], [0.34, 6], [0.46, 7], [0.55, 8]]},
 	"souldrinker": {"foot": 1.6, "lead": 0.3, "run_lead": 0.3,
 		"before": [[0.3, 1], [1.0, 2]],
 		"after": [[0.14, 3], [0.24, 4], [0.34, 5]]},
@@ -111,6 +112,9 @@ const TYPES := {
 	"golem": {"foot": 1.15, "lead": 1.2, "run_lead": 0.0,
 		"before": [[0.15, 1], [0.42, 2], [0.6, 3], [0.76, 4], [0.95, 5], [1.0, 6]],
 		"after": [[0.12, 6], [0.28, 7], [0.55, 8], [0.75, 9], [0.95, 10], [1.1, 11]]},
+	"bear": {"foot": 1.25, "lead": 0.55, "run_lead": 0.0,
+		"before": [[0.3, 1], [0.88, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.24, 5], [0.38, 6], [0.5, 7], [0.62, 8]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"mycolid": {"foot": 1.4, "lead": 0.4, "run_lead": 0.0,
 		"before": [[0.3, 1], [0.55, 2], [0.9, 3], [1.0, 4]],
@@ -134,7 +138,7 @@ const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
 const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge"]  # what feats_fx.gd draws for
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -166,6 +170,7 @@ var u                     # the unit
 var spec: Dictionary
 var blows := 0            # struck so far
 var heavy := false        # the last blow was a big one
+var _covered := -9.0    # when a Bear last showed that he'd covered somebody
 var run := 0.0            # s it has been running without a break
 var fed := 0.0            # souls still warm in a Souldrinker, 0..3, cooling slowly
 var _swell := 0.0         # 1 as a soul goes down, fading
@@ -178,7 +183,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2", "free"]:
+	for sheet in ["death", "leap", "attack2", "free", "roar", "loose"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -288,6 +293,8 @@ func _drawn_back() -> float:
 func anim() -> Array:
 	if u.rush_left > 0.0 and u._tdef.has("free"):  # a Wildfire, loose
 		return ["free", fposmod(u._cast_clock * 1.9, 1.0)]
+	if u._bulwark != null and u._bulwark.roaring > 0.0:  # a Bear, up on his hind legs
+		return ["roar", clampf(1.0 - u._bulwark.roaring / UnitTypes.ABILITIES.stand_fast.roar, 0.0, 0.999)]
 	if u.type_id == "souldrinker" and u._moved and _p >= 0.0 and u._attack_age > spec.after[0][0]:
 		return ["leap", clampf(_p, 0.0, 0.999)]
 	if LABOUR.has(u.type_id) and u._working:
@@ -570,6 +577,24 @@ func motion() -> Array:
 				lean = 0.03 * sin(u._walk * TAU)
 			else:  # its stones settle, and lift
 				off = Vector2(0.0, -0.8 * sin(u._cast_clock * 1.2 + u._hover_phase))
+		"bear":
+			if u._bulwark.roaring > 0.0:
+				var through: float = 1.0 - u._bulwark.roaring / UnitTypes.ABILITIES.stand_fast.roar
+				if through > 0.35 and through < 0.78:
+					off = Vector2(sin(u._cast_clock * 63.0), cos(u._cast_clock * 71.0)) * 1.3
+				elif through > 0.84:  # and down
+					size = Vector2(1.0 + 0.06 * (1.0 - through) * 6.0, 1.0 - 0.07 * (1.0 - through) * 6.0)
+			elif back > 0.0:
+				off = fwd * -4.0 * back
+				lean = -0.05 * back * side
+			elif hit > 0.02:
+				off = fwd * 9.0 * hit + fwd.orthogonal() * 3.0 * hit
+				lean = 0.07 * hit * side
+				size = Vector2(1.0 + 0.04 * hit, 1.0 - 0.05 * hit)
+			elif u._walk >= 0.0:  # he rolls, from one side to the other
+				lean = 0.045 * sin(u._walk * TAU - 0.6)
+			else:
+				size = Vector2(1.0, 1.0 + 0.014 * sin(u._cast_clock * 1.5 + u._hover_phase))
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -868,6 +893,10 @@ func stepped(before: float, after: float) -> void:
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
+		"bear":
+			if floori(before * 2.0) != floori(after * 2.0):
+				u.game.sfx.play("bear_step", u.position)
+				u.game._effects.append(plume(_feet() - u._facing * 8.0, -u._facing, 2, 9.0, 0.5))
 		"golem":
 			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 				u.game.sfx.play("golem_step", u.position)
@@ -982,6 +1011,13 @@ func struck(target) -> void:
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
+		"bear":
+			game._effects.append(slash(u.position + dir * 14.0 + Vector2(0.0, -4.0), dir, 1.0, 4, 28.0, 1.9, Color(0.95, 0.92, 0.85)))
+			game._effects.append(spray(at, dir, 6, HOT if armoured else DUST.lightened(0.3), 100.0))
+			game._effects.append(plume(_feet() + dir * 8.0, dir, 4, 16.0, 0.55))
+			game._shake_at(u.position, 0.12)
+			if not target.is_building:
+				target.jolt((dir + dir.orthogonal() * -0.7) * 12.0)
 		"golem":
 			game._effects.append(FeatsFx.chips(u.position - Vector2(0.0, 12.0), dir, 8, Color(0.42, 0.42, 0.45)))  # what falls off it
 			game._effects.append(plume(_feet() + dir * 9.0, dir, 6, 20.0, 0.7))
@@ -1072,6 +1108,31 @@ func landed(at: Vector2) -> void:
 		"wildfire":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 10, 70.0, 3.4, 0.5, BitsFx.HOT, BitsFx.COAL, -90.0))
 			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))
+
+
+## A Bear roars: it goes out over the ground, and what he's guarding stays marked.
+func roared() -> void:
+	if not _heard():
+		return
+	u.game.sfx.play("bear_roar", u.position)
+	var ab: Dictionary = UnitTypes.ABILITIES.stand_fast
+	u.game._effects.append(BitsFx.ward(u, ab.radius, ab.time))
+	for i in 3:
+		var wave := BitsFx.ring(_feet(), ab.radius * (0.8 + 0.2 * i), BitsFx.GOLD, 0.6)
+		wave.t = -0.35 - 0.13 * i
+		u.game._effects.append(wave)
+	var thump := FeatsFx.gust(_feet(), 40.0, 16)
+	thump.t = -float(ab.roar) * 0.86
+	u.game._effects.append(thump)
+
+
+## He takes a share of something meant for `o`. (Now and then: under fire it would never stop.)
+func covered(o) -> void:
+	var now: float = u._cast_clock
+	if absf(now - _covered) < 0.22 or not u.game.in_view(u.position) or not _heard():
+		return
+	_covered = now
+	u.game._effects.append(BitsFx.shield(o.position - Vector2(0.0, o.radius), u.position - Vector2(0.0, u.radius)))
 
 
 ## A Wildfire's irons go.
