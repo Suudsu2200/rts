@@ -17,6 +17,7 @@ extends RefCounted
 ##   Cleric       a saint: healing lifts her off her heels, and the light she gives takes its time getting there
 ##   Worker       a craftsman: every swing has his whole back in it, and the rock knows about it
 ##   Wildfire     a prisoner made of fire: it runs all of it down into one fist, and is dark for a moment after
+##   Hellpriest   a very old goblin inside a very large religion: the staff goes up, back, over; what leaves it has teeth
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
@@ -72,6 +73,9 @@ const TYPES := {
 	"wildfire": {"foot": 1.7, "lead": 0.46, "run_lead": 0.0,
 		"before": [[0.3, 1], [0.84, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.2, 5], [0.32, 6], [0.46, 7], [0.6, 8]]},
+	"hellpriest": {"foot": 1.5, "lead": 0.52, "run_lead": 0.0,
+		"before": [[0.32, 1], [0.86, 2], [1.0, 3]],
+		"after": [[0.13, 4], [0.26, 5], [0.4, 6], [0.54, 7], [0.66, 8]]},
 	"cleric": {"foot": 1.7, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (she never strikes)
 	"worker": {"foot": 1.7, "lead": 0.42, "run_lead": 0.0,
 		"before": [[0.2, 1], [0.45, 2], [0.86, 3], [1.0, 4]],
@@ -84,8 +88,8 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46]}
+const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -416,6 +420,20 @@ func motion() -> Array:
 				off = bob
 				lean = 0.07 * side if u._moved else 0.0
 				size.y = 1.0 + 0.02 * sin(u._cast_clock * 7.0 + u._hover_phase)  # it's never still
+		"hellpriest":
+			if back > 0.0:  # up on his toes under all that bone
+				off = fwd * -3.0 * back + Vector2(0.0, -2.5 * back)
+				lean = -0.08 * back * side
+				size = Vector2(1.0 - 0.02 * back, 1.0 + 0.04 * back)
+			elif hit > 0.02:  # and it nearly pulls him over
+				off = fwd * 7.0 * hit
+				lean = 0.1 * hit * side
+				size = Vector2(1.0 + 0.04 * hit, 1.0 - 0.06 * hit)
+			elif u._walk >= 0.0:  # he hobbles: one good leg
+				off = Vector2(0.0, -1.6 * maxf(sin(u._walk * TAU), 0.0))
+				lean = 0.055 * sin(u._walk * TAU)
+			else:  # muttering, rocking
+				lean = 0.022 * sin(u._cast_clock * 1.7 + u._hover_phase)
 		"cleric":
 			if u._healing:  # it lifts her
 				off = Vector2(0.0, -2.2 - 1.2 * sin(u._cast_clock * 2.6 + u._hover_phase))
@@ -512,6 +530,13 @@ func draw_over(body: Vector2) -> void:
 			FeatsFx.gather(u, body, _p)
 	elif u.type_id == "wildfire":
 		_draw_embers(body)
+	elif u.type_id == "hellpriest":
+		if _p > 0.0 and u._cast_t < 0.0:
+			var cage: Vector2 = body + FeatsFx.on_model(u, Vector3(0.22, 0.32, 0.45).lerp(Vector3(-0.32, 0.36, 0.65), smoothstep(0.0, 0.5, _p)))
+			_glow(cage, 11.0 * _p * (1.0 + 0.12 * sin(u._cast_clock * 43.0)), Color(BitsFx.FLAME, 0.15))
+			for i in 5:
+				var ph := fposmod(u._cast_clock * 1.8 + i / 5.0, 1.0)
+				BitsFx.tear(u, cage + Vector2(sin(i * 2.4 + ph * 4.0) * 5.0, -4.0 - 13.0 * ph), Vector2(0.0, -6.0 * (1.0 - ph)), 2.3 * (1.0 - ph) * _p, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.8))
 	elif u.type_id == "cleric":
 		if u._healing and u.target != null:
 			_bless(body, u.target, 0.0)
@@ -714,6 +739,11 @@ func struck(target) -> void:
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
+		"hellpriest":
+			var cage: Vector2 = u.position + FeatsFx.on_model(u, Vector3(1.0, 0.2, 0.15))
+			game._effects.append(BitsFx.burst("flame", cage, dir, 0.6, 8, 90.0, 3.0, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
+			game._effects.append(BitsFx.burst("smoke", cage, dir, 0.7, 5, 50.0, 4.5, 0.7, FeatsFx.SMOKE, FeatsFx.SMOKE, -50.0))
+			game._effects.append(plume(_feet() + dir * 6.0, dir, 3, 10.0, 0.45))
 		"worker":
 			game._effects.append(spray(at, dir, 5, HOT if armoured else STEEL, 80.0))
 			if not target.is_building:
@@ -757,6 +787,9 @@ func landed(at: Vector2) -> void:
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	match u.type_id:
+		"hellpriest":
+			u.game._effects.append(BitsFx.burst("flame", at, way, 1.4, 11, 85.0, 3.6, 0.5, BitsFx.HOT, BitsFx.COAL, -80.0))
+			u.game._effects.append(FeatsFx.chips(at, way, 5, Color(0.8, 0.72, 0.55)))  # bits of skull
 		"wildfire":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 10, 70.0, 3.4, 0.5, BitsFx.HOT, BitsFx.COAL, -90.0))
 			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))

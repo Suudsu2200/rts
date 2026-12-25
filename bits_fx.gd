@@ -158,9 +158,9 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 				tear(c, at, -going * 8.0 * lick, 3.1, HOT)
 				c.draw_circle(at, 1.8, Color(1.0, 1.0, 0.9))
 			else:  # the Hellpriest's have somebody in them
-				var up := going.orthogonal() * (1.0 if going.x < 0.0 else -1.0)
-				if absf(going.x) < 0.2:
-					up = Vector2.UP
+				var up := going.orthogonal()
+				if up.y > 0.0:
+					up = -up  # (it never flies upside down)
 				c.draw_circle(at, 3.5, Color(0.95, 0.88, 0.7))
 				c.draw_circle(at - up * 2.4 + going * 1.0, 2.1, Color(0.95, 0.88, 0.7))
 				for s in [-1.0, 1.0]:
