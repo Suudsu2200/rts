@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/wisp.png-70c3fb5b8342e72950c9742e691841c9.cte
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

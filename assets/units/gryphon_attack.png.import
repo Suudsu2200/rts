@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/gryphon_attack.png-1d08194d7407a02f1eff84ca43
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

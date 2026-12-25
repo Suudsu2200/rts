@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/ancient_build0_flash.png-9e42d2f596d0d7638817
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

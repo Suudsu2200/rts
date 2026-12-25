@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/wisp_death.png-ce6c01d82613868ec43d8d641f7d4f
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/lantern_build1.png-59b2e85d4b05618fd72c0e844a
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

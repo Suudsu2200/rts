@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/hellmaw_build1_team.png-443e3447c592b4a3fd394
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

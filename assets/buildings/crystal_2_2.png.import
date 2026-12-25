@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/crystal_2_2.png-93c2ffd12d1f759b989ecaceccc4c
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

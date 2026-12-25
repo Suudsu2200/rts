@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/bonespire_build2_team.png-c74f37b0f320e2f3c1e
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

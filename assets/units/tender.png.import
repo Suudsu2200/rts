@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/tender.png-ff56817a2ee389c8c5daeb779752445b.c
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

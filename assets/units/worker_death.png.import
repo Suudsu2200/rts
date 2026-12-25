@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/worker_death.png-060618e52ca9784bbaf56f1edbff
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

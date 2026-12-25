@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/grove_build2_flash.png-de79822bac36645a157f05
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

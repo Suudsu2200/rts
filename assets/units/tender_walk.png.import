@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/tender_walk.png-f5b25130d2d5caa5c0061fce6083e
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

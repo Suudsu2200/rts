@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/baloth_walk.png-e2f97f058deaabf78c6bd2fccde7e
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

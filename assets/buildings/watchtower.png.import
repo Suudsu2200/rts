@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/watchtower.png-980d1ab8bf865475b1eae45374e07a
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/fae_walk.png-157328589b3d2a3d6d3e0cafa162bf2d
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

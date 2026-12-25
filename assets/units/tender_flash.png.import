@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/tender_flash.png-4e58e4394bf7c49c9c86398e59d1
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

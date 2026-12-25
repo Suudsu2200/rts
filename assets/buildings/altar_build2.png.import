@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/altar_build2.png-8467244ffe307e2bfc29b7393927
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

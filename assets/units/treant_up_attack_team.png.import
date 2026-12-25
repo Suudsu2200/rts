@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/treant_up_attack_team.png-41ca4fd4602add70648
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

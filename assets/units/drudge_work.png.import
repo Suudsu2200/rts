@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/drudge_work.png-c8b662378c7182db6dc7c4f460bef
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

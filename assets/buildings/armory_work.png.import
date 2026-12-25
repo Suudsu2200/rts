@@ -14,8 +14,8 @@ dest_files=["res://.godot/imported/armory_work.png-51bf2fee5860c78898f979a07e335
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

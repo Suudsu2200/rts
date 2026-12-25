@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/bestiary_build0.png-50e3023947bfaff7c2938268c
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
