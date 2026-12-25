@@ -15,7 +15,7 @@ const DIR := "res://assets/sfx/"
 
 ## name: [voices, volume dB, hearing distance px, pitch wobble (1 = none, 1.08 = about +-8%)]
 const SOUNDS := {
-	"bow": [6, -14.0, 1500.0, 1.06],        # archer looses
+	"bow": [6, -18.0, 1500.0, 1.06],        # archer looses
 	"archer_fall": [3, -10.0, 1500.0, 1.05],  # he goes down
 	"arrow_hit": [6, -14.0, 1300.0, 1.08],  # arrow lands
 	"sword": [6, -6.0, 1500.0, 1.07],       # swordsman's blow: recorded steel, layered
