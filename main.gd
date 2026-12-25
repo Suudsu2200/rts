@@ -4508,7 +4508,7 @@ func _draw_overlay_now() -> void:
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
-			"motes", "shed":
+			"motes", "shed", "bolt", "flutter":
 				Falls.draw(overlay, e)
 			"bite":
 				WolfFx.draw(overlay, e)

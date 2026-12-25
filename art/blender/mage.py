@@ -48,6 +48,7 @@ core = C.material("core", (0.7, 0.6, 1.0), rough=0.1, emit=1.4)
 b = C.Builder("mage")
 body = b.pivot("body", (0.0, 0.0, 0.0))
 robe = b.pivot("robe", (0.0, 0.0, 1.0), parent=body)   # the skirt swings from the waist
+book_at = b.pivot("book", (0.0, 0.0, 0.0), parent=body)
 hat = b.pivot("hat", (0.0, 0.0, 1.62), parent=body)
 
 HEM_Z = 0.2  # the robe ends about this far above the ground: he floats
@@ -179,7 +180,7 @@ def staff(hand, up, glow=1.0, spin=0.0):
 
 def book(at, look=(0.0, 0.0, 0.0), flutter=0.0):
     """The open book, hanging in the air tipped toward him, a page or two in the middle of turning."""
-    with b.under(body):
+    with b.under(book_at):
         c = Vector(at)
         tilt = Vector((0.55, 0.0, 0.83))                  # up the page, away from him
         n = Vector((-0.83, 0.0, 0.55))                    # off the page, at his face
@@ -314,25 +315,44 @@ def cast_pose(t):
 
 
 def death_pose(t, facing=0):
-    """What held him up lets go: the crystal flares and gutters, he drops out of the air and over on his
-    back, his book drops shut beside him, and his hat, which had not been told, comes down a moment later."""
-    tip, gone, fling = P.drop(t)
+    """His magic takes him with it. The crystal flares, he's drawn up thin and round and round into a point of
+    light, and that goes out. His hat hadn't been told: it hangs there a moment. Then it comes down, and the
+    book, and the staff."""
+    P.whole(b)
     stand_pose()
-    fall = P.keyframes([(0.0, 0.0), (0.12, 0.07), (0.3, -0.16), (1.0, -0.18)], t)[0]    # a jolt up, then the ground
-    body.location = (0, 0, fall)
-    body.rotation_euler = (0, 0.12 * gone * (1 - tip / 1.6), 0)
-    billow, flare = P.keyframes([(0.0, 0.0, 0.0), (0.12, -0.1, 0.8), (0.3, 0.15, 0.7), (0.6, 0.35, 0.4), (0.76, -0.1, 0.15), (1.0, 0.0, 0.1)], t)
-    cloth(t, wind=max(billow, 0.0) * 0.5, flare=flare)
-    robe.rotation_euler = (0, -billow, 0)
-    off, roll = P.keyframes([(0.0, 0.0, 0.0), (0.12, 0.1, -0.2), (0.32, 0.34, 0.35), (0.55, 0.42, 0.9), (0.75, 0.2, 1.5), (0.84, 0.26, 1.25), (0.93, 0.18, 1.45), (1.0, 0.18, 1.45)], t)
-    hat.location = (0.26 * min(t * 1.6, 1), 0.12 * min(t * 1.6, 1), 1.62 + off)
-    hat.rotation_euler = (0.25 * roll, 0.3 * roll, 0)
-    glow = P.keyframes([(0.0, 1.0), (0.12, 2.0), (0.4, 0.8), (0.7, 0.45), (1.0, 0.3)], t)[0]
-    f = min(fling, 1.0)
-    tome = BOOK.lerp(Vector((-0.02, 0.62, 0.62)), min(t * 1.6, 1.0))
-    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 0.95, 0.95, down=0.56, stands=1.5, out=0.62, along=0.05, thick=0.05),
-                STAFF_HAND.lerp(Vector((0.08, -0.58, 1.42)), f), REST_HAND.lerp(Vector((0.08, 0.56, 1.5)), f), glow, t * 2, tome)
-    P.topple(b, facing, tip, lift=0.2, slide=0.78)
+    book_at.location, book_at.rotation_euler = (0, 0, 0), (0, 0, 0)
+    up, flare, glow, wide, tall, turn = P.keyframes([
+        (0.00, 0.00, 0.0, 1.0, 1.0, 1.0, 0.0), (0.09, 0.10, 0.9, 2.2, 1.0, 1.0, 0.0), (0.17, 0.12, 0.7, 2.6, 0.72, 1.12, 0.9), (0.25, 0.12, 0.3, 2.4, 0.42, 1.22, 2.2),
+        (0.34, 0.12, 0.0, 1.8, 0.16, 1.0, 4.0), (0.42, 0.12, 0.0, 1.3, 0.05, 0.3, 6.0), (1.00, 0.12, 0.0, 0.35, 0.05, 0.3, 6.0)], t)
+    body.location = (0, 0, up)
+    cloth(t * 2, flare=flare)
+    f = min(max((t - 0.42) / 0.34, 0.0), 1.0)                 # the hat
+    lift, lean = P.keyframes([(0.0, 0.0, 0.0), (0.09, 0.05, -0.1), (0.25, 0.22, 0.1), (0.42, 0.26, -0.12), (0.52, 0.22, 0.2), (0.76, 0.0, -0.32), (0.84, 0.0, 0.2), (0.92, 0.0, -0.08), (1.0, 0.0, 0.0)], t)
+    hat.location = (0.05 * f, 0.0, (1.62 + lift) * (1 - f * f) + (0.05 - up) * f * f + 0.12 * abs(lean) * (f >= 1.0))
+    hat.rotation_euler = (0.6 * lean, lean, 0.0)
+    g = min(max((t - 0.3) / 0.3, 0.0), 1.0)                   # and the book, which lands on its back, open
+    tome = BOOK.lerp(Vector((0.42, 0.62, 0.06 - up)), g * g)
+    book_at.location, book_at.rotation_euler = tome, (0.0, 0.985 * g, 0.5 * g)
+    pull = min(t / 0.25, 1.0)
+    loose_staff(*P.let_go(t, facing, STAFF_HAND, STAFF_UP, 0.95, 0.95, when=0.3, down=0.36, stands=1.4, out=0.55, along=0.05, thick=0.05),
+                STAFF_HAND.lerp(Vector((0.3, -0.12, 1.55)), pull), REST_HAND.lerp(Vector((0.3, 0.14, 1.5)), pull), glow, t * 3, Vector((0, 0, 0)))
+    if 0.2 < t < 0.6:                                         # the point he goes into
+        k = P.keyframes([(0.2, 0.2), (0.34, 0.8), (0.42, 1.25), (0.5, 0.7), (0.6, 0.0)], t)[0]
+        at = Vector((0.0, 0.0, 1.3))
+        with b.rebuild("star"), b.under(b.ground):
+            b.blob(core, at, (0.13 * k,) * 3)
+            for j in range(14):
+                q, h = j * 2.39996, 1 - 2 * (j + 0.5) / 14
+                r = math.sqrt(1 - h * h)
+                d = Vector((r * math.cos(q), r * math.sin(q), h))
+                b.cone(arcane if j % 2 else core, at + d * 0.06 * k, at + d * (0.62 if j % 3 == 0 else 0.36) * k, 0.05 * k, verts=6)
+    else:
+        with b.rebuild("star"):
+            pass
+    if t >= 0.42:
+        P.warp(b, (0, 0, -50), 0.001, 0.001, 0.0, keep=(hat, book_at))
+    elif t > 0.1:
+        P.warp(b, (0, 0, 1.3), wide, tall, turn, keep=(hat, book_at))
 
 
 death_pose.per_facing = True
@@ -347,5 +367,5 @@ if "--still" in sys.argv:  # just the standing sprite, for checking the model
 P.render_anim(b, "mage_walk", 8, glide_pose)
 P.render_anim(b, "mage_attack", 10, attack_pose)
 P.render_anim(b, "mage_cast", 10, cast_pose)
-P.render_anim(b, "mage_death", 10, death_pose)
+P.render_anim(b, "mage_death", 12, death_pose)
 print("DONE")

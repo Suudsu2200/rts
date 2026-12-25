@@ -9,7 +9,8 @@ Renders the standing sprite plus four animations:
   horseman_attack   9 frames: the horse goes up a little under him as he winds up (1, 2), then down
                     onto its forefeet with the cut (4), which carries on through and behind (5, 6).
   horseman_attack2  9 frames: the same from the other side, drawn across him and back-handed away.
-  horseman_death    10 frames.
+  horseman_death    10 frames (the rider)
+  horseman_loose    11 frames (his horse, bolting)
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/horseman.py
@@ -321,32 +322,50 @@ def cut_pose(name, t):
     pose_arms(hand, blade)
 
 
+AWAY = Vector((0, 0, -60))                                    # where whatever a sheet leaves out is kept
+
+
 def death_pose(t, facing=0):
-    """The horse goes over on its side and he is thrown clear of the saddle, his sabre
-    spinning out of his hand; its legs
-    gallop once more on nothing, and its head goes down last."""
+    """Out of the saddle: hit, he goes up and over backward, the frames of his wings snapping, and comes down
+    flat on his back with his arms out. (Only him. The horse is horseman_loose: it doesn't wait.)"""
     stand_pose()
-    tip, rear, out, neck_y, run = P.keyframes([
-        (0.00, 0.00, 0.00, 0.0, 0.0, 0.0), (0.12, 0.08, -0.24, 0.1, -0.35, 0.5), (0.25, 0.16, -0.27, 0.25, -0.45, 1.0), (0.38, 0.40, -0.12, 0.5, 0.15, 0.6),
-        (0.50, 0.95, 0.04, 0.8, 0.35, -0.5), (0.60, 1.62, 0.00, 1.0, -0.35, 0.7), (0.70, 1.46, 0.00, 1.05, 0.1, -0.6), (0.82, 1.58, 0.00, 1.0, -0.12, 0.3), (1.00, 1.56, 0.00, 1.0, 0.05, 0.0)], t)
-    for (s, end), (hip, knee) in legs.items():
-        w = run * (1 if (s > 0) == (end == "front") else -1)
-        hip.rotation_euler = (0.12 * s * out, (-0.9 if end == "front" and rear < -0.1 else 0.25 * (1 if end == "back" else -1)) * min(abs(rear) * 2 + out, 1.0) + 0.45 * w, 0)
-        knee.rotation_euler = (0, (0.9 if end == "front" else -0.6) * (0.4 * out + 0.5 * max(w, 0.0) + max(-rear, 0.0)), 0)
-    body.rotation_euler = (0, rear, 0)
-    body.location = (0, 0, -0.45 * min(rear, 0.0) * 0.45)
-    neck.rotation_euler = (0, neck_y, 0)
-    tail.rotation_euler = (0, 0.1 * run, 0.3 * run)
-    rider.location = RIDER_AT + Vector((-0.12 * out, 0.0, 0.12 * out + 0.25 * math.sin(math.pi * min(out, 1.0))))
-    rider.rotation_euler = (0.0, -1.25 * out, 0.0)
-    cloth(t * 1.3, 0.5 * (1.0 - min(out, 1.0)) + 0.05)
-    wings(t * 9, 0.4 * out, 0.95 - 0.3 * min(4 * t, 1.0))                    # the frames splinter, first thing
-    pose_arms(REST_HAND.lerp(Vector((0.0, -0.5, 1.95)), out), REST_BLADE.lerp(Vector((0.1, -0.6, 0.8)), out), rein=Vector((0.32, 0.16, 1.35)).lerp(Vector((0.0, 0.52, 1.95)), out),
-              dropped=P.let_go(t, facing, (0.13, -0.32, 1.42), REST_BLADE, 0.05, 0.9, when=0.1, down=0.42, out=1.15, along=0.35, thick=0.03) if t > 0.08 else None)
-    P.roll_over(b, facing, tip, 0.25, axis_z=0.0, slide=0.7)
+    tip, low, hop, out = P.keyframes([
+        (0.00, 0.00, 0.00, 0.00, 0.0), (0.11, 0.25, 0.00, 0.10, 0.4), (0.22, 0.60, 0.15, 0.28, 0.9), (0.33, 0.98, 0.45, 0.26, 1.2), (0.44, 1.35, 0.85, 0.10, 1.1),
+        (0.55, 1.66, 1.00, 0.00, 0.8), (0.66, 1.42, 1.00, 0.05, 1.1), (0.77, 1.58, 1.00, 0.00, 0.95), (1.00, 1.55, 1.00, 0.00, 1.0)], t)
+    body.location = AWAY
+    rider.location = RIDER_AT - AWAY + Vector((-0.1 * low, 0.0, -0.72 * low))
+    cloth(0.0)
+    wings(t * 9, 0.4 * out, 0.95 - 0.3 * min(4 * t, 1.0))
+    k = min(out, 1.0)
+    pose_arms(REST_HAND.lerp(Vector((0.0, -0.52, 1.9)), k), REST_BLADE.lerp(Vector((0.1, -0.6, 0.8)), k), rein=Vector((0.32, 0.16, 1.35)).lerp(Vector((0.0, 0.54, 1.85)), k),
+              dropped=P.let_go(t, facing, (0.13, -0.32, 1.42), REST_BLADE, 0.05, 0.9, when=0.1, down=0.42, out=0.95, along=0.3, thick=0.03) if t > 0.08 else None)
+    P.topple(b, facing, tip, lift=0.2, slide=0.72)
+    x, y, z = b.tumble.location
+    b.tumble.location = (x, y, z + hop)
 
 
 death_pose.per_facing = True
+
+
+def loose_pose(t):
+    """The horse with nobody on it: three frames going up on its hind legs, and then a stride of the gallop."""
+    k = int(round(t * 11))
+    P.upright(b)
+    if k >= 3:
+        gallop_pose((k - 3) / 8)
+    else:
+        rear = (0.16, 0.42, 0.3)[k]
+        stand_pose()
+        body.rotation_euler, body.location = (0, -rear, 0), (0, 0, 0.3 * rear)
+        for (s, end), (hip, knee) in legs.items():
+            hip.rotation_euler = (0, (-2.6 if s > 0 else -1.7) * rear + rear, 0) if end == "front" else (0, 1.2 * rear, 0)
+            knee.rotation_euler = (0, 4.2 * rear if end == "front" else -0.4 * rear, 0)
+        neck.rotation_euler = (0, -0.7 * rear, 0)
+        tail.rotation_euler = (0, 0.6 * rear, 0)
+        cloth(0.2 * k, 0.4)
+    wings()
+    pose_arms(REST_HAND, REST_BLADE)
+    rider.location = AWAY
 
 
 stand_pose()
@@ -358,4 +377,5 @@ P.render_anim(b, "horseman_walk", 12, gallop_pose)
 P.render_anim(b, "horseman_attack", 9, lambda t: cut_pose("attack", t))
 P.render_anim(b, "horseman_attack2", 9, lambda t: cut_pose("attack2", t))
 P.render_anim(b, "horseman_death", 10, death_pose)
+P.render_anim(b, "horseman_loose", 11, loose_pose)
 print("DONE")

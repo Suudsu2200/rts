@@ -113,6 +113,10 @@ const SOUNDS := {
 	"wheel_fall": [3, -8.0, 1900.0, 1.04],       # and rolls down like a dropped coin
 	"irons_burst": [3, -10.0, 1800.0, 1.05],     # and its chains go
 	"petrify": [3, -10.0, 1800.0, 1.04],         # a Souldrinker goes to stone, and to pieces
+	"cleric_rise": [3, -14.0, 1500.0, 1.03],     # the light takes a Cleric
+	"mage_gone": [3, -12.0, 1600.0, 1.04],       # a Mage goes into his own magic; his hat comes down
+	"horse_bolts": [3, -9.0, 1600.0, 1.05],      # a Horseman is thrown, and his horse is off
+	"fae_scatter": [3, -13.0, 1300.0, 1.06],     # a Fae, and then butterflies
 	"bloom_fall": [3, -12.0, 1600.0, 1.04],      # a Dryad goes back to the wood
 	"wildfire_gather": [3, -18.0, 1200.0, 1.06], # the fire runs down into its fist
 	"wildfire_throw": [5, -13.0, 1500.0, 1.07],  # a Wildfire hurls flame

@@ -183,7 +183,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2", "free", "roar"]:
+	for sheet in ["death", "leap", "attack2", "free", "roar", "loose"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
