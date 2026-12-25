@@ -1,13 +1,15 @@
-"""Horseman: a light cavalryman on a bay horse, raised at the Bestiary. The horse wears a
-team-coloured caparison under a leather saddle; the rider has an open steel helm with a team
-plume, a team tabard over mail, and a long curved sabre.
+"""Horseman: a winged raider on a bay horse, raised at the Bestiary. Two tall feathered wings on gilded
+frames bow up from behind his saddle, the Humans' oldest trick for frightening infantry: they're seen and
+heard long before he arrives. Peaked helm and team plume, plate at the shoulder over a team tabard, a
+wolfskin on his back, a heavy curved sabre. His horse wears a steel plate down its face and a saddle
+cloth in the team colour that flies out behind.
 
-Renders the standing sprite plus two animations:
-  horseman_walk    8 frames: the gallop. The legs strike in turn (back pair, then front pair),
-                   the body rocks fore and aft, the neck pumps, the tail and plume stream back,
-                   the rider rises in the stirrups.
-  horseman_attack  6 frames: a rising backswing, then a fast downward cut across the horse's
-                   shoulder (the blow lands at t = 0.4) and the recovery.
+Renders the standing sprite plus four animations:
+  horseman_walk     12 frames: the gallop, low over its neck with the sabre held out ready.
+  horseman_attack   9 frames: the horse goes up a little under him as he winds up (1, 2), then down
+                    onto its forefeet with the cut (4), which carries on through and behind (5, 6).
+  horseman_attack2  9 frames: the same from the other side, drawn across him and back-handed away.
+  horseman_death    10 frames.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/horseman.py
@@ -27,6 +29,8 @@ m = P.Mats()
 coat = C.material("horse_coat", (0.16, 0.07, 0.03), rough=0.55)
 coat_dark = C.material("horse_dark", (0.03, 0.02, 0.015), rough=0.6)
 blaze = C.material("horse_blaze", (0.8, 0.78, 0.72), rough=0.6)
+plume = C.material("wing_plume", (0.82, 0.8, 0.74), rough=0.7)
+pelt = C.material("pelt", (0.13, 0.115, 0.1), rough=0.95)
 hoof = C.material("hoof", (0.05, 0.045, 0.04), rough=0.5)
 
 b = C.Builder("horseman")
@@ -58,26 +62,80 @@ with b.under(body):
     b.blob(coat, (0.0, 0.0, 1.0), (0.55, 0.24, 0.24))
     b.blob(coat, (0.38, 0.0, 0.98), (0.24, 0.23, 0.26))
     b.blob(coat, (-0.4, 0.0, 1.02), (0.26, 0.25, 0.25))
-    # Team caparison hanging either side, a leather saddle on top.
-    b.box(m.team, (-0.02, 0.0, 0.92), (0.62, 0.52, 0.3), bevel=0.06)
-    b.box(m.paint, (-0.02, 0.0, 0.77), (0.64, 0.54, 0.03), bevel=0.01)   # hem stripe
+    for s in (-1, 1):                                                    # muscle under the coat
+        b.blob(coat, (-0.42, 0.13 * s, 0.93), (0.2, 0.13, 0.22))
+        b.blob(coat, (0.4, 0.12 * s, 0.93), (0.17, 0.12, 0.2))
+    b.blob(m.team, (-0.03, 0.0, 1.06), (0.42, 0.245, 0.2))               # the saddle cloth (its skirts: cloth, below)
+    b.ring(m.dark_leather, (0.33, 0.0, 1.02), 0.262, 0.02, axis="X")     # breast strap, studded
+    for k in range(7):
+        a = -math.pi / 2 + (k - 3) * 0.42
+        b.blob(m.gold, (0.35, 0.27 * math.cos(a), 1.02 + 0.27 * math.sin(a)), (0.022, 0.024, 0.024))
     b.box(m.dark_leather, (-0.05, 0.0, 1.24), (0.36, 0.3, 0.07), bevel=0.04)
     b.box(m.dark_leather, (-0.22, 0.0, 1.3), (0.06, 0.26, 0.12), bevel=0.02)  # cantle
 
 with b.under(neck):
-    b.cone(coat, (0.48, 0.0, 1.02), (0.78, 0.0, 1.42), 0.17, verts=16, radius2=0.1, smooth=True)
-    b.box(coat_dark, (0.6, 0.0, 1.3), (0.38, 0.04, 0.12), bevel=0.02, rot=(0, -0.95, 0))  # mane
-    b.blob(coat, (0.86, 0.0, 1.43), (0.13, 0.1, 0.1))                                   # poll
-    b.cone(coat, (0.86, 0.0, 1.42), (1.12, 0.0, 1.26), 0.1, verts=16, radius2=0.065, smooth=True)  # face
-    b.box(blaze, (1.0, 0.0, 1.36), (0.18, 0.03, 0.04), bevel=0.01, rot=(0, 0.55, 0))
+    b.cone(coat, (0.42, 0.0, 1.0), (0.66, 0.0, 1.3), 0.21, verts=16, radius2=0.135, smooth=True)
+    b.blob(coat, (0.66, 0.0, 1.3), (0.135,) * 3)
+    b.cone(coat, (0.66, 0.0, 1.3), (0.82, 0.0, 1.47), 0.135, verts=16, radius2=0.1, smooth=True)
+    b.blob(coat, (0.86, 0.0, 1.46), (0.12, 0.092, 0.1))                                  # poll
+    b.blob(coat, (0.9, 0.0, 1.4), (0.1, 0.085, 0.11))                                    # cheek
+    b.cone(coat, (0.9, 0.0, 1.42), (1.1, 0.0, 1.24), 0.088, verts=16, radius2=0.058, smooth=True)  # face
+    b.blob(coat_dark, (1.115, 0.0, 1.225), (0.062, 0.058, 0.055))                        # muzzle
+    # A steel plate down its face, crested with a tuft of feathers in the team colour.
+    b.cone(m.steel, (0.93, 0.0, 1.5), (1.09, 0.0, 1.31), 0.06, verts=12, radius2=0.035, smooth=True)
+    b.blob(m.gold, (0.97, 0.0, 1.5), (0.025, 0.03, 0.03))
+    for k in range(5):
+        b.cone(m.team, (0.92, (k - 2) * 0.014, 1.52), (0.80 - 0.012 * abs(k - 2), (k - 2) * 0.05, 1.77 - 0.025 * abs(k - 2)), 0.034, verts=8, radius2=0.012, smooth=True)
     for s in (-1, 1):
-        b.cone(coat, (0.84, s * 0.05, 1.5), (0.8, s * 0.07, 1.62), 0.03, verts=8)        # ears
-        b.blob(coat_dark, (0.94, s * 0.075, 1.42), (0.02, 0.015, 0.02))                  # eyes
-    b.rod(m.leather, (1.1, -0.07, 1.27), (0.15, -0.12, 1.28), 0.01, verts=6)             # reins
-    b.rod(m.leather, (1.1, 0.07, 1.27), (0.15, 0.12, 1.28), 0.01, verts=6)
+        b.cone(coat, (0.84, s * 0.055, 1.53), (0.82, s * 0.08, 1.67), 0.032, verts=8)     # ears
+        b.blob(coat_dark, (0.945, s * 0.08, 1.44), (0.024, 0.016, 0.022))                 # eyes
+    b.ring(m.dark_leather, (1.03, 0.0, 1.3), 0.075, 0.012, axis="X")                      # noseband
+    b.rod(m.leather, (1.07, -0.07, 1.27), (0.15, -0.12, 1.28), 0.011, verts=6)            # reins
+    b.rod(m.leather, (1.07, 0.07, 1.27), (0.15, 0.12, 1.28), 0.011, verts=6)
 
-with b.under(tail):
-    b.cone(coat_dark, (-0.62, 0.0, 1.06), (-0.85, 0.0, 0.55), 0.07, verts=12, radius2=0.03)
+
+def strand(mat, pts, radii, tip=True):
+    """A lock of hair or a fall of cloth through pts, tapering through radii."""
+    for i in range(len(pts) - 1):
+        last = tip and i == len(pts) - 2
+        b.cone(mat, pts[i], pts[i + 1], radii[i], verts=8, radius2=0.004 if last else radii[i + 1], smooth=True)
+        if not last:
+            b.blob(mat, pts[i + 1], (radii[i + 1],) * 3)
+
+
+def cloth(phase=0.0, wind=0.0):
+    """Mane, tail and the skirts of the saddle cloth: wind (0..1) streams them back and phase runs the
+    ripples down them."""
+    w = phase * math.tau
+    with b.rebuild("mane"), b.under(neck):
+        for k in range(11):
+            f = k / 10
+            root = Vector((0.84, 0, 1.56)).lerp(Vector((0.4, 0, 1.22)), f) + Vector((0, 0.02 * (k % 3 - 1), 0))
+            side = -1 if k % 2 else 1
+            rip = 0.05 * math.sin(w - f * 4)
+            mid_ = root + Vector((-0.11 - 0.06 * wind, 0.075 * side * (1 - 0.6 * wind), 0.03 * wind - 0.04))
+            end = root + Vector((-0.15 - 0.2 * wind, 0.13 * side * (1 - 0.75 * wind) + rip * wind, -0.2 + 0.24 * wind + rip))
+            strand(coat_dark, [root, mid_, end], [0.052, 0.045])
+    with b.rebuild("tail"), b.under(tail):
+        for k in range(6):
+            y = (k - 2.5) * 0.024
+            pts = [Vector((-0.6, y, 1.08)), Vector((-0.74, y * 1.3, 1.08 + 0.02 * wind))]
+            for j in range(1, 4):
+                f = j / 3
+                rip = 0.07 * math.sin(w - f * 3.5 + k * 0.3)
+                pts.append(Vector((-0.76 - (0.12 + 0.36 * wind) * f, y * (1.6 + f) + rip * f, 1.04 - (0.62 - 0.42 * wind) * f + 0.05 * wind * math.sin(w + 1 - f * 3) - 0.03 * (k % 2))))
+            strand(coat_dark, pts, [0.045, 0.055, 0.058, 0.045])
+    with b.rebuild("skirts"), b.under(body):
+        for s in (-1, 1):
+            for k in range(17):
+                x = 0.31 - 0.042 * k
+                top = Vector((x, 0.2 * s, 1.12))
+                rip = 0.04 * math.sin(w - k * 0.55) * (0.3 + wind) + 0.012 * (k % 2)
+                long = 0.4 + 0.05 * math.sin(k * 1.57)
+                pts = [top, top + Vector((-0.02 * wind, 0.075 * s, -0.15)), top + Vector((-0.10 * wind, (0.1 + rip) * s, -long + 0.03 * wind))]
+                strand(m.team, pts, [0.036, 0.036, 0.034], tip=False)
+                b.cone(m.gold, pts[2] + Vector((0, 0, 0.012)), pts[2] - Vector((0, 0, 0.045)), 0.035, verts=8, radius2=0.03)
+
 
 R_SHOULDER = Vector((-0.02, -0.17, 1.62))
 L_SHOULDER = Vector((-0.02, 0.17, 1.62))
@@ -93,22 +151,62 @@ with b.under(rider):
     b.box(m.team, (0.04, 0.0, 1.45), (0.12, 0.3, 0.38), bevel=0.04)
     b.box(m.gold, (0.1, 0.0, 1.27), (0.02, 0.3, 0.03), bevel=0.005)
     b.box(m.dark_leather, (-0.02, 0.0, 1.32), (0.26, 0.36, 0.05), bevel=0.01)
-    # Head: face, open helm with a nasal bar and a team plume streaming back.
+    for s in (-1, 1):                                                    # shoulder plates, gold at the edge
+        b.blob(m.steel, (-0.02, 0.19 * s, 1.63), (0.1, 0.09, 0.075))
+        b.cone(m.gold, (-0.02, 0.24 * s, 1.6), (-0.02, 0.27 * s, 1.585), 0.075, verts=12, radius2=0.075)
+    b.blob(pelt, (-0.13, 0.0, 1.62), (0.09, 0.2, 0.09))                  # a wolfskin over his back
+    for k in range(7):
+        y = (k - 3) * 0.05
+        b.cone(pelt, (-0.17, y, 1.62), (-0.27 - 0.02 * (k % 2), y * 1.25, 1.36 - 0.06 * (k % 2)), 0.055, verts=8)
+    # Head: face, a peaked helm with cheek guards and a nasal bar, a team plume streaming back.
     b.blob(m.skin, (0.0, 0.0, 1.82), (0.085, 0.08, 0.095))
-    b.blob(m.steel, (-0.01, 0.0, 1.87), (0.1, 0.1, 0.08))
-    b.box(m.steel, (0.09, 0.0, 1.82), (0.015, 0.02, 0.09), bevel=0.003)
-    b.cone(m.team, (-0.04, 0.0, 1.95), (-0.32, 0.0, 1.9), 0.04, verts=10)
+    b.blob(m.steel, (-0.01, 0.0, 1.87), (0.105, 0.105, 0.085))
+    b.cone(m.steel, (-0.01, 0.0, 1.92), (-0.03, 0.0, 2.05), 0.08, verts=16)
+    b.ring(m.gold, (-0.005, 0.0, 1.86), 0.104, 0.013, axis="Z")
+    b.box(m.steel, (0.1, 0.0, 1.81), (0.018, 0.024, 0.1), bevel=0.003)
+    for s in (-1, 1):
+        b.blob(m.steel, (0.01, 0.088 * s, 1.79), (0.05, 0.018, 0.065))
+    for k in range(3):
+        b.cone(m.team, (-0.03, 0, 2.03), (-0.2 - 0.05 * k, 0.03 * (k - 1), 2.0 - 0.06 * k), 0.045, verts=8, radius2=0.03, smooth=True)
+        b.cone(m.team, (-0.2 - 0.05 * k, 0.03 * (k - 1), 2.0 - 0.06 * k), (-0.38 - 0.03 * k, 0.05 * (k - 1), 1.86 - 0.07 * k), 0.03, verts=8)
+
+
+def wings(sway=0.0, wind=0.0, size=0.95):
+    """The great feathered wings of a raider, on two bowed frames behind his saddle: they rattle and
+    hum at the gallop, and nobody who has heard it waits to see them."""
+    with b.rebuild("wings"), b.under(rider):
+        for s in (-1, 1):
+            pts = []
+            for k in range(9):
+                f = k / 8
+                a = 1.9 * f
+                pts.append(Vector((-0.26 - 0.10 * wind * f - 0.17 * math.sin(a) + 0.32 * max(f - 0.55, 0.0), (0.15 + 0.12 * f + 0.02 * math.sin(sway + 2 * f)) * s, 1.28 + (0.98 * f - 0.24 * max(f - 0.6, 0.0) - 0.06 * wind * f) * size)))
+            for i in range(8):
+                b.cone(m.gold, pts[i], pts[i + 1], 0.024 - 0.0012 * i, verts=8, radius2=0.0228 - 0.0012 * i, smooth=True)
+                b.blob(m.gold, pts[i + 1], (0.0228 - 0.0012 * i,) * 3)
+            for i in range(17):
+                f = 0.12 + 0.88 * i / 16
+                x = f * 8
+                q = pts[min(int(x), 7)].lerp(pts[min(int(x), 7) + 1], x - min(int(x), 7))
+                way = Vector((-0.92 - 0.1 * wind, 0.10 * s, 0.62 * f - 0.38)).normalized()
+                long = (0.2 + 0.15 * f + 0.02 * (i % 2)) * size
+                flick = 0.02 * math.sin(sway * 2 + i)
+                tip = q + way * long + Vector((0, flick, 0))
+                b.cone(plume, q, q.lerp(tip, 0.6), 0.018, verts=8, radius2=0.034, smooth=True)
+                b.cone(m.team if i % 4 == 1 else plume, q.lerp(tip, 0.6), tip, 0.034, verts=8, radius2=0.01, smooth=True)
 
 
 def sabre(hand, d):
-    b.box(m.gold, hand + d * 0.04, (0.04, 0.12, 0.025), rot=(0, 0, 0))   # guard
-    tip = hand + d * 0.9
+    """A curved blade, broad toward the point."""
     side = d.cross(Vector((0, 0, 1)))
     side = side if side.length > 0.05 else Vector((0, 1, 0))
-    curve = d.cross(side).normalized() * 0.07   # the sabre's curve
-    mid = hand + d * 0.45 + curve
-    b.rod(m.steel, hand + d * 0.05, mid, 0.018, verts=6)
-    b.rod(m.steel, mid, tip, 0.014, verts=6)
+    curve = d.cross(side).normalized()
+    b.rod(m.dark_leather, hand - d * 0.07, hand + d * 0.05, 0.022, verts=8)
+    b.blob(m.gold, hand - d * 0.08, (0.028,) * 3)
+    b.blob(m.gold, hand + d * 0.055, (0.05, 0.05, 0.03))
+    pts = [hand + d * (0.06 + 0.84 * f) + curve * 0.13 * math.sin(f * math.pi * 0.95) for f in (k / 6 for k in range(7))]
+    for k in range(6):
+        b.cone(m.steel, pts[k], pts[k + 1], (0.022, 0.024, 0.027, 0.03, 0.031, 0.026)[k], verts=8, radius2=(0.024, 0.027, 0.03, 0.031, 0.026, 0.003)[k], smooth=True)
 
 
 def pose_arms(hand, blade_dir, rein=Vector((0.32, 0.16, 1.35)), dropped=None):
@@ -142,6 +240,8 @@ def stand_pose():
     tail.rotation_euler = (0, 0, 0)
     rider.location = RIDER_AT
     rider.rotation_euler = (0, 0, 0)
+    cloth(0.1, 0.12)
+    wings()
 
 
 # Gallop footfall order (fraction of the cycle each leg strikes): back left, back right, front
@@ -162,31 +262,62 @@ def gallop_pose(t):
         else:
             hip.rotation_euler = (0, -swing, 0)
             knee.rotation_euler = (0, fold, 0)
-    body.location = (0, 0, 0.05 * math.sin(a * 1.0 + 1.2))
-    body.rotation_euler = (0, 0.07 * math.sin(a + 0.4), 0)    # rocking horse
-    neck.rotation_euler = (0, -0.12 * math.sin(a + 1.0), 0)   # the head pumps
-    tail.rotation_euler = (0, -0.5 + 0.12 * math.sin(a), 0)  # streaming back
-    rider.location = RIDER_AT + Vector((0, 0, 0.04 * math.sin(a * 2.0)))  # rising in the stirrups
-    rider.rotation_euler = (0, 0.12, 0)                      # leaning into the ride
-    pose_arms(REST_HAND + Vector((0.05, 0, 0.03 * math.sin(a * 2))), REST_BLADE + Vector((0.1, 0, -0.1)))
+    body.location = (0, 0, 0.07 * math.sin(a * 1.0 + 1.2))
+    body.rotation_euler = (0, 0.1 * math.sin(a + 0.4), 0)     # rocking horse
+    neck.rotation_euler = (0, 0.16 - 0.15 * math.sin(a + 1.0), 0)   # stretched out, the head pumping
+    cloth(t, 1.0)
+    wings(a, 0.8)
+    rider.location = RIDER_AT + Vector((0.03, 0, 0.05 + 0.04 * math.sin(a + 2.4)))  # up in the stirrups
+    rider.rotation_euler = (0, 0.3 - 0.08 * math.sin(a + 0.4), 0)    # low over its neck
+    # The sabre held out and low beside him, ready.
+    pose_arms(Vector((0.16, -0.4, 1.4 + 0.02 * math.sin(a))), Vector((0.62, -0.42, 0.5)))
 
 
-def attack_pose(t):
-    """Backswing high over the shoulder, then a fast cut down and forward (lands at t = 0.4)."""
+CUTS = {
+    # frame: hand, blade, how far he leans (forward, to his right), the horse rearing (up > 0)
+    "attack": [                                                  # high over the shoulder, down and through
+        (REST_HAND, REST_BLADE, 0.0, 0.0, 0.0),
+        (Vector((0.0, -0.36, 1.72)), Vector((-0.1, -0.25, 1.0)), -0.1, 0.05, 0.07),
+        (Vector((-0.16, -0.34, 1.98)), Vector((-0.75, -0.1, 0.65)), -0.2, 0.0, 0.2),
+        (Vector((0.14, -0.36, 1.98)), Vector((0.35, -0.1, 0.95)), 0.08, 0.1, 0.12),
+        (Vector((0.42, -0.42, 1.34)), Vector((0.88, -0.25, -0.35)), 0.42, 0.28, -0.06),
+        (Vector((0.24, -0.5, 1.2)), Vector((0.35, -0.6, -0.72)), 0.4, 0.3, -0.05),
+        (Vector((0.05, -0.52, 1.25)), Vector((-0.25, -0.85, -0.45)), 0.28, 0.2, 0.0),
+        (Vector((0.06, -0.46, 1.32)), Vector((0.1, -0.8, 0.2)), 0.14, 0.1, 0.0),
+        (Vector((0.13, -0.36, 1.37)), Vector((0.4, -0.4, 0.65)), 0.05, 0.03, 0.0)],
+    "attack2": [                                                 # drawn across him, and back-handed away
+        (REST_HAND, REST_BLADE, 0.0, 0.0, 0.0),
+        (Vector((0.26, 0.02, 1.62)), Vector((0.1, 0.5, 0.8)), -0.04, -0.08, 0.04),
+        (Vector((0.18, 0.24, 1.74)), Vector((-0.55, 0.65, 0.5)), -0.08, -0.22, 0.12),
+        (Vector((0.36, 0.1, 1.68)), Vector((0.45, 0.8, 0.3)), 0.1, -0.12, 0.08),
+        (Vector((0.46, -0.2, 1.5)), Vector((0.97, -0.05, -0.12)), 0.36, 0.14, -0.05),
+        (Vector((0.26, -0.48, 1.5)), Vector((0.42, -0.9, 0.0)), 0.3, 0.24, -0.03),
+        (Vector((0.02, -0.56, 1.58)), Vector((-0.5, -0.82, 0.25)), 0.16, 0.18, 0.0),
+        (Vector((0.04, -0.48, 1.5)), Vector((-0.1, -0.75, 0.6)), 0.08, 0.08, 0.0),
+        (Vector((0.12, -0.36, 1.42)), Vector((0.3, -0.35, 0.8)), 0.03, 0.02, 0.0)],
+}
+
+
+def cut_pose(name, t):
+    """One cut (frame 4 lands it): the horse goes up a little under him as he winds up and comes down
+    onto its forefeet with the blow. unit_feel.gd plays the frames by feel."""
+    k = int(round(t * 9))
+    hand, blade, lean, right, rear = CUTS[name][k]
     stand_pose()
-    swing, lean = P.keyframes([
-        (0.0, 0.0, 0.0),
-        (0.25, -1.0, -0.12),   # raised high behind
-        (0.4, 1.0, 0.22),      # the cut lands
-        (0.6, 0.8, 0.15),
-        (1.0, 0.0, 0.0),
-    ], t)
-    rider.rotation_euler = (lean * 0.5, lean, 0)
-    up = max(0.0, -swing)
-    down = max(0.0, swing)
-    hand = REST_HAND + Vector((-0.15 * up + 0.3 * down, -0.05 * up - 0.12 * down, 0.4 * up - 0.12 * down))
-    blade = REST_BLADE.lerp(Vector((-0.3, -0.1, 0.9)), up).lerp(Vector((0.7, -0.45, -0.5)), down)
-    neck.rotation_euler = (0, -0.1 * down, 0)
+    body.rotation_euler = (0, -rear, 0)
+    body.location = (0.0, 0, 0.24 * max(rear, 0.0))
+    for (s, end), (hip, knee) in legs.items():
+        if end == "front":
+            f = max(rear, 0.0) * (1.0 if s > 0 else 0.6)
+            hip.rotation_euler = (0, -3.2 * f + rear, 0)
+            knee.rotation_euler = (0, 5.5 * f, 0)
+        else:
+            hip.rotation_euler = (0, 1.3 * rear, 0)
+            knee.rotation_euler = (0, -0.3 * max(rear, 0.0), 0)
+    neck.rotation_euler = (0, -0.5 * max(rear, 0.0) + 0.3 * max(lean, 0.0), 0)
+    rider.rotation_euler = (right, lean, 0)
+    cloth(0.1 + 0.11 * k, 0.12 + 0.6 * abs(lean))
+    wings(k * 0.9, 0.5 * max(lean, 0.0))
     pose_arms(hand, blade)
 
 
@@ -196,7 +327,7 @@ def death_pose(t, facing=0):
     gallop once more on nothing, and its head goes down last."""
     stand_pose()
     tip, rear, out, neck_y, run = P.keyframes([
-        (0.00, 0.00, 0.00, 0.0, 0.0, 0.0), (0.12, 0.08, -0.34, 0.1, -0.35, 0.5), (0.25, 0.16, -0.40, 0.25, -0.45, 1.0), (0.38, 0.40, -0.12, 0.5, 0.15, 0.6),
+        (0.00, 0.00, 0.00, 0.0, 0.0, 0.0), (0.12, 0.08, -0.24, 0.1, -0.35, 0.5), (0.25, 0.16, -0.27, 0.25, -0.45, 1.0), (0.38, 0.40, -0.12, 0.5, 0.15, 0.6),
         (0.50, 0.95, 0.04, 0.8, 0.35, -0.5), (0.60, 1.62, 0.00, 1.0, -0.35, 0.7), (0.70, 1.46, 0.00, 1.05, 0.1, -0.6), (0.82, 1.58, 0.00, 1.0, -0.12, 0.3), (1.00, 1.56, 0.00, 1.0, 0.05, 0.0)], t)
     for (s, end), (hip, knee) in legs.items():
         w = run * (1 if (s > 0) == (end == "front") else -1)
@@ -205,9 +336,11 @@ def death_pose(t, facing=0):
     body.rotation_euler = (0, rear, 0)
     body.location = (0, 0, -0.45 * min(rear, 0.0) * 0.45)
     neck.rotation_euler = (0, neck_y, 0)
-    tail.rotation_euler = (0, -0.6 * (1 - out) + 0.1 * run, 0.3 * run)
+    tail.rotation_euler = (0, 0.1 * run, 0.3 * run)
     rider.location = RIDER_AT + Vector((-0.12 * out, 0.0, 0.12 * out + 0.25 * math.sin(math.pi * min(out, 1.0))))
     rider.rotation_euler = (0.0, -1.25 * out, 0.0)
+    cloth(t * 1.3, 0.5 * (1.0 - min(out, 1.0)) + 0.05)
+    wings(t * 9, 0.4 * out, 0.95 - 0.3 * min(4 * t, 1.0))                    # the frames splinter, first thing
     pose_arms(REST_HAND.lerp(Vector((0.0, -0.5, 1.95)), out), REST_BLADE.lerp(Vector((0.1, -0.6, 0.8)), out), rein=Vector((0.32, 0.16, 1.35)).lerp(Vector((0.0, 0.52, 1.95)), out),
               dropped=P.let_go(t, facing, (0.13, -0.32, 1.42), REST_BLADE, 0.05, 0.9, when=0.1, down=0.42, out=1.15, along=0.35, thick=0.03) if t > 0.08 else None)
     P.roll_over(b, facing, tip, 0.25, axis_z=0.0, slide=0.7)
@@ -221,7 +354,8 @@ pose_arms(REST_HAND, REST_BLADE)
 P.render(b, "horseman")
 if "--still" in sys.argv:
     sys.exit(0)
-P.render_anim(b, "horseman_walk", 8, gallop_pose)
-P.render_anim(b, "horseman_attack", 6, attack_pose)
+P.render_anim(b, "horseman_walk", 12, gallop_pose)
+P.render_anim(b, "horseman_attack", 9, lambda t: cut_pose("attack", t))
+P.render_anim(b, "horseman_attack2", 9, lambda t: cut_pose("attack2", t))
 P.render_anim(b, "horseman_death", 10, death_pose)
 print("DONE")

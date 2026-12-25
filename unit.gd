@@ -1155,6 +1155,8 @@ func _engage(delta: float) -> void:
 		_shot_time = _shot_total
 		_shot_to = target.pick_point() if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
+		if _feel != null:
+			_feel.struck(target)
 		if _tdef.get("shot_style", "") == "fireball":
 			_shot_time = 0.0  # no tracer, no generic landing: main.gd flies and lands the fireball
 			game.launch_fireball(self, target)  # lobbed high; it comes down where the target stood
@@ -1167,8 +1169,6 @@ func _engage(delta: float) -> void:
 		if UnitTypes.get_type(type_id).has("burst"):
 			game.burst(self, target)  # a Wisp: it bursts on its target, and is gone
 			return
-		if _feel != null:
-			_feel.struck(target)
 		var smash_at: Vector2 = target.position
 		var dealt: float = attack_damage(target)
 		if is_charging():
@@ -1271,7 +1271,11 @@ func _anim_state() -> Array:
 		return ["cast", clampf(_cast_t / float(t.cast_time), 0.0, 0.999)]
 	if (order == Order.BLINK or (order == Order.RITE and rite != null and rite.t > 0.0)) and t.has("cast"):
 		return ["cast", 0.3 + 0.35 * fposmod(_cast_clock * 0.8, 1.0)]  # staff raised, crystal blazing
-	if flying and not (t.has("attack") and _attack_age < float(t.attack_time) * (1.0 - float(t.get("attack_hit", 0.0)))):
+	if _feel != null:
+		var shown: Array = _feel.anim()
+		if not shown.is_empty():
+			return shown
+	if flying and not (_feel == null and t.has("attack") and _attack_age < float(t.attack_time) * (1.0 - float(t.get("attack_hit", 0.0)))):
 		# Flyers beat their wings all the time, a little faster on the move.
 		return ["walk", fposmod(_cast_clock * (1.6 if _moved else 1.2) + _hover_phase, 1.0)]
 	if t.has("windup"):
@@ -1280,10 +1284,6 @@ func _anim_state() -> Array:
 			return ["attack", (pose + 0.5) / float(t.attack_frames)]
 		if _walk < 0.0:
 			return ["", 0.0]
-	if _feel != null:
-		var shown: Array = _feel.anim()
-		if not shown.is_empty():
-			return shown
 	if _walk >= 0.0:
 		return ["walk", _walk]
 	if t.has("attack"):

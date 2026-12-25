@@ -17,6 +17,7 @@ const UnitFeel = preload("res://unit_feel.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const Falls = preload("res://falls.gd")
 const WolfFx = preload("res://wolf_fx.gd")
+const FeatsFx = preload("res://feats_fx.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
@@ -2011,7 +2012,7 @@ func on_unit_killed(u, killer_id: int) -> void:
 		if u.player_id == HUMAN or is_visible_at(u.position):
 			_effects.append(TreefolkFx.timber(u))
 			sfx.play("treant_fall", u.position)
-	elif u._feel != null:
+	elif u._feel != null and not Falls.has(u):
 		u._feel.fall()
 	elif u.player_id == HUMAN or is_visible_at(u.position):
 		if Falls.has(u):
@@ -4426,6 +4427,8 @@ func _draw_overlay_now() -> void:
 				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
 			"quake", "leaves", "footfall", "timber":
 				TreefolkFx.draw(overlay, e)
+			"feat":
+				FeatsFx.draw(overlay, e)
 			"slash", "spray", "plume", "fallen", "unbound":
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":

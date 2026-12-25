@@ -1,14 +1,14 @@
-"""Infernal Engine: a demon-forged catapult. A heavy chassis of scorched black timber bound in
-rusted iron, on four great iron-shod wheels studded with spikes; a horned skull lashed to the
-prow, team-colour banners on the rear posts, a brazier of hellfire riding behind. Its single
-throwing arm is sprung by a twisted skein of sinew between two great uprights and stopped by a
-padded crossbar; at rest the arm lies back, its iron bucket cradling a churning ball of hellfire.
+"""Infernal Engine: a demon-forged siege catapult, crawling to where it means to stay. Black iron plate over
+scorched timber with hellfire showing at the seams, on four iron drums set with spikes; two ribs of some
+dead titan for uprights; a horned skull chained to the prow with fire in its jaws; a furnace behind, that
+kindles its shot. The throwing arm ends in an iron claw round a burning boulder.
 
-Renders the standing sprite plus two animations:
-  engine_walk    8 frames: the wheels grinding round, the frame jolting and the arm rattling.
-  engine_attack  8 frames: the arm whips up and slams the crossbar (t = HIT), the fireball
-                 leaves, the whole frame bucks, then the crew winch the arm back down and a new
-                 ball kindles in the bucket.
+Renders the standing sprite plus three animations:
+  engine_walk    8 frames: the drums grinding round, the frame jolting.
+  engine_attack  14 frames: it strains and the shot swells (1, 2), whips up (3), slams the bar (4: the
+                 shot's away) and rears on its back wheels, comes down (6), then is winched back a notch
+                 at a time (8 to 11) as another boulder kindles (12, 13).
+  engine_death   10 frames.
 
 Render from the repo root (Blender 3.0+):
     blender -b --python art/blender/engine.py -- --frame 256 [--still]
@@ -30,6 +30,10 @@ timber = C.material("scorched_timber", (0.07, 0.04, 0.025), rough=0.85)
 timber_hi = C.material("scorched_timber_hi", (0.1, 0.05, 0.03), rough=0.8)
 skull_bone = C.material("prow_bone", (0.42, 0.36, 0.26), rough=0.6)
 sinew = C.material("sinew", (0.3, 0.08, 0.05), rough=0.6)
+plate = C.material("black_iron", (0.035, 0.033, 0.038), metal=0.8, rough=0.45)
+seam = C.material("hell_seam", (1.0, 0.16, 0.01), rough=0.4, emit=1.3)
+flame = C.material("flame", (1.0, 0.36, 0.04), rough=0.4, emit=1.5)
+flame_core = C.material("flame_core", (1.0, 0.75, 0.25), rough=0.4, emit=1.7)
 b = C.Builder("engine")
 HIT = 0.35
 
@@ -51,107 +55,185 @@ hull = b.pivot("hull", (AXLES[1], 0.0, WHEEL_R))        # everything but the whe
 beam = b.pivot("beam", tuple(PIVOT), parent=hull)       # the throwing arm
 
 
+def strand(mat, pts, radii, tip=True):
+    """A run of rounded pieces through pts, tapering through radii: horns, claws, chain."""
+    for i in range(len(pts) - 1):
+        last = tip and i == len(pts) - 2
+        b.cone(mat, pts[i], pts[i + 1], radii[i], verts=8, radius2=0.004 if last else radii[i + 1], smooth=True)
+        if not last:
+            b.blob(mat, pts[i + 1], (radii[i + 1],) * 3)
+
+
 def wheels(spin=0.0):
     with b.rebuild("wheels"):
         for ax in AXLES:
-            b.rod(m.iron, (ax, -TRACK - 0.08 * S, WHEEL_R), (ax, TRACK + 0.08 * S, WHEEL_R), 0.035 * S, verts=8)  # axle
+            b.rod(m.iron, (ax, -TRACK - 0.08 * S, WHEEL_R), (ax, TRACK + 0.08 * S, WHEEL_R), 0.045 * S, verts=8)  # axle
             for s in (-1, 1):
                 c = Vector((ax, s * TRACK, WHEEL_R))
                 with b.under(hubs[(ax, s)]):
-                    b.rod(timber, c - Vector((0, 0.05 * S, 0)), c + Vector((0, 0.05 * S, 0)), WHEEL_R, verts=20)
-                    b.ring(m.rust, c + Vector((0, 0.055 * S * s, 0)), WHEEL_R * 0.97, 0.025 * S, axis="Y")   # iron tyre
-                    b.ring(m.iron, c + Vector((0, 0.06 * S * s, 0)), WHEEL_R * 0.35, 0.02 * S, axis="Y")
-                    b.blob(m.iron, c + Vector((0, 0.07 * S * s, 0)), (0.06 * S, 0.03 * S, 0.06 * S))       # hub
-                    for k in range(6):                                           # spokes, turning
+                    out = Vector((0, s, 0))
+                    b.rod(plate, c - out * 0.075 * S, c + out * 0.075 * S, WHEEL_R, verts=20)              # a drum of black iron
+                    b.rod(timber, c + out * 0.07 * S, c + out * 0.082 * S, WHEEL_R * 0.86, verts=20)
+                    b.ring(m.rust, c + out * 0.07 * S, WHEEL_R * 0.95, 0.03 * S, axis="Y")
+                    b.ring(m.rust, c - out * 0.07 * S, WHEEL_R * 0.95, 0.03 * S, axis="Y")
+                    b.blob(plate, c + out * 0.085 * S, (0.1 * S, 0.05 * S, 0.1 * S))                       # hub, with a boss of bone
+                    b.cone(m.bone, c + out * 0.1 * S, c + out * 0.24 * S, 0.05 * S, verts=8)
+                    for k in range(6):                                           # iron spokes, turning
                         a = spin + k * math.tau / 6
                         d = Vector((math.cos(a), 0, math.sin(a)))
-                        b.rod(timber_hi, c + Vector((0, 0.06 * S * s, 0)) + d * 0.05 * S, c + Vector((0, 0.06 * S * s, 0)) + d * WHEEL_R * 0.9, 0.018 * S, verts=5)
-                    for k in range(8):                                           # spikes round the rim
-                        a = spin + (k + 0.5) * math.tau / 8
+                        b.cone(m.iron, c + out * 0.09 * S + d * 0.05 * S, c + out * 0.085 * S + d * WHEEL_R * 0.9, 0.03 * S, verts=6, radius2=0.018 * S)
+                    for k in range(9):                                           # and great spikes round the rim
+                        a = spin + (k + 0.5) * math.tau / 9
                         d = Vector((math.cos(a), 0, math.sin(a)))
-                        b.cone(m.iron, c + d * WHEEL_R * 0.95, c + d * (WHEEL_R + 0.08 * S), 0.025 * S, verts=4)
+                        b.cone(m.iron, c + d * WHEEL_R * 0.94, c + d * (WHEEL_R + 0.1 * S), 0.045 * S, verts=6)
 
 
-def frame(jolt=0.0, recoil=0.0):
-    """The chassis, uprights, crossbar, skull prow, banners and brazier. jolt bobs it on the
-    road; recoil tips the front up as the arm slams the bar."""
+def frame(jolt=0.0, recoil=0.0, stoke=0.0, wave=0.0, winch=0.0):
+    """The hull: black iron plate over scorched timber, hellfire showing through its seams; two great
+    ribs of some dead thing for the uprights; a horned skull for a prow; the furnace behind that feeds
+    it. jolt bobs it on the road; recoil tips the front up as the arm slams the bar; stoke is how hard
+    the furnace burns; wave runs along the banners; winch turns the drum."""
     with b.rebuild("frame"), b.under(hull):
-        lift = Vector((0, 0, 0.02 * S * jolt))
+        lift = Vector((0, 0, 0.03 * S * jolt))
+
         def at(x, y, z):
-            # Tip about the rear axle for recoil.
-            p = v(x, y, z)
+            p = v(x, y, z)                                                    # tip about the rear axle for recoil
             dx = p.x - AXLES[1]
-            return Vector((p.x, p.y, p.z + dx * 0.12 * recoil)) + lift
-        for s in (-1, 1):                                                    # side rails
-            b.box(timber, at(0.0, 0.42 * s, 0.42), (1.75 * S, 0.12 * S, 0.12 * S), bevel=0.01)
-            for x in (-0.6, 0.0, 0.6):
-                b.box(m.rust, at(x, 0.42 * s, 0.42), (0.05 * S, 0.135 * S, 0.135 * S), bevel=0.005)
-        for x in (-0.82, -0.2, 0.45, 0.85):                                  # cross beams
-            b.box(timber, at(x, 0.0, 0.42), (0.1 * S, 0.9 * S, 0.09 * S), bevel=0.01)
-        b.box(timber_hi, at(0.15, 0.0, 0.47), (1.0 * S, 0.7 * S, 0.03 * S), bevel=0.005)   # deck planks
-        for s in (-1, 1):                                                    # the uprights and their braces
-            b.box(timber, at(0.05, 0.32 * s, 0.9), (0.13 * S, 0.11 * S, 0.95 * S), bevel=0.01)
-            b.rod(timber, at(0.55, 0.36 * s, 0.48), at(0.08, 0.34 * s, 1.15), 0.04 * S, verts=6)
-            b.rod(timber, at(-0.45, 0.36 * s, 0.48), at(0.0, 0.34 * s, 1.0), 0.035 * S, verts=6)
-            b.cone(m.bone, at(0.05, 0.32 * s, 1.37), at(0.08, 0.36 * s, 1.55), 0.04 * S, verts=6)  # bone finials
-        b.box(timber, at(0.05, 0.0, 1.3), (0.14 * S, 0.8 * S, 0.12 * S), bevel=0.01)   # crossbar
-        b.box(m.leather, at(-0.02, 0.0, 1.28), (0.08 * S, 0.4 * S, 0.14 * S), bevel=0.03)  # its pad
-        for s in (-1, 1):                                                    # the sinew skein's iron cheeks
-            b.ring(m.iron, at(-0.12, 0.3 * s, 0.78), 0.1 * S, 0.03 * S, axis="Y")
-        b.rod(sinew, at(-0.12, -0.32, 0.78), at(-0.12, 0.32, 0.78), 0.085 * S, verts=12)   # twisted sinew
-        for k in range(5):
-            y = -0.24 + 0.12 * k
-            b.ring(m.crimson, at(-0.12, y, 0.78), 0.09 * S, 0.012 * S, axis="Y")
-        # The prow: a horned skull lashed on, glowing eyes.
-        sk = at(1.02, 0.0, 0.5)
-        b.blob(skull_bone, sk, (0.15 * S, 0.17 * S, 0.15 * S))
-        b.blob(m.bone_dark, sk + v(0.1, 0.0, -0.08), (0.08 * S, 0.12 * S, 0.06 * S))
+            return Vector((p.x, p.y, p.z + dx * 0.16 * recoil)) + lift
+        for s in (-1, 1):                                                    # side rails, plated and studded
+            b.rod(timber, at(-0.92, 0.4 * s, 0.42), at(0.92, 0.4 * s, 0.42), 0.075 * S)
+            for x0, x1 in ((-0.9, -0.36), (-0.27, 0.27), (0.36, 0.9)):
+                q0, q1 = at(x0, 0.43 * s, 0.45), at(x1, 0.43 * s, 0.45)
+                b.rod(plate, q0, q1, 0.09 * S)
+                for f in (0.08, 0.5, 0.92):
+                    b.blob(m.rust, q0.lerp(q1, f) + v(0, 0.08 * s, 0.05), (0.025 * S,) * 3)
+            for x in (-0.315, 0.315):                                        # fire in the gaps between them
+                b.blob(seam, at(x, 0.42 * s, 0.45), (0.055 * S, 0.085 * S, 0.085 * S))
+        for x in (-0.82, -0.3, 0.4, 0.82):                                   # cross beams
+            b.rod(timber, at(x, -0.4, 0.42), at(x, 0.4, 0.42), 0.055 * S)
+        for k in range(4):                                                   # deck plates over the fire
+            y = (k - 1.5) * 0.17
+            b.rod(timber_hi, at(-0.28, y, 0.45), at(0.78, y, 0.45), 0.062 * S, verts=8)
+        for k in range(3):
+            y = (k - 1) * 0.17
+            b.rod(seam, at(-0.1, y, 0.485), at(0.6, y, 0.485), 0.014 * S, verts=6)
+        for s in (-1, 1):                                                    # the uprights: ribs, curving in over it
+            rib = [at(0.28, 0.42 * s, 0.5), at(0.2, 0.47 * s, 0.75), at(0.12, 0.46 * s, 1.0), at(0.05, 0.38 * s, 1.24), at(0.0, 0.24 * s, 1.42), at(-0.03, 0.1 * s, 1.52)]
+            strand(m.bone, rib, [r * S for r in (0.1, 0.095, 0.085, 0.075, 0.06, 0.04)])
+            for i in (1, 3):
+                d = (rib[i + 1] - rib[i]).normalized()
+                b.cone(m.iron, rib[i] - d * 0.035 * S, rib[i] + d * 0.035 * S, 0.108 * S, verts=12, radius2=0.1 * S)
+                b.cone(m.iron, rib[i] + v(0, 0.08 * s, 0), rib[i] + v(0.02, 0.23 * s, 0.05), 0.04 * S, verts=6)
+            back = [at(-0.45, 0.4 * s, 0.48), at(-0.28, 0.43 * s, 0.78), at(-0.06, 0.4 * s, 1.05), at(0.04, 0.37 * s, 1.2)]
+            strand(m.bone_dark, back, [r * S for r in (0.07, 0.065, 0.055, 0.05)], tip=False)
+        b.rod(plate, at(0.03, -0.4, 1.27), at(0.03, 0.4, 1.27), 0.075 * S)   # crossbar
+        b.rod(m.leather, at(-0.02, -0.2, 1.27), at(-0.02, 0.2, 1.27), 0.1 * S)  # its pad
         for s in (-1, 1):
-            b.blob(m.eye_red, sk + v(0.11, 0.07 * s, 0.03), (0.03 * S, 0.03 * S, 0.025 * S))
-            c0 = sk + v(-0.02, 0.12 * s, 0.08)
-            pts = [c0]
-            for k in range(1, 5):
-                pts.append(c0 + v(0.05 * k, (0.08 + 0.02 * k) * s, 0.1 * k - 0.025 * k * k))
+            b.ring(m.iron, at(-0.12, 0.33 * s, 0.78), 0.12 * S, 0.035 * S, axis="Y")
+        b.rod(sinew, at(-0.12, -0.33, 0.78), at(-0.12, 0.33, 0.78), 0.1 * S, verts=12)   # twisted sinew
+        for k in range(7):
+            y = -0.27 + 0.09 * k
+            b.ring(m.crimson if stoke < 0.6 or k % 2 else seam, at(-0.12, y, 0.78), 0.1 * S, 0.016 * S, axis="Y")
+
+        # The prow: a great horned skull lashed on, fire behind its eyes and in its open jaws.
+        sk = at(1.0, 0.0, 0.6)
+
+        def on(x, y, z):
+            return sk + v(x, y, z)
+        b.blob(skull_bone, on(-0.02, 0, 0.05), (0.2 * S, 0.2 * S, 0.17 * S))
+        b.cone(skull_bone, on(0.02, 0, 0.0), on(0.27, 0, -0.1), 0.145 * S, verts=12, radius2=0.085 * S, smooth=True)
+        b.blob(seam, on(0.12, 0, -0.17), (0.14 * S, 0.075 * S, 0.05 * S))
+        for s in (-1, 1):
+            strand(m.bone_dark, [on(-0.04, 0.14 * s, -0.12), on(0.1, 0.12 * s, -0.24), on(0.28, 0.05 * s, -0.24)], [0.045 * S, 0.042 * S, 0.035 * S], tip=False)   # jaw
+            for k in range(3):
+                b.cone(m.bone, on(0.26 - 0.075 * k, (0.055 + 0.02 * k) * s, -0.13), on(0.27 - 0.075 * k, (0.06 + 0.02 * k) * s, -0.235), 0.02 * S, verts=6)
+            b.blob(m.soot, on(0.13, 0.1 * s, 0.06), (0.055 * S, 0.05 * S, 0.05 * S))
+            b.blob(flame, on(0.15, 0.105 * s, 0.06), (0.036 * S, 0.034 * S, 0.034 * S))
+            b.cone(skull_bone, on(0.19, 0.03 * s, 0.12), on(0.05, 0.19 * s, 0.17), 0.035 * S, verts=8, radius2=0.03 * S, smooth=True)     # brows
+            strand(m.bone_dark, [on(-0.06, 0.15 * s, 0.13), on(-0.1, 0.32 * s, 0.22), on(-0.02, 0.46 * s, 0.34), on(0.13, 0.5 * s, 0.47), on(0.27, 0.46 * s, 0.56)],
+                   [r * S for r in (0.075, 0.066, 0.052, 0.034)])                                   # horns
+            for f, r in ((0.3, 0.076), (0.75, 0.07)):
+                q = on(-0.06, 0.15 * s, 0.13).lerp(on(-0.1, 0.32 * s, 0.22), f)
+                b.blob(m.iron, q, (r * S, 0.022 * S, r * S))
+            for k in range(6):                                               # chained to the hull
+                f = k / 5
+                b.blob(m.iron, at(0.62 + 0.3 * f, (0.42 - 0.2 * f) * s, 0.56 + 0.1 * f - 0.08 * math.sin(f * math.pi)), (0.036 * S, 0.026 * S, 0.026 * S))
+        # The furnace behind, that kindles its shot: an iron belly with a grate, two short stacks.
+        fu = at(-0.66, 0.0, 0.58)
+        b.blob(plate, fu, (0.23 * S, 0.27 * S, 0.21 * S))
+        b.ring(m.rust, fu, 0.255 * S, 0.022 * S, axis="X")
+        b.blob(flame if stoke > 0.5 else seam, fu + v(-0.12, 0, 0.0), (0.135 * S, 0.17 * S, 0.12 * S))
+        for k in range(4):
+            y = (k - 1.5) * 0.08
+            b.rod(m.iron, fu + v(-0.25, y, -0.12), fu + v(-0.23, y, 0.13), 0.016 * S, verts=6)
+        for s in (-1, 1):
+            q = fu + v(0.02, 0.2 * s, 0.1)
+            b.cone(plate, q, q + v(-0.05, 0.05 * s, 0.32), 0.065 * S, verts=10, radius2=0.05 * S)
+            b.ring(m.rust, q + v(-0.05, 0.05 * s, 0.32), 0.05 * S, 0.018 * S, axis="Z")
+            b.cone(flame, q + v(-0.05, 0.05 * s, 0.3), q + v(-0.08, 0.05 * s, 0.4 + 0.14 * stoke + 0.03 * math.sin(wave + s)), 0.042 * S, verts=8)
+        b.rod(timber, at(-0.95, -0.34, 0.55), at(-0.95, 0.34, 0.55), 0.06 * S, verts=8)  # the winch drum, and its handles
+        for s in (-1, 1):
             for k in range(4):
-                b.rod(m.bone_dark, pts[k], pts[k + 1], (0.045 - 0.009 * k) * S, verts=7)
-        for s in (-1, 1):                                                    # rear posts with team banners
-            post = at(-0.85, 0.4 * s, 0.42)
-            b.rod(timber, post, post + v(0, 0, 0.75), 0.03 * S, verts=6)
-            b.box(m.team, post + v(-0.06, 0, 0.55), (0.12 * S, 0.02 * S, 0.32 * S), bevel=0.005)
-            b.cone(m.team, post + v(-0.06, 0, 0.39), post + v(-0.06, 0, 0.3), 0.06 * S, verts=4)
-            b.cone(m.bone, post + v(0, 0, 0.75), post + v(0, 0, 0.86), 0.025 * S, verts=5)
-        br = at(-0.62, 0.0, 0.5)                                             # brazier of hellfire behind
-        b.cone(m.iron, br, br + v(0, 0, 0.16), 0.07 * S, verts=8, radius2=0.12 * S)
-        b.blob(m.fire, br + v(0, 0, 0.18), (0.08 * S, 0.08 * S, 0.06 * S))
-        b.blob(m.fire_dim, br + v(0, 0, 0.22), (0.11 * S, 0.11 * S, 0.08 * S))
-        b.rod(m.iron, at(-0.95, -0.3, 0.55), at(-0.95, 0.3, 0.55), 0.04 * S, verts=8)  # the winch drum
-        b.ring(m.rust, at(-0.95, 0.33, 0.55), 0.08 * S, 0.015 * S, axis="Y")
+                a = winch + k * math.pi / 2
+                b.rod(m.rust, at(-0.95, 0.37 * s, 0.55), at(-0.95 + 0.13 * math.cos(a), 0.37 * s, 0.55 + 0.13 * math.sin(a)), 0.018 * S, verts=6)
+        for s in (-1, 1):                                                    # banners in the team colour on rear posts
+            post = at(-0.84, 0.47 * s, 0.42)
+            top = post + v(0, 0, 1.02)
+            b.rod(timber, post, top, 0.032 * S, verts=6)
+            b.cone(m.bone, top, top + v(0, 0, 0.15), 0.035 * S, verts=6)
+            for k in range(5):
+                x = -0.045 - 0.055 * k
+                rip = 0.05 * math.sin(wave - k * 0.9)
+                q = top + v(x, rip * (0.4 + 0.2 * k), -0.04)
+                long = (0.52, 0.44, 0.52, 0.4, 0.46)[k]
+                strand(m.team, [q, q + v(-0.02, rip * 0.4, -long * 0.6), q + v(-0.03, rip * 0.8, -long)], [0.036 * S, 0.037 * S])
+            b.rod(m.iron, top + v(0.0, 0, -0.03), top + v(-0.3, 0, -0.03), 0.016 * S, verts=6)
+        for s in (-1, 1):                                                    # skulls of the last lot, along the side
+            b.blob(m.bone, at(0.06, 0.535 * s, 0.44), (0.06 * S, 0.05 * S, 0.065 * S))
+            b.blob(m.soot, at(0.08, 0.578 * s, 0.45), (0.018 * S, 0.012 * S, 0.018 * S))
+            b.blob(m.soot, at(0.035, 0.578 * s, 0.45), (0.018 * S, 0.012 * S, 0.018 * S))
 
 
-def arm(angle_deg, ball=1.0, recoil=0.0):
-    """The throwing arm at an angle (degrees from forward, in the side plane), the bucket at its
-    end with a fireball of size `ball` (0 = none)."""
+def arm(angle_deg, ball=1.0, recoil=0.0, stoke=0.0, wave=0.0, bow=0.0):
+    """The throwing arm at an angle (degrees from forward, in the side plane): an iron claw at its end
+    grips a burning boulder of size `ball` (0 = none). bow bends it as it's hauled back or whips."""
     with b.rebuild("arm"), b.under(beam):
         a = math.radians(angle_deg)
         d = Vector((math.cos(a), 0.0, math.sin(a)))
-        pv = PIVOT + Vector((0, 0, (PIVOT.x - AXLES[1]) * 0.12 * recoil))
-        tip = pv + d * ARM_L
-        b.rod(timber, pv - d * 0.1 * S, tip, 0.06 * S, verts=8)
-        for k in (0.3, 0.65):
-            b.ring(m.rust, pv + d * ARM_L * k, 0.065 * S, 0.015 * S, axis="X")
-        # The bucket: an iron cup at the end, opening away from the arm's swing.
-        up = Vector((-math.sin(a), 0.0, math.cos(a)))  # perpendicular, toward the bucket's mouth
-        cup = tip + up * 0.06 * S
-        b.cone(m.iron, cup - up * 0.06 * S, cup + up * 0.08 * S, 0.1 * S, verts=10, radius2=0.16 * S)
-        for k in range(4):
-            q = k * math.tau / 4 + 0.4
-            rim = cup + up * 0.08 * S + Vector((0, math.cos(q), 0)) * 0.15 * S + d * math.sin(q) * 0.15 * S
-            b.cone(m.iron, rim, rim + up * 0.07 * S, 0.02 * S, verts=4)
+        up = Vector((-math.sin(a), 0.0, math.cos(a)))  # off the arm, the way the claw opens
+        if angle_deg < 180.0 or up.z < 0.0:
+            pass
+        up = -up if up.z < 0.0 and angle_deg > 150.0 else up
+        pv = PIVOT + Vector((0, 0, (PIVOT.x - AXLES[1]) * 0.16 * recoil))
+        pts = [pv + d * ARM_L * f + up * bow * 0.16 * S * f * f for f in (-0.12, 0.25, 0.55, 0.8, 1.0)]
+        strand(timber, pts, [r * S for r in (0.08, 0.082, 0.074, 0.066, 0.06)], tip=False)
+        for i in (1, 2, 3):
+            e = (pts[i + 1] - pts[i]).normalized()
+            b.cone(m.rust, pts[i] - e * 0.03 * S, pts[i] + e * 0.03 * S, 0.098 * S, verts=10, radius2=0.095 * S)
+        tip = pts[-1]
+        cup = tip + up * 0.09 * S + d * 0.05 * S
+        b.blob(m.iron, tip + up * 0.02 * S, (0.095 * S,) * 3)
+        r = 0.2 * S
+        open_ = 1.0 if ball > 0 else 1.25
+        for k in range(5):                                 # the claw
+            q = k * math.tau / 5 + 0.3
+            o = Vector((0, math.cos(q), 0)) + d * math.sin(q)
+            strand(m.iron, [tip, tip + o * r * 0.8 * open_ - up * 0.0, tip + o * r * 1.12 * open_ + up * 0.15 * S, tip + o * r * 0.86 * open_ + up * 0.3 * S], [0.045 * S, 0.042 * S, 0.034 * S])
         if ball > 0.0:
-            fb = cup + up * 0.14 * S
-            b.blob(m.fire, fb, (0.13 * S * ball,) * 3)
-            b.blob(m.fire_dim, fb, (0.19 * S * ball,) * 3)
-            b.blob(m.soot, fb + Vector((0, 0, 0.12 * S * ball)), (0.06 * S * ball, 0.06 * S * ball, 0.03 * S * ball))
+            fb = cup + up * 0.10 * S
+            R = 0.185 * S * ball
+            b.blob(m.soot, fb, (R, R, R))
+            for k in range(14):                            # cracked rock, the fire inside it showing
+                h = 1 - 2 * (k + 0.5) / 14
+                q = k * 2.39996
+                n = Vector((math.sqrt(1 - h * h) * math.cos(q), math.sqrt(1 - h * h) * math.sin(q), h))
+                b.blob(seam if k % 3 else flame, fb + n * R * 0.72, (R * 0.42,) * 3)
+            for k in range(9):                             # flames licking up off it
+                q = k * 2.39996 + wave
+                o = Vector((math.cos(q), math.sin(q), 0)) * R * 0.75 * math.sqrt((k + 0.5) / 9)
+                long = R * (1.5 + 0.9 * stoke + 0.45 * math.sin(wave * 2 + k * 2.1)) * (1.25 - 0.09 * k)
+                foot = fb + o + Vector((0, 0, R * 0.35))
+                b.cone(flame if k % 3 else flame_core, foot, foot + Vector((-0.16 * long, 0.0, long)) + o * 0.1, R * 0.42, verts=8)
 
 
 def stand_pose():
@@ -164,24 +246,33 @@ def walk_pose(t):
     a = t * math.tau
     wheels(-t * math.tau * 0.5)  # half a turn a cycle (stride = pi * r)
     jolt = abs(math.sin(a * 2))
-    frame(jolt=jolt)
-    arm(REST - 2.0 * math.sin(a * 2), ball=1.0)
+    frame(jolt=jolt, wave=a)
+    arm(REST - 2.5 * math.sin(a * 2), ball=1.0, wave=a, bow=0.12 * math.sin(a * 2 + 1.0))
+
+
+SHOT = [    # arm angle, ball, recoil, stoke, bow, winch turns: unit_feel.gd plays these by feel
+    (REST, 1.0, 0.0, 0.0, 0.0, 0.0),
+    (REST + 4.0, 1.12, -0.12, 0.5, 0.35, 0.0),      # it strains back against the catch, and the shot swells
+    (REST + 7.0, 1.24, -0.2, 1.0, 0.6, 0.0),
+    (STOP + 38.0, 1.2, 0.2, 1.0, -0.9, 0.0),        # loosed: the arm bends with it
+    (STOP, 0.0, 1.0, 1.0, 0.8, 0.0),                # it slams the bar, and the whole engine goes up on its back wheels
+    (STOP + 9.0, 0.0, 0.8, 0.8, -0.35, 0.0),
+    (STOP + 1.0, 0.0, -0.3, 0.5, 0.2, 0.0),         # and comes down
+    (STOP + 3.0, 0.0, 0.1, 0.3, 0.0, 0.0),
+    (STOP + 22.0, 0.0, 0.0, 0.15, 0.1, 0.8),        # hauled down again, a notch at a time
+    (STOP + 48.0, 0.0, 0.0, 0.1, 0.12, 1.6),
+    (STOP + 74.0, 0.0, 0.0, 0.2, 0.14, 2.4),
+    (REST, 0.0, 0.0, 0.5, 0.0, 3.1),
+    (REST, 0.45, 0.0, 0.9, 0.0, 3.1),               # and another kindles in the claw
+    (REST, 0.78, 0.0, 0.5, 0.0, 3.1)]
 
 
 def attack_pose(t):
-    ang, ball, recoil = P.keyframes([
-        (0.0, REST, 1.0, 0.0),
-        (0.12, REST + 4.0, 1.1, 0.0),       # strains back against the catch
-        (0.3, STOP + 20.0, 1.0, 0.0),       # whipping up
-        (HIT, STOP, 0.0, 1.0),              # slams the bar: the fireball's gone
-        (0.45, STOP + 6.0, 0.0, -0.4),      # the frame bucks and settles
-        (0.55, STOP, 0.0, 0.2),
-        (0.9, REST, 0.0, 0.0),              # winched back down
-        (1.0, REST, 0.9, 0.0),              # a new ball kindles
-    ], t)
+    k = int(round(t * len(SHOT)))
+    ang, ball, recoil, stoke, bow, winch = SHOT[k]
     wheels(0.0)
-    frame(recoil=recoil)
-    arm(ang, ball=ball, recoil=recoil)
+    frame(recoil=recoil, stoke=stoke, wave=k * 1.3, winch=winch)
+    arm(ang, ball=ball, recoil=recoil, stoke=stoke, wave=k * 1.3, bow=bow)
 
 
 def death_pose(t, facing=0):
@@ -212,6 +303,6 @@ P.render(b, "engine")
 if "--still" in sys.argv:
     sys.exit(0)
 P.render_anim(b, "engine_walk", 8, walk_pose)
-P.render_anim(b, "engine_attack", 8, attack_pose)
+P.render_anim(b, "engine_attack", 14, attack_pose)
 P.render_anim(b, "engine_death", 10, death_pose)
 print("DONE")

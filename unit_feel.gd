@@ -8,6 +8,11 @@ extends RefCounted
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
 ##   Baloth       a calamity: one claw drawn far back, then the other, and the air itself torn open
+##   Mage         a storm in a bottle: he draws it in, holds it brimming, and is carried back as it goes
+##   Horseman     a raider: he never stops moving, and cuts first from one side, then from the other
+##   Gryphon      a bird of prey: up, a hang in the air, and down with both feet
+##   Infernal Engine  a siege gun: it strains, bucks the whole frame, and is wound back a notch at a time
+## (What the air and ground do round those four is drawn by feats_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
 ## only: it reads the unit's state and never changes it, so it can't affect a match.
 ## (The Treefolk's weight is in unit.gd _heavy_motion and treefolk_fx.gd: its windup is a rule.)
@@ -15,6 +20,7 @@ extends RefCounted
 const UnitTypes = preload("res://unit_types.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const WolfFx = preload("res://wolf_fx.gd")
+const FeatsFx = preload("res://feats_fx.gd")
 
 ## foot: how far below the centre its feet are drawn, in radii. lead: seconds before a blow lands
 ## that it starts to draw back; run_lead: the same while it's still running in (0: it just runs).
@@ -39,11 +45,27 @@ const TYPES := {
 	"baloth": {"foot": 1.45, "lead": 0.62, "run_lead": 0.62,
 		"before": [[0.3, 1], [0.9, 2], [1.0, 3]],
 		"after": [[0.13, 4], [0.34, 5], [0.48, 6], [0.58, 7], [0.68, 8]]},
+	"mage": {"foot": 1.2, "lead": 0.6, "run_lead": 0.0,
+		"before": [[0.22, 1], [0.5, 2], [1.0, 3]],
+		"after": [[0.09, 4], [0.18, 5], [0.29, 6], [0.41, 7], [0.54, 8], [0.68, 9]]},
+	"horseman": {"foot": 1.7, "lead": 0.34, "run_lead": 0.34,
+		"before": [[0.35, 1], [0.84, 2], [1.0, 3]],
+		"after": [[0.09, 4], [0.17, 5], [0.27, 6], [0.38, 7], [0.48, 8]]},
+	"gryphon": {"foot": 1.7, "lead": 0.46, "run_lead": 0.46,
+		"before": [[0.36, 1], [0.7, 2], [1.0, 3]],
+		"after": [[0.11, 4], [0.21, 5], [0.36, 6], [0.48, 7], [0.58, 8]]},
+	"engine": {"foot": 1.4, "lead": 0.7, "run_lead": 0.0,
+		"before": [[0.4, 1], [0.91, 2], [1.0, 3]],
+		"after": [[0.08, 4], [0.2, 5], [0.32, 6], [0.5, 7], [1.1, 8], [1.7, 9], [2.3, 10], [2.8, 11], [3.4, 12], [4.1, 13]]},
 }
 const CHARGE_TIME := 0.8   # s of galloping to look like a charge (unit.gd is_charging decides one)
 const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
+## ...and for the others timed to the blow itself: [sound, s before it lands].
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6]}
+const FEATS := ["mage", "horseman", "gryphon", "engine"]  # what feats_fx.gd draws for
+const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
 const TRAIL := 11          # ticks of light behind a running wolf's eyes
@@ -81,6 +103,7 @@ var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
 var _swung := false       # this blow's whoosh has been heard
+var _wound_down := true   # an Engine's next shot has caught
 var _trail := []          # where a running wolf's eyes have been, newest first
 
 
@@ -142,6 +165,19 @@ func tick(delta: float) -> void:
 					u.game.sfx.play("lance_whoosh", u.position, 0.88 if u.is_charging() else 1.0)
 				else:
 					u.game.sfx.play("baloth_swipe", u.position)
+	elif BEFORE_BLOW.has(u.type_id):
+		var sound: Array = BEFORE_BLOW[u.type_id]
+		var wait := _until_blow()
+		if wait > sound[1] * 1.3:
+			_swung = false
+		elif wait <= sound[1] and not _swung:
+			_swung = true
+			if _heard():
+				u.game.sfx.play(sound[0], u.position)
+		if u.type_id == "engine" and not _wound_down and u._attack_age >= KINDLE:
+			_wound_down = true
+			if _heard():
+				u.game.sfx.play("engine_kindle", u.position)
 	elif _p < 0.0:
 		_swung = false
 	elif _p > 0.55 and not _swung:
@@ -158,6 +194,8 @@ func tick(delta: float) -> void:
 func _until_blow() -> float:
 	if not u.game.is_valid_target(u.target):
 		return INF
+	if u.ability == "anchor" and (not u.rooted or u._deploy > 0.0 or u.gap_to(u.target) < u.min_range):
+		return INF  # an Engine can't shoot yet
 	var gap: float = u.gap_to(u.target) - u.attack_range
 	if gap <= 0.0:
 		return u._cooldown
@@ -184,7 +222,7 @@ func anim() -> Array:
 	if frame < 0:
 		return []
 	var sheet := "attack"
-	if u.type_id == "baloth":  # one claw, then the other
+	if u._tdef.has("attack2"):  # one side, then the other
 		var next: int = blows if _p >= 0.0 and u._attack_age > spec.after[-1][0] else blows - 1
 		sheet = "attack" if posmod(next, 2) == 0 else "attack2"
 	return [sheet, (frame + 0.5) / float(u._tdef[sheet + "_frames"])]
@@ -297,6 +335,53 @@ func motion() -> Array:
 				size = Vector2(1.0 + 0.015 * sink, 1.0 - 0.035 * sink)
 			else:
 				size.y = 1.0 + 0.018 * sin(u._cast_clock * 1.7 + u._hover_phase)  # breathing, slow and deep
+		"mage":
+			var blown := exp(-u._attack_age * 5.5)
+			if back > 0.0:  # it lifts him as it fills
+				off = fwd * -2.5 * back + Vector2(0.0, -4.0 * back)
+				if _p > 0.5:
+					off += Vector2(sin(u._cast_clock * 71.0), cos(u._cast_clock * 83.0)) * 0.7 * (_p - 0.5)
+			elif blown > 0.02:  # and going, throws him back; he drifts to a stop
+				off = fwd * -9.0 * blown * smoothstep(0.0, 0.07, u._attack_age) + Vector2(0.0, -4.0 * hit)
+				lean = -0.05 * blown * side
+		"horseman":
+			if back > 0.0:
+				off = fwd * -3.0 * back + Vector2(0.0, -2.0 * back)
+				lean = -0.05 * back * side
+			elif hit > 0.02:  # the horse's shoulder goes in behind the blade
+				off = fwd * 10.0 * hit
+				lean = 0.07 * hit * side
+				size = Vector2(1.0 + 0.04 * hit, 1.0 - 0.04 * hit)
+			elif u._walk >= 0.0:
+				var beat: float = u._walk * TAU
+				var full := clampf(run / CHARGE_TIME, 0.0, 1.0)
+				off = Vector2(0.0, -3.0 * full * absf(sin(beat * 0.5)))
+				lean = (0.04 * sin(beat) + 0.04) * full * side
+			else:
+				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
+		"gryphon":
+			if _p > 0.0:  # up, a hang, and down
+				var up := smoothstep(0.0, 0.5, _p)
+				var go := smoothstep(0.7, 1.0, _p)
+				off = fwd * (-5.0 * up + 19.0 * go) + Vector2(0.0, -11.0 * up + 23.0 * go * go)
+				lean = (-0.05 * up + 0.14 * go) * side
+			elif u._attack_age < 0.7:
+				var slow := exp(-u._attack_age * 6.0)
+				off = fwd * 14.0 * slow + Vector2(0.0, 12.0 * slow - 5.0 * sin(clampf((u._attack_age - 0.2) / 0.5, 0.0, 1.0) * PI))
+				lean = 0.09 * hit * side
+			elif u._moved:
+				lean = 0.05 * side
+		"engine":
+			if back > 0.0:  # everything in it pulling
+				off = fwd * -2.5 * back + Vector2(sin(u._cast_clock * 77.0), cos(u._cast_clock * 91.0)) * 0.9 * _p
+				size = Vector2(1.0 + 0.02 * back, 1.0 - 0.035 * back)
+			elif u._attack_age < 0.9:  # it's kicked back against its stakes, and rolls home
+				off = fwd * -11.0 * exp(-u._attack_age * 5.0) + Vector2(0.0, -4.0 * exp(-u._attack_age * 11.0))
+				var bounce := exp(-maxf(u._attack_age - 0.2, 0.0) * 8.0) if u._attack_age > 0.2 else 0.0
+				size = Vector2(1.0 + 0.05 * bounce, 1.0 - 0.06 * bounce)
+			elif u._walk >= 0.0:  # it finds every stone
+				off = Vector2(0.0, -1.2 * absf(sin(u._walk * 2.0 * TAU)))
+				lean = 0.012 * sin(u._walk * TAU)
 	return [off, lean, size]
 
 
@@ -321,6 +406,11 @@ func draw_over(body: Vector2) -> void:
 			u.draw_line(from, from - u._facing * (10.0 + 8.0 * ph), Color(STEEL, 0.5 * sin(ph * PI)), 1.2)
 	if u.type_id == "baloth":
 		_draw_eyes(body)
+	elif u.type_id == "mage":
+		if _p > 0.0 and u._cast_t < 0.0:
+			FeatsFx.gather(u, body, _p)
+	elif u.type_id == "engine":
+		FeatsFx.embers(u, body, maxf(_p, 0.0))
 	elif u.type_id == "wolf":
 		if _trail.size() > 1:
 			WolfFx.streak(u, _trail, u.position, WolfFx.light(u.variant), clampf(run * 3.0, 0.0, 1.0))
@@ -404,6 +494,14 @@ func stepped(before: float, after: float) -> void:
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)
 			if run > CHARGE_TIME * 0.5 and floori(before * 3.0) != floori(after * 3.0):
 				u.game._effects.append(plume(_feet() - u._facing * 14.0, -u._facing, 3, 16.0, 0.55))
+		"horseman":
+			if floori(before) != floori(after):
+				u.game.sfx.play("gallop", u.position, 1.16)  # a lighter horse than a Centaur
+				u.game._effects.append(plume(_feet() - u._facing * 12.0, -u._facing, 3, 15.0, 0.5))
+		"engine":
+			if floori(before * 2.0) != floori(after * 2.0):
+				u.game.sfx.play("engine_roll", u.position)
+				u.game._effects.append(plume(_feet() - u._facing * 14.0 + u._facing.orthogonal() * randf_range(-11.0, 11.0), -u._facing, 2, 9.0, 0.7))
 		"wolf":  # two soft beats a bound: back feet, then front
 			if floori(before) != floori(after):
 				u.game.sfx.play("wolf_run", u.position)
@@ -415,16 +513,20 @@ func stepped(before: float, after: float) -> void:
 				u.game._effects.append(plume(_feet() + side, -u._facing, 3, 9.0, 0.5))
 
 
-## Its blow lands on `target` (called before the damage, so the target is still there).
+## Its blow lands on `target`, or its shot leaves for it (called before the damage, so the target is
+## still there).
 func struck(target) -> void:
 	blows += 1
 	heavy = u.is_charging() if u.type_id == "centaur" else blows % 3 == 0
+	_wound_down = false
 	var dir: Vector2 = (target.position - u.position).normalized()
 	var armoured: bool = target.is_building or target.armor >= 1.0
 	var at: Vector2 = u.position + dir * (u.radius + 7.0) + Vector2(0.0, -3.0)
 	if not _heard():
 		return
 	var game = u.game
+	if FEATS.has(u.type_id) and not game.in_view(u.position):
+		return  # (their sounds are played elsewhere; there's nothing here to see)
 	match u.type_id:
 		"swordsman":
 			if heavy:
@@ -462,6 +564,33 @@ func struck(target) -> void:
 			if target.is_building:
 				target.jolt(dir * 4.0)
 				game._add_debris(at, Color(0.5, 0.47, 0.42), 11.0)
+		"mage":
+			game._effects.append(FeatsFx.shatter(u.position + Vector2(0.0, -4.0) + FeatsFx.on_model(u, Vector3(1.25, 0.12, 0.62)), dir))
+		"horseman":
+			var soft: bool = not target.is_building and target.armor <= 0.0  # his sabre's double damage
+			game._effects.append(FeatsFx.sabre(u.position + Vector2(0.0, -7.0), dir, -1.0 if blows % 2 == 0 else 1.0, soft))
+			game._effects.append(spray(at, (dir + dir.orthogonal() * (-0.8 if blows % 2 == 0 else 0.8)).normalized(), 9 if soft else 6, FeatsFx.BLOOD if soft else HOT, 120.0))
+			game._effects.append(plume(_feet() + dir * 8.0, dir, 3, 15.0, 0.45))  # both forefeet down
+			if not target.is_building:
+				target.jolt((dir + dir.orthogonal() * (-0.7 if blows % 2 == 0 else 0.7)) * (8.0 if soft else 5.0))
+		"gryphon":
+			var struck_at: Vector2 = target.pick_point() if not target.is_building else at + dir * 6.0
+			game._effects.append(FeatsFx.talons(struck_at, dir, 1.0 if blows % 2 == 0 else -1.0, 1.0))
+			game._effects.append(FeatsFx.feathers(u.position - Vector2(0.0, u.FLY_LIFT), 2 + randi() % 2, u.FLY_LIFT, u.color))
+			var wind := FeatsFx.gust(u.position + dir * 6.0 + Vector2(0.0, u.radius * 0.5), 34.0, 12)
+			wind.t = -0.2  # off the beat that lifts it clear
+			game._effects.append(wind)
+			game._shake_at(u.position, 0.12)
+			if not target.is_building:
+				target.jolt(dir * 9.0 + Vector2(0.0, 3.0))
+		"engine":
+			game._effects.append(FeatsFx.belch(u.position + FeatsFx.on_model(u, Vector3(-0.2, 0.0, 0.7)), dir))
+			game._effects.append(FeatsFx.gust(_feet() - Vector2(0.0, 8.0), 46.0, 18))
+			game._effects.append(spray(u.position + FeatsFx.on_model(u, Vector3(-0.1, 0.0, 0.8)), dir, 14, HOT, 150.0))
+			var down := plume(_feet() + dir * 8.0, dir, 6, 18.0, 0.7)  # its front wheels come back to earth
+			down.t = -0.22
+			game._effects.append(down)
+			game._shake_at(u.position, 0.55)
 
 
 ## It takes a hit: a Swordsman catches it on the shield.

@@ -40,7 +40,7 @@ const SOUNDS := {
 	"rite_summon": [2, -4.0, 2400.0, 1.0],       # a Baloth rises from the Forbidden Rite
 	# The Faedrel
 	"squelch": [5, -15.0, 1100.0, 1.08],         # a Mycolid's cap-butt (mining or fighting)
-	"wolf_bite": [6, -10.0, 1500.0, 1.08],       # a Gryphon's beak
+	"wolf_bite": [6, -10.0, 1500.0, 1.08],
 	"wolf_maul": [6, -9.0, 1500.0, 1.08],        # a Dire Wolf's jaws snap shut, and it snarls as it shakes
 	"wolf_run": [4, -21.0, 900.0, 1.08],         # one bound of its gallop
 	"wolf_fall": [3, -9.0, 1500.0, 1.05],        # it goes down
@@ -62,6 +62,14 @@ const SOUNDS := {
 	"plate_step": [4, -23.0, 800.0, 1.1],        # his armoured tread
 	"shield_block": [4, -14.0, 1200.0, 1.08],    # a blow caught on his shield
 	"knight_fall": [4, -8.0, 1600.0, 1.05],      # he goes down, plate and all
+	"mage_gather": [4, -17.0, 1200.0, 1.06],     # a Mage draws his power in
+	"sabre_swish": [5, -15.0, 1200.0, 1.08],     # a Horseman's sabre coming round
+	"sabre_cut": [5, -9.0, 1500.0, 1.07],        # and going through
+	"gryphon_stoop": [3, -12.0, 1400.0, 1.06],   # a Gryphon drops on something
+	"gryphon_rake": [4, -9.0, 1500.0, 1.06],     # its talons, and the wingbeat that lifts it off
+	"engine_strain": [3, -19.0, 1500.0, 1.03],   # an Infernal Engine's fire draws breath before a shot
+	"engine_kindle": [3, -17.0, 1200.0, 1.05],   # the next shot catches in its claw
+	"engine_roll": [3, -21.0, 900.0, 1.08],      # its iron drums on the ground
 	"gallop": [4, -14.0, 1300.0, 1.06],          # one stride of a Centaur's hooves
 	"lance_whoosh": [4, -9.0, 1400.0, 1.05],     # the air before a Centaur's thrust
 	"lance_charge": [3, -3.0, 1900.0, 1.05],     # a charge going home

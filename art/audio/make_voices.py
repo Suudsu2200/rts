@@ -461,6 +461,23 @@ COMBAT = {
     "centaur_fall": (3, 1.5, [L(["beast2:grunt_07", "beast2:grunt_08", "beast:hurt_04"], 0, 0.6, 0.75, 1900), L(gallop, 0.0, 0.45, 1.15, 2600), L(k5("Soft_heavy"), 0.27, 0.8, 0.75), L(k5("Wood_medium"), 0.28, 0.35, 0.8),
                               L(k5("Punch_heavy"), 0.53, 1.0, 0.62, 2200), L(k5("Soft_heavy", 2), 0.54, 0.9, 0.6), L(rumble(72, 34, 0.14), 0.53, 0.8), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.58, 0.2, 0.7, 2300),
                               L(k5("Wood_light"), 0.62, 0.4, 0.8), L(blade(3, 1.2, 0.06), 0.63, 0.2, 1.0, 3500), L(k5("Wood_light", 2), 0.74, 0.28, 0.9), L(k5("Wood_light", 3), 0.82, 0.18, 1.0), L(k5("Soft_medium"), 0.86, 0.25, 0.9)]),
+    # The Horseman: a thin quick edge, then a slice with a little weight and no ring at all
+    "sabre_swish": (5, 0.3, [L(lunge(0.18, 3000), 0, 1.0, 1.0, 5000, 350)]),
+    "sabre_cut": (6, 0.3, [L(point(1.15, 0.03), 0, 0.4, 1.0, 5000), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.8, 0.9, 4500, 250, 0.09), L(k5("Punch_medium"), 0, 0.8, 1.05, 2600, decay=0.07),
+                           L(["knife:Big Knife - Scrape 4", "knife:Big Knife - Scrape 6", "knife:Big Knife - Scrape 8"], 0.004, 0.25, 0.6, 3400, 350, 0.05)]),
+    # The Mage: air and light drawn in to a point (arcane_bolt lets them go)
+    "mage_gather": (4, 0.6, [L(indraw(0.54), 0, 0.8, 1.0, 2600, 150), L(lambda rng, v: notes([311.1, 392.0, 466.2, 622.3], 0.12, 0.16, "flute")(rng, v), 0.04, 0.3, 1.0, 2600)]),
+    # The Gryphon: the air parting round it, then talons, and one great beat of its wings
+    "gryphon_stoop": (4, 0.4, [L(lunge(0.26, 1700), 0, 1.0, 1.0, 3400, 120), L(["rpg:cloth1", "rpg:cloth2", "rpg:cloth3"], 0.0, 0.35, 0.6, 2000)]),
+    "gryphon_rake": (5, 0.65, [L(k5("Punch_heavy"), 0, 0.9, 1.0, 2800, decay=0.09), L("rpg:chop", 0, 0.5, 0.9, 4000, 120, 0.05), L(rip(0.13), 0, 0.6, 1.05, 4600, 300),
+                              L(["rpg:cloth1", "rpg:cloth2", "rpg:cloth3"], 0.2, 0.9, 0.45, 1700, 60), L(["air:Swish 6", "air:Swish 3", "air:Swish 5", "air:Swish 1"], 0.2, 0.45, 0.42, 1300, 60)]),
+    # The Infernal Engine. Its fire draws breath; then one blow, all of it at once: the arm into the bar and
+    # a gun's thump under it, and the shot roaring off. No winch, no groan of timber.
+    "engine_strain": (3, 0.72, [L(indraw(0.6), 0, 0.9, 0.8, 1700, 60), L(rumble(44, 60, 0.3), 0.05, 0.5)]),
+    "engine_launch": (3, 1.3, [L(["bang:cannon_01", "bang:cannon_03"], 0, 0.8, 0.7, 2200), L(k5("Wood_heavy"), 0, 0.9, 0.6, 2800, decay=0.12), L(k5("Punch_heavy"), 0, 1.0, 0.6, 2400, decay=0.16), L(rumble(82, 30, 0.2), 0, 0.9),
+                              L(flame(0.95, 1500), 0.03, 0.6, 1.0, 2600, 90), L(k5("Soft_heavy"), 0.22, 0.6, 0.6, 1800), L(["fall:rock_falling_01", "fall:rock_falling_02", "fall:rock_falling_03"], 0.24, 0.12, 0.6, 1900)]),
+    "engine_kindle": (3, 0.7, [L(flame(0.6, 1500), 0, 1.0, 1.0, 2600, 120), L(k5("Soft_medium"), 0, 0.3, 0.7)]),
+    "engine_roll": (4, 0.5, [L(k5("Soft_heavy"), 0, 0.9, 0.6, 1300), L(rumble(52, 40, 0.12), 0, 0.6), L(["foot:concrete_000", "foot:concrete_001", "foot:concrete_002", "foot:concrete_003"], 0.03, 0.3, 0.45, 1500, 80)]),
     # The Souldrinker: breath, claws and something swallowed
     "soul_claw": (6, 0.3, [L(synth(S.soul_claw), 0, 0.6), L(["rpg:knifeSlice", "rpg:knifeSlice2"], 0, 0.35, 0.8, 3000, 300, 0.07), L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0.015, 0.45, 1.1, 2500, 100, 0.06), L(k5("Punch_medium"), 0, 0.8, 1.0, 3000, decay=0.07)]),
     "claw_leap": (4, 0.4, [L(["air:Swish 6", "air:Swish 3", "air:Swish 5", "air:Swish 1"], 0.02, 0.7, 0.6, 2600), L(["beast:breath", "beast2:breath_02", "beast:breath", "beast2:breath_02"], 0, 0.7, 0.7, 2300)]),
