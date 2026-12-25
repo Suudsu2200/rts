@@ -43,7 +43,7 @@ building rises over its listed time with no one tending it.
 
 | Building | Id | Size | Cost | Time | Health | Notes |
 |---|---|---|---|---|---|---|
-| Hellmaw | `hellmaw` | 3 | 400 | 71 | 1400 | HQ. Trains Drudges, drop-off, 15 supply |
+| Hellmaw | `hellmaw` | 3 | 400 | 71 | 1400 | HQ. Trains Drudges, drop-off, 15 supply. Its lake burns up while it trains and erupts as each Drudge comes out |
 | Skull Totem | `totem` | 1 | 100 | 20 | 300 | 8 supply |
 | Goblin Warren | `warren` | 2 | 150 | 40 | 900 | Gnawers; Rabid Fangs |
 | Bone Spire | `bonespire` | 1 | 125 | 32 | 380 | Defense: 11 damage, range 175. Needs a Warren |

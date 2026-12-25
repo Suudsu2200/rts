@@ -360,6 +360,9 @@ COMBAT = {
                            L(snarl, 0.012, 0.95, 1.0, 4200, 110)]),
     "wolf_run": (5, 0.34, [L(bound, 0, 1.0, 1.0, 2600)]),
     "wolf_fall": (3, 1.0, [L(["beast:hurt_02", "beast:hurt_04", "beast:hurt_01"], 0, 0.7, 0.85, 2600, decay=0.2), L(k5("Soft_medium"), 0.16, 0.4, 0.8), L(k5("Soft_heavy"), 0.38, 1.0, 0.8, 2200), L(["foot:grass_000", "foot:grass_002", "foot:grass_004"], 0.39, 0.35, 0.5, 2600, 200)]),
+    # A Hellmaw brings something up out of the fire: the lake heaves, a rush of flame, and it dies back.
+    "maw_birth": (4, 1.1, [L(k5("Soft_heavy"), 0, 0.8, 0.6, 1800), L(rumble(66, 34, 0.14), 0, 0.5), L(flame(0.95, 1500), 0.0, 1.0, 1.0, 3600, 90), L(["bang:cannon_01", "bang:cannon_03", "bang:cannon_01", "bang:cannon_03"], 0.01, 0.35, 0.55, 1400, 60, 0.2),
+                           L(["mud:mud_10", "mud:mud_14", "mud:mud_08", "mud:mud_05"], 0.12, 0.35, 0.5, 1800, 80), L(["beast:breath", "beast2:breath_02", "beast:breath", "beast2:breath_02"], 0.25, 0.35, 0.5, 1800)]),
     "wolf_bite": (6, 0.3, [L(["beast:barking_01", "beast2:monster_15", "beast2:misc_12", "beast2:misc_15", "beast2:monster_15", "beast:barking_01"], 0, 0.6, 1.0, 2800, 120, 0.09), L(k5("Punch_medium"), 0.03, 0.8, 1.1, 3500, decay=0.06)]),
     "squelch": (5, 0.22, [L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0, 0.6, 1.1, 2800, 100, 0.07), L(k5("Soft_medium"), 0, 0.8, 1.1)]),
     "thorn_hit": (5, 0.22, [L(k5("Wood_light", 2), 0, 0.8, 0.9, 3500), L(k5("Soft_medium"), 0, 0.6), L(["foot:grass_000", "foot:grass_001", "foot:grass_002", "foot:grass_003", "foot:grass_004"], 0.01, 0.3, 1.2, 3500, decay=0.05)]),
