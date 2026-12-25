@@ -214,7 +214,7 @@ def install(B, C):
             if ground and ground.shapes:
                 fill = R.LIGHTS[4:7] + [-R.LIGHTS[7]]
                 pad, _ = self.shoot(ground.shapes, b.shapes, [*sun, 3.5, *fill])
-                base = B._over(pad, base)
+                base = B._over(B.wear_edges(pad, self.anchor()), base)
             out = B._over(color, base)
             layer = None
             if team:

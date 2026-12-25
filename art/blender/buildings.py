@@ -69,7 +69,38 @@ STAGE_CUTS = (0.1, 0.42, 0.72)  # construction stages: walls cut off at this fra
 def footprint(cells):
     """(width, depth) of a footprint of cells x cells in Blender units."""
     w = cells * CELL
-    return w, w / SIN_E
+    footprint.last = (w, w / SIN_E)
+    return footprint.last
+
+
+def _noise(x, y, seed):
+    """Smooth noise over the plane, about -1..1."""
+    i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+    u, v = x - i, y - j
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+
+    def at(a, b):
+        h = np.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453
+        return (h - np.floor(h)) * 2 - 1
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+
+
+def wear_edges(pad, anchor):
+    """The ground a building stands on, worn away unevenly toward the edges of its footprint, so it runs
+    out into whatever terrain is under it instead of ending in a square."""
+    w, d = footprint.last
+    row, col = np.mgrid[0:pad.shape[0], 0:pad.shape[1]].astype(np.float32)
+    x, y = (col + 0.5 - anchor[0]) / PX_PER_UNIT, (anchor[1] - row - 0.5) / PX_PER_UNIT / SIN_E
+    r = 0.36 * w                                             # well rounded at the corners
+    qx, qy = np.abs(x) - (w / 2 - r), (np.abs(y) - (d / 2 - r))
+    inside = r - np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) - np.minimum(np.maximum(qx, qy), 0)
+    seed = round(w * 10)
+    wander = 0.62 * _noise(x * 1.15, y * 1.15, seed) + 0.38 * _noise(x * 2.7, y * 2.7, seed + 1)
+    ragged = 0.6 * _noise(x * 7.5, y * 7.5, seed + 2) + 0.4 * _noise(x * 17.0, y * 17.0, seed + 3)
+    t = np.clip((inside - 0.4 + 0.3 * wander + 0.17 * ragged) / 0.4 + 0.5, 0, 1) * np.clip((inside - 0.03) / 0.28, 0, 1)
+    out = pad.copy()
+    out[..., 3] *= t * t * (3 - 2 * t)
+    return out
 
 
 # ---------------------------------------------------------------- materials
@@ -1832,7 +1863,7 @@ class Stage:
             self._lights(key=False, sun=True)
             self.lights["fill"].hide_render = False
             self.lights["fill"].data.use_shadow = False
-            pad = self._pass("ground")
+            pad = wear_edges(self._pass("ground"), self.anchor())
             _show(ground, False)
         # 4. The shadow on open ground: a white plane lit only by the shadow sun.
         _show([self.plane], True)
