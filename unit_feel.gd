@@ -202,7 +202,7 @@ const STEEL := Color(0.92, 0.96, 1.0)
 const HOT := Color(1.0, 0.8, 0.45)
 const DUST := Color(0.5, 0.42, 0.3)
 const SOUL := Color(0.7, 0.9, 1.0)
-## After the cut, when the backhand's to follow: [s after it landed, which of the backhand's frames], until he draws back for it.
+## After a blow that another's to follow: [s after it landed, which of the next one's frames], until he draws back for it.
 const COIL := [[0.3, 0], [0.46, 1]]
 const UNCOIL := [[0.09, 8], [0.18, 9], [0.27, 10]]
 const CLAW := Color(0.85, 0.2, 0.45)
@@ -218,8 +218,9 @@ var _swell := 0.0         # 1 as a soul goes down, fading
 var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
-var _coiled := false      # a Swordsman's cut has gone through and he's staying down there: the backhand comes up out of it
+var _coiled := false      # a Swordsman's blow has gone through and he's staying where it left him: the next comes out of that
 var _uncoil := 9.0        # s since he gave that up
+var _left := "attack"     # and the blow it was
 var _high := false        # what it is attacking is in the air too
 var _drift := 0.0         # 0 standing .. 1 on the move: how much of the White Hart's wake there is to see
 var _wake := []           # where he's been, newest first: [where, how high, which way, the pose he was in, s ago]
@@ -323,14 +324,16 @@ func tick(delta: float) -> void:
 				u.game.sfx.play("claw_leap", u.position)
 
 
-## A Swordsman's blows run together: he doesn't come back to his guard after the cut if there's still somebody in front of
-## him, but coils where it left him and goes from there. Left alone for a moment, he starts again from the cut.
+## A Swordsman's blows run together: he doesn't come back to his guard after the cut, or the backhand, if there's still
+## somebody in front of him, but winds up from where it left him. (After the chop he does.) Left alone for a moment, he starts again from the cut.
 func _run_together(delta: float) -> void:
 	if u._attack_age > 1.7:
 		blows = 0
 	var was := _coiled
-	_coiled = blows % 3 == 1 and u._attack_age >= COIL[0][0] and not u._moved \
+	_coiled = blows % 3 != 0 and u._attack_age >= COIL[0][0] and not u._moved \
 			and u.game.is_valid_target(u.target) and u.gap_to(u.target) <= u.attack_range
+	if _coiled:
+		_left = "attack" if blows % 3 == 1 else "attack2"
 	_uncoil = 0.0 if was and not _coiled and u._attack_age > COIL[0][0] and not u._moved else _uncoil + delta
 
 
@@ -406,11 +409,12 @@ func anim() -> Array:
 			at = 2 if _p <= 0.4 else (3 if _p <= 0.86 else 4)
 		elif u._attack_age < COIL[1][0]:
 			at = 0
-		return ["attack2", (at + 0.5) / float(u._tdef.attack2_frames)]
+		var after := "attack2" if blows % 3 == 1 else "attack3"
+		return [after, (at + 0.5) / float(u._tdef[after + "_frames"])]
 	if _uncoil < UNCOIL[-1][0] and not u._moved and _p < 0.0:
 		for step in UNCOIL:
 			if _uncoil < step[0]:
-				return ["attack", (step[1] + 0.5) / float(u._tdef.attack_frames)]
+				return [_left, (step[1] + 0.5) / float(u._tdef[_left + "_frames"])]
 	var frame := pose()
 	if frame < 0:
 		return []

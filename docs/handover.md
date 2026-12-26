@@ -19,8 +19,8 @@ Decided, and not to be undone without asking:
 
 - **Swordsman**: strong white flash when hit (0.7); plain steel shoulders, no team colour on them; a cape of one tone; a
   bigger-than-life shield with a slim silver trim (gold for the Tower Shield), carried at his side and opening as he
-  swings; bodies drain to grey (not the White Hart's). Three blows in turn: a cut, a backhand that comes straight up out
-  of the end of it, an overhead chop.
+  swings; bodies drain to grey (not the White Hart's). Three blows in turn, each starting where the last one ended: a cut, a
+  backhand, an overhead chop; only after the chop does he come back to his guard.
 - **Health bars** (`health_bars.gd`): only over what's selected, or everybody while Alt is held. All one size, slim,
   whole blocks only, laid out in whole pixels of the screen.
 - **Crowds**: a fighter who has planted himself is never shoved; the back rank stays as it is; vertical distance counts
@@ -29,7 +29,7 @@ Decided, and not to be undone without asking:
 - Ground effects small and low in contrast. The Tempest keeps its side-to-side sweep and has no arm.
 - StarCraft II's Zealots and Warcraft III's Footman are yardsticks for clarity, not things to copy.
 
-Waiting for a decision: whether the backhand should run on into the chop in the same way; what to do with the Bestiary;
+Waiting for a decision: what to do with the Bestiary;
 the Slaver's design; verdicts on the six experiments in `docs/experiments.md`. The Outrider, Stone Saint and Lodestone
 are shelved (`SHELF` in `experiments.gd`).
 
