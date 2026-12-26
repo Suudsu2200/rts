@@ -25,6 +25,8 @@ Decided, and not to be undone without asking:
   whole blocks only, laid out in whole pixels of the screen.
 - **Crowds**: a fighter who has planted himself is never shoved; the back rank stays as it is; vertical distance counts
   for a little more than it looks (`TALL` in `unit.gd`), so men above and below each other don't overlap.
+- A hand-to-hand blow once begun is finished, and lands even if the target has stepped back up to 30 px (`swinging` in `unit.gd`);
+  an order from the player still breaks it off at once.
 - Units turn at a limited speed (`TURN`), and legs follow the speed they're really going.
 - Ground effects small and low in contrast. The Tempest keeps its side-to-side sweep and has no arm.
 - StarCraft II's Zealots and Warcraft III's Footman are yardsticks for clarity, not things to copy.

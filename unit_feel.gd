@@ -331,7 +331,7 @@ func _run_together(delta: float) -> void:
 		blows = 0
 	var was := _coiled
 	_coiled = blows % 3 != 0 and u._attack_age >= COIL[0][0] and not u._moved \
-			and u.game.is_valid_target(u.target) and u.gap_to(u.target) <= u.attack_range
+			and u.game.is_valid_target(u.target) and u.gap_to(u.target) <= u.reach()
 	if _coiled:
 		_left = "attack" if blows % 3 == 1 else "attack2"
 	_uncoil = 0.0 if was and not _coiled and u._attack_age > COIL[0][0] and not u._moved else _uncoil + delta
@@ -344,7 +344,7 @@ func _until_blow() -> float:
 		return INF
 	if u.ability == "anchor" and (not u.rooted or u._deploy > 0.0 or u.gap_to(u.target) < u.min_range):
 		return INF  # an Engine can't shoot yet
-	var gap: float = u.gap_to(u.target) - u.attack_range
+	var gap: float = u.gap_to(u.target) - u.reach()
 	if gap <= 0.0:
 		return u._cooldown
 	if not u._moved or u._facing.dot(u.target.position - u.position) <= 0.0:
@@ -357,7 +357,7 @@ func _drawn_back() -> float:
 	var wait := _until_blow()
 	if wait == INF:
 		return -1.0
-	var lead: float = spec.run_lead if u.gap_to(u.target) > u.attack_range else spec.lead
+	var lead: float = spec.run_lead if u.gap_to(u.target) > u.reach() else spec.lead
 	return 1.0 - wait / lead if wait < lead else -1.0
 
 

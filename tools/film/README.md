@@ -12,6 +12,8 @@ Run them from the project's folder. `godot` is the console build of Godot 4.8; k
 | `join.gd` | Two films side by side. Run it four times, with 0, 1, 2 and 3: `godot --headless --path . -s tools/film/join.gd -- OLD NEW OUT 0` |
 | `encode.py` | Frames to video. `blender -b --python tools/film/encode.py -- FRAMES out.mp4 30` |
 | `bars.gd` | A picture of health bars. Set `S` (folder), `OUT`, `W`, `H`, `IDS=worker,archer,...` |
+| `windups.gd` | How many blows land with no wind-up drawn: `--headless ... --fixed-fps 60 -s tools/film/windups.gd -- --exp=none swordsman 14` |
+| `follow.gd` | A target steps back mid-swing: is it still hit? `OLD=1` turns the rule off: `--headless ... --fixed-fps 60 -s tools/film/follow.gd -- --exp=none swordsman` |
 | `cost.gd` | Milliseconds a frame with 240 wounded units; `ALT=1` holds Alt down |
 | `poses.py` | A sheet of poses without drawing everything. `blender -b --python tools/film/poses.py -- out.png attack_pose,chop_pose 0,3,6 [up]` |
 | `sheet.gd` | Lays frames of a film out in one picture: `-- DIR out.png first step count columns x y w h` |

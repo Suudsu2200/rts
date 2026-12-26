@@ -151,6 +151,7 @@ var _pace := 0.0
 var was_at := Vector2.ZERO   # where it was at the last tick (health_bars.gd follows it between the two)
 var _press_from := Vector2.ZERO
 var _finding := 0.0         # s it's spent stepping aside to find itself room, by a foe it's reached (_make_room)
+var _swing_on := 0         # who the blow it has begun is meant for (instance id), 0 for none (see swinging)
 var _set := false           # in reach of its foe and facing him: nobody moves it from there (planted)
 var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
@@ -1299,7 +1300,7 @@ func _acquire_target() -> void:
 		return
 	# Keep hitting a unit that's already in range, unless something more urgent is about
 	# (main.gd target_tier): a worker or a harmless unit is dropped for one that can hit back.
-	if target != null and not target.is_building and gap_to(target) <= attack_range + _grip():
+	if target != null and not target.is_building and gap_to(target) <= reach():
 		var tier: int = game.target_tier(self, target)
 		if tier == 0:
 			return
@@ -1329,6 +1330,22 @@ func min_reach() -> float:
 ## shuffle after him.
 func _grip() -> float:
 	return GRIP if attack_range < 60.0 and (_set or _attack_age < attack_cooldown + 0.25) else 0.0
+
+
+## How far off a foe can be and still be hit. (Its wind-up goes by this too, or it would strike without one.)
+func reach() -> float:
+	return attack_range + (WOUND_REACH if swinging() else _grip())
+
+
+## Hand to hand, a blow once begun is seen through: he stays where he is and it lands, though the one it's meant for has
+## stepped back meanwhile (WOUND_REACH). Walking off, or going for somebody else, ends it.
+func swinging() -> bool:
+	return _swing_on != 0 and _set and is_instance_valid(target) and target.get_instance_id() == _swing_on and _cooldown <= _swing_time()
+
+
+## How long before it lands a blow is begun: as long as its wind-up's drawn.
+func _swing_time() -> float:
+	return minf(_feel.spec.get("lead", 0.3), 0.4) if _feel != null else 0.3
 
 
 ## After a foe that's out of reach. Hand to hand, with comrades fighting in the way and no headway made, it stands ready
@@ -1417,7 +1434,7 @@ func _engage(delta: float) -> void:
 	if not game.can_target(self, target):
 		_navigate(target.position, delta)  # it's up on higher ground we can't see: go up after it
 		return
-	if gap_to(target) > attack_range + (WOUND_REACH if _wound else _grip()):
+	if gap_to(target) > (attack_range + WOUND_REACH if _wound else reach()):
 		_wound = false
 		_set = false
 		_press(delta)
@@ -1441,6 +1458,8 @@ func _engage(delta: float) -> void:
 			_cooldown = windup
 		game.on_windup(self)
 	_winding = _wound
+	if attack_range < 60.0 and heal_rate <= 0.0 and windup <= 0.0:
+		_swing_on = target.get_instance_id() if _cooldown <= _swing_time() else 0
 	if _tdef.has("raise") and _cooldown <= float(_tdef.raise):
 		if charge <= 0.0:
 			if player_id == game.HUMAN or game.is_visible_at(position):
@@ -1452,6 +1471,7 @@ func _engage(delta: float) -> void:
 			return
 	if _cooldown <= 0.0:
 		_wound = false
+		_swing_on = 0
 		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste + (UnitTypes.ABILITIES.lead.haste if surge > 0.0 else 0.0))
 		if _fire != null:
 			_cooldown /= _fire.haste()
@@ -1651,7 +1671,7 @@ func _anim_state() -> Array:
 			if _attack_age < time * (1.0 - hit):
 				return ["attack", hit + _attack_age / time]
 			# Wind up for the next blow while it's due and the target is still in reach.
-			if hit > 0.0 and _cooldown < hit * time and is_instance_valid(target) and gap_to(target) <= attack_range:
+			if hit > 0.0 and _cooldown < hit * time and is_instance_valid(target) and gap_to(target) <= reach():
 				return ["attack", hit - _cooldown / time]
 	return ["", 0.0]
 
