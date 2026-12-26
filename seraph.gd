@@ -22,8 +22,8 @@ const Blade = preload("res://assets/units/seraph_blade.gd")
 const UP := 0.5              # s
 const PACE := 780.0          # px/s, coming down
 const LEAST := 0.2           # s that takes, at least
-const KNEELS := 1.5          # s its wings take to burn
-const RISES := 0.5
+const KNEELS := 0.55         # s its wings take to burn
+const RISES := 0.3
 const HIGH := 54.0           # px it climbs, over where it flies
 const ARGENT := Color(0.62, 0.77, 1.0)
 const PALE := Color(0.92, 0.96, 1.0)
@@ -104,13 +104,13 @@ func height() -> float:
 ## Which frame of the sheet.
 func frame() -> int:
 	if t < UP:
-		return mini(int(t / UP * 4.0), 3)
+		return mini(int(t / UP * 6.0), 5)
 	if not landed():
-		return 4 + int((t - UP) * 14.0) % 3
+		return 6 + int((t - UP) * 14.0) % 3
 	var s := t - UP - fall
 	if s < KNEELS:
-		return 7 if s < 0.35 else 8 + mini(int((s - 0.35) / (KNEELS - 0.35) * 5.0), 4)
-	return 13 + mini(int((s - KNEELS) / RISES * 3.0), 2)
+		return 9 if s < 0.12 else 10 + mini(int((s - 0.12) / (KNEELS - 0.12) * 7.0), 6)
+	return 17 + mini(int((s - KNEELS) / RISES * 5.0), 4)
 
 
 func _heard() -> bool:
@@ -142,7 +142,7 @@ func _land() -> void:
 	game._effects.append(FeatsFx.gust(feet, ab.radius * 1.1, 20))
 	for i in 3:  # its wings, going
 		var ash := BitsFx.burst("dot", _to - Vector2(0.0, 22.0), Vector2.UP, 1.1, 14, 60.0, 1.7, 1.3, PALE, ARGENT, -46.0, 20.0)
-		ash.t = -0.4 - 0.35 * i
+		ash.t = -0.12 - 0.15 * i
 		game._effects.append(ash)
 
 
@@ -165,7 +165,8 @@ static func blade(type: String, r: float, facing: Vector2, sheet: String, phase:
 	var t: Dictionary = UnitTypes.TYPES[type]
 	var frames: Array = Blade.AT[type].get(sheet, Blade.AT[type][""])
 	var at: Array = frames[clampi(int(phase * frames.size()), 0, frames.size() - 1)]
-	var fwd := Vector2.from_angle(UnitTypes.sprite_frame(facing) * TAU / UnitTypes.SPRITE_DIRS)
+	var dirs: int = t.get(sheet + "_dirs", UnitTypes.SPRITE_DIRS)
+	var fwd := Vector2.from_angle(UnitTypes.sprite_frame(facing, dirs) * TAU / dirs)
 	var px: float = r * 6.4 * float(t.sprite_scale) / float(t.span)
 	var out := []
 	for p in at:
@@ -241,7 +242,7 @@ static func draw_on(u, body: Vector2, motion: Array, foot: float) -> void:
 ## The same for one that's been killed (falls.gd): it burns on a while where it's stuck in the ground, and goes out.
 static func dying(u, f: Dictionary, lift: float) -> Dictionary:
 	return {"kind": "argent", "what": "blade", "pos": u.position, "owner": u.player_id, "type": u.type_id, "r": u.radius, "facing": u._facing,
-			"time": f.time, "lands": f.lands, "lift": lift, "t": 0.0, "dur": f.time}
+			"time": f.time, "lands": f.lands, "lift": lift, "t": 0.0, "dur": f.burns}
 
 
 static func draw_dying(c: CanvasItem, e: Dictionary) -> void:

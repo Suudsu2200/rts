@@ -340,8 +340,9 @@ def render(b, name):
     )
 
 
-def render_anim(b, name, frames, pose, span=1.0):
-    """span: how much of the pose's 0..1 the frames cover (below 1 to leave off a still ending)."""
+def render_anim(b, name, frames, pose, span=1.0, dirs=None):
+    """span: how much of the pose's 0..1 the frames cover (below 1 to leave off a still ending). dirs: how many
+    facings, if it isn't all of them (the type says so too: "death_dirs" in unit_types.gd)."""
     upright(b)
 
     def spanned(t, *facing):
@@ -352,4 +353,4 @@ def render_anim(b, name, frames, pose, span=1.0):
         out_dir=os.path.join(ROOT, "assets", "units"),
         preview_dir=os.path.join(ROOT, "art", "previews"),
         tmp_dir=os.path.join(ROOT, "art", ".frames"),
-    )
+        **({"dirs": dirs} if dirs else {}))

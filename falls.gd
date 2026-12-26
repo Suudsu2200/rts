@@ -10,7 +10,7 @@ const Seraph = preload("res://seraph.gd")
 
 ## time: s its death sheet takes. lands: s until it hits the ground (when the dust goes up, and what the
 ## sound is timed to). slide: px it's carried back by the blow (negative: on, the way it was going).
-## dust: how much of it. motes: what comes off it, [count, s from the start, colour, up (px/s; negative
+## burns: s the fire on a Seraphim's sword goes on. dust: how much of it. motes: what comes off it, [count, s from the start, colour, up (px/s; negative
 ## falls), spread (px), size, s they last]. shake: how hard a big one lands. A flyer comes down as it dies.
 const TYPES := {
 	"worker": {"time": 0.76, "lands": 0.5, "slide": 6.0, "dust": 5, "sound": "man_fall"},
@@ -37,10 +37,10 @@ const TYPES := {
 	"wisp": {"time": 0.75, "lands": 0.6, "slide": 0.0, "dust": 0, "sound": "wisp_out",
 		"motes": [12, 0.08, Color(0.5, 0.85, 1.0), 40.0, 18.0, 1.6, 1.2]},
 	## (On its knees; and wings that are nothing but light open from its back, and go up without it.)
-	"descended": {"time": 2.9, "lands": 1.45, "slide": 0.0, "dust": 5, "sound": "descended_fall", "shake": 0.2, "lie": 1.6,
+	"descended": {"time": 2.6, "lands": 1.45, "burns": 2.6, "slide": 0.0, "dust": 5, "sound": "descended_fall", "shake": 0.2, "lie": 1.9,
 		"motes": [40, 1.3, Color(0.82, 0.91, 1.0), 52.0, 24.0, 1.6, 1.9]},
 	## (The light goes out of it, its wings burn away, and it's only armour that comes down.)
-	"seraphim": {"time": 2.1, "lands": 0.94, "slide": 0.0, "dust": 7, "sound": "seraph_fall", "shake": 0.3, "lie": 1.6,
+	"seraphim": {"time": 1.44, "lands": 0.94, "burns": 2.1, "slide": 0.0, "dust": 7, "sound": "seraph_fall", "shake": 0.3, "lie": 2.2,
 		"feathers": [10, 0.2, Color(0.92, 0.95, 1.0)], "motes": [34, 0.15, Color(0.75, 0.86, 1.0), 34.0, 26.0, 1.6, 1.4]},
 	"gryphon": {"time": 0.85, "lands": 0.56, "slide": -14.0, "dust": 10, "sound": "gryphon_fall", "shake": 0.35, "leaves": 12},
 	"drudge": {"time": 0.72, "lands": 0.47, "slide": 9.0, "dust": 4, "sound": "goblin_fall"},

@@ -338,7 +338,7 @@ func anim() -> Array:
 			return []  # folded up, on the road
 		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
 	if u._seraph != null and u._seraph.busy():
-		return ["dive", (u._seraph.frame() + 0.5) / 16.0]
+		return ["dive", (u._seraph.frame() + 0.5) / float(u._tdef.dive_frames)]
 	if u.type_id == "grey_hawk" and u._moved and u.is_charging() and u._attack_age > 0.5:
 		return ["dive", fposmod(u._cast_clock * 2.2, 1.0)]
 	if u._hart != null and u._hart.busy():

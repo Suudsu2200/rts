@@ -126,9 +126,9 @@ const TYPES := {
 		"radius": 10, "shape": "round", "barrel": [1.3, 0.4, 1],
 		"sprite": "seraphim", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 0.8,
 		"walk": "seraphim_walk", "walk_frames": 12, "walk_stride": 5.0,
-		"death": "seraphim_death", "death_frames": 16,
+		"death": "seraphim_death", "death_frames": 32, "death_dirs": 8,
 		"attack": "seraphim_attack", "attack_frames": 10, "attack2": "seraphim_attack2", "attack2_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
-		"dive": "seraphim_dive", "dive_frames": 16, "cast_time": 0.1, "cast_hit": 0.5,
+		"dive": "seraphim_dive", "dive_frames": 22, "cast_time": 0.1, "cast_hit": 0.5,
 		"attack_sound": "seraph_cut", "ability": "descend", "becomes": "descended",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
 	## Never trained: what a Seraphim is once it's come down (seraph.gd). Its fire bursts on whoever it hits (burst_reach, burst_share:
@@ -140,7 +140,7 @@ const TYPES := {
 		"radius": 10, "shape": "round", "barrel": [1.3, 0.4, 1],
 		"sprite": "descended", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 1.1, "muzzle": Vector3(1.9, 0.0, 0.6),
 		"walk": "descended_walk", "walk_frames": 10, "walk_stride": 1.9,
-		"death": "descended_death", "death_frames": 14,
+		"death": "descended_death", "death_frames": 52, "death_dirs": 8,
 		"attack": "descended_attack", "attack_frames": 10, "attack2": "descended_attack2", "attack2_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
 		"shot_style": "orb", "shot_look": "holyfire", "shot_time": 0.26, "attack_sound": "holy_fire", "impact_sound": "holy_fire_hit",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
@@ -737,6 +737,7 @@ const BUILDINGS := {
 ## One frame spans SPRITE_WORLD Blender units; a unit's radius r draws as 0.5 Blender units, so a
 ## frame is drawn r * 2 * SPRITE_WORLD px wide (times the type's sprite_scale, if any). muzzle is the gun tip in Blender units:
 ## Vector3(forward, to the right, height above the frame centre).
+## (A long animation can have fewer facings and more frames: "death_dirs": 8.)
 const SPRITE_DIRS := 16
 const SPRITE_COLS := 4
 const SPRITE_FRAME := 128  # (a type's frame_px overrides it: big units are rendered at 256)
@@ -866,6 +867,7 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 			var src: Rect2
 			if anim != "" and t.has(anim):
 				var frames: int = t[anim + "_frames"]
+				dir = sprite_frame(facing, t.get(anim + "_dirs", SPRITE_DIRS))
 				src = Rect2(clampi(int(phase * frames), 0, frames - 1) * fp, dir * fp, fp, fp)
 			else:
 				src = Rect2((dir % SPRITE_COLS) * fp, (dir / SPRITE_COLS) * fp, fp, fp)
@@ -874,7 +876,7 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 		if anim != "" and t.has(anim):
 			var frames: int = t[anim + "_frames"]
 			var f := clampi(int(phase * frames), 0, frames - 1)
-			var dir := sprite_frame(facing)
+			var dir := sprite_frame(facing, t.get(anim + "_dirs", SPRITE_DIRS))
 			var src := Rect2(f * fp, dir * fp, fp, fp)
 			var sheet: String = t[anim]
 			_draw_sprite(c, sheet if variant == "" else sprite + variant + sheet.substr(sprite.length()), at, size, src, color, flash)
@@ -952,9 +954,9 @@ static func walk_stride_px(id: String, r: float) -> float:
 
 ## The sheet frame for a facing on screen. Frames are evenly spaced around the ground, which the
 ## tilted camera squashes vertically, so undo the squash before picking.
-static func sprite_frame(facing: Vector2) -> int:
+static func sprite_frame(facing: Vector2, dirs := 16) -> int:
 	var ground := atan2(facing.y / _SQUASH, facing.x)
-	return wrapi(roundi(ground / TAU * SPRITE_DIRS), 0, SPRITE_DIRS)
+	return wrapi(roundi(ground / TAU * dirs), 0, dirs)
 
 
 ## Where shots leave a unit drawn at radius r facing `facing`, relative to its centre.

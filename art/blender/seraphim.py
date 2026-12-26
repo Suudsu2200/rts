@@ -8,15 +8,16 @@ It can come down once (seraph.gd), and that's for good: its wings burn away wher
   seraphim_walk    12 frames: flight. Slow, deep beats; the pairs follow one another
   seraphim_attack  10 frames: right across from one side to the other, in both hands (HIT)
   seraphim_attack2 10 frames: and back again
-  seraphim_dive    16 frames: Descend (seraph.gd plays it by hand): 0-3 it goes up, wings back, the sword turned over; 4-6 down,
-                   on a slant, behind the point of its sword; 7 on one knee, the sword in the ground, the wings flung wide; 8-12 they burn away; 13-15 it gets up without them
-  seraphim_death   16 frames: the light goes out of it. Its wings burn away from the tips, and the armour comes down with
-                   nobody in it; the sword stands where it fell a while, still alight
+  seraphim_dive    22 frames: Descend (seraph.gd plays it by hand): 0-5 it goes up, wings back, the sword turned over; 6-8 down,
+                   on a slant, behind the point of its sword; 9 on one knee, the sword in the ground, the wings flung wide; 10-16 they burn away; 17-21 it gets up without them
+  seraphim_death   32 frames, 8 facings: the light goes out of it. It lets go of its sword, its wings burn away from the tips, and
+                   the armour comes down with nobody in it, and apart: each piece falls from where it was being worn
+  (The two deaths are long, so they've half the facings and more of the frames.)
 
 And what gets up, the Descended: half its ring gone, and fire where its wings were.
   descended_walk    10 frames: slow, and straight at you
   descended_attack  10 frames, and _attack2: the same cuts, and the fire goes on from them
-  descended_death   14 frames: down on its knees; and wings of nothing but light open from its back, and go up without it
+  descended_death   52 frames, 8 facings: down on its knees; and wings of nothing but light open from its back, and go up without it
 
     python art/soft/render.py seraphim.py --frame 256
 """
@@ -25,6 +26,7 @@ import os
 import sys
 
 import numpy as np
+import mathutils as V_
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -62,6 +64,8 @@ WAIST = 1.0
 body = b.pivot("body", (0, 0, 0))
 torso = b.pivot("torso", (0, 0, WAIST), parent=body)
 head = b.pivot("head", (0, 0, 1.47), parent=torso)
+ghost = b.pivot("ghost", (0, 0, WAIST), parent=body)        # where its back was, once it's fallen from there
+CLOTH = []                  # the skirts as they hang in this pose, for when nothing's holding them up
 
 with b.under(torso):
     b.cone(dark, (0, 0, 0.95), (0, 0, 1.12), 0.115, verts=16, radius2=0.12, smooth=True)
@@ -108,10 +112,10 @@ def halo(turn=0.0, on=1.0):
 WINGS = ((V((-0.1, 0.06, 1.4)), 1.38, 0.92, 1.08, 7, -0.35), (V((-0.12, 0.08, 1.3)), 0.42, -0.2, 1.36, 9, -0.4), (V((-0.1, 0.06, 1.12)), -0.85, -1.3, 1.0, 6, -0.2))
 
 
-def wings(beat=(0.0, 0.0, 0.0), fold=0.0, back=0.0, burnt=0.0, size=1.0, light=False, up=0.0):
+def wings(beat=(0.0, 0.0, 0.0), fold=0.0, back=0.0, burnt=0.0, size=1.0, light=False, up=0.0, on=None):
     """beat: how far each pair is raised (radians), top first. fold: 1 shut. back: streaming out behind. burnt: 0 whole .. 1 gone,
     from the tips in. light: only light, and up: how far it's got from its back."""
-    with b.rebuild("wings"), b.under(torso):
+    with b.rebuild("wings"), b.under(on or torso):
         if burnt >= 1.0:
             return
         for w, (root, hi, lo, long, n, behind) in enumerate(WINGS):
@@ -181,6 +185,7 @@ def skirts(phase=0.0, trail=0.3, spread=0.0, down=0.0):
     w = phase * math.tau
     with b.rebuild("skirts"), b.under(body):
         n = 18
+        CLOTH.clear()
         for k in range(n):
             a = (k + 0.5) * math.tau / n
             pts = []
@@ -191,6 +196,7 @@ def skirts(phase=0.0, trail=0.3, spread=0.0, down=0.0):
                 p.x -= trail * 0.85 * f ** 1.5 + 0.035 * math.sin(f * 5 - w + 0.7 * k) * f
                 p.z += 0.06 * trail * math.sin(f * 4 - w) * f
                 pts.append(P.grounded(p, down) if down else p)
+            CLOTH.append(pts)
             P.strand(b, cloth_white if k % 9 in (0, 8) else m.team, pts, [0.03, 0.036, 0.042, 0.046, 0.048, 0.046, 0.04], tip=False)
             b.cone(G.trim, pts[-1], pts[-1] + (pts[-1] - pts[-2]) * (0.9 if k % 2 else 0.6), 0.041, verts=8, radius2=0.004)
         for s in (-1, 1):
@@ -260,6 +266,8 @@ READY, READY_WAY = V((0.36, -0.14, 1.04)), V((0.5, -0.32, 0.8))
 def reset():
     P.whole(b)
     CLIP[0] = False
+    torso.parent, head.parent = body, torso
+    torso.location, head.location = V((0, 0, WAIST)), V((0, 0, 1.47 - WAIST))
     for part in ("boots", "loose"):
         with b.rebuild(part):
             pass
@@ -323,29 +331,32 @@ def attack_pose(t, keys=RIGHT):
     armed(hand, way, 1.0 + 0.5 * max(1 - abs(t - HIT) * 6, 0), t)
 
 
+DIVE = 22
+
+
 def dive_pose(t):
     """Not in even time: seraph.gd says which frame."""
     reset()
-    k = round(t * 16)
-    if k <= 3:                                                                  # up, and the sword turned point down
-        f = k / 3
+    k = round(t * DIVE)
+    if k <= 5:                                                                  # up, and the sword turned point down
+        f = k / 5
         body.location, body.rotation_euler = (0, 0, 0.12 * f), (0, -0.2 * f, 0)
         wings((0.35 * f, 0.75 * f, 0.4 * f), 0.0, 0.0)
-        skirts(0.1 * k, 0.22, 0.0)
+        skirts(0.07 * k, 0.22, 0.0)
         armed(READY.lerp(V((0.2, -0.03, 1.72)), f), READY_WAY.lerp(V((0.12, 0.0, -1.0)), min(f * 1.5, 1)) if f < 0.99 else V((0.12, 0, -1.0)), 1.0 + 0.4 * f, t)
-    elif k <= 6:                                                                # head first, wings streaming, everything behind the point of the sword
+    elif k <= 8:                                                                # head first, wings streaming, everything behind the point of the sword
         body.location, body.rotation_euler = (-0.62, 0, 0.12), (0, 0.85, 0)
         head.rotation_euler = (0, -0.5, 0)
-        wings((0.25, 0.55 + 0.05 * (k - 5), 0.3), 0.0, 0.62)
+        wings((0.25, 0.55 + 0.05 * (k - 7), 0.3), 0.0, 0.62)
         skirts(0.1 * k, 0.55, -0.2)
         armed(V((0.52, -0.03, 1.36)), V((1.0, 0.0, 0.08)), 1.5, t * 3)
-    elif k <= 12:                                                               # down on one knee, and there go its wings
-        f = (k - 7) / 5
+    elif k <= 16:                                                               # down on one knee, and there go its wings
+        f = (k - 9) / 7
         CLIP[0] = True
         body.location, body.rotation_euler = (0, 0, -0.46), (0, 0.3 - 0.12 * min(f * 2, 1), 0)
         torso.rotation_euler, head.rotation_euler = (0, 0.18 - 0.1 * f, 0), (0, 0.25 - 0.1 * f, 0)
-        if k < 12:
-            wings((0.1 - 0.3 * f, 0.1 - 0.35 * f, 0.55 - 0.3 * f), 0.0, 0.0, (0.0, 0.22, 0.45, 0.66, 0.86)[k - 7], 1.1 - 0.1 * f)
+        if k < 16:
+            wings((0.1 - 0.3 * f, 0.1 - 0.35 * f, 0.55 - 0.3 * f), 0.0, 0.0, 0.95 * f, 1.1 - 0.1 * f)
         else:
             stumps(t * 3, 1.4)
         skirts(0.1 * k, 0.1, 0.6, 0.46)
@@ -353,7 +364,7 @@ def dive_pose(t):
         halo(0.3 * t, 1.0 - 0.45 * f)
         return
     else:                                                                       # and up, on its feet
-        f = (k - 12) / 3
+        f = (k - 16) / 5
         CLIP[0] = True
         body.location, body.rotation_euler = (0, 0, -0.46 * (1 - f)), (0, 0.18 * (1 - f) + 0.03 * f, 0)
         stumps(t * 3, 1.4 - 0.4 * f)
@@ -364,69 +375,132 @@ def dive_pose(t):
     halo(0.3 * t, 1.0)
 
 
-LANDS = 0.45
+def smooth(f):
+    return f * f * (3 - 2 * f)
 
 
-def pile(f, t, alight):
-    """The armour, with nobody in it. f: 0 as it lands .. 1."""
+def seen_from_ground(pivot):
+    """Where a pivot is, however the whole thing's been turned to face."""
+    return np.linalg.inv(b.root.world()) @ pivot.world()
+
+
+def turned(m0, m1, f):
+    """From one way up to another, the short way round."""
+    d = m1 @ m0.T
+    a = math.acos(max(-1.0, min(1.0, (np.trace(d) - 1) / 2)))
+    if a < 1e-4:
+        return m1
+    x = np.array([d[2, 1] - d[1, 2], d[0, 2] - d[2, 0], d[1, 0] - d[0, 1]]) / (2 * math.sin(a))
+    c, s_, x = math.cos(a * f), math.sin(a * f), x / np.linalg.norm(x)
+    k = np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]])
+    return (np.eye(3) + s_ * k + (1 - c) * k @ k) @ m0
+
+
+def falling(s, late, high, low):
+    """How far down something's got, s seconds after it was let go of (it was `late` going), 0 .. 1, and how high it's bounced."""
+    takes = 0.44 * math.sqrt(max(high - low, 0.02) / 2.0)
+    q = max(s - late, 0.0) / takes
+    if q <= 1.0:
+        return q * q, 0.0
+    q = (q - 1.0) * takes / 0.13
+    return 1.0, 0.055 * math.sqrt(max(high - low, 0.0)) * math.sin(q * math.pi) if q < 1.0 else 0.0
+
+
+def comes_apart(s, arms, blade, burn):
+    """s seconds since there was anybody in it. The armour goes down a piece at a time from where it was being worn (the pose as
+    it's been set up to now); arms: [shoulder, elbow, hand] of each, and blade: (hand, way) of the sword, as seen from the ground."""
     CLIP[0] = True
-    drop = max(1 - f * 6, 0.0)                                                 # the last of the bounce
+    was_body, was_torso, was_head = (seen_from_ground(p) for p in (body, torso, head))
+    hung = [[V(was_body[:3, :3] @ np.array(tuple(q)) + was_body[:3, 3]) for q in pts] for pts in CLOTH]
+    with b.rebuild("skirts"), b.under(torso):                                  # (the plates at its hips stay with the rest)
+        for e in (-1, 1):
+            for q in range(3):
+                F.blade(b, plate, (0.04 - 0.07 * q, 0.115 * e, 1.0), (0.12 - 0.12 * q, 0.4 * e, -1.0), 0.32, 0.1, face=(0.3, e, 0.1), curl=-0.06)
+        b.cone(G.trim, (0, 0, 0.985), (0, 0, 1.015), 0.128, verts=18, radius2=0.126)
+    for piece, was, middle, to, way_up, late, roll in ((torso, was_torso, V((0.0, 0, 0.26)), V((-0.12, 0.05, 0.2)), (0.12, -1.45, 0.35), 0.03, V((0, 0, 0))),
+                                                       (head, was_head, V((0.0, 0, 0.16)), V((0.1, 0.34, 0.125)), (1.2, 0.35, 0.7), 0.0, V((0.3, 0.16, 0)))):
+        at0 = V(was[:3, :3] @ np.array(tuple(middle)) + was[:3, 3])
+        f, bounce = falling(s, late, at0.z, to.z)
+        on = smooth(min(max(s - late - 0.24, 0.0) / 0.3, 1.0)) if roll.length > 0 else 0.0           # the helm rolls off a little way
+        end = np.asarray(_euler((way_up[0] + 1.5 * on, way_up[1], way_up[2])))
+        r_ = turned(was[:3, :3], end, min(f * 0.8 + 0.2 * smooth(min(s / 0.4, 1.0)), 1.0))
+        at = V((at0.x + (to.x - at0.x) * min(s / 0.3, 1.0), at0.y + (to.y - at0.y) * min(s / 0.3, 1.0), at0.z + (to.z - at0.z) * f + bounce)) + roll * on
+        piece.parent = b.ground
+        piece.rotation_euler = _turn(r_)
+        piece.location = at - V(r_ @ np.array(tuple(middle)))
+    with b.rebuild("arms"), b.under(b.ground):
+        sword(blade[0], blade[1], burn, s)
     with b.rebuild("loose"), b.under(b.ground):
-        sword(V((0.1, -0.62, 1.24)), V((0.05, -0.04, -1.0)), alight, t * 2)
-        for k in range(26):                                                    # cloth, with nothing under it
-            a = k * 2.39996
-            r = 0.2 + 0.2 * (0.5 + 0.5 * math.sin(k * 1.7 + 1))
-            c_ = V((-0.08, 0.04, 0.0))
-            P.strand(b, cloth_white if k % 9 == 0 else m.team, [c_ + V((0.08 * math.cos(a + 1.2), 0.08 * math.sin(a + 1.2), 0.1)), c_ + V((0.62 * r * math.cos(a), 0.62 * r * math.sin(a), 0.085)), c_ + V((r * 1.25 * math.cos(a + 0.25), r * 1.25 * math.sin(a + 0.25), 0.035))], [0.055, 0.06, 0.045], tip=False)
-        lift = 0.12 * drop
-        b.blob(plate, (0.0, 0.05, 0.17 + lift), (0.19, 0.17, 0.125), rot=(0.3, 0.2, 0.5))           # the breastplate, on its back
-        b.blob(dark, (0.0, 0.05, 0.24 + lift), (0.09, 0.1, 0.07), rot=(0.3, 0.2, 0.5))
-        roll = 0.35 * min(f * 3, 1.0)                                          # the helm rolls off a little way
-        h = V((0.2 + roll, 0.22 + 0.4 * roll, 0.12 + 0.6 * lift))
-        b.blob(plate, h, (0.125, 0.105, 0.115))
-        b.cone(plate, h + V((0.05, 0.02, 0.02)), h + V((0.12, 0.05, -0.05)), 0.07, verts=12, radius2=0.03, smooth=True)
-        b.blob(m.black, h + V((0.085, 0.035, 0.035)), (0.045, 0.06, 0.02))       # it's dark in there now
-        for q in range(3):
-            F.blade(b, cloth_white if q % 2 else plate, h + V((-0.03, 0.09, 0.02)), (-0.7, 0.35, 0.5 - 0.3 * q), 0.22, 0.055, face=(0, 1, 0.2), curl=0.05)
-        for x, y, a in ((-0.22, 0.4, 0.6), (0.28, -0.24, 2.0), (-0.36, -0.16, 2.9)):
-            d = V((math.cos(a), math.sin(a), 0)) * 0.12
-            b.cone(plate, V((x, y, 0.06 + lift)) - d, V((x, y, 0.06 + lift)) + d, 0.06, verts=12, radius2=0.042, smooth=True)
-        b.blob(plate, (-0.2, -0.24, 0.08 + lift), (0.1, 0.085, 0.065))
-        for k in range(5):                                                     # one or two feathers that didn't burn
-            a = k * 2.4
-            F.blade(b, cloth_white, (0.55 * math.cos(a), 0.6 * math.sin(a), 0.03), (math.cos(a + 1), math.sin(a + 1), 0.05), 0.24, 0.06, face=(0, 0, 1), curl=0.1)
+        k = 0
+        for shoulder, elbow, hand in arms:
+            for p0, p1, r0, r1 in ((shoulder, elbow, 0.058, 0.05), (elbow, hand, 0.055, 0.042)):
+                x, y, a = ((0.3, -0.3, 2.0), (-0.42, -0.2, 2.9), (0.02, 0.5, 0.5), (-0.4, 0.38, 1.4))[k]
+                mid0, half = (p0 + p1) / 2, (p1 - p0) / 2
+                f, bounce = falling(s, 0.015 * k, mid0.z, 0.06)
+                mid = V((mid0.x + (x - mid0.x) * f, mid0.y + (y - mid0.y) * f, mid0.z + (0.06 - mid0.z) * f + bounce))
+                d = half.lerp(V((math.cos(a), math.sin(a), 0)) * half.length, f)
+                b.cone(plate, mid - d, mid + d, r0, verts=12, radius2=r1, smooth=True)
+                b.blob(plate, mid + d, (r1 * 1.05,) * 3)
+                k += 1
+        for k, pts in enumerate(hung):                                         # and the cloth over where it stood
+            a = (k + 0.5) * math.tau / len(hung)
+            far = 0.5 + 0.28 * (0.5 + 0.5 * math.sin(k * 1.7 + 1))
+            out = []
+            for q, p in enumerate(pts):
+                r, z = 0.06 + far * q / 6, 0.1 - 0.065 * q / 6
+                f, _ = falling(s, 0.02 + 0.006 * (k % 3), p.z, z)
+                g = smooth(min(s / 0.3, 1.0))
+                bend = a + 0.5 * q / 6 * math.sin(k * 2.3)
+                out.append(V((p.x + (r * math.cos(bend) - 0.05 - p.x) * g, p.y + (r * math.sin(bend) - p.y) * g, max(p.z + (z - p.z) * f, 0.035))))
+            P.strand(b, cloth_white if k % 9 in (0, 8) else m.team, out, [0.05, 0.058, 0.066, 0.07, 0.068, 0.058, 0.045], tip=False)
+            b.cone(G.trim, out[-1], out[-1] + (out[-1] - out[-2]).normalized() * 0.11, 0.041, verts=8, radius2=0.004)
+    ring = {id(q) for q in b._groups["halo"]}
+    b._whole = b.parts
+    b.parts = [(q[0], m.black, *q[2:]) if (q[5] is head or q[5] is torso) and q[1] in (glow, G.lit) and id(q) not in ring else q for q in b.parts]     # it's dark in there now
 
+
+def _euler(r):
+    return V_.Euler(r).to_quaternion().m
+
+
+_turn = type(V_.Euler((0, 0, 0)).to_quaternion())
+
+FALLS, LANDS = 1.44, 0.94       # s it all takes, and when it hits the ground (falls.gd)
 
 
 def death_pose(t, facing=0):
+    s = t * FALLS
     reset()
-    turn = facing * math.tau / C.DIRECTIONS
-    if t < LANDS:
-        f = t / LANDS
-        body.location = (0, 0, 0.0)
-        body.rotation_euler = (0.2 * f, -0.28 * f, 0.4 * f)
-        torso.rotation_euler, head.rotation_euler = (0, -0.25 * f, 0), (0, -0.5 * f, 0.2 * f)
-        wings((0.35 * f, 0.6 * f, 0.9 * f), 0.0, 0.0, f)
-        skirts(f, -0.25 * f, 0.1)
-        halo(0.5 * f, 1.0 - f)
-        with b.rebuild("arms"), b.under(torso):
-            for s in (-1, 1):                                                 # nobody's holding them up
-                shoulder, elbow, at = V((0, 0.225 * s, 1.36)), V((0.02, 0.4 * s, 1.36 + 0.12 * f)), V((0.1, 0.5 * s, 1.32 + 0.3 * f))
-                b.cone(plate, shoulder, elbow, 0.055, verts=12, radius2=0.05, smooth=True)
-                b.cone(plate, elbow, at, 0.055, verts=12, radius2=0.04, smooth=True)
-                b.blob(plate, at, (0.045,) * 3)
-        with b.rebuild("loose"), b.under(b.ground):
-            CLIP[0] = True
-            sword(V((0.1, -0.62, 1.6 - 0.36 * f)), V((0.05, -0.04, -1.0)), 1.0 - 0.2 * f, t)
+    f = min(s / LANDS, 1.0)
+    e = smooth(f)
+    jolt = math.sin(math.pi * min(f * 3.2, 1.0))
+    body.location = (0, 0, 0.0)
+    body.rotation_euler = (0.2 * e, -0.28 * e - 0.1 * jolt, 0.4 * e)
+    torso.rotation_euler, head.rotation_euler = (0, -0.25 * e - 0.1 * jolt, 0), (0, -0.5 * e - 0.15 * jolt, 0.2 * e)
+    wings((0.35 * e + 0.25 * jolt, 0.6 * e + 0.3 * jolt, 0.9 * e + 0.2 * jolt), 0.0, 0.0, f)
+    skirts(1.6 * f, 0.22 - 0.45 * e, 0.1 * e)
+    halo(0.5 * f, 1.0 - f)
+    w = seen_from_ground(torso)
+    arms = []
+    for e_ in (-1, 1):                                                         # nobody's holding them up
+        let = smooth(min(f * 1.8, 1.0))
+        shoulder = V((0, 0.225 * e_, 1.36))
+        at = (READY - READY_WAY.normalized() * (0.0 if e_ < 0 else 0.21)).lerp(V((0.1, 0.5 * e_, 1.32 + 0.3 * f)), let)
+        elbow = P.ik(shoulder, at, 0.29, 0.29, (-0.35, 1.0 * e_, -0.6))
+        arms.append([V(w[:3, :3] @ (np.array(tuple(q)) - np.array((0, 0, WAIST))) + w[:3, 3]) for q in (shoulder, elbow, at)])
+    hand, way = P.keyframes([(0.0, READY, READY_WAY.normalized()), (0.12, READY + V((0.02, -0.05, 0.1)), V((0.75, -0.5, 0.45))), (0.3, V((0.3, -0.5, 1.4)), V((0.8, -0.35, -0.5))),
+                             (0.5, V((0.14, -0.62, 1.42)), V((0.15, -0.08, -1.0))), (1.0, V((0.1, -0.62, 1.24)), V((0.05, -0.04, -1.0)))], f)
+    CLIP[0] = f > 0.3
+    if s >= LANDS:
+        comes_apart(s - LANDS, arms, (hand, way), 0.8)
         return
-    f = (t - LANDS) / (1 - LANDS)
-    for part in ("wings", "skirts", "halo", "arms"):
-        with b.rebuild(part):
-            pass
-    b._whole = b.parts
-    b.parts = []
-    pile(f, t, 0.8 * max(1 - f * 1.25, 0))
-
+    with b.rebuild("arms"), b.under(b.ground):
+        sword(hand, way, 1.0, t)
+        for shoulder, elbow, at in arms:
+            b.cone(plate, shoulder, elbow, 0.058, verts=12, radius2=0.05, smooth=True)
+            b.blob(plate, elbow, (0.054,) * 3)
+            b.cone(plate, elbow, at, 0.055, verts=12, radius2=0.042, smooth=True)
+            b.blob(plate, at, (0.045,) * 3)
 
 
 # --- The Descended --------------------------------------------------------------------------
@@ -468,34 +542,45 @@ def descended_attack(t, keys=RIGHT):
     armed(hand, way, 1.3 + 1.1 * max(1 - abs(t - 0.36) * 4, 0), t)
 
 
+KNEELS, GIVES = 2.6, 1.45      # s it all takes, and when there's nobody in it any more
+
+
 def descended_death(t, facing=0):
     """Its wings come back for it."""
+    s = t * KNEELS
     reset()
     CLIP[0] = True
-    k = min(t / 0.22, 1.0)
-    k = k * k * (3 - 2 * k)
-    open_, up, gone = P.keyframes([(0.0, 0.0, 0.0, 0.0), (0.2, 0.0, 0.0, 0.0), (0.42, 1.0, 0.0, 0.0), (0.5, 1.12, 0.05, 0.0), (0.72, 1.1, 0.55, 0.3), (0.9, 1.0, 0.95, 0.75), (1.0, 1.0, 1.1, 1.0)], t)
-    if t < 0.5:
-        body.location, body.rotation_euler = (0, 0, -0.46 * k), (0, 0.15 * k, 0)
-        torso.rotation_euler, head.rotation_euler = (0, 0.12 * k - 0.2 * open_, 0), (0, 0.35 * k - 0.6 * open_, 0)
-        skirts(t, 0.05, 0.5 * k, 0.46 * k)
-        boots(0.0, 0.46 * k)
+    k = smooth(min(s / 0.62, 1.0))
+    open_ = smooth(min(max(s - 0.55, 0.0) / 0.65, 1.0)) + 0.12 * smooth(min(max(s - 1.15, 0.0) / 0.3, 1.0))
+    body.location, body.rotation_euler = (0, 0, -0.46 * k), (0, 0.15 * k, 0)
+    torso.rotation_euler, head.rotation_euler = (0, 0.12 * k - 0.2 * open_, 0), (0, 0.35 * k - 0.6 * open_, 0)
+    skirts(0.35 * s, 0.05, 0.5 * k, 0.46 * k)
+    boots(0.0, 0.46 * k)
+    hand, way = READY.lerp(V((0.44, -0.03, 1.3)), k), READY_WAY.lerp(V((0.9, -0.2, 0.1)), min(k * 2, 1)).lerp(V((0.12, 0, -1.0)), max(k * 2 - 1, 0)).normalized()
+    if s < GIVES:
         halo(0.2, 0.55 + 0.45 * open_)
-        armed(READY.lerp(V((0.44, -0.03, 1.3)), k), READY_WAY.lerp(V((0.9, -0.2, 0.1)), min(k * 2, 1)).lerp(V((0.12, 0, -1.0)), max(k * 2 - 1, 0)), 1.2 - 0.5 * k, t * 2)
-        if open_ > 0.05:
-            wings((0.2 * open_, 0.3 * open_, 0.1), 0.6 * (1 - open_), 0.0, 0.0, open_, True)
+        armed(hand, way, 1.2 - 0.5 * k, s)
+        if open_ > 0.03:
+            wings((0.2 * open_, 0.3 * open_, 0.1), 0.6 * (1 - open_), 0.0, 0.0, max(open_, 0.12), True)
         else:
-            stumps(t * 2, 1.0)
+            stumps(s, 1.0)
         return
-    for part in ("skirts", "halo", "arms", "boots"):
-        with b.rebuild(part):
-            pass
-    body.location = (0, 0, -0.46)
-    wings((0.2 + 0.5 * gone, 0.3 - 0.7 * math.sin(min((t - 0.5) * 6, math.pi)), 0.1), 0.0, 0.0, gone, 1.1, True, up)
-    b._whole = b.parts
-    mine = {id(q) for q in b._groups["wings"]}
-    b.parts = [q for q in b.parts if id(q) in mine]
-    pile((t - 0.5) / 0.5, t, 0.7 * max(1 - (t - 0.5) * 3, 0))
+    c = s - GIVES
+    f = c / (KNEELS - GIVES)
+    ghost.location, ghost.rotation_euler = torso.location, torso.rotation_euler
+    beat = math.sin(min(c / 0.42, 1.0) * math.pi) - 0.45 * math.sin(min(max(c - 0.42, 0.0) / 0.5, 1.0) * math.pi)       # one great stroke down, and up they go
+    halo(0.2, max(1.0 - c * 6.0, 0.0))
+    w = seen_from_ground(torso)
+
+    def worn(q):
+        return V(w[:3, :3] @ (np.array(tuple(q)) - np.array((0, 0, WAIST))) + w[:3, 3])
+    arms = []
+    for e_, at in ((-1, hand), (1, hand - way * 0.21)):
+        shoulder = V((0, 0.225 * e_, 1.36))
+        arms.append([worn(shoulder), worn(P.ik(shoulder, at, 0.29, 0.29, (-0.35, 1.0 * e_, -0.6))), worn(at)])
+    gone = f ** 1.6
+    wings((0.22 + 0.4 * gone - 0.45 * beat, 0.34 - 0.75 * beat, 0.1 - 0.3 * beat), 0.0, 0.0, 0.97 * gone, 1.12, True, 0.12 * f + 1.0 * f * f, ghost)
+    comes_apart(c, arms, (worn(hand), V(w[:3, :3] @ np.array(tuple(way)))), 0.7)
 
 
 hover(0.1)
@@ -507,14 +592,14 @@ if "--still" in sys.argv:
 P.render_anim(b, "seraphim_walk", 12, walk_pose)
 P.render_anim(b, "seraphim_attack", 10, attack_pose)
 P.render_anim(b, "seraphim_attack2", 10, lambda t: attack_pose(t, LEFT))
-P.render_anim(b, "seraphim_dive", 16, dive_pose)
-P.render_anim(b, "seraphim_death", 16, death_pose)
+P.render_anim(b, "seraphim_dive", DIVE, dive_pose)
+P.render_anim(b, "seraphim_death", 32, death_pose, dirs=8)
 descended_stand(0.1)
 P.render(b, "descended")
 P.render_anim(b, "descended_walk", 10, descended_walk)
 P.render_anim(b, "descended_attack", 10, descended_attack)
 P.render_anim(b, "descended_attack2", 10, lambda t: descended_attack(t, LEFT))
-P.render_anim(b, "descended_death", 14, descended_death)
+P.render_anim(b, "descended_death", 52, descended_death, dirs=8)
 
 
 def table():
@@ -525,8 +610,8 @@ def table():
         return "[Vector3(%.2f, %.2f, %.2f), Vector3(%.2f, %.2f, %.2f)]" % (BLADE[0].x, BLADE[0].y, BLADE[0].z - P.LOOK, BLADE[1].x, BLADE[1].y, BLADE[1].z - P.LOOK)
     rows = ["extends RefCounted", "## Written by art/blender/seraphim.py: where the Seraphim's sword is in each frame of each of its sheets, from the guard to the point:",
             "## ahead, to its left, and up, in units of the model from the middle of the frame.", "", "const AT := {"]
-    for who, still, anims in (("seraphim", lambda: hover(0.1), (("walk", 12, walk_pose), ("attack", 10, attack_pose), ("attack2", 10, lambda t: attack_pose(t, LEFT)), ("dive", 16, dive_pose), ("death", 16, death_pose))),
-                              ("descended", lambda: descended_stand(0.1), (("walk", 10, descended_walk), ("attack", 10, descended_attack), ("attack2", 10, lambda t: descended_attack(t, LEFT)), ("death", 14, descended_death)))):
+    for who, still, anims in (("seraphim", lambda: hover(0.1), (("walk", 12, walk_pose), ("attack", 10, attack_pose), ("attack2", 10, lambda t: attack_pose(t, LEFT)), ("dive", DIVE, dive_pose), ("death", 32, death_pose))),
+                              ("descended", lambda: descended_stand(0.1), (("walk", 10, descended_walk), ("attack", 10, descended_attack), ("attack2", 10, lambda t: descended_attack(t, LEFT)), ("death", 52, descended_death)))):
         rows.append('\t"%s": {' % who)
         P.upright(b)
         b.root.rotation_euler = (0, 0, 0)
