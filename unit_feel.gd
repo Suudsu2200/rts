@@ -1211,10 +1211,18 @@ func struck(target) -> void:
 			game._effects.append(spray(at, dir, 12 if armoured else 5, HOT if armoured else STEEL, 150.0))
 		"paragon_archer", "paragon_mage":
 			ParagonFeats.strike(u, target, at, dir)
-		"descended":  # the cut stops, and the fire goes on
+		"descended":  # the cut stops, and the fire goes on (or there's somebody in the way of it)
 			var hand: Vector2 = u.position + Vector2(0.0, -2.0)
 			for i in 2:
 				game._effects.append(slash(hand, dir, 1.0 if blows % 2 == 0 else -1.0, 1, 38.0 - 6.0 * i, 8.0 - 4.0 * i, GILT if i == 0 else STEEL))
+			if u.by_hand:
+				var struck_at: Vector2 = target.pick_point() if not target.is_building else at
+				game._effects.append(BitsFx.burst("dot", struck_at, dir, 0.8, 12, 200.0, 1.5, 0.5, STEEL, GILT, 200.0))
+				game._effects.append(spray(struck_at, dir, 8 if armoured else 3, HOT if armoured else STEEL, 130.0))
+				game._shake_at(u.position, 0.22)
+				if not target.is_building:
+					target.jolt(dir * 11.0)
+				return
 			game._effects.append(BitsFx.burst("flame", hand + dir * 26.0, dir, 0.7, 12, 190.0, 3.4, 0.45, Color(0.95, 0.98, 1.0), GILT, -60.0))
 			game._effects.append(plume(_feet() - dir * 4.0, -dir, 3, 12.0, 0.5))
 			game._shake_at(u.position, 0.16)

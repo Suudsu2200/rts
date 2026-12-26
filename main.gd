@@ -2201,7 +2201,9 @@ func on_unit_fired(u, _target) -> void:
 		return
 	var t: Dictionary = UnitTypes.get_type(u.type_id)
 	if not u.is_charging():  # (a charge going home has its own sound: unit_feel.gd)
-		sfx.play(t.get("attack_sound", "clank"), u.position)
+		sfx.play(t.by_hand_sound if u.by_hand else t.get("attack_sound", "clank"), u.position)
+	if u.by_hand:
+		return  # (nothing leaves its hand)
 	if t.get("shot_style", "") in ["arrow", "thorn"]:
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
 		var flight: float = t.get("shot_time", 0.08)
