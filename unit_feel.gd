@@ -85,6 +85,9 @@ const TYPES := {
 	"gryphon": {"foot": 1.7, "lead": 0.46, "run_lead": 0.46,
 		"before": [[0.36, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.11, 4], [0.21, 5], [0.36, 6], [0.48, 7], [0.58, 8]]},
+	"seraphim": {"foot": 1.86, "lead": 0.5, "run_lead": 0.42,
+		"before": [[0.26, 1], [0.5, 2], [0.9, 3], [1.0, 4]],
+		"after": [[0.14, 5], [0.24, 6], [0.36, 7], [0.48, 8], [0.6, 9]]},
 	"engine": {"foot": 1.4, "lead": 0.7, "run_lead": 0.0,
 		"before": [[0.4, 1], [0.91, 2], [1.0, 3]],
 		"after": [[0.08, 4], [0.2, 5], [0.32, 6], [0.5, 7], [1.1, 8], [1.7, 9], [2.3, 10], [2.8, 11], [3.4, 12], [4.1, 13]]},
@@ -153,7 +156,7 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "paragon_mage": ["star_gather", 0.74], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
 const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const WAKE := 1.25         # s his wake hangs in the air
@@ -207,7 +210,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2", "free", "roar", "loose", "setup", "death2", "call", "cast"]:
+	for sheet in ["death", "dive", "leap", "attack2", "free", "roar", "loose", "setup", "death2", "call", "cast"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -330,6 +333,8 @@ func anim() -> Array:
 		if not u.rooted:
 			return []  # folded up, on the road
 		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
+	if u._seraph != null and u._seraph.busy():
+		return ["dive", (u._seraph.frame() + 0.5) / 16.0]
 	if u._hart != null and u._hart.busy():
 		var h = u._hart
 		if h.leaping >= 0.0:  # (the crouch and the getting up are left to motion())
@@ -777,6 +782,22 @@ func motion() -> Array:
 				lean = (0.04 * sin(beat) + 0.04) * full * side
 			else:
 				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
+		"seraphim":
+			if u._seraph.busy():
+				off = Vector2(0.0, -u._seraph.height())
+				if u._seraph.t > u._seraph.UP and not u.flying:  # it lands like something thrown
+					var hard := exp(-(u._seraph.t - u._seraph.UP - u._seraph.FALL) * 12.0)
+					size = Vector2(1.0 + 0.1 * hard, 1.0 - 0.13 * hard)
+				elif u._seraph.t > u._seraph.UP and u._seraph.t < u._seraph.UP + u._seraph.FALL:
+					size = Vector2(0.9, 1.14)
+			elif back > 0.0:  # up, and over
+				var go := smoothstep(0.85, 1.0, _p)
+				off = fwd * (-7.0 * back + 14.0 * go) + Vector2(0.0, (-9.0 if not _high else -3.0) * back + 8.0 * go)
+				lean = (-0.07 * back + 0.12 * go) * side
+			elif u._attack_age < 0.8:
+				var slow := exp(-u._attack_age * 5.5)
+				off = fwd * 14.0 * slow + Vector2(0.0, 6.0 * slow if not _high else 0.0)
+				lean = 0.1 * slow * side
 		"gryphon":
 			if _high and _p > 0.0:  # at another flyer: it rears back, and goes in level, talons first
 				var up := smoothstep(0.0, 0.5, _p)
@@ -1066,6 +1087,9 @@ func stepped(before: float, after: float) -> void:
 		"paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric":  # no footsteps
 			if floori(before) != floori(after):
 				u.game.sfx.play("paragon_glide", u.position)
+		"seraphim":
+			if floori(before) != floori(after):
+				u.game.sfx.play("seraph_beat", u.position)
 		"centaur":
 			if floori(before) != floori(after):  # one three-beat fall of hooves a stride
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)
@@ -1165,6 +1189,17 @@ func struck(target) -> void:
 			game._effects.append(spray(at, dir, 12 if armoured else 5, HOT if armoured else STEEL, 150.0))
 		"paragon_archer", "paragon_mage":
 			ParagonFeats.strike(u, target, at, dir)
+		"seraphim":
+			var hand: Vector2 = u.position - Vector2(0.0, u.FLY_LIFT * 0.55)
+			for i in 2:
+				game._effects.append(slash(hand, dir, 1.0 if blows % 2 == 0 else -1.0, 1, 37.0 - 6.0 * i, 7.0 - 3.5 * i, GILT if i == 0 else STEEL))
+			var struck_at: Vector2 = target.pick_point() if not target.is_building else at
+			game._effects.append(BitsFx.burst("dot", struck_at, dir, 0.8, 12, 200.0, 1.5, 0.5, STEEL, GILT, 200.0))
+			game._effects.append(spray(struck_at, dir, 7 if armoured else 3, HOT if armoured else STEEL, 120.0))
+			game._effects.append(FeatsFx.feathers(hand, 1 + blows % 2, u.FLY_LIFT, u.color))
+			game._shake_at(u.position, 0.2)
+			if not target.is_building:
+				target.jolt(dir * 11.0)
 		"centaur":
 			if heavy:  # the whole charge arrives at once
 				game.sfx.play("lance_charge", u.position)

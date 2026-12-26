@@ -9,6 +9,7 @@ const Bulwark = preload("res://bulwark.gd")
 const Hart = preload("res://hart.gd")
 const Paragon = preload("res://paragon.gd")
 const ParagonFeats = preload("res://paragon_feats.gd")
+const Seraph = preload("res://seraph.gd")
 const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
@@ -124,6 +125,7 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _seraph = null       # a Seraphim's Descend (seraph.gd)
 var _hart = null         # the White Hart, and what he's in the middle of (hart.gd)
 var _crown = null        # a soldier taking the crown at the Argent Vigil, or wearing it (paragon.gd)
 var crown_at = null      # the Vigil he's on his way to (Order.CROWN)
@@ -361,6 +363,7 @@ func set_type(id: String) -> void:
 	_fire = BoundFire.make(self)
 	_bulwark = Bulwark.make(self)
 	_hart = Hart.make(self)
+	_seraph = Seraph.make(self)
 	_crown = Paragon.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
@@ -868,6 +871,11 @@ func _physics_process(delta: float) -> void:
 		_advance_walk(delta)
 		queue_redraw()
 		return  # coming in, in the air, or raising a thicket
+	if _seraph != null and _seraph.tick(delta):
+		_moved = false
+		_advance_walk(delta)
+		queue_redraw()
+		return  # coming down on somebody
 	if _bulwark != null and _bulwark.tick(delta):
 		_moved = false
 		queue_redraw()

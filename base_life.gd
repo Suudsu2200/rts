@@ -27,6 +27,8 @@ const TYPES := {
 		"work": ["tower_work", 48, 6.0, false], "ready": ["tower_ready", 22, 1.3, "bolt_lands"]},
 	"armory": {"frame": Vector2(192, 305), "anchor": Vector2(96.0, 205.3),
 		"work": ["armory_work", 32, 2.0, false], "ready": ["armory_ready", 20, 1.0, "furnace_roars"]},
+	"reliquary": {"frame": Vector2(300, 400), "anchor": Vector2(150.0, 262.8),
+		"work": ["reliquary_work", 48, 4.6, true], "ready": ["reliquary_ready", 30, 2.1, "reliquary_opens"]},
 	"bestiary": {"frame": Vector2(284, 350), "anchor": Vector2(142.0, 205.0),
 		"work": ["bestiary_work", 40, 4.0, false], "ready": ["bestiary_ready", 22, 1.4, "grate_lifts"]},
 	# Faedrel: a wolf looking out of the den; the moon dripping into its well; the great bud

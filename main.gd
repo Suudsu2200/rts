@@ -1089,6 +1089,8 @@ func _ai_tick(p: Player) -> void:
 		_ai_build(p, "tower", workers)  # opens up Mages
 	elif rax.size() >= 3 and has_building(p.id, "tower") and not mine_b.any(func(b): return b.type_id == "armory"):
 		_ai_build(p, "armory", workers)
+	elif rax.size() >= 2 and has_building(p.id, "barracks") and army.size() >= 8 and not mine_b.any(func(b): return b.type_id == "reliquary"):
+		_ai_build(p, "reliquary", workers)  # for Clerics; and Seraphim, later
 	elif rax.size() >= 4 and has_building(p.id, "armory") and not mine_b.any(func(b): return b.type_id == "bestiary"):
 		_ai_build(p, "bestiary", workers)
 
@@ -1156,15 +1158,24 @@ func _ai_tick(p: Player) -> void:
 			if queue_unit(best, "horseman"):
 				riders += 1
 
-	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
-	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
-	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0}
+	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers), and from the
+	# Reliquary a Cleric for every five fighters and a Seraphim for every nine; a Mage for every six. Queued units count toward the mix.
+	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0, "seraphim": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	var wizard_towers := mine_b.filter(func(b): return b.type_id == "tower")
-	for b in rax + wizard_towers:
+	var reliquaries := mine_b.filter(func(b): return b.type_id == "reliquary")
+	for b in rax + wizard_towers + reliquaries:
 		for q in b.queue:
 			mix[q] = mix.get(q, 0) + 1
+	for b in reliquaries:
+		if b.can_train() and b.queue.is_empty():
+			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
+				if queue_unit(b, "cleric"):
+					mix.cleric += 1
+			elif has_building(p.id, "armory") and mix.seraphim * 9 < mix.archer + mix.swordsman - 3 and p.minerals >= 350:
+				if queue_unit(b, "seraphim"):
+					mix.seraphim += 1
 	for b in wizard_towers:  # Mages come from the Wizard's Tower
 		if b.can_train() and b.queue.is_empty() and mix.mage * 6 < mix.archer + mix.swordsman - 3:
 			if queue_unit(b, "mage"):
@@ -1175,9 +1186,7 @@ func _ai_tick(p: Player) -> void:
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
 			var pick := "archer"
-			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
-				pick = "cleric"
-			elif mix.swordsman * 3 < mix.archer - 1:
+			if mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
 			if queue_unit(b, pick):
 				mix[pick] += 1
@@ -1340,6 +1349,21 @@ func _ai_cast(army: Array) -> void:
 						u.command_cast(mid)
 			continue
 		if ParagonFeats.ai(self, u):
+			continue
+		if u._seraph != null:
+			# It comes down on three or more, and not if it's too badly hurt to be on the ground with them.
+			if u.ability_ready() and not u._seraph.busy() and u.order != Unit.Order.CAST and u.hp > u.max_hp * 0.4:
+				var ab: Dictionary = UnitTypes.ABILITIES.descend
+				var foes := units_near(u.position, ab.range).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
+				var most := 2
+				var spot = null
+				for f in foes:
+					var n := foes.filter(func(o): return o.position.distance_to(f.position) <= ab.radius).size()
+					if n > most:
+						most = n
+						spot = f.position
+				if spot != null:
+					u.command_cast(spot)
 			continue
 		if u._hart != null:
 			# He leaps on a crowd of four or more; and raises a thicket behind three or more who are close, to keep them there.
@@ -2909,7 +2933,7 @@ func on_cast_started(u, at: Vector2) -> void:
 		elif u.ability in ParagonFeats.IDS:
 			if ParagonFeats.CALLS.has(u.ability):
 				sfx.play(ParagonFeats.CALLS[u.ability], u.position)
-		elif not u.ability in ["screech", "moonleap"]:
+		elif not u.ability in ["screech", "moonleap", "descend"]:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
@@ -2922,6 +2946,9 @@ func cast_ability(u, id: String, at: Vector2) -> void:
 		return
 	if id == "lead":
 		u._crown.lead(at)
+		return
+	if id == "descend":
+		u._seraph.descend(at)
 		return
 	if id in ParagonFeats.IDS:
 		ParagonFeats.cast(self, u, id, at)
@@ -3291,6 +3318,14 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = en
+			var seraphs := selection.filter(func(u): return is_instance_valid(u) and u._seraph != null)
+			if not seraphs.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.descend
+				var can := seraphs.filter(func(u): return u.ability_ready() and not u._seraph.busy())
+				var de := _btn("descend", ab.key, "Descend: up, and straight down on the spot you click. Foes on the ground there take %d damage and are stunned for %s s; the Seraphim is on the ground among them for a second before it can rise (%d s cooldown)" % [ab.damage, _speed_text(ab.stun), ab.cooldown], "descend", not can.is_empty())
+				if can.is_empty():
+					de.cool = seraphs.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[6] = de
 			var harts := selection.filter(func(u): return is_instance_valid(u) and u._hart != null)
 			if not harts.is_empty():
 				var lp: Dictionary = UnitTypes.ABILITIES.moonleap
@@ -3437,7 +3472,7 @@ func run_card_command(id: String) -> void:
 				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.95, 0.8))
 		"crown":
 			_call_to_crown()
-		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star":
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star", "descend":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
@@ -3624,7 +3659,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_acknowledge([hart])
 			if shift and _pick_hart(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star":
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star", "descend":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)

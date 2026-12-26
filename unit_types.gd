@@ -119,6 +119,18 @@ const TYPES := {
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
 		"ability": "starfall", "blinks": true, "paragon": "paragon_mage",
 		"cost": 200, "time": 28.0, "supply": 2, "key": "M"},
+	## The answer to a Cleric's prayers. seraph.gd has its Descend ("dive" is the sheet it plays by hand).
+	"seraphim": {"name": "Seraphim", "desc": "Six wings, silver plate with only light inside it, and a sword that burns. Flies, and cuts down whatever it meets in the air or on the ground. Descend (D): it falls on a spot out of the sky and stuns everyone there, and for a second it's on the ground among them.",
+		"flies": true, "hits_air": true, "requires": "armory",
+		"hp": 300, "armor": 2, "damage": 22, "cooldown": 1.4, "range": 14, "speed": 108, "sight": 300,
+		"radius": 10, "shape": "round", "barrel": [1.3, 0.4, 1],
+		"sprite": "seraphim", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 0.8,
+		"walk": "seraphim_walk", "walk_frames": 12, "walk_stride": 5.0,
+		"death": "seraphim_death", "death_frames": 16,
+		"attack": "seraphim_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
+		"dive": "seraphim_dive", "dive_frames": 16, "cast_time": 0.1, "cast_hit": 0.5,
+		"attack_sound": "seraph_cut", "ability": "descend",
+		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
 	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it breathes
 	## fire. shot_style "breath": a stream that pours for breath_time s in breath_pulses pulses, adding
 	## up to its damage, on its target and (at half) on foes in the way; all of them catch fire: burning
@@ -480,8 +492,8 @@ const TYPES := {
 ## ready: the race's call, for finished research (units and buildings have their own: sfx.gd VOICES). A player's race is Player.race in main.gd.
 const RACES := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
-		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary", "vigil"],
-		"basic": ["depot", "barracks", "hq", "watchtower"], "advanced": ["tower", "armory", "bestiary", "vigil"]},
+		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary", "reliquary", "vigil"],
+		"basic": ["depot", "barracks", "hq", "watchtower"], "advanced": ["tower", "armory", "bestiary", "reliquary", "vigil"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
 		"build": ["lantern", "hollow", "grove", "enchanted", "moonwell", "thornspire", "ancient", "treantseed"],
 		"basic": ["lantern", "hollow", "grove", "thornspire"], "advanced": ["enchanted", "moonwell", "ancient", "treantseed"]},
@@ -548,6 +560,8 @@ const ABILITIES := {
 	## with him to the spot, fighting what they meet; for `time` s they run `speed` faster and strike `haste` faster.
 	"lead": {"name": "Lead the Charge", "key": "F", "range": 420.0, "radius": 130.0, "time": 5.0, "speed": 0.5, "haste": 0.3,
 		"cooldown": 30.0, "color": Color(0.66, 0.8, 1.0)},
+	"descend": {"name": "Descend", "key": "D", "range": 240.0, "radius": 52.0, "damage": 40.0, "stun": 1.0,
+		"cooldown": 20.0, "color": Color(0.66, 0.8, 1.0)},
 	## The other Paragons' (paragon_feats.gd). radius: half the width of Dawnshot's line. buildings: how much of the damage they take.
 	"dawnshot": {"name": "Dawnshot", "key": "F", "range": 2000.0, "radius": 13.0, "length": 540.0, "damage": 130.0, "buildings": 0.5,
 		"cooldown": 28.0, "color": Color(0.66, 0.8, 1.0)},
@@ -604,9 +618,9 @@ const BUILDINGS := {
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
 		"hp": 360, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
-	"barracks": {"name": "Barracks", "desc": "Trains Archers, Swordsmen and Clerics.",
+	"barracks": {"name": "Barracks", "desc": "Trains Archers and Swordsmen.",
 		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
-		"trains": ["archer", "swordsman", "cleric"], "key": "B"},
+		"trains": ["archer", "swordsman"], "key": "B"},
 	"armory": {"name": "Armory", "desc": "Smiths and armorers. Researches upgrades for Swordsmen, Clerics and Archers.",
 		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
 		"trains": [], "researches": ["tower_shield", "blessed_silver", "deadly_shot"], "key": "A", "requires": "barracks"},
@@ -623,6 +637,9 @@ const BUILDINGS := {
 		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
 		"trains": ["horseman", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 
+	"reliquary": {"name": "Reliquary", "desc": "The Humans' cathedral, with a star kept in its steeple. Trains Clerics; and Seraphim, once there's an Armory.",
+		"hp": 1000, "armor": 1, "size": 3, "cost": 175, "time": 50.0, "supply": 0, "sight": 280,
+		"trains": ["cleric", "seraphim"], "key": "R", "requires": "barracks"},
 	## unique: a player can only have one. (vigil.gd has its fires.)
 	"vigil": {"name": "Argent Vigil", "desc": "A forgotten shrine round a silver pool, where six fires are kept. They light one at a time; when all six burn, a crown rises from the water, and a Swordsman, Archer, Mage or Cleric sent out to kneel there gets up a Paragon. The fires go out as the crown's taken, and don't light again until the Paragon's dead. You can have only one.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 350, "time": 70.0, "supply": 0, "sight": 260, "unique": true,

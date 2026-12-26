@@ -329,7 +329,7 @@ static func draw(game, c: CanvasItem, e: Dictionary) -> void:
 			_draw_smite(c, e)
 		"hold":
 			for i in FIRES:
-				var a := i * TAU / FIRES
+				var a: float = i * TAU / FIRES
 				var at: Vector2 = e.pos + Vector2(cos(a), sin(a) * FLAT) * e.radius
 				var on := clampf(e.t * 5.0 - i * 0.08, 0.0, 1.0) * clampf((e.dur - e.t) * 2.5 - i * 0.05, 0.0, 1.0)
 				if on > 0.0:

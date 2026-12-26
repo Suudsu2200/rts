@@ -115,6 +115,13 @@ const SOUNDS := {
 	"paragon_glide": [3, -23.0, 900.0, 1.06],   # he goes by, not touching the ground
 	"lead_call": [2, -14.0, 1500.0, 1.03],      # his sword goes up
 	"lead_charge": [2, -8.0, 3000.0, 1.02],     # and that way
+	"seraph_beat": [4, -21.0, 1000.0, 1.06],    # a Seraphim's wings come down
+	"seraph_swing": [4, -15.0, 1500.0, 1.05],
+	"seraph_cut": [5, -9.0, 1800.0, 1.06],
+	"seraph_rise": [2, -10.0, 2000.0, 1.03],    # Descend
+	"seraph_lands": [3, -6.0, 2600.0, 1.03],
+	"seraph_fall": [2, -9.0, 2200.0, 1.02],     # nobody in it
+	"reliquary_opens": [2, -12.0, 1900.0, 1.02], # the Reliquary's doors
 	"paragon_swing": [4, -13.0, 1700.0, 1.04],  # a Paragon Swordsman's cut on its way
 	"paragon_blow": [4, -6.0, 2400.0, 1.04],    # and home
 	"paragon_draw": [3, -17.0, 1300.0, 1.03],   # a Paragon Archer draws

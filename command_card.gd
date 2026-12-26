@@ -436,6 +436,13 @@ static func _draw_building_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s, -s * 0.5), at + Vector2(-s * 1.35, -s * 0.5), at + Vector2(-s, -s * 0.05)]), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.3, -s * 0.05), Vector2(s * 0.6, s * 0.6)), col)
 			c.draw_rect(Rect2(at + Vector2(-s * 0.75, s * 0.55), Vector2(s * 1.5, s * 0.35)), col)
+		"reliquary":  # two spires, and a rose window between them
+			for k in [-1.0, 1.0]:
+				c.draw_rect(Rect2(at + Vector2(k * s * 0.7 - s * 0.24, -s * 0.2), Vector2(s * 0.48, s * 1.15)), col)
+				c.draw_colored_polygon(PackedVector2Array([at + Vector2(k * s * 0.7, -s * 1.2), at + Vector2(k * s * 0.7 + s * 0.3, -s * 0.2), at + Vector2(k * s * 0.7 - s * 0.3, -s * 0.2)]), col)
+			c.draw_colored_polygon(PackedVector2Array([at + Vector2(-s * 0.48, s * 0.95), at + Vector2(-s * 0.48, -s * 0.1), at + Vector2(0, -s * 0.6), at + Vector2(s * 0.48, -s * 0.1), at + Vector2(s * 0.48, s * 0.95)]), col)
+			c.draw_circle(at + Vector2(0, s * 0.05), s * 0.24, Color(0.45, 0.65, 1.0, alpha))
+			c.draw_rect(Rect2(at + Vector2(-s * 0.18, s * 0.45), Vector2(s * 0.36, s * 0.5)), dark)
 		"vigil":  # a crown over a ring of fires
 			for k in 6:
 				c.draw_circle(at + Vector2(cos(k * TAU / 6.0) * s, sin(k * TAU / 6.0) * s * 0.7 + s * 0.2), s * 0.15, Color(0.66, 0.8, 1.0, alpha))

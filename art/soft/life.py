@@ -17,13 +17,14 @@
   tower_*      the orrery turns and rocks go round the tower; a bolt from the orb lands on the sign
   armory_*     hammer on anvil, the furnace breathing; it roars (an upgrade is finished)
   bestiary_*   horses toss their heads, fire breathes in the den; the grate goes up on a gout of it
+  reliquary_*  the star in its steeple breathes and the windows with it, motes going up; the doors open on its light
   works_*      the ram is hauled up and dropped on the block; the furnace roars
 
 Where something moves (the smith, the portcullis) the building's own model is rendered again with
 it moved, and what changed is kept. Light is found the same way: the model rendered with nothing
 but its glowing parts, so what a leaf hides stays hidden. Needs what buildings.py needs:
     python art/soft/life.py [hq] [grove] [warren] [nest] [altar] [works] [hollow] [moonwell]
-                              [enchanted] [ancient] [barracks] [tower] [armory] [bestiary] [--out dir]
+                              [enchanted] [ancient] [barracks] [tower] [armory] [bestiary] [reliquary] [--out dir]
 """
 import math
 import os
@@ -270,6 +271,63 @@ def barracks(B, C, out):
         layer = over(puff(s, (door[0], door[1] + 18), (t - 0.12) / 0.6, 10, 4, 30, 8, (0.55, 0.49, 0.4), 0.35), layer)
         frames.append(over(light(rays), layer))
     save(frames, "barracks_ready", out)
+
+
+def reliquary(B, C, out):
+    import importlib
+    M = importlib.import_module("reliquary")
+    M.B = B
+    s = Set(B, C, M.build_reliquary, M.Mats, 16.5, 2.3, (150, 262, 300, 400))
+    print("reliquary anchor", s.anchor)
+    shine = s.glow()
+    near, far = halo(shine, 0.7), halo(shine, 2.2)
+    star, rose, sill = s.at(0, M.CROSS - 0.1, 4.98), s.at(0, M.FRONT, 2.98), s.at(0, M.FRONT, 0.5)
+    pale, blue = (0.85, 0.93, 1.0), (0.4, 0.58, 1.0)
+
+    def rays(at, t, n, long, turn, wide=0.09):
+        """Long thin rays from a point, going slowly round."""
+        dx, dy = s.X - at[0], (s.Y - at[1]) / 0.82
+        r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
+        spread = np.abs(((a - turn) * n / math.tau + 0.5) % 1.0 - 0.5) * math.tau / n
+        return np.exp(-(spread * r / (1.2 + wide * r)) ** 2) * np.exp(-r / long) * np.clip(r / 5, 0, 1)
+
+    def motes(t, count, seed, loops=1):
+        """Light, going up past the windows and the spires."""
+        rng, got = np.random.default_rng(seed), np.zeros((s.h, s.w), np.float32)
+        for _ in range(count):
+            x, y0, ph, up, sway = rng.uniform(-88, 88), rng.uniform(-40, 70), rng.uniform(0, 1), rng.uniform(70, 150), rng.uniform(3, 8)
+            q = (t * loops + ph) % 1.0
+            got += s.spot(s.anchor[0] + x + sway * math.sin(q * 7 + ph * 9), s.anchor[1] + y0 - 60 - up * q, 1.3 + 0.5 * math.sin(ph * 40)) * math.sin(q * math.pi)
+        return got
+    # Nothing it gives off gets as far as the edge of the frame.
+    edge = np.clip(np.minimum(np.minimum(s.X, s.w - 1 - s.X), np.minimum(s.Y, s.h - 1 - s.Y)) / 34, 0, 1)[..., None]
+    n, frames = 48, []
+    for k in range(n):
+        t = k / n
+        beat = 0.5 - 0.5 * math.cos(math.tau * t)
+        glow = near * (0.35 + 0.5 * beat) + far * (0.15 + 0.4 * beat)
+        glow = glow + tone(s.spot(*star, 13 + 5 * beat) * (0.5 + 0.4 * beat), pale) + tone(rays(star, t, 8, 26 + 12 * beat, t * math.tau / 8) * 0.8, pale)
+        glow = glow + tone(motes(t, 34, 4), pale) * 0.9
+        frames.append(light(glow * edge))
+    save(frames, "reliquary_work", out)
+    frames, doors = [], {0.0: np.zeros((s.h, s.w, 4), np.float32)}
+    for k in range(30):
+        t = k / 29
+        o = ease(0.04, 0.3, t) * (1 - ease(0.72, 0.97, t))
+        step = round(o * 5) / 5                                               # (a cathedral takes a while to render: five places for the door to be)
+        if step not in doors:
+            doors[step] = s.changed(door=step)
+        layer = doors[step]
+        down = np.maximum(s.Y - sill[1], 0)
+        spill = np.exp(-((s.X - sill[0]) / (15 + 0.62 * down)) ** 4) * np.clip(down / 4, 0, 1) * np.exp(-down / 52)
+        flare = math.sin(min(t / 0.8, 1) * math.pi) ** 0.8
+        glow = near * (0.5 + 1.0 * flare) * (1 - 0.6 * t) + far * (0.9 * flare)
+        glow = glow + tone(spill * 0.9 * o, pale) + tone(s.spot(sill[0], sill[1] - 12, 30, 1.1) * 0.45 * o, blue)
+        glow = glow + tone(rays(star, t, 12, 34 + 74 * flare, 0.4 * t) * flare, pale) + tone(s.spot(*star, 18 + 20 * flare) * 0.9 * flare, pale)
+        up = np.exp(-((s.X - star[0]) / (3 + 5 * flare)) ** 2) * np.clip((star[1] - s.Y) / 6, 0, 1)      # and it stands up off the steeple
+        glow = glow + tone(up * 0.75 * flare, pale) + tone(motes(t, 50, 12) * flare, pale)
+        frames.append(over(light(glow * edge), layer))
+    save(frames, "reliquary_ready", out)
 
 
 def tower(B, C, out):
@@ -989,7 +1047,7 @@ if __name__ == "__main__":
         grove(B, C, out)
     for name, make in (("warren", warren), ("nest", nest), ("altar", altar), ("works", works),
                        ("hollow", hollow), ("moonwell", moonwell), ("enchanted", enchanted), ("ancient", ancient),
-                       ("barracks", barracks), ("tower", tower), ("armory", armory), ("bestiary", bestiary)):
+                       ("barracks", barracks), ("tower", tower), ("armory", armory), ("bestiary", bestiary), ("reliquary", reliquary)):
         if not args or name in args:
             make(B, C, out)
     print("DONE")
