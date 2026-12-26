@@ -1137,26 +1137,26 @@ func _ai_tick(p: Player) -> void:
 				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
 				and p.minerals >= UnitTypes.UPGRADES.draconic_aspect.cost + 100:
 			start_research(best, "draconic_aspect")
-	# Bestiary: a Horseman for every five or so other fighters, and once there's a Wizard's
+	# Bestiary: a Grey Hawk for every five or so other fighters, and once there's a Wizard's
 	# Tower a Salamander for every eight.
 	var beasts := army.filter(func(u): return u.type_id == "salamander").size()
-	var riders := army.filter(func(u): return u.type_id == "horseman").size()
+	var hawks := army.filter(func(u): return u.type_id == "grey_hawk").size()
 	var bears := army.filter(func(u): return u.type_id == "bear").size()
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train()):
 		beasts += best.queue.count("salamander")
-		riders += best.queue.count("horseman")
+		hawks += best.queue.count("grey_hawk")
 		bears += best.queue.count("bear")
 		if not best.queue.is_empty():
 			continue
-		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - riders and p.minerals >= 300:
+		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - hawks and p.minerals >= 300:
 			if queue_unit(best, "salamander"):
 				beasts += 1
-		elif bears * 9 < army.size() - beasts - riders - bears and p.minerals >= 275:  # and a Bear for every nine
+		elif bears * 9 < army.size() - beasts - hawks - bears and p.minerals >= 275:  # and a Bear for every nine
 			if queue_unit(best, "bear"):
 				bears += 1
-		elif riders * 5 < army.size() - beasts - riders and p.minerals >= 175:
-			if queue_unit(best, "horseman"):
-				riders += 1
+		elif hawks * 5 < army.size() - beasts - hawks and p.minerals >= 160:
+			if queue_unit(best, "grey_hawk"):
+				hawks += 1
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers), and from the
 	# Reliquary a Cleric for every five fighters and a Seraphim for every nine; a Mage for every six. Queued units count toward the mix.
@@ -4673,7 +4673,7 @@ func _draw_overlay_now() -> void:
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
-			"motes", "shed", "bolt", "flutter":
+			"motes", "shed", "flutter":
 				Falls.draw(overlay, e)
 			"bite":
 				WolfFx.draw(overlay, e)

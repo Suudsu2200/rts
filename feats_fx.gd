@@ -2,7 +2,6 @@ extends RefCounted
 ## What the air and the ground do round four units as they fight (unit_feel.gd says when):
 ##   Mage             power drawn out of the air into his crystal, a sigil that takes shape before him,
 ##                    and shatters as the orb goes through it
-##   Horseman         the long bright path of a sabre
 ##   Gryphon          the four lines its talons leave, and the wind off its wings
 ##   Infernal Engine  fire, smoke and dust thrown out as it lets go; embers off its furnace
 ##   Cleric           the light she gives, winding its way over and coming up round whoever it's for
@@ -130,13 +129,6 @@ static func shatter(at: Vector2, dir: Vector2) -> Dictionary:
 	return {"kind": "feat", "what": "shatter", "pos": at, "dir": dir, "parts": parts, "t": 0.0, "dur": 0.36}
 
 
-## The path of a sabre: from behind one shoulder right round to the other side. deadly: it found
-## somebody with no armour on.
-static func sabre(at: Vector2, dir: Vector2, spin: float, deadly: bool) -> Dictionary:
-	return {"kind": "feat", "what": "sabre", "pos": at, "a": dir.angle(), "spin": spin, "deadly": deadly, "t": 0.0, "dur": 0.3}
-
-
-## Talons drawn down through `at`: four lines, curving in toward one another.
 static func talons(at: Vector2, dir: Vector2, spin: float, deadly: float) -> Dictionary:
 	return {"kind": "feat", "what": "talons", "pos": at, "dir": dir, "spin": spin, "size": deadly, "t": 0.0, "dur": 0.42}
 
@@ -210,8 +202,6 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 			for p in e.parts:
 				var at: Vector2 = e.pos + p[0] * out
 				c.draw_line(at - p[0] * 0.12 * (1.0 - k), at, Color(FROST, 1.0 - k), p[1])
-		"sabre":
-			_draw_sabre(c, e, k)
 		"talons":
 			_draw_talons(c, e, t)
 		"blossom":
@@ -253,29 +243,6 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 				if f > 0.0 and f < 1.0:
 					var heat := Color(1.0, 0.85, 0.45).lerp(Color(0.95, 0.2, 0.03), f)
 					c.draw_circle(e.pos + p[0] * sqrt(f), p[1] * (1.0 - f) + 0.5, Color(heat, 0.85 * (1.0 - f)))
-
-
-static func _draw_sabre(c: CanvasItem, e: Dictionary, k: float) -> void:
-	var from := -1.7
-	var to := 1.9
-	var head := lerpf(from, to, 1.0 - pow(1.0 - minf(k / 0.42, 1.0), 2.0))
-	var tail := lerpf(from, to, clampf((k - 0.12) / 0.88, 0.0, 1.0))
-	var color: Color = BLOOD if e.deadly else STEEL
-	var reach := 34.0 if e.deadly else 29.0
-	var steps := 16
-	var edge := PackedVector2Array()
-	var back := PackedVector2Array()
-	for i in steps + 1:
-		var f := float(i) / steps
-		var a: float = e.a + e.spin * lerpf(tail, head, f)
-		var way := Vector2(cos(a), sin(a) * 0.72)
-		edge.append(e.pos + way * reach)
-		back.append(e.pos + way * (reach - (9.0 if e.deadly else 7.0) * sin(f * PI * 0.8 + 0.1) * (1.0 - 0.6 * k)))
-	for i in steps:  # a crescent, thin at the tail, brightest where the blade is
-		var f := float(i + 1) / steps
-		var shade := Color(color, 0.5 * f * (1.0 - k))
-		c.draw_primitive(PackedVector2Array([edge[i], edge[i + 1], back[i + 1], back[i]]), PackedColorArray([shade, shade, Color(color, 0.0), Color(color, 0.0)]), PackedVector2Array())
-		c.draw_line(edge[i], edge[i + 1], Color(color.lightened(0.6), f * (1.0 - k)), 1.6 * f)
 
 
 static func _draw_talons(c: CanvasItem, e: Dictionary, t: float) -> void:

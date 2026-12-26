@@ -10,7 +10,7 @@ extends RefCounted
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
 ##   Baloth       a calamity: one claw drawn far back, then the other, and the air itself torn open
 ##   Mage         a storm in a bottle: he draws it in, holds it brimming, and is carried back as it goes
-##   Horseman     a raider: he never stops moving, and cuts first from one side, then from the other
+##   Grey Hawk    shut like a knife on its way in; feet through it; and up and out again
 ##   Gryphon      a bird of prey: up, a hang in the air, and down with both feet
 ##   Infernal Engine  a siege gun: it strains, bucks the whole frame, and is wound back a notch at a time
 ##   Salamander   a furnace: it fills, slowly, until you can see the fire through it; then it lets go
@@ -79,9 +79,9 @@ const TYPES := {
 	"mage": {"foot": 1.2, "lead": 0.6, "run_lead": 0.0,
 		"before": [[0.22, 1], [0.5, 2], [1.0, 3]],
 		"after": [[0.09, 4], [0.18, 5], [0.29, 6], [0.41, 7], [0.54, 8], [0.68, 9]]},
-	"horseman": {"foot": 1.7, "lead": 0.34, "run_lead": 0.34,
-		"before": [[0.35, 1], [0.84, 2], [1.0, 3]],
-		"after": [[0.09, 4], [0.17, 5], [0.27, 6], [0.38, 7], [0.48, 8]]},
+	"grey_hawk": {"foot": 1.11, "lead": 0.32, "run_lead": 0.2,
+		"before": [[0.35, 1], [0.7, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.19, 5], [0.3, 6], [0.4, 7], [0.5, 8]]},
 	"gryphon": {"foot": 1.7, "lead": 0.46, "run_lead": 0.46,
 		"before": [[0.36, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.11, 4], [0.21, 5], [0.36, 6], [0.48, 7], [0.58, 8]]},
@@ -156,8 +156,8 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const FEATS := ["mage", "grey_hawk", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const WAKE := 1.25         # s his wake hangs in the air
 const SILVERED := Color(0.86, 0.94, 1.0)   # moonlight, off the White Hart
@@ -335,6 +335,8 @@ func anim() -> Array:
 		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
 	if u._seraph != null and u._seraph.busy():
 		return ["dive", (u._seraph.frame() + 0.5) / 16.0]
+	if u.type_id == "grey_hawk" and u._moved and u.is_charging() and u._attack_age > 0.5:
+		return ["dive", fposmod(u._cast_clock * 2.2, 1.0)]
 	if u._hart != null and u._hart.busy():
 		var h = u._hart
 		if h.leaping >= 0.0:  # (the crouch and the getting up are left to motion())
@@ -767,21 +769,20 @@ func motion() -> Array:
 				off = Vector2(0.0, -1.2 * absf(sin(u._walk * TAU)))
 			else:
 				size.y = 1.0 + 0.016 * sin(u._cast_clock * 1.8 + u._hover_phase)  # breathing
-		"horseman":
-			if back > 0.0:
-				off = fwd * -3.0 * back + Vector2(0.0, -2.0 * back)
-				lean = -0.05 * back * side
-			elif hit > 0.02:  # the horse's shoulder goes in behind the blade
-				off = fwd * 10.0 * hit
-				lean = 0.07 * hit * side
-				size = Vector2(1.0 + 0.04 * hit, 1.0 - 0.04 * hit)
-			elif u._walk >= 0.0:
-				var beat: float = u._walk * TAU
-				var full := clampf(run / CHARGE_TIME, 0.0, 1.0)
-				off = Vector2(0.0, -3.0 * full * absf(sin(beat * 0.5)))
-				lean = (0.04 * sin(beat) + 0.04) * full * side
-			else:
-				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
+		"grey_hawk":
+			if u._moved and u.is_charging():  # it drops as it comes
+				off = Vector2(0.0, 5.0 * smoothstep(0.0, 0.5, u._charge - u.charge_time))
+			elif _p > 0.0:  # checks, and down on it
+				var up := smoothstep(0.0, 0.5, _p)
+				var go := smoothstep(0.7, 1.0, _p)
+				off = fwd * (-5.0 * up + 15.0 * go) + Vector2(0.0, (-8.0 if not _high else -4.0) * up + (17.0 if not _high else 4.0) * go * go)
+				lean = (-0.07 * up + 0.13 * go) * side
+			elif u._attack_age < 0.6:  # through, and up out of it
+				var slow := exp(-u._attack_age * 6.0)
+				off = fwd * (18.0 if heavy else 11.0) * slow + Vector2(0.0, (9.0 if not _high else 0.0) * slow - 7.0 * sin(clampf((u._attack_age - 0.12) / 0.46, 0.0, 1.0) * PI))
+				lean = 0.08 * hit * side
+			elif u._moved:
+				lean = 0.04 * side
 		"seraphim":
 			if u._seraph.busy():
 				off = Vector2(0.0, -u._seraph.height())
@@ -872,7 +873,7 @@ func draw_over(body: Vector2) -> void:
 		u._hart.draw_emerging(u)
 		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	if u.type_id == "centaur" and u.is_charging() and u._moved:
+	if u.type_id in ["centaur", "grey_hawk"] and u.is_charging() and u._moved:
 		for i in 5:
 			var ph := fposmod(u._cast_clock * 3.2 + i * 0.37, 1.0)
 			var across: Vector2 = u._facing.orthogonal() * (i - 2) * 7.0 + Vector2(0.0, -4.0)
@@ -1087,6 +1088,9 @@ func stepped(before: float, after: float) -> void:
 		"paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric":  # no footsteps
 			if floori(before) != floori(after):
 				u.game.sfx.play("paragon_glide", u.position)
+		"grey_hawk":
+			if floori(before) != floori(after) and not u.is_charging():
+				u.game.sfx.play("hawk_beat", u.position)
 		"seraphim":
 			if floori(before) != floori(after):
 				u.game.sfx.play("seraph_beat", u.position)
@@ -1095,10 +1099,6 @@ func stepped(before: float, after: float) -> void:
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)
 			if run > CHARGE_TIME * 0.5 and floori(before * 3.0) != floori(after * 3.0):
 				u.game._effects.append(plume(_feet() - u._facing * 14.0, -u._facing, 3, 16.0, 0.55))
-		"horseman":
-			if floori(before) != floori(after):
-				u.game.sfx.play("gallop", u.position, 1.16)  # a lighter horse than a Centaur
-				u.game._effects.append(plume(_feet() - u._facing * 12.0, -u._facing, 3, 15.0, 0.5))
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
@@ -1166,7 +1166,7 @@ func toiled(at: Vector2) -> void:
 ## still there).
 func struck(target) -> void:
 	blows += 1
-	heavy = u.is_charging() if u.type_id == "centaur" else blows % 3 == 0
+	heavy = u.is_charging() if u.type_id in ["centaur", "grey_hawk"] else blows % 3 == 0
 	_wound_down = false
 	var dir: Vector2 = (target.position - u.position).normalized()
 	var armoured: bool = target.is_building or target.armor >= 1.0
@@ -1298,13 +1298,17 @@ func struck(target) -> void:
 				game._effects.append(FeatsFx.loose_leaves(u.position - Vector2(0.0, u.radius) + dir * 8.0, 3, u.radius, Color(0.8, 0.08, 0.14)))
 		"mage":
 			game._effects.append(FeatsFx.shatter(u.position + Vector2(0.0, -4.0) + FeatsFx.on_model(u, Vector3(1.25, 0.12, 0.62)), dir))
-		"horseman":
-			var soft: bool = not target.is_building and target.armor <= 0.0  # his sabre's double damage
-			game._effects.append(FeatsFx.sabre(u.position + Vector2(0.0, -7.0), dir, -1.0 if blows % 2 == 0 else 1.0, soft))
-			game._effects.append(spray(at, (dir + dir.orthogonal() * (-0.8 if blows % 2 == 0 else 0.8)).normalized(), 9 if soft else 6, FeatsFx.BLOOD if soft else HOT, 120.0))
-			game._effects.append(plume(_feet() + dir * 8.0, dir, 3, 15.0, 0.45))  # both forefeet down
+		"grey_hawk":
+			var flesh: Vector2 = target.pick_point() if not target.is_building else at + dir * 5.0
+			game._effects.append(FeatsFx.talons(flesh, dir, 1.0 if blows % 2 == 0 else -1.0, 1.0))
+			game._effects.append(spray(flesh, dir, 9 if heavy else 4, HOT if armoured else STEEL, 130.0 if heavy else 90.0))
+			if heavy:  # the whole stoop arrives at once
+				game.sfx.play("hawk_strike", u.position)
+				game._effects.append(FeatsFx.feathers(flesh, 4, u.FLY_LIFT, Color(0.42, 0.46, 0.53)))
+				game._effects.append(FeatsFx.gust(target.position + Vector2(0.0, 6.0), 26.0, 9))
+				game._shake_at(u.position, 0.22)
 			if not target.is_building:
-				target.jolt((dir + dir.orthogonal() * (-0.7 if blows % 2 == 0 else 0.7)) * (8.0 if soft else 5.0))
+				target.jolt(dir * (14.0 if heavy else 5.0))
 		"gryphon":
 			var struck_at: Vector2 = target.pick_point() if not target.is_building else at + dir * 6.0
 			game._effects.append(FeatsFx.talons(struck_at, dir, 1.0 if blows % 2 == 0 else -1.0, 1.0))

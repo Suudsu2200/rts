@@ -19,8 +19,8 @@ const TYPES := {
 	## (Nor he: he goes into his own magic, and his hat comes down after.)
 	"mage": {"time": 1.35, "lands": 1.02, "slide": 0.0, "dust": 2, "sound": "mage_gone",
 		"motes": [20, 0.56, Color(0.72, 0.42, 1.0), 24.0, 26.0, 1.6, 1.3]},
-	## (The rider. bolts: his horse gets away: see bolt().)
-	"horseman": {"time": 0.86, "lands": 0.47, "slide": 7.0, "dust": 7, "sound": "horse_bolts", "shake": 0.12, "lie": 1.9, "bolts": true},
+	## (It goes in on its back, turning over as it comes.)
+	"grey_hawk": {"time": 1.3, "lands": 0.65, "slide": -10.0, "dust": 5, "sound": "hawk_fall", "leaves": 9, "lie": 1.7},
 	"salamander": {"time": 0.95, "lands": 0.6, "slide": 0.0, "dust": 9, "sound": "beast_fall", "shake": 0.35,
 		"motes": [16, 0.12, Color(1.0, 0.5, 0.12), 34.0, 24.0, 1.8, 1.3]},
 	"mycolid": {"time": 0.8, "lands": 0.5, "slide": 5.0, "dust": 3, "sound": "shroom_fall",
@@ -96,8 +96,6 @@ static func fall(u) -> void:
 		body.sheet = "death2"
 	body.lift = u.FLY_LIFT if u.flying else f.get("lift", 0.0)
 	body.lands = f.lands
-	if f.has("bolts"):  # (under him: he's thrown clear of it)
-		game._effects.append(bolt(u))
 	game._effects.append(body)
 	if f.dust > 0:
 		var dust := UnitFeel.plume(feet + back * 0.7 - Vector2(0.0, 5.0), Vector2.RIGHT.rotated(randf() * TAU), f.dust, u.radius * 1.5, 0.75)
@@ -121,8 +119,8 @@ static func fall(u) -> void:
 	if f.has("motes"):
 		var m: Array = f.motes
 		game._effects.append(motes(u.position + back * 0.5, m[0], m[1], m[2], m[3], m[4], m[5], m[6]))
-	if f.has("leaves"):  # a Gryphon's are feathers
-		var hue: Color = Color(0.93, 0.9, 0.84) if u.type_id == "gryphon" else u.color
+	if f.has("leaves"):  # a Gryphon's or a Hawk's are feathers
+		var hue: Color = Color(0.93, 0.9, 0.84) if u.type_id == "gryphon" else (Color(0.42, 0.46, 0.53) if u.type_id == "grey_hawk" else u.color)
 		game._effects.append(shed(u.position - Vector2(0.0, u.radius + body.lift), f.leaves, u.radius * 1.6, body.lift, hue))
 	if f.has("feathers"):  # [how many, s from the start, colour]
 		var down := shed(u.position - Vector2(0.0, u.radius * 2.4), f.feathers[0], u.radius * 1.9, u.radius * 1.6, f.feathers[2])
@@ -130,30 +128,8 @@ static func fall(u) -> void:
 		game._effects.append(down)
 	if f.has("flutter"):
 		game._effects.append(flutter(u.position - Vector2(0.0, body.lift), f.flutter, u.color))
-	if f.has("bolts"):
-		for i in 3:  # and is heard going
-			game.get_tree().create_timer(0.55 + 0.4 * i, false).timeout.connect(game.sfx.play.bind("gallop", u.position))
 	if f.has("shake"):
 		game.get_tree().create_timer(f.lands, false).timeout.connect(game._shake_at.bind(u.position, f.shake))
-
-
-const BOLT_REAR := 0.32     # s a riderless horse is up on its hind legs first
-const BOLT_TIME := 2.1      # s until it's out of sight
-
-
-## The horse of a Horseman who's been killed: up on its hind legs, then round and away from whatever did it, flat out.
-## It's only a picture: nothing can hit it, and it gets in nobody's way.
-static func bolt(u) -> Dictionary:
-	var way: Vector2 = u._facing
-	var round_: float = 2.5 if (way.x < 0.0) == (way.y > 0.0) else -2.5  # wheeling the way that keeps it side-on
-	var path := []  # [where it is, which way it's going] every 1/30 s
-	var at := Vector2.ZERO
-	for i in int(BOLT_TIME * 30.0) + 2:
-		var s := i / 30.0 - BOLT_REAR
-		var heading := way.rotated(round_ * smoothstep(0.0, 0.7, s))
-		path.append([at, heading])
-		at += heading * lerpf(0.0, 175.0, smoothstep(0.0, 0.8, s)) / 30.0
-	return {"kind": "bolt", "pos": u.position, "type": u.type_id, "r": u.radius, "color": u.color, "path": path, "t": 0.0, "dur": BOLT_TIME}
 
 
 ## What a Fae leaves: butterflies, each off its own way.
@@ -187,19 +163,6 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 	if e.t < 0.0:
 		return  # not yet
 	var k: float = e.t / e.dur
-	if e.kind == "bolt":
-		var i := mini(int(e.t * 30.0), e.path.size() - 2)
-		var step: Array = e.path[i]
-		var next: Array = e.path[i + 1]
-		var from: Vector2 = step[0]
-		var here: Vector2 = e.pos + from.lerp(next[0], clampf(e.t * 30.0 - i, 0.0, 1.0))
-		var gone := 1.0 - smoothstep(0.62, 1.0, k)
-		var frame: int = mini(int(e.t / BOLT_REAR * 3.0), 2) if e.t < BOLT_REAR else 3 + int((e.t - BOLT_REAR) / 0.05) % 8
-		c.draw_set_transform(here + Vector2(0.0, e.r * 0.7), 0.0, Vector2(1.0, 0.5))
-		c.draw_circle(Vector2.ZERO, e.r * 1.25, Color(0.0, 0.0, 0.0, 0.22 * gone))
-		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		UnitTypes.draw_body(c, e.type, here, e.r, step[1], Color(e.color, gone), 0.0, "loose", (frame + 0.5) / 11.0)
-		return
 	if e.kind == "flutter":
 		for p in e.parts:
 			var out: float = 1.0 - pow(1.0 - k, 2.0)

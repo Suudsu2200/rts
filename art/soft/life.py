@@ -16,7 +16,7 @@
   barracks_*   two men spar in the yard; the hall doors are flung open
   tower_*      the orrery turns and rocks go round the tower; a bolt from the orb lands on the sign
   armory_*     hammer on anvil, the furnace breathing; it roars (an upgrade is finished)
-  bestiary_*   horses toss their heads, fire breathes in the den; the grate goes up on a gout of it
+  bestiary_*   the hawks bob and stretch, fire breathes in the den; the grate goes up on a gout of it
   reliquary_*  the star in its steeple breathes and the windows with it, motes going up; the doors open on its light
   works_*      the ram is hauled up and dropped on the block; the furnace roars
 

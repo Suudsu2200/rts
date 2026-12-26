@@ -73,8 +73,6 @@ const SOUNDS := {
 	"beast_inhale": [4, -16.0, 1300.0, 1.05],    # it fills first
 	"firewake": [3, -9.0, 1800.0, 1.04],         # and sets off, leaving the ground alight
 	"mage_gather": [4, -17.0, 1200.0, 1.06],     # a Mage draws his power in
-	"sabre_swish": [5, -15.0, 1200.0, 1.08],     # a Horseman's sabre coming round
-	"sabre_cut": [5, -9.0, 1500.0, 1.07],        # and going through
 	"gryphon_stoop": [3, -12.0, 1400.0, 1.06],   # a Gryphon drops on something
 	"gryphon_rake": [4, -9.0, 1500.0, 1.06],     # its talons, and the wingbeat that lifts it off
 	"engine_strain": [3, -19.0, 1500.0, 1.03],   # an Infernal Engine's fire draws breath before a shot
@@ -115,6 +113,10 @@ const SOUNDS := {
 	"paragon_glide": [3, -23.0, 900.0, 1.06],   # he goes by, not touching the ground
 	"lead_call": [2, -14.0, 1500.0, 1.03],      # his sword goes up
 	"lead_charge": [2, -8.0, 3000.0, 1.02],     # and that way
+	"hawk_beat": [4, -23.0, 900.0, 1.08],       # a Grey Hawk's wings
+	"hawk_rake": [5, -12.0, 1400.0, 1.08],      # its feet
+	"hawk_strike": [4, -9.0, 1700.0, 1.05],     # and at the end of a stoop
+	"hawk_fall": [3, -12.0, 1500.0, 1.05],
 	"seraph_beat": [4, -21.0, 1000.0, 1.06],    # a Seraphim's wings come down
 	"seraph_swing": [4, -15.0, 1500.0, 1.05],
 	"seraph_cut": [5, -9.0, 1800.0, 1.06],
@@ -162,7 +164,6 @@ const SOUNDS := {
 	"petrify": [3, -10.0, 1800.0, 1.04],         # a Souldrinker goes to stone, and to pieces
 	"cleric_rise": [3, -14.0, 1500.0, 1.03],     # the light takes a Cleric
 	"mage_gone": [3, -12.0, 1600.0, 1.04],       # a Mage goes into his own magic; his hat comes down
-	"horse_bolts": [3, -9.0, 1600.0, 1.05],      # a Horseman is thrown, and his horse is off
 	"fae_scatter": [3, -13.0, 1300.0, 1.06],     # a Fae, and then butterflies
 	"bloom_fall": [3, -12.0, 1600.0, 1.04],      # a Dryad goes back to the wood
 	"wildfire_gather": [3, -18.0, 1200.0, 1.06], # the fire runs down into its fist

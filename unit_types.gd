@@ -149,19 +149,20 @@ const TYPES := {
 		"fireborn": true, "hellfire_dps": 10.0,
 		"attack_sound": "fire_breath", "ability": "firewake",
 		"cost": 250, "time": 40.0, "supply": 4, "key": "S"},
-	## Light cavalry from the Bestiary: the fastest unit, a sabre that cuts deep into anything
-	## without armor (unarmored_bonus: extra damage, as a fraction, against units with 0 armor:
-	## Archers, Mages, Workers), but no tougher than a Swordsman.
-	"horseman": {"name": "Horseman", "desc": "Fast light cavalry. Its sabre does double damage to unarmored units.",
-		"hp": 120, "armor": 1, "damage": 10, "cooldown": 1.0, "range": 6, "speed": 150, "sight": 260,
-		"unarmored_bonus": 1.0,
-		"radius": 12, "shape": "round", "barrel": [1.3, 0.4, 1],
-		"sprite": "horseman", "sprite_scale": 1.05, "frame_px": 256,
-		"death": "horseman_death", "death_frames": 10, "loose": "horseman_loose", "loose_frames": 11,
-		"walk": "horseman_walk", "walk_frames": 12, "walk_stride": 2.6,
-		"attack": "horseman_attack", "attack_frames": 9, "attack2": "horseman_attack2", "attack2_frames": 9, "attack_time": 0.6, "attack_hit": 0.4,
-		"attack_sound": "sabre_cut",
-		"cost": 125, "time": 26.0, "supply": 2, "key": "H"},
+	## A hunting hawk the size of a man, from the Bestiary: the fastest thing the Humans have, and nothing to it but speed.
+	## Its first strike after charge_time s of flying flat out does charge_bonus more (the stoop: "dive" is the sheet for it).
+	"grey_hawk": {"name": "Grey Hawk", "desc": "A great grey hunting hawk with steel on its talons. Very fast, and frail. Fights in the air or down onto the ground; given a run at something, it stoops, and that first strike hits far harder.",
+		"flies": true, "hits_air": true,
+		"hp": 95, "armor": 0, "damage": 10, "cooldown": 0.9, "range": 10, "speed": 158, "sight": 300,
+		"charge_bonus": 1.5, "charge_time": 0.8,
+		"radius": 7.5, "shape": "round", "barrel": [1.3, 0.4, 1],
+		"sprite": "grey_hawk", "sprite_scale": 1.18, "span": 3.7, "frame_px": 256, "portrait_scale": 0.85,
+		"walk": "grey_hawk_walk", "walk_frames": 12, "walk_stride": 5.5,
+		"death": "grey_hawk_death", "death_frames": 12,
+		"attack": "grey_hawk_attack", "attack_frames": 9, "attack_time": 0.55, "attack_hit": 0.45,
+		"dive": "grey_hawk_dive", "dive_frames": 4,
+		"attack_sound": "hawk_rake",
+		"cost": 110, "time": 22.0, "supply": 2, "key": "H"},
 	## The most powerful thing on the field, and the only unit nobody trains: three Mages who
 	## know the Forbidden Rite give their lives to call it up (main.gd start_rite). A towering
 	## horned demon in black iron, fire in its eyes and the void behind its ribs. Slow, but its
@@ -633,9 +634,9 @@ const BUILDINGS := {
 	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Trains Mages and wakes Runestone Golems; researches Dimensional Blink.",
 		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
 		"trains": ["mage", "golem"], "researches": ["blink"], "key": "W", "requires": "barracks"},
-	"bestiary": {"name": "Bestiary", "desc": "Stables, pens and a fire pit. Trains Horsemen and Bulwark Bears, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
+	"bestiary": {"name": "Bestiary", "desc": "A mews, pens and a fire pit. Trains Grey Hawks and Bulwark Bears, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
 		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["horseman", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
+		"trains": ["grey_hawk", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
 
 	"reliquary": {"name": "Reliquary", "desc": "The Humans' cathedral, with a star kept in its steeple. Trains Clerics; and Seraphim, once there's an Armory.",
 		"hp": 1000, "armor": 1, "size": 3, "cost": 175, "time": 50.0, "supply": 0, "sight": 280,
