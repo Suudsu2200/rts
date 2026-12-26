@@ -318,7 +318,24 @@ stage = {"look": (0.0, 0.0, 0.95), "scale": 3.2}
 
 
 def shoot(b, size):
-    """One picture as [rgba (sRGB, straight alpha), team share], floats 0..1."""
+    """One picture as [rgba (sRGB, straight alpha), team share], floats 0..1. Where a part's material has `thin` (0..1, how
+    solid it is), whatever's behind it shows through."""
+    thin = {p[1].thin for p in b.parts if getattr(p[1], "thin", 1.0) < 1.0}
+    if thin:
+        whole, solid = b.parts, max(thin)                 # (all of them as solid as the most solid: they read as one thing)
+        (c1, s1) = _shoot(b, size)
+        b.parts = [p for p in whole if getattr(p[1], "thin", 1.0) >= 1.0]
+        (c0, s0) = _shoot(b, size)
+        b.parts = whole
+        w0, w1 = (1 - solid) * c0[..., 3], solid * c1[..., 3]
+        a = w0 + w1
+        k = np.where(a > 1e-6, w1 / np.maximum(a, 1e-6), 0.0)
+        rgb = c0[..., :3] * (1 - k)[..., None] + c1[..., :3] * k[..., None]
+        return np.concatenate([rgb, a[..., None]], -1), s0 * (1 - k) + s1 * k
+    return _shoot(b, size)
+
+
+def _shoot(b, size):
     global _lib
     _lib = _lib or _library()
     meshes = [p for p in b.parts if p[0] == 5]

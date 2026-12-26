@@ -6,6 +6,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const Hart = preload("res://hart.gd")
+const Seraph = preload("res://seraph.gd")
 
 ## time: s its death sheet takes. lands: s until it hits the ground (when the dust goes up, and what the
 ## sound is timed to). slide: px it's carried back by the blow (negative: on, the way it was going).
@@ -102,6 +103,8 @@ static func fall(u) -> void:
 	if f.has("bolts"):  # (under him: he's thrown clear of it)
 		game._effects.append(bolt(u))
 	game._effects.append(body)
+	if u.type_id in ["seraphim", "descended"]:
+		game._effects.append(Seraph.dying(u, f, body.lift))
 	if f.dust > 0:
 		var dust := UnitFeel.plume(feet + back * 0.7 - Vector2(0.0, 5.0), Vector2.RIGHT.rotated(randf() * TAU), f.dust, u.radius * 1.5, 0.75)
 		for p in dust.parts:  # it goes out all round, not off to one side

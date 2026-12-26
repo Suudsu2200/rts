@@ -127,7 +127,7 @@ const TYPES := {
 		"sprite": "seraphim", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 0.8,
 		"walk": "seraphim_walk", "walk_frames": 12, "walk_stride": 5.0,
 		"death": "seraphim_death", "death_frames": 16,
-		"attack": "seraphim_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
+		"attack": "seraphim_attack", "attack_frames": 10, "attack2": "seraphim_attack2", "attack2_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
 		"dive": "seraphim_dive", "dive_frames": 16, "cast_time": 0.1, "cast_hit": 0.5,
 		"attack_sound": "seraph_cut", "ability": "descend", "becomes": "descended",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
@@ -141,7 +141,7 @@ const TYPES := {
 		"sprite": "descended", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 1.1, "muzzle": Vector3(1.9, 0.0, 0.6),
 		"walk": "descended_walk", "walk_frames": 10, "walk_stride": 1.9,
 		"death": "descended_death", "death_frames": 14,
-		"attack": "descended_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
+		"attack": "descended_attack", "attack_frames": 10, "attack2": "descended_attack2", "attack2_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
 		"shot_style": "orb", "shot_look": "holyfire", "shot_time": 0.26, "attack_sound": "holy_fire", "impact_sound": "holy_fire_hit",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
 	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it breathes

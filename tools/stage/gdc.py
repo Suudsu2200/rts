@@ -295,5 +295,5 @@ class World:
     def script(w,n):
         if n in w.over:return w.over[n]
         if n not in w.S:
-            path=next(p for p in(w.root+n+'.gd',w.root+'assets/buildings/'+n+'.gd') if os.path.exists(p));sc=Script(path,w);w.S[n]=sc;sc.build()
+            path=next(p for p in(w.root+n+'.gd',w.root+'assets/buildings/'+n+'.gd',w.root+'assets/units/'+n+'.gd') if os.path.exists(p));sc=Script(path,w);w.S[n]=sc;sc.build()
         return w.S[n].cls

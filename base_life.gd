@@ -11,6 +11,7 @@ extends RefCounted
 
 const UnitTypes = preload("res://unit_types.gd")
 ## Sprite sheets laid over the building's sprite, on its scale (art/soft/fire.py and life.py).
+## early: s before the unit's done that it starts: the Reliquary's doors are open by the time there's anybody to come out of them.
 ## frame: one frame's size; anchor: where the middle of the footprint is in it. work: [sheet,
 ## frames, s a loop takes, whether each frame melts into the next]. ready: [sheet, frames, s, sound].
 const TYPES := {
@@ -28,7 +29,7 @@ const TYPES := {
 	"armory": {"frame": Vector2(192, 305), "anchor": Vector2(96.0, 205.3),
 		"work": ["armory_work", 32, 2.0, false], "ready": ["armory_ready", 20, 1.0, "furnace_roars"]},
 	"reliquary": {"frame": Vector2(300, 400), "anchor": Vector2(150.0, 262.8),
-		"work": ["reliquary_work", 48, 4.6, true], "ready": ["reliquary_ready", 30, 2.1, "reliquary_opens"]},
+		"work": ["reliquary_work", 48, 4.6, true], "ready": ["reliquary_ready", 30, 2.1, "reliquary_opens"], "early": 0.8},
 	"bestiary": {"frame": Vector2(284, 350), "anchor": Vector2(142.0, 205.0),
 		"work": ["bestiary_work", 40, 4.0, false], "ready": ["bestiary_ready", 22, 1.4, "grate_lifts"]},
 	# Faedrel: a wolf looking out of the den; the moon dripping into its well; the great bud
@@ -87,6 +88,8 @@ func tick(b, delta: float) -> void:
 	if not b.queue.is_empty() and not b.constructing:
 		var t: float = UnitTypes.item(b.queue[0]).time
 		done = clampf(b.train_progress / t, 0.0, 1.0)
+		if spec.has("early") and _since < 0.0 and b.train_progress >= t - spec.early:
+			_open(b)
 		want = 0.6 + 0.2 * done + 0.2 * smoothstep(t - 1.5, t, b.train_progress)
 	heat = move_toward(heat, want, delta * (1.6 if want > heat else 0.8))
 	var pace := 0.75 + 0.45 * heat if b.type_id == "hellmaw" else 1.0
@@ -99,6 +102,11 @@ func tick(b, delta: float) -> void:
 
 ## A unit has just come out.
 func born(b) -> void:
+	if not spec.has("early") or _since < 0.0 or _since > spec.early + 0.3:
+		_open(b)
+
+
+func _open(b) -> void:
 	_since = 0.0
 	if b.player_id == b.game.HUMAN or b.game.is_visible_at(b.position):
 		b.game.sfx.play(spec.ready[3], b.position)
