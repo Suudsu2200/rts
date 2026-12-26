@@ -6,11 +6,15 @@ const UnitTypes = preload("res://unit_types.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
 const Bulwark = preload("res://bulwark.gd")
+const Hart = preload("res://hart.gd")
+const Paragon = preload("res://paragon.gd")
+const ParagonFeats = preload("res://paragon_feats.gd")
+const Seraph = preload("res://seraph.gd")
 const BoundFire = preload("res://bound_fire.gd")
 const GolemStone = preload("res://golem_stone.gd")
 const WarWheel = preload("res://war_wheel.gd")
 
-enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK, CROWN }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
@@ -121,6 +125,13 @@ var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charg
 var charge_time := 0.0     # ...of at least this many seconds at a run
 var _charge := 0.0         # seconds of running behind it now
 var _charge_from := Vector2.ZERO  # where it was last tick
+var _seraph = null       # a Seraphim's Descend (seraph.gd)
+var _hart = null         # the White Hart, and what he's in the middle of (hart.gd)
+var _crown = null        # a soldier taking the crown at the Argent Vigil, or wearing it (paragon.gd)
+var crown_at = null      # the Vigil he's on his way to (Order.CROWN)
+var surge := 0.0         # s left of being led in a charge by a Paragon
+var held_on := 0.0       # s left of being kept from dying by one (paragon_feats.gd: Hold the Vigil)
+var _spared := 0.0       # s until it's shown again that it was
 var _bulwark = null      # a Bear, and whom he's guarding (bulwark.gd)
 var guarded := 0.0       # s left of being looked after by a Bear, and which one
 var guarded_by = null
@@ -146,6 +157,7 @@ var ability_cd := 0.0     # seconds until the ability can be used again
 var cast_on = null         # a Blood Offering's chosen victim: the cast follows it if it moves
 var _cast_t := -1.0       # seconds into the cast animation; negative while not casting
 var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
+var by_hand := false      # this blow is the sword itself, not what it throws (the type's "by_hand")
 var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
 
 ## Flying units (Salamanders with Draconic Aspect) fly straight over cliffs, forest, buildings
@@ -195,7 +207,7 @@ var _bloom_check := 0.0
 ## researched; on_research_done the new one to every unit out).
 func apply_upgrade(id: String) -> void:
 	var up: Dictionary = UnitTypes.UPGRADES[id]
-	if up.unit != type_id:
+	if up.unit != type_id and up.unit != _tdef.get("was", "-"):  # (a Paragon keeps what he was given before)
 		return
 	max_hp += up.get("hp", 0)
 	hp += up.get("hp", 0)
@@ -214,7 +226,7 @@ func apply_upgrade(id: String) -> void:
 	if up.get("flying", false):
 		flying = true
 		z_index = 2  # drawn over everything on the ground
-	if up.get("visual", true):
+	if up.get("visual", true) and up.unit == type_id:
 		variant = UnitTypes.UPGRADE_VARIANT
 		_sheets.clear()
 	queue_redraw()
@@ -319,6 +331,8 @@ func speed_now() -> float:
 		k *= 1.0 + UnitTypes.BLOOM_SPEED + game.bloom_bonus(player_id, "bloom_speed")
 	if _bloodlust > 0.0:
 		k *= 1.0 + _bloodlust_speed
+	if surge > 0.0:
+		k *= 1.0 + UnitTypes.ABILITIES.lead.speed
 	if _beast != null and _beast.wake > 0.0:
 		k *= 1.0 + UnitTypes.ABILITIES.firewake.speed
 	if rush_left > 0.0:
@@ -349,6 +363,9 @@ func set_type(id: String) -> void:
 	_wheel = WarWheel.make(self)
 	_fire = BoundFire.make(self)
 	_bulwark = Bulwark.make(self)
+	_hart = Hart.make(self)
+	_seraph = Seraph.make(self)
+	_crown = Paragon.make(self)
 	_sheets.clear()
 	is_worker = t.get("worker", false)
 	race = t.get("race", "human")
@@ -490,6 +507,9 @@ func _run_cmd(cmd: Dictionary) -> void:
 		"protect":
 			if game.is_valid_target(t):
 				command_protect(t)
+		"crown":
+			if game.is_valid_target(t):
+				command_crown(t)
 		"place":
 			command_place(cmd)
 
@@ -603,7 +623,7 @@ func command_blink(to: Vector2) -> void:
 
 
 func blink_ready() -> bool:
-	return type_id == "mage" and blink_cd <= 0.0 and order != Order.BLINK \
+	return _tdef.get("blinks", false) and blink_cd <= 0.0 and order != Order.BLINK \
 			and game.players[player_id].upgrades.has("blink")
 
 
@@ -654,6 +674,27 @@ func command_cast(point: Vector2) -> void:
 	_reset_progress()
 
 
+## The White Hart's second ability: he stamps where he stands, and a thicket comes up toward `point`.
+func command_wildwood(point: Vector2) -> void:
+	if _hart == null or not _hart.wild_ready():
+		return
+	clear_queue()
+	_stop_work()
+	target = null
+	order = Order.IDLE
+	_hart.wildwood(point)
+	_reset_progress()
+
+
+## To an Argent Vigil whose fires are all lit, to take the crown.
+func command_crown(b) -> void:
+	_stop_work()
+	order = Order.CROWN
+	crown_at = b
+	target = null
+	_reset_progress()
+
+
 ## Leaves any mineral line / construction job (frees the field we were mining) and drops a
 ## cast that hasn't released its spell yet.
 func _stop_work() -> void:
@@ -683,8 +724,16 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	_retarget = minf(_retarget, 0.05)  # hit: look round for who's doing it straight away
 	if _feel != null:
 		_feel.hurt()
+	_hold_on()
 	if hp <= 0.0:
 		die(attacker_id)
+
+
+## Inside a held Vigil nothing takes the last of it.
+func _hold_on() -> void:
+	if held_on > 0.0 and hp < 1.0:
+		hp = 1.0
+		ParagonFeats.spared(self)
 
 
 ## A Broodmother's ichor: festering for `time` s; dying meanwhile, it bursts into her Spiderlings.
@@ -789,6 +838,7 @@ func _physics_process(delta: float) -> void:
 		_burn_time = maxf(_burn_time - delta, 0.0)
 		if not (game.invincible and player_id == game.HUMAN):
 			hp -= _burn_dps * delta
+			_hold_on()
 			if hp <= 0.0:
 				die(_burn_by)
 				return
@@ -810,6 +860,23 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return  # charging: nothing else matters
 	guarded = maxf(guarded - delta, 0.0)
+	surge = maxf(surge - delta, 0.0)
+	held_on = maxf(held_on - delta, 0.0)
+	_spared = maxf(_spared - delta, 0.0)
+	if _crown != null and _crown.tick(delta):
+		_advance_walk(delta)
+		queue_redraw()
+		return  # taking the crown
+	if _hart != null and _hart.tick(delta):
+		_moved = _hart.coming > 0.0 and _hart.out() < 1.0
+		_advance_walk(delta)
+		queue_redraw()
+		return  # coming in, in the air, or raising a thicket
+	if _seraph != null and _seraph.tick(delta):
+		_moved = false
+		_advance_walk(delta)
+		queue_redraw()
+		return  # coming down on somebody
 	if _bulwark != null and _bulwark.tick(delta):
 		_moved = false
 		queue_redraw()
@@ -851,6 +918,8 @@ func _physics_process(delta: float) -> void:
 			_do_cast(delta)
 		Order.PLACE:
 			_do_place(delta)
+		Order.CROWN:
+			Paragon.approach(self, delta)
 		Order.BLINK:
 			_facing = (blink_to - position).normalized() if blink_to.distance_to(position) > 1.0 else _facing
 			_blink_t -= delta
@@ -1186,7 +1255,7 @@ func _engage(delta: float) -> void:
 	_winding = _wound
 	if _cooldown <= 0.0:
 		_wound = false
-		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste)
+		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste + (UnitTypes.ABILITIES.lead.haste if surge > 0.0 else 0.0))
 		if _fire != null:
 			_cooldown /= _fire.haste()
 			_fire.thrown()
@@ -1195,6 +1264,9 @@ func _engage(delta: float) -> void:
 		_shot_time = _shot_total
 		_shot_to = target.pick_point() if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
+		by_hand = _tdef.has("by_hand") and gap_to(target) <= _tdef.by_hand and (target.is_building or not target.flying)
+		if by_hand:
+			_shot_time = 0.0
 		if _feel != null:
 			_feel.struck(target)
 		if _tdef.get("shot_style", "") == "boulder":
@@ -1210,7 +1282,7 @@ func _engage(delta: float) -> void:
 			_beast.breathe(target)
 			game.on_unit_fired(self, target)
 			return
-		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
+		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"] and not by_hand:
 			_orb_target = target  # the damage lands with the orb or fire gob (_land_orb)
 			game.on_unit_fired(self, target)
 			return
@@ -1234,6 +1306,10 @@ func _engage(delta: float) -> void:
 			kills += game.smash(self, smash_at, target)
 		if UnitTypes.get_type(type_id).has("sweep"):
 			kills += game.sweep(self, target)
+		if _tdef.has("cleave"):
+			kills += Paragon.cleave(self, target)
+		if _tdef.has("pierce"):
+			kills += ParagonFeats.pierce(self, target)
 		if UnitTypes.get_type(type_id).has("impale"):
 			kills += game.impale(self, target)
 
@@ -1258,6 +1334,8 @@ func _land_orb() -> void:
 		kills += 1
 	if info.has("bounce") and bounces > 0:
 		kills += game.bounce(self, t, _shot_to, bounces)
+	if info.has("burst_reach"):
+		kills += ParagonFeats.star_burst(self, t, _shot_to)
 
 
 ## Clerics: walk into reach of `target` and heal it until it's full.
@@ -1271,10 +1349,12 @@ func _heal(delta: float) -> void:
 		_navigate(target.position, delta)
 		return
 	_facing = (target.position - position).normalized()
-	var rate := heal_rate * (heal_factor if heal_targets > 1 else 1.0)
+	var rate := heal_rate * (heal_factor if heal_targets > 1 and not _tdef.has("tends") else 1.0)
 	target.hp = minf(target.hp + rate * delta, target.max_hp)
 	_healing = true
-	if heal_targets > 1:  # Blessed Silver: a second wounded ally in reach gets healed too
+	if _tdef.has("tends"):
+		_crown.tend(delta)
+	elif heal_targets > 1:  # Blessed Silver: a second wounded ally in reach gets healed too
 		var ok: bool = game.is_valid_target(_heal2) and _heal2 != target and _heal2.player_id == player_id \
 				and _heal2.hp < _heal2.max_hp and gap_to(_heal2) <= heal_range
 		if not ok:
@@ -1420,7 +1500,10 @@ func _move(point: Vector2, delta: float) -> void:
 	_facing = v / dist
 	_speed = minf(_speed + ACCEL * delta, speed_now())
 	_moved = true
+	var was := position
 	position += _facing * minf(_speed * delta, dist)
+	if not flying and not game.thickets.is_empty():
+		position = Hart.hold_back(game, self, was, position)
 
 
 ## Moves toward point; returns true once arrived (or jammed in a crowd near the goal).
@@ -1736,11 +1819,13 @@ func _draw() -> void:
 		_feel.draw_over(body + motion[0])
 	else:
 		UnitTypes.draw_body(self, type_id, body, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
+	if surge > 0.0:
+		Paragon.draw_surge(self)
 	if _tdef.get("aura", false):
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
 		_draw_blessings(body)
-	if type_id == "mage" and game.players[player_id].upgrades.has("blink"):
+	if _tdef.get("blinks", false) and game.players[player_id].upgrades.has("blink"):
 		_draw_blink_motes(body)
 	if race == "abyssal":
 		_draw_abyssal(body)
@@ -1772,7 +1857,7 @@ func _draw() -> void:
 	var arrow: bool = _tdef.get("shot_style", "") in ["arrow", "thorn"]
 	if _shot_time > 0.0 and not melee:
 		var to: Vector2 = _shot_to - position
-		if arrow or _tdef.get("shot_style", "") in ["orb", "fire"]:
+		if arrow or _tdef.get("shot_style", "") in ["orb", "fire", "light"]:
 			pass  # arrows and orbs fly in world space: main.gd's "arrow" and "orb" effects
 		else:
 			var shot: Color = _tdef.get("shot_color", Color(1.0, 0.95, 0.6))

@@ -4,12 +4,13 @@ extends RefCounted
 ## (Every other type's death is in falls.gd.)
 ##   Swordsman    a wall of plate and steel: measured blows, every third one a hammer
 ##   Archer       a ranger: he glides, draws all the way back, holds a breath, and looses
+##   Paragon      the Swordsman who has worn the crown: slower, wider, and he doesn't touch the ground
 ##   Centaur      a cavalry charge: hooves, dust, and a lance that arrives with all of it behind it
 ##   Souldrinker  a predator: it leaps the last stretch, rakes left and right, and swells as it feeds
 ##   Dire Wolf    a hunter: a long, floating bound, a spring, and jaws of light snapping shut
 ##   Baloth       a calamity: one claw drawn far back, then the other, and the air itself torn open
 ##   Mage         a storm in a bottle: he draws it in, holds it brimming, and is carried back as it goes
-##   Horseman     a raider: he never stops moving, and cuts first from one side, then from the other
+##   Grey Hawk    shut like a knife on its way in; feet through it; and up and out again
 ##   Gryphon      a bird of prey: up, a hang in the air, and down with both feet
 ##   Infernal Engine  a siege gun: it strains, bucks the whole frame, and is wound back a notch at a time
 ##   Salamander   a furnace: it fills, slowly, until you can see the fire through it; then it lets go
@@ -38,7 +39,10 @@ const UnitTypes = preload("res://unit_types.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const TreefolkFx = preload("res://treefolk_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
+const ParagonFeats = preload("res://paragon_feats.gd")
+const Seraph = preload("res://seraph.gd")
 
 ## foot: how far below the centre its feet are drawn, in radii. lead: seconds before a blow lands
 ## that it starts to draw back; run_lead: the same while it's still running in (0: it just runs).
@@ -48,6 +52,16 @@ const TYPES := {
 	"swordsman": {"foot": 1.3, "lead": 0.34, "run_lead": 0.2,
 		"before": [[0.25, 1], [0.5, 2], [0.86, 3], [1.0, 4]],
 		"after": [[0.13, 5], [0.2, 6], [0.34, 7], [0.42, 8], [0.5, 9], [0.58, 10]]},
+	"paragon_swordsman": {"foot": 1.62, "lead": 0.6, "run_lead": 0.42,
+		"before": [[0.2, 1], [0.4, 2], [0.92, 3], [1.0, 4]],
+		"after": [[0.2, 5], [0.3, 6], [0.48, 7], [0.6, 8], [0.72, 9], [0.84, 10]]},
+	"paragon_archer": {"foot": 1.86, "lead": 0.66, "run_lead": 0.4,
+		"before": [[0.2, 3], [0.38, 4], [0.62, 5], [1.0, 6]],
+		"after": [[0.16, 0], [0.28, 1], [0.4, 2]]},
+	"paragon_mage": {"foot": 1.94, "lead": 0.8, "run_lead": 0.0,
+		"before": [[0.2, 1], [0.44, 2], [1.0, 3]],
+		"after": [[0.16, 4], [0.27, 5], [0.39, 6], [0.52, 7], [0.66, 8], [0.82, 9]]},
+	"paragon_cleric": {"foot": 1.94, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (nor does she)
 	"centaur": {"foot": 1.95, "lead": 0.45, "run_lead": 0.0,
 		"before": [[0.12, 0], [0.4, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.13, 4], [0.22, 5], [0.34, 6], [0.46, 7], [0.55, 8]]},
@@ -66,12 +80,18 @@ const TYPES := {
 	"mage": {"foot": 1.2, "lead": 0.6, "run_lead": 0.0,
 		"before": [[0.22, 1], [0.5, 2], [1.0, 3]],
 		"after": [[0.09, 4], [0.18, 5], [0.29, 6], [0.41, 7], [0.54, 8], [0.68, 9]]},
-	"horseman": {"foot": 1.7, "lead": 0.34, "run_lead": 0.34,
-		"before": [[0.35, 1], [0.84, 2], [1.0, 3]],
-		"after": [[0.09, 4], [0.17, 5], [0.27, 6], [0.38, 7], [0.48, 8]]},
+	"grey_hawk": {"foot": 1.11, "lead": 0.32, "run_lead": 0.2,
+		"before": [[0.35, 1], [0.7, 2], [1.0, 3]],
+		"after": [[0.1, 4], [0.19, 5], [0.3, 6], [0.4, 7], [0.5, 8]]},
 	"gryphon": {"foot": 1.7, "lead": 0.46, "run_lead": 0.46,
 		"before": [[0.36, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.11, 4], [0.21, 5], [0.36, 6], [0.48, 7], [0.58, 8]]},
+	"seraphim": {"foot": 1.86, "lead": 0.5, "run_lead": 0.42,
+		"before": [[0.26, 1], [0.5, 2], [0.9, 3], [1.0, 4]],
+		"after": [[0.14, 5], [0.24, 6], [0.36, 7], [0.48, 8], [0.6, 9]]},
+	"descended": {"foot": 1.86, "lead": 0.55, "run_lead": 0.0,
+		"before": [[0.26, 1], [0.5, 2], [0.9, 3], [1.0, 4]],
+		"after": [[0.16, 5], [0.27, 6], [0.4, 7], [0.52, 8], [0.66, 9]]},
 	"engine": {"foot": 1.4, "lead": 0.7, "run_lead": 0.0,
 		"before": [[0.4, 1], [0.91, 2], [1.0, 3]],
 		"after": [[0.08, 4], [0.2, 5], [0.32, 6], [0.5, 7], [1.1, 8], [1.7, 9], [2.3, 10], [2.8, 11], [3.4, 12], [4.1, 13]]},
@@ -112,6 +132,9 @@ const TYPES := {
 	"golem": {"foot": 1.15, "lead": 1.2, "run_lead": 0.0,
 		"before": [[0.15, 1], [0.42, 2], [0.6, 3], [0.76, 4], [0.95, 5], [1.0, 6]],
 		"after": [[0.12, 6], [0.28, 7], [0.55, 8], [0.75, 9], [0.95, 10], [1.1, 11]]},
+	"hart": {"foot": 1.5, "lead": 0.42, "run_lead": 0.0,
+		"before": [[0.4, 1], [1.0, 2]],
+		"after": [[0.1, 3], [0.2, 4], [0.32, 5], [0.46, 6], [0.6, 7], [0.72, 8]]},
 	"bear": {"foot": 1.25, "lead": 0.55, "run_lead": 0.0,
 		"before": [[0.3, 1], [0.88, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.24, 5], [0.38, 6], [0.5, 7], [0.62, 8]]},
@@ -137,9 +160,11 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "horseman": ["sabre_swish", 0.18], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
-const FEATS := ["mage", "horseman", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear"]  # what feats_fx.gd draws for
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "descended": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const FEATS := ["mage", "grey_hawk", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
+const WAKE := 1.25         # s his wake hangs in the air
+const SILVERED := Color(0.86, 0.94, 1.0)   # moonlight, off the White Hart
 const PLANTED := 0.44      # how far through anchoring an Engine's claws hit the ground
 const BLOCK_GAP := 0.3     # s between the rings of a Swordsman's shield
 const SOUL_FLIGHT := 0.52  # s a soul takes to reach the Souldrinker (main.gd's "soul" effect)
@@ -161,6 +186,7 @@ const EYES := {"baloth": {
 	"attack": [Vector3(1.46, 0.00, -0.10), Vector3(1.28, 0.00, -0.57), Vector3(1.45, 0.00, 0.00), Vector3(1.82, 0.00, 0.04),
 			Vector3(1.95, 0.00, -0.31), Vector3(1.68, -0.13, -0.46), Vector3(1.60, 0.19, -0.34), Vector3(1.50, 0.00, -0.25)],
 }}
+const GILT := Color(0.7, 0.83, 1.0)
 const STEEL := Color(0.92, 0.96, 1.0)
 const HOT := Color(1.0, 0.8, 0.45)
 const DUST := Color(0.5, 0.42, 0.3)
@@ -179,6 +205,8 @@ var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
 var _high := false        # what it is attacking is in the air too
+var _wake := []           # where he's been, newest first: [where, how high, which way, the pose he was in, s ago]
+var _landing := 9.0      # s since the White Hart came down
 var _was := 0.0           # how far an Engine was from travelling to anchored, a tick ago
 var _swung := false       # this blow's whoosh has been heard
 var _wound_down := true   # an Engine's next shot has caught
@@ -186,7 +214,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "leap", "attack2", "free", "roar", "loose", "setup", "death2"]:
+	for sheet in ["death", "dive", "leap", "attack2", "free", "roar", "loose", "setup", "death2", "call", "cast"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -216,6 +244,9 @@ func _feet() -> Vector2:
 # --- Timing -----------------------------------------------------------------------
 
 func tick(delta: float) -> void:
+	_landing += delta
+	if u._hart != null:
+		_leave_wake(delta)
 	if u.type_id == "engine":
 		_dig_in()
 	run = run + delta if u._moved else maxf(run - delta * 5.0, 0.0)
@@ -306,6 +337,23 @@ func anim() -> Array:
 		if not u.rooted:
 			return []  # folded up, on the road
 		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
+	if u._seraph != null and u._seraph.busy():
+		return ["dive", (u._seraph.frame() + 0.5) / float(u._tdef.dive_frames)]
+	if u.type_id == "grey_hawk" and u._moved and u.is_charging() and u._attack_age > 0.5:
+		return ["dive", fposmod(u._cast_clock * 2.2, 1.0)]
+	if u._hart != null and u._hart.busy():
+		var h = u._hart
+		if h.leaping >= 0.0:  # (the crouch and the getting up are left to motion())
+			return ["leap", clampf((2.0 + 4.0 * h.leaping / h.FLIGHT) / 8.0, 0.0, 0.74)]
+		if h.calling > 0.0:
+			var c: float = 1.0 - h.calling / h.CALL
+			return ["call", clampf(c / h.STAMP * 0.7 if c < h.STAMP else 0.7 + 0.3 * (c - h.STAMP) / (1.0 - h.STAMP), 0.0, 0.999)]
+		if h.out() < 1.0:
+			return ["", 0.0]  # (hart.gd draws him walking out of the tree)
+		var r: float = 1.0 - h.coming / h.REAR
+		return ["call", clampf(r / 0.76 * 0.7 if r < 0.76 else 0.7 + 0.3 * (r - 0.76) / 0.24, 0.0, 0.999)]
+	if u._hart != null and _landing < 0.26:
+		return ["leap", 0.76 if _landing < 0.16 else 0.89]
 	if u._bulwark != null and u._bulwark.roaring > 0.0:  # a Bear, up on his hind legs
 		return ["roar", clampf(1.0 - u._bulwark.roaring / UnitTypes.ABILITIES.stand_fast.roar, 0.0, 0.999)]
 	if u.type_id == "souldrinker" and u._moved and _p >= 0.0 and u._attack_age > spec.after[0][0]:
@@ -395,6 +443,8 @@ func pose() -> int:
 
 ## How the whole body moves: [offset (px), lean (radians), stretch].
 func motion() -> Array:
+	if _hidden():
+		return [Vector2.ZERO, 0.0, Vector2(0.001, 0.001)]
 	var side := _side()
 	var fwd: Vector2 = u._facing
 	var hit := exp(-u._attack_age * 9.0)
@@ -403,6 +453,30 @@ func motion() -> Array:
 	var lean := 0.0
 	var size := Vector2.ONE
 	match u.type_id:
+		"paragon_swordsman":  # he never quite touches the ground; and he leans into where he's going
+			off = Vector2(0.0, -u._crown.lift())
+			if back > 0.0:
+				off += fwd * -7.0 * back + Vector2(0.0, -4.0 * back)
+				lean = -0.08 * back * side
+			elif u._attack_age < 0.9:  # and all of him goes in behind it
+				var slow := exp(-u._attack_age * 5.0)
+				off += fwd * 17.0 * slow + Vector2(0.0, 5.0 * hit)
+				lean = 0.11 * slow * side
+				size = Vector2(1.0 + 0.05 * hit, 1.0 - 0.05 * hit)
+			if _block > 0.0:
+				off -= fwd * 2.0 * pow(_block / BLOCK_GAP, 2.0)
+		"paragon_archer", "paragon_mage", "paragon_cleric":
+			off = Vector2(0.0, -u._crown.lift())
+			var blown := exp(-u._attack_age * 5.0) if u._tdef.damage > 0 else 0.0
+			if back > 0.0:  # up, and holding it, just
+				off += fwd * -3.5 * back + Vector2(0.0, -5.0 * back)
+				if _p > 0.6:
+					off += Vector2(sin(u._cast_clock * 71.0), cos(u._cast_clock * 83.0)) * 1.3 * (_p - 0.6)
+			elif blown > 0.02:  # the kick of it
+				off += fwd * -12.0 * blown * smoothstep(0.0, 0.05, u._attack_age) + Vector2(0.0, -4.0 * hit)
+				lean = -0.07 * blown * side
+			elif u._healing:
+				off.y -= 2.0 + 1.5 * sin(u._cast_clock * 2.6)
 		"swordsman":
 			if back > 0.0:
 				off = fwd * -3.0 * back
@@ -637,6 +711,23 @@ func motion() -> Array:
 				lean = 0.03 * sin(u._walk * TAU)
 			else:  # its stones settle, and lift
 				off = Vector2(0.0, -0.8 * sin(u._cast_clock * 1.2 + u._hover_phase))
+		"hart":
+			var h = u._hart
+			if h.coming > 0.0 and h.out() < 1.0:
+				size = Vector2(0.001, 0.001)  # not here yet: see draw_over()
+			elif h.leaping >= 0.0:
+				off = Vector2(0.0, -h.height())
+			elif _landing < 0.3:
+				var sunk := exp(-_landing * 11.0)
+				size = Vector2(1.0 + 0.06 * sunk, 1.0 - 0.08 * sunk)
+			elif back > 0.0:
+				off = fwd * -4.0 * back
+			elif hit > 0.02:
+				off = fwd * 9.0 * hit
+			elif u._walk >= 0.0:
+				off = Vector2(0.0, -h.height())
+			else:  # he's never quite standing on it
+				off = Vector2(0.0, -2.0 - 1.6 * sin(u._cast_clock * 1.3 + u._hover_phase))
 		"bear":
 			if u._bulwark.roaring > 0.0:
 				var through: float = 1.0 - u._bulwark.roaring / UnitTypes.ABILITIES.stand_fast.roar
@@ -682,21 +773,48 @@ func motion() -> Array:
 				off = Vector2(0.0, -1.2 * absf(sin(u._walk * TAU)))
 			else:
 				size.y = 1.0 + 0.016 * sin(u._cast_clock * 1.8 + u._hover_phase)  # breathing
-		"horseman":
+		"grey_hawk":
+			if u._moved and u.is_charging():  # it drops as it comes
+				off = Vector2(0.0, 5.0 * smoothstep(0.0, 0.5, u._charge - u.charge_time))
+			elif _p > 0.0:  # checks, and down on it
+				var up := smoothstep(0.0, 0.5, _p)
+				var go := smoothstep(0.7, 1.0, _p)
+				off = fwd * (-5.0 * up + 15.0 * go) + Vector2(0.0, (-8.0 if not _high else -4.0) * up + (17.0 if not _high else 4.0) * go * go)
+				lean = (-0.07 * up + 0.13 * go) * side
+			elif u._attack_age < 0.6:  # through, and up out of it
+				var slow := exp(-u._attack_age * 6.0)
+				off = fwd * (18.0 if heavy else 11.0) * slow + Vector2(0.0, (9.0 if not _high else 0.0) * slow - 7.0 * sin(clampf((u._attack_age - 0.12) / 0.46, 0.0, 1.0) * PI))
+				lean = 0.08 * hit * side
+			elif u._moved:
+				lean = 0.04 * side
+		"seraphim":
+			if u._seraph.busy():
+				off = Vector2(0.0, -u._seraph.height())
+				if u._seraph.landed():  # it lands like something thrown
+					var hard := exp(-(u._seraph.t - u._seraph.UP - u._seraph.fall) * 12.0)
+					size = Vector2(1.0 + 0.1 * hard, 1.0 - 0.13 * hard)
+				elif u._seraph.t > u._seraph.UP:
+					lean = 0.3 * side
+					size = Vector2(1.0 + 0.1 * absf(side), 1.1 - 0.12 * absf(side))
+			elif back > 0.0:  # up, and over
+				var go := smoothstep(0.85, 1.0, _p)
+				off = fwd * (-7.0 * back + 14.0 * go) + Vector2(0.0, (-9.0 if not _high else -3.0) * back + 8.0 * go)
+				lean = (-0.07 * back + 0.12 * go) * side
+			elif u._attack_age < 0.8:
+				var slow := exp(-u._attack_age * 5.5)
+				off = fwd * 14.0 * slow + Vector2(0.0, 6.0 * slow if not _high else 0.0)
+				lean = 0.1 * slow * side
+		"descended":
 			if back > 0.0:
-				off = fwd * -3.0 * back + Vector2(0.0, -2.0 * back)
-				lean = -0.05 * back * side
-			elif hit > 0.02:  # the horse's shoulder goes in behind the blade
-				off = fwd * 10.0 * hit
-				lean = 0.07 * hit * side
-				size = Vector2(1.0 + 0.04 * hit, 1.0 - 0.04 * hit)
-			elif u._walk >= 0.0:
-				var beat: float = u._walk * TAU
-				var full := clampf(run / CHARGE_TIME, 0.0, 1.0)
-				off = Vector2(0.0, -3.0 * full * absf(sin(beat * 0.5)))
-				lean = (0.04 * sin(beat) + 0.04) * full * side
-			else:
-				size.y = 1.0 + 0.012 * sin(u._cast_clock * 2.0 + u._hover_phase)  # breathing
+				off = fwd * -4.0 * back + Vector2(0.0, -2.0 * back)
+				lean = -0.06 * back * side
+			elif u._attack_age < 0.8:
+				var slow := exp(-u._attack_age * 5.5)
+				off = fwd * 11.0 * slow
+				lean = 0.1 * slow * side
+				size = Vector2(1.0 + 0.03 * hit, 1.0 - 0.04 * hit)
+			elif u._walk < 0.0:
+				size.y = 1.0 + 0.012 * sin(u._cast_clock * 1.9 + u._hover_phase)
 		"gryphon":
 			if _high and _p > 0.0:  # at another flyer: it rears back, and goes in level, talons first
 				var up := smoothstep(0.0, 0.5, _p)
@@ -733,6 +851,19 @@ func motion() -> Array:
 
 ## Drawn on the ground under it, before its body.
 func draw_under() -> void:
+	if u._crown != null:
+		u._crown.draw_under()
+	if u._hart != null:
+		if u._hart.coming > 0.0:
+			u.draw_set_transform(-u.position, 0.0, Vector2.ONE)
+			u._hart.draw_door(u)
+			u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var up: float = u._hart.height()
+		if up > 0.0 and u._hart.out() >= 1.0:  # his shadow stays on the ground
+			u.draw_set_transform(_feet() - u.position, 0.0, Vector2(1.0, 0.45))
+			u.draw_circle(Vector2.ZERO, u.radius * (1.5 - up * 0.006), Color(0.05, 0.1, 0.16, 0.2))
+			u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_draw_wake()
 	if u.type_id == "engine":
 		_draw_hearth()
 	if fed > 0.05:
@@ -743,15 +874,30 @@ func draw_under() -> void:
 		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## (See draw_over: he's drawn from other sheets while he takes the crown.)
+func _hidden() -> bool:
+	return u._crown != null and u._crown.hidden()
+
+
 ## Drawn over its body: the air streaming off a charge that's ready to land; the souls a
 ## Souldrinker has drunk, still circling.
 func draw_over(body: Vector2) -> void:
-	if u.type_id == "centaur" and u.is_charging() and u._moved:
+	if u._crown != null and u._crown.draw_over(body):
+		return
+	if u._hart != null and u._hart.coming > 0.0 and u._hart.out() < 1.0:
+		u.draw_set_transform(-u.position, 0.0, Vector2.ONE)
+		u._hart.draw_emerging(u)
+		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	if u.type_id in ["centaur", "grey_hawk"] and u.is_charging() and u._moved:
 		for i in 5:
 			var ph := fposmod(u._cast_clock * 3.2 + i * 0.37, 1.0)
 			var across: Vector2 = u._facing.orthogonal() * (i - 2) * 7.0 + Vector2(0.0, -4.0)
 			var from: Vector2 = body + across + u._facing * (18.0 - 52.0 * ph)
 			u.draw_line(from, from - u._facing * (10.0 + 8.0 * ph), Color(STEEL, 0.5 * sin(ph * PI)), 1.2)
+	if u.type_id in ["seraphim", "descended"]:
+		var m := motion()
+		Seraph.draw_on(u, body, m, u.radius * spec.foot)
 	if u.type_id == "baloth":
 		_draw_eyes(body)
 	elif u.type_id == "salamander":
@@ -759,6 +905,9 @@ func draw_over(body: Vector2) -> void:
 	elif u.type_id == "mage":
 		if _p > 0.0 and u._cast_t < 0.0:
 			FeatsFx.gather(u, body, _p)
+	elif u.type_id == "paragon_mage":
+		if _p > 0.0 and u._cast_t < 0.0:
+			ParagonFeats.gather(u, body, _p)
 	elif u.type_id == "wildfire":
 		_draw_embers(body)
 	elif u.type_id == "gorewheel":
@@ -788,11 +937,14 @@ func draw_over(body: Vector2) -> void:
 			for i in 5:
 				var ph := fposmod(u._cast_clock * 1.8 + i / 5.0, 1.0)
 				BitsFx.tear(u, cage + Vector2(sin(i * 2.4 + ph * 4.0) * 5.0, -4.0 - 13.0 * ph), Vector2(0.0, -6.0 * (1.0 - ph)), 2.3 * (1.0 - ph) * _p, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.8))
-	elif u.type_id == "cleric":
+	elif u.type_id in ["cleric", "paragon_cleric"]:
 		if u._healing and u.target != null:
 			_bless(body, u.target, 0.0)
 		if u._healing2 and u.game.is_valid_target(u._heal2):
 			_bless(body, u._heal2, 1.7)  # out of step with the first
+		if u._healing and u._crown != null:
+			for i in u._crown._tended.size():
+				_bless(body, u._crown._tended[i], 1.7 * (i + 1))
 	elif u.type_id == "engine":
 		if anchored() > 0.8:  # (on the road its fires are banked)
 			FeatsFx.embers(u, body, maxf(_p, 0.0))
@@ -810,7 +962,7 @@ func draw_over(body: Vector2) -> void:
 
 func _bless(body: Vector2, ally, phase: float) -> void:
 	var to: Vector2 = ally.pick_point() - u.position
-	FeatsFx.blessing(u, body + FeatsFx.on_model(u, Vector3(0.58, -0.15, 0.46)), to, ally.radius, u._cast_clock + phase, FeatsFx.SILVER if u.heal_targets > 1 else FeatsFx.GRACE)
+	FeatsFx.blessing(u, body + FeatsFx.on_model(u, Vector3(0.58, -0.15, 0.46)), to, ally.radius, u._cast_clock + phase, FeatsFx.SILVER if u.heal_targets > 1 or u._crown != null else FeatsFx.GRACE)
 
 
 ## Sparks going up off a Wildfire, or streaming out behind it on the move; and the light of what it's
@@ -952,18 +1104,34 @@ func stepped(before: float, after: float) -> void:
 		"swordsman":
 			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 				u.game.sfx.play("plate_step", u.position)
+		"paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric":  # no footsteps
+			if floori(before) != floori(after):
+				u.game.sfx.play("paragon_glide", u.position)
+		"descended":
+			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
+				u.game.sfx.play("plate_step", u.position, 0.8)
+		"grey_hawk":
+			if floori(before) != floori(after) and not u.is_charging():
+				u.game.sfx.play("hawk_beat", u.position)
+		"seraphim":
+			if floori(before) != floori(after):
+				u.game.sfx.play("seraph_beat", u.position)
 		"centaur":
 			if floori(before) != floori(after):  # one three-beat fall of hooves a stride
 				u.game.sfx.play("gallop", u.position, 1.0 if run > CHARGE_TIME else 0.9)
 			if run > CHARGE_TIME * 0.5 and floori(before * 3.0) != floori(after * 3.0):
 				u.game._effects.append(plume(_feet() - u._facing * 14.0, -u._facing, 3, 16.0, 0.55))
-		"horseman":
-			if floori(before) != floori(after):
-				u.game.sfx.play("gallop", u.position, 1.16)  # a lighter horse than a Centaur
-				u.game._effects.append(plume(_feet() - u._facing * 12.0, -u._facing, 3, 15.0, 0.5))
 		"dryad":
 			if floori(before * 2.0) != floori(after * 2.0):  # something flowers in each footprint
 				u.game._effects.append(FeatsFx.blossom(_feet() + u._facing.orthogonal() * (4.0 if before < 0.5 else -4.0) - u._facing * 3.0, u.variant != ""))
+		"hart":  # he touches down once a bound, as if on water; and goes, with a sigh
+			if floori(before) != floori(after):
+				u.game.sfx.play("hart_step", u.position)
+				var touch: Vector2 = _feet() + u._facing * 12.0
+				u.game._effects.append(BitsFx.ring(touch, 17.0, SILVERED, 0.9))
+				u.game._effects.append(FeatsFx.blossom(touch + u._facing.orthogonal() * randf_range(-6.0, 6.0), false))
+			elif floori(before + 0.7) != floori(after + 0.7):
+				u.game.sfx.play("hart_float", u.position)
 		"bear":
 			if floori(before * 2.0) != floori(after * 2.0):
 				u.game.sfx.play("bear_step", u.position)
@@ -1020,7 +1188,7 @@ func toiled(at: Vector2) -> void:
 ## still there).
 func struck(target) -> void:
 	blows += 1
-	heavy = u.is_charging() if u.type_id == "centaur" else blows % 3 == 0
+	heavy = u.is_charging() if u.type_id in ["centaur", "grey_hawk"] else blows % 3 == 0
 	_wound_down = false
 	var dir: Vector2 = (target.position - u.position).normalized()
 	var armoured: bool = target.is_building or target.armor >= 1.0
@@ -1038,6 +1206,37 @@ func struck(target) -> void:
 			game._effects.append(spray(at, dir, (10 if heavy else 6) if armoured else 3, HOT if armoured else STEEL, 95.0))
 			if not target.is_building:
 				target.jolt(dir * (8.0 if heavy else 4.0))
+		"paragon_swordsman":  # one long flat cut, with the vigil's light in it
+			ParagonFeats.strike(u, target, at, dir)
+			game._effects.append(spray(at, dir, 12 if armoured else 5, HOT if armoured else STEEL, 150.0))
+		"paragon_archer", "paragon_mage":
+			ParagonFeats.strike(u, target, at, dir)
+		"descended":  # the cut stops, and the fire goes on (or there's somebody in the way of it)
+			var hand: Vector2 = u.position + Vector2(0.0, -2.0)
+			for i in 2:
+				game._effects.append(slash(hand, dir, 1.0 if blows % 2 == 0 else -1.0, 1, 38.0 - 6.0 * i, 8.0 - 4.0 * i, GILT if i == 0 else STEEL))
+			if u.by_hand:
+				var struck_at: Vector2 = target.pick_point() if not target.is_building else at
+				game._effects.append(BitsFx.burst("dot", struck_at, dir, 0.8, 12, 200.0, 1.5, 0.5, STEEL, GILT, 200.0))
+				game._effects.append(spray(struck_at, dir, 8 if armoured else 3, HOT if armoured else STEEL, 130.0))
+				game._shake_at(u.position, 0.22)
+				if not target.is_building:
+					target.jolt(dir * 11.0)
+				return
+			game._effects.append(BitsFx.burst("flame", hand + dir * 26.0, dir, 0.7, 12, 190.0, 3.4, 0.45, Color(0.95, 0.98, 1.0), GILT, -60.0))
+			game._effects.append(plume(_feet() - dir * 4.0, -dir, 3, 12.0, 0.5))
+			game._shake_at(u.position, 0.16)
+		"seraphim":
+			var hand: Vector2 = u.position - Vector2(0.0, u.FLY_LIFT * 0.55)
+			for i in 2:
+				game._effects.append(slash(hand, dir, 1.0 if blows % 2 == 0 else -1.0, 1, 37.0 - 6.0 * i, 7.0 - 3.5 * i, GILT if i == 0 else STEEL))
+			var struck_at: Vector2 = target.pick_point() if not target.is_building else at
+			game._effects.append(BitsFx.burst("dot", struck_at, dir, 0.8, 12, 200.0, 1.5, 0.5, STEEL, GILT, 200.0))
+			game._effects.append(spray(struck_at, dir, 7 if armoured else 3, HOT if armoured else STEEL, 120.0))
+			game._effects.append(FeatsFx.feathers(hand, 1 + blows % 2, u.FLY_LIFT, u.color))
+			game._shake_at(u.position, 0.2)
+			if not target.is_building:
+				target.jolt(dir * 11.0)
 		"centaur":
 			if heavy:  # the whole charge arrives at once
 				game.sfx.play("lance_charge", u.position)
@@ -1082,6 +1281,15 @@ func struck(target) -> void:
 			var hand: Vector2 = u.position + FeatsFx.on_model(u, Vector3(0.6, 0.1, 0.05))
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
+		"hart":  # his antlers come right across, and whoever was there goes with them
+			for i in 3:
+				game._effects.append(slash(u.position + dir * (10.0 + 5.0 * i) + Vector2(0.0, -6.0), dir, 1.0, 2, 40.0 + 5.0 * i, 2.6 - 0.5 * i, SILVERED if i % 2 == 0 else BitsFx.BLOOM))
+			game._effects.append(BitsFx.burst("leaf", target.position, dir.orthogonal(), 1.1, 12, 120.0, 3.2, 0.7, u.color.lightened(0.15), u.color.darkened(0.3), 70.0))
+			game._effects.append(spray(at + dir * 10.0, dir, 8, HOT if armoured else SILVERED, 110.0))
+			game._effects.append(plume(_feet() + dir * 12.0, dir, 5, 24.0, 0.6))
+			game._shake_at(u.position, 0.18)
+			if not target.is_building:
+				target.jolt((dir * 0.6 - dir.orthogonal()) * 16.0)
 		"bear":
 			game._effects.append(slash(u.position + dir * 14.0 + Vector2(0.0, -4.0), dir, 1.0, 4, 28.0, 1.9, Color(0.95, 0.92, 0.85)))
 			game._effects.append(spray(at, dir, 6, HOT if armoured else DUST.lightened(0.3), 100.0))
@@ -1127,13 +1335,17 @@ func struck(target) -> void:
 				game._effects.append(FeatsFx.loose_leaves(u.position - Vector2(0.0, u.radius) + dir * 8.0, 3, u.radius, Color(0.8, 0.08, 0.14)))
 		"mage":
 			game._effects.append(FeatsFx.shatter(u.position + Vector2(0.0, -4.0) + FeatsFx.on_model(u, Vector3(1.25, 0.12, 0.62)), dir))
-		"horseman":
-			var soft: bool = not target.is_building and target.armor <= 0.0  # his sabre's double damage
-			game._effects.append(FeatsFx.sabre(u.position + Vector2(0.0, -7.0), dir, -1.0 if blows % 2 == 0 else 1.0, soft))
-			game._effects.append(spray(at, (dir + dir.orthogonal() * (-0.8 if blows % 2 == 0 else 0.8)).normalized(), 9 if soft else 6, FeatsFx.BLOOD if soft else HOT, 120.0))
-			game._effects.append(plume(_feet() + dir * 8.0, dir, 3, 15.0, 0.45))  # both forefeet down
+		"grey_hawk":
+			var flesh: Vector2 = target.pick_point() if not target.is_building else at + dir * 5.0
+			game._effects.append(FeatsFx.talons(flesh, dir, 1.0 if blows % 2 == 0 else -1.0, 1.0))
+			game._effects.append(spray(flesh, dir, 9 if heavy else 4, HOT if armoured else STEEL, 130.0 if heavy else 90.0))
+			if heavy:  # the whole stoop arrives at once
+				game.sfx.play("hawk_strike", u.position)
+				game._effects.append(FeatsFx.feathers(flesh, 4, u.FLY_LIFT, Color(0.42, 0.46, 0.53)))
+				game._effects.append(FeatsFx.gust(target.position + Vector2(0.0, 6.0), 26.0, 9))
+				game._shake_at(u.position, 0.22)
 			if not target.is_building:
-				target.jolt((dir + dir.orthogonal() * (-0.7 if blows % 2 == 0 else 0.7)) * (8.0 if soft else 5.0))
+				target.jolt(dir * (14.0 if heavy else 5.0))
 		"gryphon":
 			var struck_at: Vector2 = target.pick_point() if not target.is_building else at + dir * 6.0
 			game._effects.append(FeatsFx.talons(struck_at, dir, 1.0 if blows % 2 == 0 else -1.0, 1.0))
@@ -1166,6 +1378,12 @@ func landed(at: Vector2) -> void:
 		return
 	var way: Vector2 = (at - u.position).normalized()
 	match u.type_id:
+		"paragon_mage":
+			ParagonFeats.landed(u, at)
+		"descended":
+			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 14, 95.0, 3.8, 0.55, Color(0.95, 0.98, 1.0), GILT, -80.0))
+			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 9, 160.0, 1.3, 0.5, STEEL, GILT, 220.0))
+			u.game._effects.append(BitsFx.ring(at + Vector2(0.0, 7.0), u._tdef.burst_reach * 1.2, STEEL, 0.4))
 		"imp":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 6, 60.0, 2.5, 0.4, BitsFx.HOT, BitsFx.COAL, -70.0))
 		"fae":
@@ -1185,6 +1403,125 @@ func landed(at: Vector2) -> void:
 		"wildfire":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 10, 70.0, 3.4, 0.5, BitsFx.HOT, BitsFx.COAL, -90.0))
 			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 8, 130.0, 1.1, 0.5, BitsFx.HOT, BitsFx.COAL, 220.0))
+
+
+## Where he's just been, while he's on the move.
+func _leave_wake(delta: float) -> void:
+	for w in _wake:
+		w[4] += delta
+	while not _wake.is_empty() and _wake[-1][4] > WAKE:
+		_wake.pop_back()
+	var h = u._hart
+	if h.coming > 0.0:
+		return
+	if _wake.is_empty() or _wake[0][0].distance_squared_to(u.position) > 9.0:
+		_wake.push_front([u.position, h.height(), u._facing, u._anim_state(), 0.0])
+
+
+## Moonlight, left hanging in the air behind him: three ribbons of it winding round each other along the line of his
+## bounds, breaking up into sparks as they go; and he himself, twice over, fainter and fainter. All of it's behind him, and
+## thin enough to see through.
+func _draw_wake() -> void:
+	var glow := 0.85 + 0.15 * sin(u._cast_clock * 1.9)
+	var middle := Vector2(0.0, 3.0 - u._hart.height())
+	if u._hart.coming <= 0.0 or u._hart.out() >= 1.0:
+		for i in 9:  # beams, turning slowly
+			var a: float = i * TAU / 9.0 + u._cast_clock * 0.16
+			var beam: Vector2 = Vector2(cos(a), sin(a) * 0.8) * u.radius * (4.0 + 0.7 * sin(u._cast_clock * 1.3 + i * 2.1))
+			var wide := beam.orthogonal().normalized() * 5.5
+			u.draw_colored_polygon(PackedVector2Array([middle - wide, middle + beam, middle + wide]), Color(1.0, 0.99, 0.93, 0.075 * glow))
+		for i in 14:  # the light he gives off
+			u.draw_circle(middle, u.radius * (3.2 - 0.19 * i), Color(1.0, 1.0, 0.96, 0.034 * glow))
+	var n := _wake.size()
+	if n < 3:
+		return
+	var foot: float = u.radius * float(spec.foot)
+	for ghost in [0.34, 0.17]:
+		for w in _wake:
+			if w[4] >= ghost:
+				var at: Vector2 = w[0] - u.position - Vector2(0.0, w[1])
+				if at.length() > 10.0:
+					UnitTypes.draw_body(u, u.type_id, at, u.radius, w[2], Color(u.color.lerp(SILVERED, 0.5), 0.2 if ghost < 0.2 else 0.11), 0.0, w[3][0], w[3][1], u.variant)
+				break
+	for strand in 3:
+		var hue: Color = [SILVERED, Color(0.55, 0.95, 0.95), Color(0.72, 0.7, 1.0)][strand]
+		var last := Vector2.ZERO
+		for i in n:
+			var w: Array = _wake[i]
+			var old: float = w[4] / WAKE
+			var wave := sin(w[4] * 5.0 + strand * TAU / 3.0 + w[0].x * 0.02) * (4.0 + 9.0 * old)
+			var at: Vector2 = w[0] - u.position - w[2] * 14.0 + Vector2(0.0, foot * 0.35 - w[1] - 8.0) + Vector2(0.0, wave)
+			if i > 0:
+				u.draw_line(last, at, Color(hue, 0.42 * (1.0 - old) * minf(i * 0.25, 1.0)), (4.2 if strand == 0 else 2.6) * (1.0 - old) + 0.6)
+			last = at
+	for i in range(1, n, 2):  # sparks, sinking
+		var w: Array = _wake[i]
+		var old: float = w[4] / WAKE
+		var seed_: float = w[0].x * 0.37 + w[0].y * 0.21
+		var at: Vector2 = w[0] - u.position + Vector2(sin(seed_) * 9.0, foot * 0.4 - w[1] - 10.0 + cos(seed_ * 1.7) * 13.0 + 12.0 * old)
+		var size := (1.0 - old) * (1.4 + 1.6 * absf(sin(w[4] * 9.0 + seed_)))
+		u.draw_line(at - Vector2(size * 1.6, 0.0), at + Vector2(size * 1.6, 0.0), Color(SILVERED, 0.8 * (1.0 - old)), 0.9)
+		u.draw_line(at - Vector2(0.0, size * 1.6), at + Vector2(0.0, size * 1.6), Color(SILVERED, 0.8 * (1.0 - old)), 0.9)
+
+
+## The White Hart throws his head back on the way in, and the tree answers.
+func bellowed() -> void:
+	if not _heard():
+		return
+	u.game.sfx.play("hart_call", u.position)
+	for i in 2:
+		var wave := BitsFx.ring(_feet(), 46.0 + 26.0 * i, SILVERED if i % 2 == 0 else BitsFx.BLOOM, 0.9)
+		wave.t = -0.16 * i
+		u.game._effects.append(wave)
+	u.game._effects.append(BitsFx.burst("leaf", u.position - Vector2(0.0, 60.0), Vector2.ZERO, 0.0, 26, 130.0, 3.4, 1.5, u.color.lightened(0.2), u.color.darkened(0.2), 40.0, 26.0))
+
+
+## He gathers himself, and goes.
+func leapt() -> void:
+	if not _heard():
+		return
+	u.game.sfx.play("hart_leap", u.position)
+	u.game._effects.append(BitsFx.ring(_feet(), 34.0, SILVERED, 0.5))
+	u.game._effects.append(plume(_feet() - u._facing * 8.0, -u._facing, 8, 30.0, 0.6))
+	u.game._effects.append(BitsFx.burst("leaf", _feet() - Vector2(0.0, 16.0), -u._facing, 0.9, 12, 90.0, 3.0, 0.9, u.color.lightened(0.15), u.color.darkened(0.3), 60.0))
+
+
+func reared() -> void:
+	if _heard():
+		u.game.sfx.play("hart_call", u.position, 1.12)
+
+
+## His feet come down: hard, if he's come down on somebody (landing).
+func stamped(landing: bool) -> void:
+	if landing:
+		_landing = 0.0
+	if not _heard():
+		return
+	var game = u.game
+	game.sfx.play("hart_land", u.position)
+	game._shake_at(u.position, 0.5 if landing else 0.3)
+	game._effects.append(FeatsFx.gust(_feet(), 58.0 if landing else 40.0, 18))
+	if landing:
+		var reach: float = UnitTypes.ABILITIES.moonleap.radius
+		game._effects.append(TreefolkFx.quake(u.position + Vector2(0.0, u.radius * 0.6), u._facing, PI, 20.0, reach))
+		game._effects.append(BitsFx.ring(_feet(), reach * 1.1, SILVERED, 0.7))
+		for i in 12:
+			var a := i * TAU / 12.0
+			game._effects.append(FeatsFx.blossom(_feet() + Vector2(cos(a), sin(a) * 0.8) * reach * randf_range(0.5, 1.0), i % 4 == 0))
+
+
+## A thicket's up.
+func sprung(clumps: Array) -> void:
+	if not _heard():
+		return
+	u.game.sfx.play("wildwood", u.game.thickets[-1].pos)
+	for p in clumps:
+		var puff := plume(p[0], Vector2.UP, 3, 15.0, 0.6)
+		puff.t = -p[2]
+		u.game._effects.append(puff)
+		var leaves := BitsFx.burst("leaf", p[0] - Vector2(0.0, 10.0), Vector2.UP, 1.2, 4, 80.0, 2.8, 0.8, u.color.lightened(0.15), Color(0.2, 0.45, 0.12), 90.0)
+		leaves.t = -p[2] - 0.12
+		u.game._effects.append(leaves)
 
 
 ## A Bear roars: it goes out over the ground, and what he's guarding stays marked.
@@ -1249,7 +1586,7 @@ func crashed(dir: Vector2) -> void:
 
 ## It takes a hit: a Swordsman catches it on the shield.
 func hurt() -> void:
-	if u.type_id != "swordsman" or _block > 0.0 or u._attack_age < 0.2:
+	if not u.type_id in ["swordsman", "paragon_swordsman"] or _block > 0.0 or u._attack_age < 0.2:
 		return
 	_block = BLOCK_GAP
 	if _seen():

@@ -12,9 +12,9 @@ const RACES := {
 		"tagline": "The Kingdoms of Men",
 		"desc": "Steel, faith and fire. Humans hold the line with Swordsmen and Archers, heal with Clerics, call down Starfall with their Mages, wake Runestone Golems whose boulders roll through whole companies, and raise beasts in the Bestiary. Their Mages can fold space itself, blinking a whole company across the field.",
 		"traits": ["Sturdy infantry and strong upgrades from the Armory",
-				"Mages, Salamanders and Horsemen for every kind of fight",
+				"Mages, Salamanders and Grey Hawks for every kind of fight",
 				"Dimensional Blink: Mages carry the army across the field"],
-		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "horseman", "bear", "salamander"],
+		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "seraphim", "descended", "grey_hawk", "bear", "salamander", "paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric"],
 		"crest": [Color(0.18, 0.32, 0.7), Color(0.95, 0.8, 0.4)],
 	},
 	"faedrel": {
@@ -24,7 +24,7 @@ const RACES := {
 		"traits": ["Grown, not built: Mycolids plant a seed and go back to mining",
 				"Moonwell blessings empower your army on the Bloom",
 				"Packs, fliers, Entangle, armor-breaking Centaurs and Treefolk that root in place"],
-		"roster": ["mycolid", "wolf", "fae", "dryad", "centaur", "wisp", "treant"],
+		"roster": ["mycolid", "wolf", "fae", "dryad", "centaur", "wisp", "treant", "gryphon", "hart"],
 		"crest": [Color(0.12, 0.42, 0.24), Color(0.35, 1.0, 0.75)],
 	},
 	"abyssal": {

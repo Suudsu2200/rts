@@ -168,6 +168,11 @@ void render(const Prim *ps, int n, const Tex *tx, const Prim *shade, int ns, int
             float sx = ((x + (k % ss + rnd(&seed)) / ss) / size - 0.5f) * scale, sy = (0.5f - (y + (k / ss + rnd(&seed)) / ss) / size) * scale;
             V o = add(add(at, mul(dir, -20)), add(v(sx, 0, 0), mul(up, sy))), N = {0, 0, 0}; float best = 1e8f; int id = -1;
             id = nearest(&seen, o, dir, &best, &N);
+            // A triangle's r1 is how clear it is (0: solid): that share of a pixel's samples goes on through. r0: how much its edges glow.
+            for (int deep = 0; deep < 8 && id >= 0 && ps[id].kind == 3 && ps[id].r1 > 0; deep++) {
+                if (((k * 7 + deep * 5 + (x * 5 + y * 3)) % (ss * ss) + 0.5f) / (ss * ss) >= ps[id].r1) break;
+                o = add(o, mul(dir, best + 1e-3f)); best = 1e8f; id = nearest(&seen, o, dir, &best, &N);
+            }
             if (id < 0) continue;
             const Prim *p = &ps[id]; if (dot(N, dir) > 0) N = mul(N, -1);
             float col[3] = {p->col[0], p->col[1], p->col[2]};
@@ -185,6 +190,7 @@ void render(const Prim *ps, int n, const Tex *tx, const Prim *shade, int ns, int
                 float f0 = sheen * (1 - p->metal) + col[j] * p->metal, fr = f0 + (fmaxf(1 - p->rough, f0) - f0) * powf(1 - NV, 5);
                 c[j] = world[j] * open * (col[j] * (1 - p->metal) + fr) + col[j] * p->emit;
             }
+            if (p->kind == 3 && p->r0 > 0) { float w = p->r0 * (1 - NV) * (1 - NV); c[0] += 0.62f * w; c[1] += 0.84f * w; c[2] += w; }
             for (int l = 0; l < nl; l++) {
                 V L = v(lights[l*4], lights[l*4+1], lights[l*4+2]); float NL = dot(N, L), e = fabsf(lights[l*4+3]) / 3.14159265f;    // a negative energy casts no shadows
                 if (NL <= 0 || (lights[l*4+3] > 0 && blocked(&dark, pos, jitter(L, 0.07f, &seed), 1e8f))) continue;

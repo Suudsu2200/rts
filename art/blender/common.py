@@ -358,7 +358,7 @@ def render_unit(builder, name, out_dir, preview_dir, tmp_dir, preview_frames=(14
     _save(sheet, os.path.join(preview_dir, f"{name}_directions.png"))
 
 
-def render_animation(builder, name, frames, pose, out_dir, preview_dir, tmp_dir, preview_dir_index=2):
+def render_animation(builder, name, frames, pose, out_dir, preview_dir, tmp_dir, preview_dir_index=2, dirs=DIRECTIONS):
     """Renders an animation as <name>.png / _team.png / _flash.png: one row per facing (DIRECTIONS
     rows), one column per frame. pose(t) sets the model for t in [0, 1); a pose with .per_facing set
     is called as pose(t, facing) for each direction instead. Also writes a preview strip of one
@@ -370,14 +370,14 @@ def render_animation(builder, name, frames, pose, out_dir, preview_dir, tmp_dir,
     saved = {}
     for mode in ("color", "mask"):
         _mask_mode(builder, mode == "mask", saved)
-        sheet = np.zeros((DIRECTIONS * FRAME, frames * FRAME, 4), dtype=np.float32)
+        sheet = np.zeros((dirs * FRAME, frames * FRAME, 4), dtype=np.float32)
         for f in range(frames):
             if not per_facing:
                 pose(f / frames)  # once per frame: posing may rebuild parts
-            for i in range(DIRECTIONS):
+            for i in range(dirs):
                 if per_facing:
                     pose(f / frames, i)
-                builder.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
+                builder.root.rotation_euler = (0, 0, -i * math.tau / dirs)
                 path = os.path.join(tmp_dir, f"{name}_{mode}.png")
                 _render(path, FRAME)
                 sheet[i * FRAME:(i + 1) * FRAME, f * FRAME:(f + 1) * FRAME] = _load(path)

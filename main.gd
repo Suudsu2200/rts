@@ -21,6 +21,9 @@ const RuinFx = preload("res://ruin_fx.gd")
 const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const GolemStone = preload("res://golem_stone.gd")
+const Hart = preload("res://hart.gd")
+const Paragon = preload("res://paragon.gd")
+const ParagonFeats = preload("res://paragon_feats.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
@@ -107,6 +110,7 @@ var _autotest_time := 0.0  # >0 when run with `-- --autotest=SECONDS`
 var _autotest_shot := ""
 ## Each player's race at the start, from `-- --race=faedrel,human` (the human player's first).
 var start_races := ["human", "human"]
+var thickets := []       # the White Hart's, standing now (hart.gd; they're in _effects too)
 var bloom_layer: Node2D  # the Faedrel's Bloom, drawn on the ground under everything
 
 var camera: Camera2D
@@ -358,7 +362,10 @@ func _draw_ground_fire() -> void:
 			if in_view(e.pos):
 				FeatsFx.draw(bloom_layer, e)
 			continue
-		if e.kind == "entangle" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+		if e.kind == "argent":
+			if _view_rect.grow(120.0).has_point(e.pos):
+				ParagonFeats.draw_ground(self, bloom_layer, e)
+		elif e.kind == "entangle" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			SpellFx.entangle_ground(bloom_layer, e)
 		elif e.kind == "boulder" and in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
 			GolemStone.draw_ground(bloom_layer, e)
@@ -366,6 +373,10 @@ func _draw_ground_fire() -> void:
 			FireBeast.draw_patch(bloom_layer, e)
 		elif e.kind == "hellfire" and not e.has("low") and in_view(e.pos):
 			_draw_hellfire(e)
+		elif e.kind == "thicket" and in_view(e.pos):
+			Hart.draw_thicket(bloom_layer, e)
+		elif e.kind == "rest" and _view_rect.grow(90.0).has_point(e.pos):
+			Hart.draw_rest(bloom_layer, e)
 		elif e.kind == "quake" and in_view(e.pos):
 			TreefolkFx.draw_ground(bloom_layer, e)
 	for u in units:
@@ -376,7 +387,6 @@ func _draw_ground_fire() -> void:
 ## The Bloom: a glow of moss and spores round each Faedrel building, fading out at its edge (only
 ## where the local player can see the building).
 func _draw_bloom() -> void:
-	_draw_ground_fire()
 	var now := Time.get_ticks_msec() * 0.001
 	var c := UnitTypes.BLOOM_COLOR
 	for b in buildings:
@@ -398,6 +408,10 @@ func _draw_bloom() -> void:
 		var r: float = u.bloom_reach()
 		if r <= 0.0 or not u.visible or u.dead:
 			continue
+		if u._hart != null:  # (only a breath of it, round him: there's a battle to see)
+			for k in 2:
+				bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.3), Color(0.1, 0.42, 0.22, 0.05))
+			continue
 		for k in 4:
 			bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.06 + 0.02 * k))
 		bloom_layer.draw_arc(u.position, r, now * 0.4, now * 0.4 + TAU, 64, Color(c, 0.2), 2.0)
@@ -406,6 +420,7 @@ func _draw_bloom() -> void:
 			var d := r * (0.35 + 0.6 * fposmod(i * 0.37 + now * 0.05, 1.0))
 			var tw := 0.5 + 0.5 * sin(now * 2.0 + i)
 			bloom_layer.draw_circle(u.position + Vector2.from_angle(a) * d, 1.2 + 0.6 * tw, Color(c, 0.15 + 0.3 * tw))
+	_draw_ground_fire()
 
 
 ## Eight mineral fields in an L around the d-ward corner of a base site (centre cell c),
@@ -451,6 +466,8 @@ func _physics_process(delta: float) -> void:
 			if not e.landed and e.t >= e.flight:
 				e.landed = true
 				landed.append(e)
+		elif e.kind == "argent":
+			ParagonFeats.step(self, e, delta)
 		elif e.kind == "boulder":
 			stones.append(e)
 		elif e.kind == "hellfire" and e.t >= 0.0:  # (before that it's still falling: fire_beast.gd)
@@ -468,6 +485,8 @@ func _physics_process(delta: float) -> void:
 			e.landed = true
 			felled.append(e)
 	_effects = _effects.filter(func(e): return e.t < e.dur)
+	if not thickets.is_empty():
+		thickets = thickets.filter(func(e): return e.t < e.until)
 	for e in stones:
 		GolemStone.step(self, e, delta)
 	for e in landed:
@@ -657,6 +676,9 @@ func queue_unit(b, type_id: String) -> bool:
 	if need != "":
 		_refuse(p, "Requires %s." % a_an(need))
 		return false
+	if t.get("once", false) and (b.hart_called or b.queue.has(type_id)):
+		_refuse(p, "This %s has already called the %s." % [b.info().name, t.name])
+		return false
 	if b.queue.size() >= Building.MAX_QUEUE:
 		_refuse(p, "The queue is full.")
 		return false
@@ -744,8 +766,18 @@ func on_unit_trained(b, type_id: String) -> void:
 	var p := players[b.player_id]
 	var toward: Vector2 = b.rally_point if b.has_rally else MAP_SIZE * 0.5
 	var dir: Vector2 = (toward - b.position).normalized()
+	var once: bool = UnitTypes.get_type(type_id).get("once", false)
+	if once:
+		dir = Vector2.DOWN  # he comes out of the door
 	var pos: Vector2 = terrain.nearest_open(b.position + dir * (b.half + 14.0))
 	var u = spawn_unit(p, type_id, pos, true)
+	if once:
+		b.hart_called = true
+		b.blossom = 1.0
+		u._hart.enter(b)
+		if u.player_id == HUMAN or is_visible_at(b.position):
+			sfx.play("hart_comes", b.position)
+		return
 	for k in range(1, int(UnitTypes.get_type(type_id).get("batch", 1))):
 		# The rest of a litter (Gnawers): their supply was reserved with the first's.
 		var side := dir.orthogonal() * (k - 1.5) * 14.0
@@ -833,6 +865,9 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	if need != "":
 		_refuse(p, "Requires %s." % a_an(need))
 		return false
+	if info.get("unique", false) and _has_one(p.id, type_id):
+		_refuse(p, "You can have only one %s." % info.name)
+		return false
 	if p.minerals < info.cost:
 		_refuse(p, "Not enough minerals.")
 		return false
@@ -849,6 +884,11 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	worker.order_cmd({"kind": "place", "type": type_id, "cell": top_left, "point": center,
 			"paid": info.cost, "resume": null}, queued)
 	return true
+
+
+## Whether a player has one of these already, finished or not, or a worker on the way to start one.
+func _has_one(pid: int, type_id: String) -> bool:
+	return buildings.any(func(b): return b.player_id == pid and b.type_id == type_id) or planned_builds(pid).any(func(c): return c.type == type_id)
 
 
 ## Every building a player's workers are on their way to put down (or have queued).
@@ -1049,8 +1089,17 @@ func _ai_tick(p: Player) -> void:
 		_ai_build(p, "tower", workers)  # opens up Mages
 	elif rax.size() >= 3 and has_building(p.id, "tower") and not mine_b.any(func(b): return b.type_id == "armory"):
 		_ai_build(p, "armory", workers)
+	elif rax.size() >= 2 and has_building(p.id, "barracks") and army.size() >= 8 and not mine_b.any(func(b): return b.type_id == "reliquary"):
+		_ai_build(p, "reliquary", workers)  # for Clerics; and Seraphim, later
 	elif rax.size() >= 4 and has_building(p.id, "armory") and not mine_b.any(func(b): return b.type_id == "bestiary"):
 		_ai_build(p, "bestiary", workers)
+
+	elif rax.size() >= 4 and has_building(p.id, "bestiary") and not mine_b.any(func(b): return b.type_id == "vigil") and p.minerals >= 450:
+		_ai_build(p, "vigil", workers)
+	# The crown goes to whichever idle Swordsman, Archer, Mage or Cleric is nearest it.
+	for v in mine_b.filter(func(b): return b._vigil != null and not b.constructing and b._vigil.charged()):
+		if not army.any(func(u): return u.order == Unit.Order.CROWN):
+			Paragon.send(self, army.filter(func(u): return u.is_idle()), v)
 
 	# A Watchtower at each base, on the side facing the middle of the map.
 	if rax.size() >= 2 and not building_now.any(func(b): return b.type_id == "watchtower"):
@@ -1088,36 +1137,45 @@ func _ai_tick(p: Player) -> void:
 				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
 				and p.minerals >= UnitTypes.UPGRADES.draconic_aspect.cost + 100:
 			start_research(best, "draconic_aspect")
-	# Bestiary: a Horseman for every five or so other fighters, and once there's a Wizard's
+	# Bestiary: a Grey Hawk for every five or so other fighters, and once there's a Wizard's
 	# Tower a Salamander for every eight.
 	var beasts := army.filter(func(u): return u.type_id == "salamander").size()
-	var riders := army.filter(func(u): return u.type_id == "horseman").size()
+	var hawks := army.filter(func(u): return u.type_id == "grey_hawk").size()
 	var bears := army.filter(func(u): return u.type_id == "bear").size()
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train()):
 		beasts += best.queue.count("salamander")
-		riders += best.queue.count("horseman")
+		hawks += best.queue.count("grey_hawk")
 		bears += best.queue.count("bear")
 		if not best.queue.is_empty():
 			continue
-		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - riders and p.minerals >= 300:
+		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - hawks and p.minerals >= 300:
 			if queue_unit(best, "salamander"):
 				beasts += 1
-		elif bears * 9 < army.size() - beasts - riders - bears and p.minerals >= 275:  # and a Bear for every nine
+		elif bears * 9 < army.size() - beasts - hawks - bears and p.minerals >= 275:  # and a Bear for every nine
 			if queue_unit(best, "bear"):
 				bears += 1
-		elif riders * 5 < army.size() - beasts - riders and p.minerals >= 175:
-			if queue_unit(best, "horseman"):
-				riders += 1
+		elif hawks * 5 < army.size() - beasts - hawks and p.minerals >= 160:
+			if queue_unit(best, "grey_hawk"):
+				hawks += 1
 
-	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers),
-	# a Cleric for every five fighters and a Mage for every six. Queued units count toward the mix.
-	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0}
+	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers), and from the
+	# Reliquary a Cleric for every five fighters and a Seraphim for every nine; a Mage for every six. Queued units count toward the mix.
+	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0, "seraphim": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	var wizard_towers := mine_b.filter(func(b): return b.type_id == "tower")
-	for b in rax + wizard_towers:
+	var reliquaries := mine_b.filter(func(b): return b.type_id == "reliquary")
+	for b in rax + wizard_towers + reliquaries:
 		for q in b.queue:
 			mix[q] = mix.get(q, 0) + 1
+	for b in reliquaries:
+		if b.can_train() and b.queue.is_empty():
+			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
+				if queue_unit(b, "cleric"):
+					mix.cleric += 1
+			elif has_building(p.id, "armory") and mix.seraphim * 9 < mix.archer + mix.swordsman - 3 and p.minerals >= 350:
+				if queue_unit(b, "seraphim"):
+					mix.seraphim += 1
 	for b in wizard_towers:  # Mages come from the Wizard's Tower
 		if b.can_train() and b.queue.is_empty() and mix.mage * 6 < mix.archer + mix.swordsman - 3:
 			if queue_unit(b, "mage"):
@@ -1128,9 +1186,7 @@ func _ai_tick(p: Player) -> void:
 	for b in rax:
 		if b.can_train() and b.queue.size() < 2:
 			var pick := "archer"
-			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
-				pick = "cleric"
-			elif mix.swordsman * 3 < mix.archer - 1:
+			if mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
 			if queue_unit(b, pick):
 				mix[pick] += 1
@@ -1158,7 +1214,7 @@ func _ai_army(p: Player, army: Array, mine_b: Array, wave_extra := 0, escort := 
 	_ai_root(army)
 	if threat != null:
 		for u in army:
-			if u.order in [Unit.Order.CAST, Unit.Order.RITE, Unit.Order.BLINK]:
+			if u.order in [Unit.Order.CAST, Unit.Order.RITE, Unit.Order.BLINK, Unit.Order.CROWN]:
 				continue  # let the spell go off
 			if u.ability == "anchor" and u.rooted and is_valid_target(u.target):
 				continue  # an Engine dug in and shooting stays put
@@ -1279,6 +1335,57 @@ func _ai_cast(army: Array) -> void:
 					best_v = v
 			if best_v != null:
 				u.command_cast(best_v.position)
+			continue
+		if u.ability == "lead":
+			# With four or more round him, and as many foes ahead but not on top of him, he takes them in.
+			if u.ability_ready() and not Paragon.staged(u):
+				var ab: Dictionary = UnitTypes.ABILITIES.lead
+				var foes := units_near(u.position, 300.0).filter(func(o): return o.player_id != u.player_id and not o.dead)
+				if foes.size() >= 4 and units_near(u.position, ab.radius).filter(func(o): return o.player_id == u.player_id and not o.is_worker and not o.dead).size() >= 5:
+					var mid := Vector2.ZERO
+					for f in foes:
+						mid += f.position / foes.size()
+					if mid.distance_to(u.position) > 80.0:
+						u.command_cast(mid)
+			continue
+		if ParagonFeats.ai(self, u):
+			continue
+		if u._seraph != null:
+			# It only gets to do this once: on four or more, or on two if it's badly hurt and might not get another chance.
+			if u.ability_ready() and not u._seraph.busy() and u.order != Unit.Order.CAST:
+				var ab: Dictionary = UnitTypes.ABILITIES.descend
+				var foes := units_near(u.position, ab.range).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
+				var most := 1 if u.hp < u.max_hp * 0.45 else 3
+				var spot = null
+				for f in foes:
+					var n := foes.filter(func(o): return o.position.distance_to(f.position) <= ab.radius).size()
+					if n > most:
+						most = n
+						spot = f.position
+				if spot != null:
+					u.command_cast(spot)
+			continue
+		if u._hart != null:
+			# He leaps on a crowd of four or more; and raises a thicket behind three or more who are close, to keep them there.
+			if u._hart.busy() or u.order == Unit.Order.CAST:
+				continue
+			var lp: Dictionary = UnitTypes.ABILITIES.moonleap
+			var foes := units_near(u.position, lp.range).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
+			if u.ability_ready():
+				var most := 3
+				var spot = null
+				for f in foes:
+					var n := foes.filter(func(o): return o.position.distance_to(f.position) <= lp.radius).size()
+					if n > most and f.position.distance_to(u.position) > 90.0:
+						most = n
+						spot = f.position
+				if spot != null:
+					u.command_cast(spot)
+					continue
+			if u._hart.wild_ready():
+				var near := foes.filter(func(o): return o.position.distance_to(u.position) < 110.0)
+				if near.size() >= 3:
+					u.command_wildwood(u.position + (near[0].position - u.position).normalized() * 150.0)
 			continue
 		if u.ability == "screech" and u.ability_ready() and u.order != Unit.Order.CAST:
 			# Screech where the cone catches the most foes (three or more).
@@ -1579,7 +1686,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 	# Units: wolves and Fae from the Hollows, Dryads and Centaurs from the Enchanted Grove (about
 	# two wolves to each Dryad, a Centaur to every two Dryads), Gryphons and Treefolk from the
 	# Ancient. Queued ones count. (Wisps only scout: the AI doesn't train them.)
-	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "centaur": 0, "treant": 0, "tender": 0, "gryphon": 0}
+	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "centaur": 0, "treant": 0, "tender": 0, "gryphon": 0, "hart": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	for b in mine_b:
@@ -1613,6 +1720,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 			"ancient":
 				if mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
 					pick = "gryphon"
+				elif not b.hart_called and total >= 12 and p.minerals >= 650 and b.queue.is_empty():
+					pick = "hart"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 1
 			total += 1
@@ -1972,7 +2081,7 @@ func _separate_all() -> void:
 		var p: Vector2 = u.position
 		_sep_pos[i] = p
 		_sep_rad[i] = u.radius
-		_sep_kind[i] = 1 if u.flying else (2 if u.phasing else (3 if u.is_worker and u.is_gathering() else 0))
+		_sep_kind[i] = 1 if u.flying or Paragon.staged(u) else (2 if u.phasing else (3 if u.is_worker and u.is_gathering() else 0))
 		_sep_guard[i] = 1 if u.order == Unit.Order.PROTECT else 0
 		var c := clampi(int(p.y / SEP_CELL), 0, SEP_W - 1) * SEP_W + clampi(int(p.x / SEP_CELL), 0, SEP_W - 1)
 		_sep_next[i] = _sep_head[c]
@@ -2092,7 +2201,9 @@ func on_unit_fired(u, _target) -> void:
 		return
 	var t: Dictionary = UnitTypes.get_type(u.type_id)
 	if not u.is_charging():  # (a charge going home has its own sound: unit_feel.gd)
-		sfx.play(t.get("attack_sound", "clank"), u.position)
+		sfx.play(t.by_hand_sound if u.by_hand else t.get("attack_sound", "clank"), u.position)
+	if u.by_hand:
+		return  # (nothing leaves its hand)
 	if t.get("shot_style", "") in ["arrow", "thorn"]:
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
 		var flight: float = t.get("shot_time", 0.08)
@@ -2108,7 +2219,7 @@ func on_unit_fired(u, _target) -> void:
 		var from: Vector2 = (u.pick_point() if u.flying else u.position) + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
 		var flight: float = t.get("shot_time", 0.3)
 		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
-				"flight": flight, "bend": randf_range(-1.0, 1.0), "trail": [],
+				"flight": flight, "bend": 0.0 if t.get("shot_look", "") == "holyfire" else randf_range(-1.0, 1.0), "trail": [],
 				"color": t.get("shot_color", UnitTypes.ABILITIES.starfall.color), "small": u.flying, "look": t.get("shot_look", ""),
 				"t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
@@ -2819,7 +2930,12 @@ func on_cast_started(u, at: Vector2) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position) or is_visible_at(at):
 		if u.ability == "offering":
 			sfx.play("offering_charge", u.position)
-		elif u.ability != "screech":
+		elif u.ability == "lead":
+			sfx.play("lead_call", u.position)
+		elif u.ability in ParagonFeats.IDS:
+			if ParagonFeats.CALLS.has(u.ability):
+				sfx.play(ParagonFeats.CALLS[u.ability], u.position)
+		elif not u.ability in ["screech", "moonleap", "descend"]:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
@@ -2827,6 +2943,18 @@ func on_cast_started(u, at: Vector2) -> void:
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
+	if id == "moonleap":
+		u._hart.leap(at)
+		return
+	if id == "lead":
+		u._crown.lead(at)
+		return
+	if id == "descend":
+		u._seraph.descend(at)
+		return
+	if id in ParagonFeats.IDS:
+		ParagonFeats.cast(self, u, id, at)
+		return
 	if id == "screech":
 		_screech(u, at, ab)
 		return
@@ -3073,6 +3201,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("+%d%% vs unarmored" % roundi(t.unarmored_bonus * 100.0))
 	if t.get("building_bonus", 0.0) > 0.0:
 		extra.append("+%d%% vs structures" % roundi(t.building_bonus * 100.0))
+	if t.get("once", false):
+		extra.append("one to an Elder Ancient")
 	if t.has("smash"):
 		extra.append("rends all foes within %d" % int(t.smash))
 	if t.get("armored_bonus", 0.0) > 0.0:
@@ -3190,6 +3320,46 @@ func card_buttons() -> Array:
 				if ready.is_empty():
 					en.cool = dryads.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = en
+			var seraphs := selection.filter(func(u): return is_instance_valid(u) and u._seraph != null)
+			if not seraphs.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.descend
+				var can := seraphs.filter(func(u): return u.ability_ready() and not u._seraph.busy())
+				var de := _btn("descend", ab.key, "Descend: from up to %d px away it comes down on the spot you click. Foes on the ground there take %d damage and are stunned for %s s. It loses its wings, for good: from then on it fights on foot, throwing silver fire from its sword" % [ab.range, ab.damage, _speed_text(ab.stun)], "descend", not can.is_empty())
+				if can.is_empty():
+					de.cool = seraphs.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[6] = de
+			var harts := selection.filter(func(u): return is_instance_valid(u) and u._hart != null)
+			if not harts.is_empty():
+				var lp: Dictionary = UnitTypes.ABILITIES.moonleap
+				var can := harts.filter(func(u): return u.ability_ready())
+				var ml := _btn("moonleap", lp.key, "Moonleap: the Hart bounds over anything to the spot you click; foes he lands among take %d damage and are rooted for %s s (%d s cooldown)" % [lp.damage, _speed_text(lp.hold), lp.cooldown], "moonleap", not can.is_empty())
+				if can.is_empty():
+					ml.cool = harts.map(func(u): return u.ability_cd).min() / lp.cooldown
+				b[6] = ml
+				var ab: Dictionary = UnitTypes.ABILITIES.wildwood
+				var ready := harts.filter(func(u): return u._hart.wild_ready())
+				var ww := _btn("wildwood", ab.key, "Wildwood: a thicket springs up for %d s across the way he's facing. No foe on foot can cross it; your own side runs straight through (%d s cooldown)" % [ab.time, ab.cooldown], "wildwood", not ready.is_empty())
+				if ready.is_empty():
+					ww.cool = harts.map(func(u): return u._hart.wild_cd).min() / ab.cooldown
+				b[7] = ww
+			var paragons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "lead")
+			if not paragons.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.lead
+				var ready := paragons.filter(func(u): return u.ability_ready())
+				var lc := _btn("lead", ab.key, "Lead the Charge: he and every soldier of yours near him go for the spot you click, fighting what they meet; for %d s they move %d%% faster and strike %d%% faster (%d s cooldown)" % [ab.time, roundi(ab.speed * 100.0), roundi(ab.haste * 100.0), ab.cooldown], "lead", not ready.is_empty())
+				if ready.is_empty():
+					lc.cool = paragons.map(func(u): return u.ability_cd).min() / ab.cooldown
+				b[7] = lc
+			for id in ParagonFeats.IDS:
+				var able := selection.filter(func(u): return is_instance_valid(u) and u.ability == id)
+				if not able.is_empty():
+					var ab: Dictionary = UnitTypes.ABILITIES[id]
+					var ready := able.filter(func(u): return u.ability_ready())
+					b[7] = _btn(id, ab.key, ParagonFeats.text(id), "" if id == "hold_vigil" else id, not ready.is_empty())
+					if ready.is_empty():
+						b[7].cool = able.map(func(u): return u.ability_cd).min() / ab.cooldown
+			if not has_worker and selection.any(func(u): return is_instance_valid(u) and u._tdef.has("paragon")) and _ready_vigil() != null:
+				b[3] = _btn("crown", "R", "Take the crown: the nearest Swordsman, Archer, Mage or Cleric you have selected goes to the Argent Vigil, and comes out a Paragon", "")
 			var gryphons := selection.filter(func(u): return is_instance_valid(u) and u.ability == "screech")
 			if not gryphons.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -3210,7 +3380,7 @@ func card_buttons() -> Array:
 				var all_anchored := engines.all(func(u): return u.rooted)
 				b[7] = _btn("anchor", ab.key, ("Pull up the stakes (%s s) to move again" % _speed_text(ab.pack) if all_anchored else \
 						"Anchor: dig its claws in (%s s). It can only shoot anchored, and can't move; +%d armor" % [_speed_text(ab.deploy), ab.armor]), "")
-			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u.type_id == "mage")
+			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u._tdef.get("blinks", false))
 			if me.upgrades.has("blink") and not blinkers.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.blink
 				var ready := blinkers.filter(func(u): return u.blink_ready())
@@ -3241,7 +3411,10 @@ func card_buttons() -> Array:
 			# slot 7 (F) staying free for Cancel; four researches follow straight after the units.
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
-				b[i] = _tech_btn("train_" + trains[i], t, "Train " + t.name, "")
+				b[i] = _tech_btn("train_" + trains[i], t, ("Call the " if t.get("once", false) else "Train ") + t.name, "")
+				if t.get("once", false) and (sb.hart_called or sb.queue.has(trains[i])):
+					b[i].enabled = false
+					b[i].name += "   (%s)" % ("already called" if sb.hart_called else "on his way")
 			var rfirst := trains.size() if res.size() > 3 else 4
 			for i in res.size():
 				b[rfirst + i] = _research_btn(res[i])
@@ -3294,11 +3467,24 @@ func run_card_command(id: String) -> void:
 		"move", "attack", "protect", "gather":
 			if not selection.is_empty():
 				target_mode = "" if target_mode == id else id  # pressing again cancels
-		"starfall", "entangle", "screech", "offering":
+		"wildwood":
+			if selection.any(func(u): return is_instance_valid(u) and u._hart != null and u._hart.wild_ready()):
+				target_mode = "" if target_mode == id else id
+			else:
+				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.95, 0.8))
+		"crown":
+			_call_to_crown()
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star", "descend":
 			if selection.any(func(u): return is_instance_valid(u) and u.ability == id and u.ability_ready()):
 				target_mode = "" if target_mode == id else id
 			else:
 				announce("%s is recharging." % UnitTypes.ABILITIES[id].name, Color(0.75, 0.6, 1.0))
+		"hold_vigil":  # (no aiming it: it's where she stands)
+			for u in selection:
+				if is_valid_target(u) and u.ability == id and u.ability_ready():
+					u.command_cast(u.position)
+					_acknowledge([u])
+					break
 		"immolate":
 			var flames := selection.filter(func(u): return is_valid_target(u) and u.ability == "immolate")
 			_acknowledge(flames)
@@ -3468,7 +3654,14 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 				_add_effect("move", mage.position + (world - mage.position).limit_length(UnitTypes.ABILITIES.blink.range), UnitTypes.ABILITIES.blink.color, 0.4)
 			if shift and _pick_blinker(world) != null:
 				target_mode = mode
-		"starfall", "entangle", "screech", "offering":
+		"wildwood":
+			var hart = _pick_hart(world)
+			if hart != null:
+				hart.command_wildwood(world)
+				_acknowledge([hart])
+			if shift and _pick_hart(world) != null:
+				target_mode = mode
+		"starfall", "entangle", "screech", "offering", "moonleap", "lead", "dawnshot", "fallen_star", "descend":
 			var caster = _pick_caster(world, mode)
 			if caster != null:
 				caster.command_cast(world)
@@ -3487,12 +3680,36 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 			_mark(ward, CommandCard.BLUE)
 
 
+## The player's Argent Vigil, if the crown's there for the taking.
+func _ready_vigil():
+	for b in buildings:
+		if b.player_id == HUMAN and b._vigil != null and not b.constructing and b._vigil.charged():
+			return b
+	return null
+
+
+func _call_to_crown() -> void:
+	var b = _ready_vigil()
+	if b != null and Paragon.send(self, selection, b):
+		_acknowledge(selection.filter(func(u): return u.crown_at == b))
+		_mark(b, Color(0.66, 0.8, 1.0))
+
+
 ## The selected unit that should cast `ability` at `world`: of those with it ready, the nearest.
 ## The selected Mage ready to Blink that's nearest the spot.
 func _pick_blinker(world: Vector2):
 	var best = null
 	for u in selection:
 		if is_instance_valid(u) and u.blink_ready() and (best == null or u.position.distance_to(world) < best.position.distance_to(world)):
+			best = u
+	return best
+
+
+## The selected White Hart ready to raise a thicket that's nearest the spot.
+func _pick_hart(world: Vector2):
+	var best = null
+	for u in selection:
+		if is_instance_valid(u) and u._hart != null and u._hart.wild_ready() and (best == null or u.position.distance_to(world) < best.position.distance_to(world)):
 			best = u
 	return best
 
@@ -4024,6 +4241,10 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 		var m = _mineral_at(world)
 		var own = _own_building_at(world)
 		var handled := false
+		if own != null and own._vigil != null and not own.constructing and Paragon.send(self, selection, own, queued):
+			_acknowledge(selection.filter(func(u): return u._tdef.has("paragon")))
+			_mark(own, Color(0.66, 0.8, 1.0))
+			return
 		for u in selection:
 			if not u.is_worker:
 				continue
@@ -4441,6 +4662,10 @@ func _draw_overlay_now() -> void:
 				var tail: Vector2 = e.pos.lerp(e.to, maxf((k - 0.3) / 0.7, 0.0))
 				overlay.draw_line(tail, tip, Color(e.color, 0.35 * (1.0 - k)), 7.0)
 				overlay.draw_line(tail, tip, Color(0.92, 0.95, 1.0, 0.85 * (1.0 - k)), 2.0)
+			"argent":
+				ParagonFeats.draw(self, overlay, e)
+			"spirit":
+				Hart.draw_spirit(overlay, e)
 			"quake", "leaves", "footfall", "timber":
 				TreefolkFx.draw(overlay, e)
 			"feat":
@@ -4450,7 +4675,7 @@ func _draw_overlay_now() -> void:
 				UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
-			"motes", "shed", "bolt", "flutter":
+			"motes", "shed", "flutter":
 				Falls.draw(overlay, e)
 			"bite":
 				WolfFx.draw(overlay, e)
@@ -4563,6 +4788,15 @@ func _draw_overlay_now() -> void:
 				overlay.draw_arc(mage.position, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.8), 2.0 * z)
 				overlay.draw_circle(dest, ab.radius, Color(ab.color, 0.14))
 				overlay.draw_arc(dest, ab.radius, 0.0, TAU, 40, Color(ab.color, 0.85), 2.0 * z)
+		elif target_mode == "wildwood":
+			# Where the thicket would come up.
+			var ab: Dictionary = UnitTypes.ABILITIES.wildwood
+			var hart = _pick_hart(mouse)
+			if hart != null:
+				var line: Array = Hart.ends(hart.position, mouse)
+				overlay.draw_line(line[0], line[1], Color(ab.color, 0.2), Hart.THICK * 2.0)
+				_draw_dotted(overlay, PackedVector2Array(line), Color(ab.color, 0.85), 8.0, 2.0)
+				_draw_dotted(overlay, _circle_points(hart.position, ab.range, 64), Color(ab.color, 0.4), 8.0, 1.5)
 		elif target_mode == "screech":
 			# The cone from the Gryphon that would screech, toward the mouse.
 			var ab: Dictionary = UnitTypes.ABILITIES.screech
@@ -4578,6 +4812,10 @@ func _draw_overlay_now() -> void:
 				overlay.draw_colored_polygon(cone, Color(ab.color, 0.14))
 				cone.append(from)
 				overlay.draw_polyline(cone, Color(ab.color, 0.85), 2.0 * z)
+		elif target_mode == "dawnshot":
+			var caster = _pick_caster(mouse, "dawnshot")
+			if caster != null:
+				ParagonFeats.draw_aim(overlay, caster.position, mouse, z)
 		elif UnitTypes.ABILITIES.has(target_mode):
 			# The area it will hit, and the range ring of the caster that would cast it.
 			var ab: Dictionary = UnitTypes.ABILITIES[target_mode]

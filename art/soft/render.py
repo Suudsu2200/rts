@@ -8,7 +8,8 @@ whenever you like; it writes the same files.
 
 Needs numpy, Pillow and a C compiler (gcc):
     python art/soft/render.py centaur.py --only centaur_death --frame 256
---only takes sheet names; without it, everything the script renders is rendered. Anything else
+--only takes sheet names; without it, everything the script renders is rendered. --facing 1 does only that facing
+of an animation, to look at (not for the game). Anything else
 (--upgraded, say) is passed on to the script.
 """
 import ctypes
@@ -267,12 +268,13 @@ class Builder:
             self.blob(mat, at + turn @ (inner * (np.array(c) * 2 - 1)), (r, r, r))
 
 
-    def mesh(self, verts, faces, colours, team, rough, emit=0.0):
+    def mesh(self, verts, faces, colours, team, rough, emit=0.0, clear=0.0, rim=0.0):
         """A lot of triangles at once: verts (n, 3), faces (m, 3), and for each face a colour and whether it's team
-        (whose colour should be about TEAM_GREY). emit: how much of its colour it gives off, for all or for each."""
+        (whose colour should be about TEAM_GREY). emit: how much of its colour it gives off, clear: how
+        much can be seen through it, rim: how much its edges glow; each for all of them, or for each."""
         pts = np.asarray(verts, float) - np.array(tuple(Vector(self._parent["at"])))
         a, b, c = (pts[faces[:, k]] for k in range(3))
-        part = (5, (colours, np.asarray(team), rough, emit), np.stack([a, b - a, c - a], 1), 0.0, 0.0, self._parent)
+        part = (5, (colours, np.asarray(team), rough, emit, clear, rim), np.stack([a, b - a, c - a], 1), 0.0, 0.0, self._parent)
         self.parts.append(part)
         if self._group is not None:
             self._group.append(part)
@@ -317,7 +319,24 @@ stage = {"look": (0.0, 0.0, 0.95), "scale": 3.2}
 
 
 def shoot(b, size):
-    """One picture as [rgba (sRGB, straight alpha), team share], floats 0..1."""
+    """One picture as [rgba (sRGB, straight alpha), team share], floats 0..1. Where a part's material has `thin` (0..1, how
+    solid it is), whatever's behind it shows through."""
+    thin = {p[1].thin for p in b.parts if getattr(p[1], "thin", 1.0) < 1.0}
+    if thin:
+        whole, solid = b.parts, max(thin)                 # (all of them as solid as the most solid: they read as one thing)
+        (c1, s1) = _shoot(b, size)
+        b.parts = [p for p in whole if getattr(p[1], "thin", 1.0) >= 1.0]
+        (c0, s0) = _shoot(b, size)
+        b.parts = whole
+        w0, w1 = (1 - solid) * c0[..., 3], solid * c1[..., 3]
+        a = w0 + w1
+        k = np.where(a > 1e-6, w1 / np.maximum(a, 1e-6), 0.0)
+        rgb = c0[..., :3] * (1 - k)[..., None] + c1[..., :3] * k[..., None]
+        return np.concatenate([rgb, a[..., None]], -1), s0 * (1 - k) + s1 * k
+    return _shoot(b, size)
+
+
+def _shoot(b, size):
     global _lib
     _lib = _lib or _library()
     meshes = [p for p in b.parts if p[0] == 5]
@@ -325,13 +344,13 @@ def shoot(b, size):
     prims = (Prim * (len(singles) + sum(len(p[2]) for p in meshes)))()
     at = len(singles)
     table = np.frombuffer(prims, FIELDS)
-    for _, (colours, team, rough, emit), tris, _, _, parent in meshes:
+    for _, (colours, team, rough, emit, clear, rim), tris, _, _, parent in meshes:
         w = parent.world()
         t = tris @ w[:3, :3].T
         t[:, 0] += w[:3, 3]
         rows = table[at:at + len(t)]
         at += len(t)
-        rows["kind"], rows["clip"], rows["rough"], rows["col"], rows["team"], rows["emit"] = 3, 1e9, rough, colours, team, emit
+        rows["kind"], rows["clip"], rows["rough"], rows["col"], rows["team"], rows["emit"], rows["r1"], rows["r0"] = 3, 1e9, rough, colours, team, emit, clear, rim
         rows["inv"][:, :9] = t.reshape(-1, 9)
         mid = t[:, 0] + (t[:, 1] + t[:, 2]) / 3
         rows["bc"] = mid
@@ -384,7 +403,7 @@ def _write(name, color, share, out_dir):
 def main():
     args = sys.argv[1:]
     script = args.pop(0)
-    frame, only, out, rest = 128, None, None, []
+    frame, only, out, rest, one = 128, None, None, [], None
     while args:
         a = args.pop(0)
         if a == "--frame":
@@ -393,11 +412,13 @@ def main():
             only = args.pop(0).split(",")
         elif a == "--out":
             out = args.pop(0)
+        elif a == "--facing":
+            one = int(args.pop(0))
         else:
             rest.append(a)                               # the script's own, such as --upgraded
 
-    def turn(b, i):
-        b.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
+    def turn(b, i, dirs=DIRECTIONS):
+        b.root.rotation_euler = (0, 0, -i * math.tau / dirs)
 
     def render_unit(b, name, out_dir, **_kw):
         if only and name not in only:
@@ -409,23 +430,41 @@ def main():
             color[at], share[at] = shoot(b, frame)
         _write(name, color, share, out or out_dir)
 
-    def render_animation(b, name, frames, pose, out_dir, **_kw):
+    def render_animation(b, name, frames, pose, out_dir, dirs=DIRECTIONS, **_kw):
         if only and name not in only:
             return
-        color, share = np.zeros((DIRECTIONS * frame, frames * frame, 4)), np.zeros((DIRECTIONS * frame, frames * frame))
+        ways = range(dirs) if one is None else [one]
+        color, share = np.zeros((len(ways) * frame, frames * frame, 4)), np.zeros((len(ways) * frame, frames * frame))
         for f in range(frames):
             per_facing = getattr(pose, "per_facing", False)
             if not per_facing:
                 pose(f / frames)
-            for i in range(DIRECTIONS):
+            for row, i in enumerate(ways):
                 if per_facing:
                     pose(f / frames, i)
-                turn(b, i)
-                at = (slice(i * frame, (i + 1) * frame), slice(f * frame, (f + 1) * frame))
+                turn(b, i, dirs)
+                at = (slice(row * frame, (row + 1) * frame), slice(f * frame, (f + 1) * frame))
                 color[at], share[at] = shoot(b, frame)
         _write(name, color, share, out or out_dir)
 
+    def shoot_sheet(b, name, frames, pose, px, cols, span, look, facing, out_dir):
+        """Something seen from one side only: `frames` pictures, `cols` to a row, with a camera of its own."""
+        if only and name not in only:
+            return
+        was = dict(stage)
+        stage.update(look=(0.0, 0.0, look), scale=span)
+        rows = (frames + cols - 1) // cols
+        color, share = np.zeros((rows * px, cols * px, 4)), np.zeros((rows * px, cols * px))
+        for f in range(frames):
+            pose(f / (frames - 1))
+            turn(b, facing)
+            at = (slice(f // cols * px, (f // cols + 1) * px), slice(f % cols * px, (f % cols + 1) * px))
+            color[at], share[at] = shoot(b, px)
+        stage.update(was)
+        _write(name, color, share, out or out_dir)
+
     common = types.ModuleType("common")
+    common.shoot_sheet = shoot_sheet
     common.reset_scene = lambda: None
     common.material = Material
     common.Builder = Builder

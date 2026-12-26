@@ -73,8 +73,6 @@ const SOUNDS := {
 	"beast_inhale": [4, -16.0, 1300.0, 1.05],    # it fills first
 	"firewake": [3, -9.0, 1800.0, 1.04],         # and sets off, leaving the ground alight
 	"mage_gather": [4, -17.0, 1200.0, 1.06],     # a Mage draws his power in
-	"sabre_swish": [5, -15.0, 1200.0, 1.08],     # a Horseman's sabre coming round
-	"sabre_cut": [5, -9.0, 1500.0, 1.07],        # and going through
 	"gryphon_stoop": [3, -12.0, 1400.0, 1.06],   # a Gryphon drops on something
 	"gryphon_rake": [4, -9.0, 1500.0, 1.06],     # its talons, and the wingbeat that lifts it off
 	"engine_strain": [3, -19.0, 1500.0, 1.03],   # an Infernal Engine's fire draws breath before a shot
@@ -110,6 +108,54 @@ const SOUNDS := {
 	"boulder_land": [4, -10.0, 2400.0, 1.05],    # it comes down
 	"boulder_hit": [5, -12.0, 1500.0, 1.08],    # goes over somebody
 	"boulder_break": [4, -11.0, 1700.0, 1.06],  # and breaks up
+	"vigil_ready": [1, -10.0, 3200.0, 1.0],     # the last of the Argent Vigil's fires is lit
+	"crowning": [1, -8.0, 3600.0, 1.0],         # a soldier kneels, and gets up a Paragon
+	"paragon_glide": [3, -23.0, 900.0, 1.06],   # he goes by, not touching the ground
+	"lead_call": [2, -14.0, 1500.0, 1.03],      # his sword goes up
+	"lead_charge": [2, -8.0, 3000.0, 1.02],     # and that way
+	"hawk_beat": [4, -23.0, 900.0, 1.08],       # a Grey Hawk's wings
+	"hawk_rake": [5, -12.0, 1400.0, 1.08],      # its feet
+	"hawk_strike": [4, -9.0, 1700.0, 1.05],     # and at the end of a stoop
+	"hawk_fall": [3, -12.0, 1500.0, 1.05],
+	"seraph_beat": [4, -21.0, 1000.0, 1.06],    # a Seraphim's wings come down
+	"seraph_swing": [4, -15.0, 1500.0, 1.05],
+	"seraph_cut": [5, -9.0, 1800.0, 1.06],
+	"seraph_rise": [2, -10.0, 2000.0, 1.03],    # Descend
+	"seraph_dives": [2, -8.0, 2400.0, 1.03],
+	"holy_fire": [5, -10.0, 1800.0, 1.06],      # a Descended's sword throws fire
+	"holy_fire_hit": [5, -12.0, 1600.0, 1.07],
+	"descended_fall": [2, -9.0, 2400.0, 1.0],   # its wings come back for it
+	"seraph_lands": [3, -6.0, 2600.0, 1.03],
+	"seraph_fall": [2, -9.0, 2200.0, 1.02],     # nobody in it
+	"reliquary_opens": [2, -12.0, 1900.0, 1.02], # the Reliquary's doors
+	"paragon_swing": [4, -13.0, 1700.0, 1.04],  # a Paragon Swordsman's cut on its way
+	"paragon_blow": [4, -6.0, 2400.0, 1.04],    # and home
+	"paragon_draw": [3, -17.0, 1300.0, 1.03],   # a Paragon Archer draws
+	"paragon_shot": [4, -8.0, 2300.0, 1.04],
+	"paragon_shot_hit": [4, -10.0, 1900.0, 1.05],
+	"star_gather": [3, -15.0, 1500.0, 1.03],    # a Paragon Mage's star fills
+	"star_thrown": [4, -11.0, 1800.0, 1.04],
+	"star_bursts": [4, -7.0, 2400.0, 1.04],
+	"dawnshot_draw": [1, -10.0, 2600.0, 1.0],   # Dawnshot
+	"dawnshot": [2, -4.0, 4000.0, 1.0],
+	"star_called": [1, -10.0, 2800.0, 1.0],     # Fallen Star: he takes hold of it
+	"star_falls": [2, -8.0, 3200.0, 1.0],
+	"star_lands": [2, -3.0, 4500.0, 1.0],
+	"smite": [4, -9.0, 2000.0, 1.04],           # the light comes down on whoever's near a Paragon Cleric
+	"hold_vigil": [1, -7.0, 3200.0, 1.0],
+	"paragon_gone": [2, -8.0, 2800.0, 1.0],     # the Archer's end
+	"stars_out": [2, -8.0, 2800.0, 1.0],        # the Mage's
+	"wings_close": [2, -8.0, 2800.0, 1.0],      # the Cleric's
+	"paragon_fall": [2, -8.0, 2800.0, 1.0],     # he kneels, and the crown goes out
+	"hart_comes": [1, -9.0, 4000.0, 1.0],       # an Elder Ancient opens, and there's light in it
+	"hart_call": [3, -8.0, 4200.0, 1.02],       # the White Hart throws his head back
+	"hart_step": [4, -23.0, 900.0, 1.06],
+	"hart_float": [4, -21.0, 1000.0, 1.08],     # and leaves the ground again
+	"hart_rake": [4, -8.0, 1800.0, 1.05],       # his antlers go through something
+	"hart_leap": [3, -11.0, 1700.0, 1.04],
+	"hart_land": [3, -7.0, 2200.0, 1.04],
+	"wildwood": [3, -7.0, 2400.0, 1.04],        # a thicket coming up all at once
+	"hart_fall": [2, -9.0, 2600.0, 1.0],
 	"golem_fall": [3, -10.0, 2000.0, 1.04],
 	"imp_throw": [5, -15.0, 1300.0, 1.09],       # an Imp hurls its handful
 	"imp_fall": [3, -13.0, 1300.0, 1.07],
@@ -122,7 +168,6 @@ const SOUNDS := {
 	"petrify": [3, -10.0, 1800.0, 1.04],         # a Souldrinker goes to stone, and to pieces
 	"cleric_rise": [3, -14.0, 1500.0, 1.03],     # the light takes a Cleric
 	"mage_gone": [3, -12.0, 1600.0, 1.04],       # a Mage goes into his own magic; his hat comes down
-	"horse_bolts": [3, -9.0, 1600.0, 1.05],      # a Horseman is thrown, and his horse is off
 	"fae_scatter": [3, -13.0, 1300.0, 1.06],     # a Fae, and then butterflies
 	"bloom_fall": [3, -12.0, 1600.0, 1.04],      # a Dryad goes back to the wood
 	"wildfire_gather": [3, -18.0, 1200.0, 1.06], # the fire runs down into its fist

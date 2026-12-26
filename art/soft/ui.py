@@ -480,6 +480,94 @@ def i_immolate(b):
         b.strand("g_fire", [V((-0.42, -0.62 + 0.28 * k, 0)), V((-0.95, -0.66 + 0.3 * k, 0))], [0.06], tip=True)
 
 
+def i_moonleap(b):
+    """A pair of antlers going over a moon."""
+    b.arc("g_white", (0.0, -0.1), 0.72, 0.35, math.pi - 0.35, 0.1, 20, taper=True)
+    for s in (-1, 1):
+        b.strand("wood", [V((0.06 * s, -0.62, 0.1)), V((0.34 * s, -0.36, 0.1)), V((0.52 * s, 0.05, 0.1)), V((0.44 * s, 0.42, 0.1))], [0.09, 0.08, 0.06], tip=True)
+        b.strand("wood", [V((0.34 * s, -0.36, 0.1)), V((0.26 * s, -0.05, 0.1))], [0.06], tip=True)
+        b.strand("wood", [V((0.5 * s, -0.02, 0.1)), V((0.74 * s, 0.2, 0.1))], [0.06], tip=True)
+    b.strand("g_white", [V((-0.85, -0.75, 0)), V((0.85, -0.75, 0))], [0.05, 0.05], tip=True)
+
+
+def i_wildwood(b):
+    """Thorns, woven."""
+    for k in range(4):
+        x = -0.72 + 0.48 * k
+        b.strand("wood", [V((x - 0.2, -0.75, 0.05 * k)), V((x + 0.1, -0.1, 0.1)), V((x - 0.08, 0.5, 0.05)), V((x + 0.22, 0.82, 0))], [0.11, 0.09, 0.07], tip=True)
+        b.strand("wood", [V((x + 0.28, -0.75, 0)), V((x - 0.02, -0.05, 0.02)), V((x + 0.2, 0.6, 0.1))], [0.09, 0.07], tip=True)
+        for y in (-0.35, 0.15, 0.55):
+            b.strand("g_green", [V((x + 0.05, y, 0.2)), V((x + 0.26, y + 0.2, 0.2))], [0.08], tip=True)
+
+
+def _crown(b, y, r, mat_="g_white", low="steel"):
+    b.strand(low, [V((-0.62 * r, y, 0.05)), V((0.0, y - 0.1 * r, 0.2)), V((0.62 * r, y, 0.05))], [0.11 * r] * 3)
+    b.strand(low, [V((-0.62 * r, y + 0.16 * r, 0.05)), V((0.0, y + 0.06 * r, 0.2)), V((0.62 * r, y + 0.16 * r, 0.05))], [0.07 * r] * 3)
+    for k, x in enumerate((-0.62, -0.32, 0.0, 0.32, 0.62)):
+        up = (0.62, 0.46, 0.84, 0.46, 0.62)[k] * r
+        b.cone(mat(mat_), V((x * r, y + 0.1 * r, 0.1)), V((x * r * 1.16, y + 0.1 * r + up, 0.1)), 0.14 * r, radius2=0.02)
+        b.blob(mat(mat_), (x * r * 1.17, y + 0.12 * r + up, 0.1), (0.07 * r,) * 3)
+
+
+def i_crown(b):
+    """The crown, over the water."""
+    _crown(b, -0.12, 1.0)
+    for y, w in ((-0.5, 0.72), (-0.7, 0.5), (-0.88, 0.26)):
+        b.strand("steel", [V((-w, y, 0)), V((0, y - 0.05, 0.05)), V((w, y, 0))], [0.02, 0.045, 0.02], tip=True)
+
+
+def i_lead(b):
+    """A sword pointing the way, under a crown, with others behind it."""
+    d = V((0.78, 0.55, 0.0))
+    for off, s in ((-0.62, 0.62), (0.62, 0.62)):
+        p = V((-0.5, -0.35, -0.1)) + V((-d.y, d.x, 0)) * off * 0.62
+        b.strand("steel", [p, p + d * 1.0 * s], [0.07, 0.05], tip=True)
+    b.strand("steel", [V((-0.55, -0.55, 0.12)), V((-0.55, -0.55, 0.12)) + d * 1.5], [0.12, 0.09], tip=True)
+    b.strand("g_white", [V((-0.45, -0.48, 0.22)), V((-0.45, -0.48, 0.22)) + d * 1.1], [0.04, 0.02], tip=True)
+    q = V((-0.55, -0.55, 0.14))
+    b.strand("gold", [q + V((-d.y, d.x, 0)) * 0.3, q + V((d.y, -d.x, 0)) * 0.3], [0.075, 0.075])
+    b.strand("wood", [q, q + d * -0.34], [0.075, 0.07])
+    _crown(b, 0.36, 0.5)
+
+
+def i_dawnshot(b):
+    """One arrow, straight up the middle, and the air opening round it."""
+    d, o = V((0.707, 0.707, 0.0)), V((-0.707, 0.707, 0.0))
+    b.strand("g_white", [d * -0.95 + V((0, 0, 0.1)), d * 0.98 + V((0, 0, 0.1))], [0.06, 0.09], tip=True)
+    b.strand("steel", [d * 0.5 + o * 0.36 + V((0, 0, 0.12)), d * 1.08 + V((0, 0, 0.12))], [0.05, 0.13])
+    b.strand("steel", [d * 0.5 - o * 0.36 + V((0, 0, 0.12)), d * 1.08 + V((0, 0, 0.12))], [0.05, 0.13])
+    for at, r in ((-0.55, 0.62), (-0.08, 0.46), (0.3, 0.3)):
+        b.strand("steel", [d * (at + 0.26 * r * math.cos(q)) + o * r * math.sin(q) for q in (k * math.tau / 20 for k in range(21))], [0.045] * 21)
+
+
+def i_fallen_star(b):
+    """It's coming down here."""
+    at = V((-0.2, -0.28, 0.2))
+    for k in range(8):
+        a = k * math.pi / 4 + 0.2
+        w = V((math.cos(a), math.sin(a), 0.0))
+        b.strand("g_white", [at, at + w * (0.62 if k % 2 == 0 else 0.36)], [0.15, 0.02], tip=True)
+    b.blob(mat("g_white"), at, (0.2, 0.2, 0.2))
+    up = V((0.707, 0.707, 0.0))
+    side = V((-0.707, 0.707, 0.0))
+    for off, far, wide in ((0.0, 1.35, 0.13), (0.24, 1.0, 0.08), (-0.24, 1.0, 0.08)):
+        b.strand("steel", [at + side * off + up * 0.3, at + side * off * 0.5 + up * far], [wide, 0.02], tip=True)
+    b.strand("steel", [V((-0.2 + 0.85 * math.cos(q), -0.62 + 0.3 * math.sin(q), -0.1)) for q in (k * math.tau / 24 for k in range(25))], [0.045] * 25)
+
+
+def i_hold_vigil(b):
+    """Wings, held open over a ring of flames."""
+    for s in (-1, 1):
+        for k in range(6):
+            a = 1.15 - 0.3 * k
+            w = V((s * math.cos(a), math.sin(a), 0.0))
+            b.strand("g_white" if k % 2 == 0 else "steel", [V((s * 0.1, 0.02 - 0.03 * k, 0.02 * k)), V((s * 0.1, 0.02, 0.02 * k)) + w * (0.95 - 0.08 * k)], [0.05, 0.12 - 0.008 * k, 0.02][:2], tip=True)
+    for k in range(5):
+        x = -0.72 + 0.36 * k
+        y = -0.86 + 0.14 * (abs(k - 2) / 2.0) ** 2
+        b.strand("g_white", [V((x, y, 0.2)), V((x + 0.02, y + 0.15, 0.2)), V((x, y + 0.36, 0.2))], [0.09, 0.075, 0.01], tip=True)
+
+
 def i_stand_fast(b):
     """A shield with a bear's paw on it."""
     rim = [(-0.72, 0.78), (0.0, 0.92), (0.72, 0.78), (0.68, 0.0), (0.4, -0.58), (0.0, -0.95), (-0.4, -0.58), (-0.68, 0.0)]

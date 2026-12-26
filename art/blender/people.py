@@ -117,6 +117,35 @@ def stand(body, hips=None, knees=None):
     body.rotation_euler = (0, 0, 0)
 
 
+def genuflect(body, torso, hips, knees, k, bow, breath=0.0):
+    """k: 0 on his feet, 1 down on his right knee. bow: how far his head and back are bent."""
+    torso.rotation_euler = (0, 0.34 * bow + 0.08 * k, 0)
+    body.rotation_euler = (0, 0.04 * k, 0)
+    body.location = (0, 0, -0.012 - 0.43 * k + 0.004 * breath)
+    hips[L].rotation_euler = (0.05, -0.22 - 1.22 * k, 0)
+    knees[L].rotation_euler = (0, 0.2 + 1.24 * k, 0)
+    hips[R].rotation_euler = (-0.05, 0.12 + 0.12 * k, 0)
+    knees[R].rotation_euler = (0, 0.14 + 1.36 * k, 0)
+
+
+def planted(waist, k, bow, grip=(0.52, -0.1, 1.24)):
+    """For someone kneeling like that with his sword's point on the ground in front of him: where his hand is and which
+    way the blade goes, as his torso sees it. grip: how far in front, to his left and up from the ground the hilt is."""
+    lean = 0.34 * bow + 0.12 * k
+    x, z = grip[0], grip[2] - (waist - 0.43 * k)
+    c, s = math.cos(lean), math.sin(lean)
+    return Vector((x * c - z * s, grip[1], x * s + z * c + waist)), Vector((s, 0.0, -c))
+
+
+def grounded(p, down, spread=0.75):
+    """Cloth on someone who's `down` lower than when it was cut: what would go through the ground lies out along it."""
+    under = down + 0.04 - p.z
+    if down <= 0.0 or under <= 0.0:
+        return p
+    r = max(math.hypot(p.x, p.y), 0.05)
+    return Vector((p.x * (1 + spread * under / r), p.y * (1 + spread * under / r), down + 0.04 + 0.03 * math.sin(r * 23.0) * min(under * 4, 1)))
+
+
 def strand(b, mat, pts, radii, tip=True):
     """A lock of hair, a pleat or a run of plate through pts, tapering through radii."""
     for i in range(len(pts) - 1):
@@ -311,8 +340,9 @@ def render(b, name):
     )
 
 
-def render_anim(b, name, frames, pose, span=1.0):
-    """span: how much of the pose's 0..1 the frames cover (below 1 to leave off a still ending)."""
+def render_anim(b, name, frames, pose, span=1.0, dirs=None):
+    """span: how much of the pose's 0..1 the frames cover (below 1 to leave off a still ending). dirs: how many
+    facings, if it isn't all of them (the type says so too: "death_dirs" in unit_types.gd)."""
     upright(b)
 
     def spanned(t, *facing):
@@ -323,4 +353,4 @@ def render_anim(b, name, frames, pose, span=1.0):
         out_dir=os.path.join(ROOT, "assets", "units"),
         preview_dir=os.path.join(ROOT, "art", "previews"),
         tmp_dir=os.path.join(ROOT, "art", ".frames"),
-    )
+        **({"dirs": dirs} if dirs else {}))

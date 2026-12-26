@@ -10,6 +10,9 @@ Renders the standing sprite (at ease, bow lowered) plus three animations:
   archer_death   8 frames: the bow drops from the hand; down on the knees, then folding onto one side,
                  the cloak settling.
 
+  archer_kneel   24 frames, 256 px, 6 to a row, from the front only: down on one knee behind his bow, at the Argent Vigil
+                 (paragon.gd)
+
 With --upgraded (the Armory's Deadly Shot) he carries a blackened bow bound in crimson, arrows
 fletched in crimson with black heads, and a crimson sash across his chest; the sheets are named
 archer_up*.
@@ -251,6 +254,23 @@ def attack_pose(t):
     build(feet=((0.2, 0, 0), (-0.2, 0, 0.15)), lift=-0.03, **SHOTS[min(int(t * 7 + 0.5), 6)])
 
 
+HALF = 0.62     # half his bow
+
+
+def knelt(k, bow_down, nod, wind=0.1, phase=0.2, **more):
+    """k: 0 on his feet, 1 on his right knee. bow_down: his bow stood on the ground in front of him, his hand on it."""
+    front, rear = Vector((0.1, 0, 0)).lerp(Vector((0.34, 0, 0)), k), Vector((-0.09, 0, 0)).lerp(Vector((-0.34, 0, 1.2)), k)
+    drop = -0.4 * k
+    build(EASE_GRIP.lerp(Vector((0.46, 0.13, HALF - 0.02 - drop)), bow_down), EASE_HAND.lerp(Vector((0.3, -0.13, 0.62 - drop * 0.9)), k), "rest",
+          bow_up=Vector((-0.3, 0.08, 1.0)).lerp(Vector((0.0, 0.0, 1.0)), bow_down), feet=(tuple(front), tuple(rear)), lift=drop, lean=0.02 + 0.2 * nod, nod=0.3 * nod, wind=wind, phase=phase, **more)
+
+
+def kneel_pose(t):
+    upright()
+    k, bow_down, nod = P.keyframes([(0.0, 0.0, 0.0, 0.0), (0.3, 0.05, 1.0, 0.1), (0.72, 1.0, 1.0, 0.5), (1.0, 1.0, 1.0, 1.0)], t)
+    knelt(k, bow_down, nod, phase=0.2 + 0.5 * t)
+
+
 def death_pose(t, facing=0):
     """The shot goes out of him: the bow slips from his hand, his knees go, and he falls back full length
     with his arms thrown wide and the cloak spread under him. The bow lies beside him."""
@@ -284,4 +304,6 @@ if "--still" in sys.argv:
 P.render_anim(b, NAME + "_walk", 12, walk_pose)
 P.render_anim(b, NAME + "_attack", 7, attack_pose)
 P.render_anim(b, NAME + "_death", 8, death_pose)
+if hasattr(C, "shoot_sheet"):
+    C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

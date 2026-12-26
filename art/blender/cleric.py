@@ -8,6 +8,8 @@ Renders the standing sprite plus three animations:
                 out to whoever needs it, robes and hair floating up in the light. (feats_fx.gd draws
                 the light itself.)
   cleric_death 12 frames
+  cleric_kneel  24 frames, 256 px, 6 to a row, from the front only: down on her knees, her robes round her, both hands on
+                her staff, at the Argent Vigil (paragon.gd)
 
 With --upgraded (the Armory's Blessed Silver) her gold turns to polished silver, sky-blue bands edge her
 robe, her light turns pale blue and a halo stands behind her head; the sheets are named cleric_up*.
@@ -53,6 +55,9 @@ for s in (P.L, P.R):                                    # soft shoes that peek o
         b.blob(m.gold, (0.08, 0.09 * s, 0.045), (0.085, 0.045, 0.04))
 
 
+DOWN = [0.0]                                             # how far she's sunk to her knees: her robes lie out on the ground
+
+
 def cloth(phase=0.0, wind=0.0, rise=0.0, sway=0.0):
     """Robe, cape, stole and hair. wind carries them back; rise floats them up and out in the light;
     phase runs the folds along them; sway throws them to her left."""
@@ -74,6 +79,7 @@ def cloth(phase=0.0, wind=0.0, rise=0.0, sway=0.0):
                     r = (0.135 + 0.014 * layer) + (0.165 + 0.09 * rise) * wide * f ** 1.25 + fold
                     rip = 0.035 * math.sin(f * 4.5 - w + a * 2 + layer) * f * (0.4 + wind + rise)
                     pts.append(Vector((c * (r + rip) - 0.2 * wind * f ** 1.6, s * (r + rip) + sway * f * f, 1.03 - long * f + (0.1 * rise + 0.05 * wind) * f * f + 0.02 * math.sin(a * 9 + layer * 2) * f)))
+                pts = [P.grounded(q, DOWN[0]) for q in pts]
                 edge = layer == 1 and gap < 0.34 + math.tau / n
                 P.strand(b, m.gold if edge else mat, pts, [0.034, 0.036, 0.039, 0.042, 0.044, 0.044] if not edge else [0.026] * 6, tip=False)
                 e = pts[5]
@@ -88,11 +94,12 @@ def cloth(phase=0.0, wind=0.0, rise=0.0, sway=0.0):
                     rip = math.sin(f * 5.5 - w + y * 6 * s) * (0.018 + 0.06 * wind + 0.05 * rise) * f
                     pts.append(Vector((-0.125 - 0.08 * f - (0.42 * wind + 0.2 * rise) * f ** 1.35 - rip + 0.02 * k * f,
                                        s * y * (1.0 + (0.45 + 0.6 * rise) * f) + sway * 1.3 * f * f, 1.39 - (1.12 - 0.09 * k - 0.25 * wind - 0.28 * rise) * f)))
+                pts = [P.grounded(q, DOWN[0]) for q in pts]
                 P.strand(b, m.team, pts, [0.034, 0.036, 0.037, 0.037, 0.035, 0.03], tip=True)
             P.strand(b, m.gold, [Vector((0.12, 0.05 * s, 1.36)), Vector((0.03, 0.16 * s, 1.39)), Vector((-0.09, 0.17 * s, 1.37))], [0.016, 0.016, 0.014], tip=False)
         for s in (-1, 1):                                # the stole, down the front
             sw = 0.03 * math.sin(w + s) * (0.6 + rise)
-            pts = [Vector((0.13, 0.055 * s, 1.34)), Vector((0.178, 0.058 * s, 1.16)), Vector((0.165, 0.06 * s, 0.98)), Vector((0.235 + 0.04 * rise - 0.06 * wind, 0.075 * s + sw * 0.5, 0.72)), Vector((0.29 + 0.1 * rise - 0.14 * wind, 0.085 * s + sw, 0.47 + 0.08 * rise))]
+            pts = [Vector((0.13, 0.055 * s, 1.34)), Vector((0.178, 0.058 * s, 1.16)), Vector((0.165, 0.06 * s, 0.98)), Vector((0.235 + 0.04 * rise - 0.06 * wind, 0.075 * s + sw * 0.5, 0.72)), Vector((0.29 + 0.1 * rise - 0.14 * wind, 0.085 * s + sw, 0.47 + 0.08 * rise + max(DOWN[0] - 0.34, 0)))]
             P.strand(b, m.team, pts, [0.036, 0.04, 0.04, 0.044, 0.046], tip=False)
             d = (pts[4] - pts[3]).normalized()
             b.cone(m.gold, pts[4], pts[4] + d * 0.06, 0.05, verts=10, radius2=0.05)
@@ -245,6 +252,27 @@ def stand_pose():
     robe.rotation_euler = (0, 0, 0)
 
 
+def knelt(k, bow, phase=0.12, wind=0.06, glow=1.0):
+    """k: 0 on her feet, 1 on her knees; bow: her head and back bent over her staff."""
+    stand_pose()
+    DOWN[0] = 0.46 * k
+    body.location = (0, 0, -DOWN[0])
+    body.rotation_euler = (0, 0.24 * bow, 0)
+    for s in (P.L, P.R):
+        feet[s].location = (0.08 - 0.4 * k, 0.09 * s, 0.04 + DOWN[0])
+    cloth(phase, wind)
+    tip = 0.24 * bow
+    hand = STAFF_HAND.lerp(Vector((0.34, -0.04, 1.08 + DOWN[0])), k)
+    staff_arm(hand, STAFF_UP.lerp(Vector((-math.sin(tip), 0.0, math.cos(tip))), k), glow)
+    light_arm(REST_HAND.lerp(hand + Vector((0.0, 0.05, -0.1)), k), 0.05 * (1 - k))
+    DOWN[0] = 0.0
+
+
+def kneel_pose(t):
+    k, bow = P.keyframes([(0.0, 0.0, 0.0), (0.12, 0.0, 0.0), (0.7, 1.0, 0.4), (1.0, 1.0, 1.0)], t)
+    knelt(k * k * (3 - 2 * k), bow, 0.12 + 0.4 * t)
+
+
 def light_wings(size, at, fold):
     """Wings, and all of them light: long feathers fanned from between her shoulders."""
     with b.rebuild("wings"), b.under(body):
@@ -295,4 +323,8 @@ if "--still" in sys.argv:
 P.render_anim(b, NAME + "_walk", 8, walk_pose)
 P.render_anim(b, NAME + "_cast", 10, cast_pose)
 P.render_anim(b, NAME + "_death", 12, death_pose)
+if hasattr(C, "shoot_sheet"):
+    P.whole(b)
+    light_wings(0.0, 0, 0)
+    C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
 print("DONE")

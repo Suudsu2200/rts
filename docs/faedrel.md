@@ -320,3 +320,33 @@ The race code is kept small so it merges cleanly with the menu work:
   players. A main menu can set it.
 - **Testing.** `--race=faedrel,human` sets both sides from the command line, for `--autotest`.
   The `race <player> <race>` cheat swaps a side mid-game, giving it a fresh start base.
+
+---
+
+## The White Hart  [`hart`]  (branch `white-hart`)
+
+The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. He isn't summoned; he answers.
+
+- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into flower,
+  in all colours: in the grass at its foot, then its arms, then its crown. Anyone who can see it can tell how far on it
+  is. Then the trunk splits, and he walks out of it. **Each Elder Ancient can only do this once**; the flowers stay.
+- **The wait.** Besides the flowers, a soft gold light comes up in the hollow under the tree's face, where he'll step out, and beats
+  like a heart: slowly at first, quicker as he nears. At the end the tree shivers.
+- **His step out** takes 7.2 s, up from 4 (`hart.gd` SPLIT, STEP_OUT, REAR). He can't be ordered until it's over, so this is a
+  small **rules change**: he's yours 3.2 s later. The tree stands open 1.1 s, he walks out over 4.6 s, stopping with one
+  hoof in the grass to look, then rears. `docs/pictures/white-hart-steps.png`
+- **His death** (looks only). He looks up, starts to kneel, and comes apart into light from the tail forward, while a faint
+  ghost of him bounds up and away. Flowers open in three rings, outward from the spot, then dim within about four seconds,
+  and have faded away completely by 22 s. They're on the ground under everyone, and don't block or do anything.
+  `docs/pictures/white-hart-death.png`
+  Cancelled part way, they drop. It all stays inside the tree's footprint, and its Bloom doesn't change.
+- **Looks.** Pure light: solid white, with a glow round him. He moves in long floating bounds. Only his wake is ghostly,
+  and it lasts 1.25 s.
+- **Numbers.** 720 health, 2 armor, 34 damage every 1.7 s to every ground foe within 40 px of the one he hits, speed 96.
+  He can't hit flyers. He walks through crowds, as the Baloth does, and carries the Bloom 120 px round him.
+- **Moonleap (D).** Over anything, up to 290 px. Foes within 62 px of where he lands take 30 and are rooted 1.4 s. 20 s.
+- **Wildwood (F).** A thicket 190 px long, across the way he's facing, for 7 s. No foe on foot can cross it; his own side
+  can. It doesn't stop shots. 34 s. Path-finding doesn't know about it: whoever walks into it goes along to the nearer end.
+- The computer player calls him once it has 12 fighters and 650 minerals, and uses both abilities.
+
+Rules in `hart.gd`, the blossom in `blossom.gd`, art in `art/blender/hart.py` and `art/soft/blossom.py`.

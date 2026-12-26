@@ -506,24 +506,31 @@ def soldier(b, m, x, y, look, k, strike=0.0, guard=0.0, lean=0.0, mat=None):
     b.rod(m.gold, hand + blade * 0.05 * k - Vector((-s, c, 0)) * 0.06 * k, hand + blade * 0.05 * k + Vector((-s, c, 0)) * 0.06 * k, 0.015 * k, verts=6)
 
 
-def horse_head(b, m, x, y, z, nod=0.0, k=1.0, bridle=True):
-    """A horse looking out at us over a half-door. nod dips its head."""
+def perched_hawk(b, m, x, y, z, nod=0.0, k=1.0):
+    """A Grey Hawk on a block perch, looking out at us over the half-door. nod dips its head (or, below 0, lifts its wings)."""
+    grey, dark = C.material("mews_grey", (0.27, 0.3, 0.36), rough=0.8), C.material("mews_dark", (0.09, 0.1, 0.13), rough=0.8)
+    pale, bill = C.material("mews_pale", (0.62, 0.65, 0.69), rough=0.85), C.material("mews_bill", (0.85, 0.55, 0.06), rough=0.5)
+
     def on(u, v, w):
-        a = 0.5 * nod
-        v, w = v * math.cos(a) - w * math.sin(a) * 0.4, w * math.cos(a) + v * math.sin(a)
         return Vector((x + u * k, y + v * k, z + w * k))
-    b.cone(m.hide, on(0, 0.3, -0.2), on(0, -0.08, 0.3), 0.19 * k, verts=12, radius2=0.12 * k, smooth=True)
-    b.blob(m.hide, on(0, -0.12, 0.33), (0.115 * k, 0.14 * k, 0.12 * k))
-    b.cone(m.hide, on(0, -0.12, 0.33), on(0, -0.4, 0.1), 0.115 * k, verts=12, radius2=0.075 * k, smooth=True)
-    b.blob(m.mane, on(0, -0.42, 0.08), (0.075 * k, 0.07 * k, 0.065 * k))
-    b.box(m.white, on(0, -0.31, 0.27), (0.045 * k, 0.2 * k, 0.04 * k), bevel=0.01, rot=(0.7, 0, 0))
+    dip, up = max(nod, 0.0), max(-nod, 0.0)
+    b.rod(m.wood, on(-0.26, 0.0, -0.2), on(0.26, 0.0, -0.2), 0.04 * k, verts=8)
+    b.blob(grey, on(0, 0.05, 0.06), (0.15 * k, 0.15 * k, 0.24 * k))
+    for q in range(12):                                                     # its barred breast
+        u, w = 0.075 * ((q % 3) - 1) + 0.035 * (q // 3 % 2), 0.2 - 0.09 * (q // 3)
+        b.cone(pale if (q // 3) % 2 else grey, on(u, -0.09, w), on(u, -0.1, w - 0.1), 0.045 * k, verts=5, radius2=0.004)
     for e in (-1, 1):
-        b.cone(m.hide, on(0.065 * e, -0.06, 0.41), on(0.085 * e, -0.05, 0.56), 0.035 * k, verts=7)
-        b.blob(m.window, on(0.1 * e, -0.2, 0.31), (0.022 * k, 0.03 * k, 0.028 * k))
-    for q in range(5):
-        b.blob(m.mane, on(0, 0.02 + 0.07 * q, 0.42 - 0.1 * q), (0.04 * k, 0.07 * k, 0.09 * k))
-    if bridle:
-        b.ring(m.brass, on(0, -0.29, 0.19), 0.1 * k, 0.016 * k, axis="Y")
+        for q in range(4):
+            b.cone(dark if q % 2 else grey, on(0.12 * e, 0.0 + 0.03 * q, 0.22), on((0.14 + 0.5 * up) * e, 0.1 + 0.03 * q, -0.17 - 0.03 * q + 0.55 * up), 0.06 * k, verts=6, radius2=0.012)
+        b.rod(bill, on(0.05 * e, -0.02, -0.12), on(0.055 * e, -0.05, -0.17), 0.022 * k, verts=6)
+        b.cone(m.banner, on(0.06 * e, -0.06, -0.17), on(0.075 * e, -0.08, -0.36), 0.02 * k, verts=4, radius2=0.014)
+    h = on(0.04 * dip, -0.05 - 0.08 * dip, 0.36 - 0.13 * dip)
+    b.blob(grey, h, (0.095 * k, 0.1 * k, 0.095 * k))
+    b.blob(m.steel, h + Vector((0, 0.01, 0.025)) * k, (0.088 * k, 0.09 * k, 0.082 * k))
+    b.cone(m.banner, h + Vector((0, 0.02, 0.09)) * k, h + Vector((0, 0.1, 0.2)) * k, 0.03 * k, verts=5)
+    b.cone(bill, h + Vector((0, -0.08, -0.005)) * k, h + Vector((0, -0.17, -0.06)) * k, 0.036 * k, verts=7)
+    for e in (-1, 1):
+        b.blob(m.window, h + Vector((0.055 * e, -0.078, 0.0)) * k, (0.018 * k, 0.018 * k, 0.02 * k))
 
 
 def grindstone(b, m, x, y, k=1.0):
@@ -1525,10 +1532,10 @@ def hay_bale(b, m, x, y, z=0.0, rot=0.0):
 
 
 def build_bestiary(b, g, m, nod=(0.0, 0.0, 0.0), gate=0.0, breath=0.0):
-    """Stables on one side, something else on the other. A long thatched stable with horses looking out
+    """A mews on one side, something else on the other. A long thatched shed with Grey Hawks looking out
     over their half-doors; a gatehouse in the team colour; and a domed den of black stone with claw
     marks round its grate, scorched sand in front of it, a clutch of eggs on the coals. nod dips each
-    horse's head, gate lifts the grate and breath is how hot it burns behind it."""
+    hawk's head, gate lifts the grate and breath is how hot it burns behind it."""
     W, D = footprint(3)
     g.box(m.turf, (0, 0, 0.02), (W - 0.15, D - 0.15, 0.04), bevel=0.02)
     g.box(m.cobble, (0.0, 0.55, 0.035), (W - 0.8, 1.4, 0.05), bevel=0.04)
@@ -1547,7 +1554,7 @@ def build_bestiary(b, g, m, nod=(0.0, 0.0, 0.0), gate=0.0, breath=0.0):
         b.box(m.wood, (x, front - 0.13, 0.42), (0.66, 0.07, 0.72), bevel=0.015)
         for e in (-1, 1):
             b.rod(m.timber, (x - 0.28 * e, front - 0.175, 0.12), (x + 0.28 * e, front - 0.175, 0.72), 0.026, verts=5)
-        horse_head(b, m, x + 0.03 * (k - 1), front - 0.36, 0.9, nod[k], 1.0 if k != 1 else 0.94)
+        perched_hawk(b, m, x + 0.03 * (k - 1), front - 0.3, 1.05, nod[k], 1.0 if k != 1 else 0.94)
         b.ring(m.iron, (x + 0.46, front - 0.07, 1.2), 0.075, 0.018, axis="Y")
     for x in (hx - 0.52, hx + 0.52):                                         # lamps between them
         torch(b, m, x, front - 0.04, 1.3)
@@ -2053,6 +2060,10 @@ def stage_cut(b, frac, rising):
     return cut, undo
 
 
+CELLS = {"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1, "bestiary": 3}
+SIZES = {"hq": (15.0, 1.6), "depot": (6.5, 1.0), "barracks": (11.0, 1.4), "tower": (14.0, 3.2), "armory": (11.5, 1.8), "watchtower": (9.5, 2.8), "bestiary": (15.0, 1.6)}
+
+
 def render_building(name, build, ortho, look_z, info, tiles):
     clear_all()
     stage = Stage(ortho, look_z)
@@ -2069,7 +2080,7 @@ def render_building(name, build, ortho, look_z, info, tiles):
             for cx, cy, w, d in rects:  # the floor inside the rising walls
                 b.box(m.planks_floor, (cx, cy, cut + 0.005), (w - 0.3, d - 0.3, 0.02), bevel=0.0)
             # Building materials stacked on the site.
-            W, D = footprint({"hq": 3, "depot": 1, "barracks": 2, "tower": 2, "armory": 2, "watchtower": 1, "bestiary": 3}[name])
+            W, D = footprint(CELLS[name])
             px, py = W / 2 - 0.45, -D / 2 + 0.45
             for i in range(3):
                 b.box(m.fresh_wood, (px - 0.05 * i, py + 0.02 * i, 0.06 + i * 0.1), (0.7, 0.3, 0.09), bevel=0.01, rot=(0, 0, 0.2))
@@ -2126,12 +2137,11 @@ def main():
                 k = line.split('"')[1]
                 nums = line.split("(")[1].split(")")[0].split(",")
                 info[k] = (float(nums[0]), float(nums[1]))
-    sizes = {"hq": (15.0, 1.6), "depot": (6.5, 1.0), "barracks": (11.0, 1.4), "tower": (14.0, 3.2), "armory": (11.5, 1.8), "watchtower": (9.5, 2.8), "bestiary": (15.0, 1.6)}
     for name, build in BUILDINGS.items():
         if only and name not in only:
             continue
         tiles = []
-        render_building(name, build, *sizes[name], info, tiles)
+        render_building(name, build, *SIZES[name], info, tiles)
         save_preview(tiles, os.path.join(PREVIEW, f"{name}_building_preview.png"))
     if not only or "crystal" in only:
         tiles = []
