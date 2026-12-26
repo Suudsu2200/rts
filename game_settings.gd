@@ -12,7 +12,7 @@ const RACES := {
 		"tagline": "The Kingdoms of Men",
 		"desc": "Steel, faith and fire. Humans hold the line with Swordsmen and Archers, heal with Clerics, call down Starfall with their Mages, wake Runestone Golems whose boulders roll through whole companies, and raise beasts in the Bestiary. Their Mages can fold space itself, blinking a whole company across the field.",
 		"traits": ["Sturdy infantry and strong upgrades from the Armory",
-				"Mages, Salamanders and Horsemen for every kind of fight",
+				"Mages, Salamanders and Grey Hawks for every kind of fight",
 				"Dimensional Blink: Mages carry the army across the field"],
 		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "seraphim", "descended", "grey_hawk", "bear", "salamander", "paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric"],
 		"crest": [Color(0.18, 0.32, 0.7), Color(0.95, 0.8, 0.4)],
