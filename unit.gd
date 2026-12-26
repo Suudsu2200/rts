@@ -157,6 +157,7 @@ var ability_cd := 0.0     # seconds until the ability can be used again
 var cast_on = null         # a Blood Offering's chosen victim: the cast follows it if it moves
 var _cast_t := -1.0       # seconds into the cast animation; negative while not casting
 var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
+var by_hand := false      # this blow is the sword itself, not what it throws (the type's "by_hand")
 var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
 
 ## Flying units (Salamanders with Draconic Aspect) fly straight over cliffs, forest, buildings
@@ -1263,6 +1264,9 @@ func _engage(delta: float) -> void:
 		_shot_time = _shot_total
 		_shot_to = target.pick_point() if not target.is_building else position + to_t.limit_length(gap_to(target) + radius + 6.0)
 		_fire_anim = 1.0
+		by_hand = _tdef.has("by_hand") and gap_to(target) <= _tdef.by_hand and (target.is_building or not target.flying)
+		if by_hand:
+			_shot_time = 0.0
 		if _feel != null:
 			_feel.struck(target)
 		if _tdef.get("shot_style", "") == "boulder":
@@ -1278,7 +1282,7 @@ func _engage(delta: float) -> void:
 			_beast.breathe(target)
 			game.on_unit_fired(self, target)
 			return
-		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"]:
+		if UnitTypes.get_type(type_id).get("shot_style", "") in ["orb", "fire"] and not by_hand:
 			_orb_target = target  # the damage lands with the orb or fire gob (_land_orb)
 			game.on_unit_fired(self, target)
 			return

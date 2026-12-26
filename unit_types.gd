@@ -132,11 +132,11 @@ const TYPES := {
 		"attack_sound": "seraph_cut", "ability": "descend", "becomes": "descended",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
 	## Never trained: what a Seraphim is once it's come down (seraph.gd). Its fire bursts on whoever it hits (burst_reach, burst_share:
-	## paragon_feats.gd star_burst).
-	"descended": {"name": "Descended", "desc": "A Seraphim that came down, and gave up its wings to do it. There's fire where they were. It fights on foot, and every cut of its sword throws holy fire at whatever's in front of it, in the air or on the ground.",
+	## paragon_feats.gd star_burst). by_hand: px within which it's the sword that does it, and there's no fire (not at flyers).
+	"descended": {"name": "Descended", "desc": "A Seraphim that came down, and gave up its wings to do it. There's fire where they were. It fights on foot, and cuts down whatever it can reach. At anything further off, or in the air, its sword throws holy fire.",
 		"hits_air": true,
 		"hp": 300, "armor": 3, "damage": 24, "cooldown": 1.5, "range": 115, "speed": 78, "sight": 290,
-		"burst_reach": 26.0, "burst_share": 0.5,
+		"burst_reach": 26.0, "burst_share": 0.5, "by_hand": 24.0, "by_hand_sound": "seraph_cut",
 		"radius": 10, "shape": "round", "barrel": [1.3, 0.4, 1],
 		"sprite": "descended", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 1.1, "muzzle": Vector3(1.9, 0.0, 0.6),
 		"walk": "descended_walk", "walk_frames": 10, "walk_stride": 1.9,
