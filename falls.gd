@@ -35,6 +35,9 @@ const TYPES := {
 		"motes": [12, 0.16, Color(0.65, 1.0, 0.8), 14.0, 14.0, 1.3, 1.1]},
 	"wisp": {"time": 0.75, "lands": 0.6, "slide": 0.0, "dust": 0, "sound": "wisp_out",
 		"motes": [12, 0.08, Color(0.5, 0.85, 1.0), 40.0, 18.0, 1.6, 1.2]},
+	## (On its knees; and wings that are nothing but light open from its back, and go up without it.)
+	"descended": {"time": 2.9, "lands": 1.45, "slide": 0.0, "dust": 5, "sound": "descended_fall", "shake": 0.2, "lie": 1.6,
+		"motes": [40, 1.3, Color(0.82, 0.91, 1.0), 52.0, 24.0, 1.6, 1.9]},
 	## (The light goes out of it, its wings burn away, and it's only armour that comes down.)
 	"seraphim": {"time": 2.1, "lands": 0.94, "slide": 0.0, "dust": 7, "sound": "seraph_fall", "shake": 0.3, "lie": 1.6,
 		"feathers": [10, 0.2, Color(0.92, 0.95, 1.0)], "motes": [34, 0.15, Color(0.75, 0.86, 1.0), 34.0, 26.0, 1.6, 1.4]},

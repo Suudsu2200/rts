@@ -12,15 +12,18 @@ somebody comes out, the doors open on its light. 175 minerals, 50 s, 3 x 3, 1000
 or against the ground. Needs an Armory as well. 300 minerals, 48 s, 4 supply; 300 health, 2 armor, 22 damage every 1.4 s, speed 108.
 One against one it's even with a Gryphon.
 
-**Descend (D)** (my idea, easy to drop): up, and straight down on a spot within 240 px. 40 damage and a 1 s stun to every foe on the
-ground within 52 px. Then it's on the ground among them for about a second, where swords can reach it. 20 s cooldown.
+**Descend (D).** From up to 340 px away it climbs, then comes down on a slant at the spot like a thrown spear: 55 damage and a 1.2 s stun to
+every foe on the ground within 56 px. **It only does it once.** On one knee where it landed, its wings burn away (2 s, and anybody
+can get at it), and it gets up as a **Descended**: on foot for good, with the health, kills and supply it had. 3 armor, 24 damage every
+1.5 s, speed 78; its sword throws holy silver fire at range 115, at ground or air, that bursts for half damage on whoever's within 26 px.
 
-When it dies its wings burn away from the tips, and it's empty armour that comes down.
+When a Seraphim's killed in the air its wings burn away from the tips, and it's empty armour that comes down. When a Descended dies, wings of
+light open from its back and go up without it.
 
 The AI builds a Reliquary once it has two Barracks and eight soldiers, keeps a Cleric for every five fighters and, with an Armory, a
-Seraphim for every nine; it uses Descend on groups of three or more.
+Seraphim for every nine; it uses Descend on groups of four or more, or two if it's badly hurt.
 
 **Where it is.** `seraph.gd` (Descend), entries in `unit_types.gd`, `unit_feel.gd`, `falls.gd`, `base_life.gd`, `sfx.gd`, `command_card.gd`; the AI and
-the button in `main.gd`. Models `art/blender/reliquary.py`, `art/blender/seraphim.py`; the light `art/soft/life.py reliquary`. Nothing random in the rules.
+the button in `main.gd`. Models `art/blender/reliquary.py`, `art/blender/seraphim.py` (both); the light `art/soft/life.py reliquary`. Nothing random in the rules.
 
 **Checked** in the preview stage (`tools/stage/reliquary.py`, `reliquary_cases.py`). **Not checked:** Godot itself, whole matches, the AI using it, balance.

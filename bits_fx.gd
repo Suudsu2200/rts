@@ -170,6 +170,10 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 			"flame", "skull":
 				var heat := COAL.lerp(FLAME, minf(a * 1.6, 1.0)).lerp(HOT, maxf(a * 2.0 - 1.0, 0.0))
 				tear(c, pt[0] + sway - Vector2(0.0, 5.0 * (1.0 - a)), -going * 15.0 * a + Vector2(0.0, -3.0), 3.4 * a, Color(heat, 0.45 * a))
+			"holyfire":  # off a Descended's sword
+				var cool := Color.WHITE.lerp(ARGENT, minf((1.0 - a) * 1.8, 1.0)).lerp(Color(0.25, 0.4, 0.95), maxf(1.0 - a * 2.2, 0.0))
+				for s in [-1.0, 0.0, 1.0]:
+					tear(c, pt[0] + sway * 0.6 + going.orthogonal() * 7.0 * s - going * 3.0 * absf(s) - Vector2(0.0, 6.0 * (1.0 - a)), -going * 17.0 * a + Vector2(0.0, -4.0), (4.4 - 1.2 * absf(s)) * a, Color(cool, 0.45 * a))
 			"star":  # a Paragon Mage's
 				tear(c, pt[0], -going * 20.0 * a, 7.5 * a, Color(ARGENT, 0.28 * a))
 				if n % 2 == 0:
@@ -188,6 +192,15 @@ static func shot(c: CanvasItem, e: Dictionary, at: Vector2, fade: float) -> void
 	if not flying:
 		return
 	match e.look:
+		"holyfire":  # a crescent of it, points back
+			var lick := 1.0 + 0.16 * sin(e.t * 71.0)
+			var across := going.orthogonal()
+			for layer in 3:
+				var w: float = [17.0, 13.0, 8.0][layer] * lick
+				var d: float = [15.0, 10.0, 5.5][layer]
+				c.draw_colored_polygon(PackedVector2Array([at + going * d, at + across * w * 0.62 + going * d * 0.25, at + across * w - going * d * 1.1, at + across * w * 0.4 - going * d * 0.35,
+						at - going * d * 0.6, at - across * w * 0.4 - going * d * 0.35, at - across * w - going * d * 1.1, at - across * w * 0.62 + going * d * 0.25]),
+						[Color(ARGENT, 0.45), Color(0.8, 0.89, 1.0, 0.8), Color.WHITE][layer])
 		"star":
 			for i in 4:
 				c.draw_circle(at, 15.0 - 3.2 * i, Color(ARGENT, 0.13))

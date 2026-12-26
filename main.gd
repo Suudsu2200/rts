@@ -1351,11 +1351,11 @@ func _ai_cast(army: Array) -> void:
 		if ParagonFeats.ai(self, u):
 			continue
 		if u._seraph != null:
-			# It comes down on three or more, and not if it's too badly hurt to be on the ground with them.
-			if u.ability_ready() and not u._seraph.busy() and u.order != Unit.Order.CAST and u.hp > u.max_hp * 0.4:
+			# It only gets to do this once: on four or more, or on two if it's badly hurt and might not get another chance.
+			if u.ability_ready() and not u._seraph.busy() and u.order != Unit.Order.CAST:
 				var ab: Dictionary = UnitTypes.ABILITIES.descend
 				var foes := units_near(u.position, ab.range).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
-				var most := 2
+				var most := 1 if u.hp < u.max_hp * 0.45 else 3
 				var spot = null
 				for f in foes:
 					var n := foes.filter(func(o): return o.position.distance_to(f.position) <= ab.radius).size()
@@ -2217,7 +2217,7 @@ func on_unit_fired(u, _target) -> void:
 		var from: Vector2 = (u.pick_point() if u.flying else u.position) + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
 		var flight: float = t.get("shot_time", 0.3)
 		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
-				"flight": flight, "bend": randf_range(-1.0, 1.0), "trail": [],
+				"flight": flight, "bend": 0.0 if t.get("shot_look", "") == "holyfire" else randf_range(-1.0, 1.0), "trail": [],
 				"color": t.get("shot_color", UnitTypes.ABILITIES.starfall.color), "small": u.flying, "look": t.get("shot_look", ""),
 				"t": 0.0, "dur": flight + ORB_TRAIL_FADE})
 
@@ -3322,7 +3322,7 @@ func card_buttons() -> Array:
 			if not seraphs.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.descend
 				var can := seraphs.filter(func(u): return u.ability_ready() and not u._seraph.busy())
-				var de := _btn("descend", ab.key, "Descend: up, and straight down on the spot you click. Foes on the ground there take %d damage and are stunned for %s s; the Seraphim is on the ground among them for a second before it can rise (%d s cooldown)" % [ab.damage, _speed_text(ab.stun), ab.cooldown], "descend", not can.is_empty())
+				var de := _btn("descend", ab.key, "Descend: from up to %d px away it comes down on the spot you click. Foes on the ground there take %d damage and are stunned for %s s. It loses its wings, for good: from then on it fights on foot, throwing silver fire from its sword" % [ab.range, ab.damage, _speed_text(ab.stun)], "descend", not can.is_empty())
 				if can.is_empty():
 					de.cool = seraphs.map(func(u): return u.ability_cd).min() / ab.cooldown
 				b[6] = de
