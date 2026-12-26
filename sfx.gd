@@ -121,6 +121,10 @@ const SOUNDS := {
 	"seraph_swing": [4, -15.0, 1500.0, 1.05],
 	"seraph_cut": [5, -9.0, 1800.0, 1.06],
 	"seraph_rise": [2, -10.0, 2000.0, 1.03],    # Descend
+	"seraph_dives": [2, -8.0, 2400.0, 1.03],
+	"holy_fire": [5, -10.0, 1800.0, 1.06],      # a Descended's sword throws fire
+	"holy_fire_hit": [5, -12.0, 1600.0, 1.07],
+	"descended_fall": [2, -9.0, 2400.0, 1.0],   # its wings come back for it
 	"seraph_lands": [3, -6.0, 2600.0, 1.03],
 	"seraph_fall": [2, -9.0, 2200.0, 1.02],     # nobody in it
 	"reliquary_opens": [2, -12.0, 1900.0, 1.02], # the Reliquary's doors

@@ -88,6 +88,9 @@ const TYPES := {
 	"seraphim": {"foot": 1.86, "lead": 0.5, "run_lead": 0.42,
 		"before": [[0.26, 1], [0.5, 2], [0.9, 3], [1.0, 4]],
 		"after": [[0.14, 5], [0.24, 6], [0.36, 7], [0.48, 8], [0.6, 9]]},
+	"descended": {"foot": 1.86, "lead": 0.55, "run_lead": 0.0,
+		"before": [[0.26, 1], [0.5, 2], [0.9, 3], [1.0, 4]],
+		"after": [[0.16, 5], [0.27, 6], [0.4, 7], [0.52, 8], [0.66, 9]]},
 	"engine": {"foot": 1.4, "lead": 0.7, "run_lead": 0.0,
 		"before": [[0.4, 1], [0.91, 2], [1.0, 3]],
 		"after": [[0.08, 4], [0.2, 5], [0.32, 6], [0.5, 7], [1.1, 8], [1.7, 9], [2.3, 10], [2.8, 11], [3.4, 12], [4.1, 13]]},
@@ -156,7 +159,7 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "descended": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
 const FEATS := ["mage", "grey_hawk", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const WAKE := 1.25         # s his wake hangs in the air
@@ -786,11 +789,12 @@ func motion() -> Array:
 		"seraphim":
 			if u._seraph.busy():
 				off = Vector2(0.0, -u._seraph.height())
-				if u._seraph.t > u._seraph.UP and not u.flying:  # it lands like something thrown
-					var hard := exp(-(u._seraph.t - u._seraph.UP - u._seraph.FALL) * 12.0)
+				if u._seraph.landed():  # it lands like something thrown
+					var hard := exp(-(u._seraph.t - u._seraph.UP - u._seraph.fall) * 12.0)
 					size = Vector2(1.0 + 0.1 * hard, 1.0 - 0.13 * hard)
-				elif u._seraph.t > u._seraph.UP and u._seraph.t < u._seraph.UP + u._seraph.FALL:
-					size = Vector2(0.9, 1.14)
+				elif u._seraph.t > u._seraph.UP:
+					lean = 0.3 * side
+					size = Vector2(1.0 + 0.1 * absf(side), 1.1 - 0.12 * absf(side))
 			elif back > 0.0:  # up, and over
 				var go := smoothstep(0.85, 1.0, _p)
 				off = fwd * (-7.0 * back + 14.0 * go) + Vector2(0.0, (-9.0 if not _high else -3.0) * back + 8.0 * go)
@@ -799,6 +803,17 @@ func motion() -> Array:
 				var slow := exp(-u._attack_age * 5.5)
 				off = fwd * 14.0 * slow + Vector2(0.0, 6.0 * slow if not _high else 0.0)
 				lean = 0.1 * slow * side
+		"descended":
+			if back > 0.0:
+				off = fwd * -4.0 * back + Vector2(0.0, -2.0 * back)
+				lean = -0.06 * back * side
+			elif u._attack_age < 0.8:
+				var slow := exp(-u._attack_age * 5.5)
+				off = fwd * 11.0 * slow
+				lean = 0.1 * slow * side
+				size = Vector2(1.0 + 0.03 * hit, 1.0 - 0.04 * hit)
+			elif u._walk < 0.0:
+				size.y = 1.0 + 0.012 * sin(u._cast_clock * 1.9 + u._hover_phase)
 		"gryphon":
 			if _high and _p > 0.0:  # at another flyer: it rears back, and goes in level, talons first
 				var up := smoothstep(0.0, 0.5, _p)
@@ -1088,6 +1103,9 @@ func stepped(before: float, after: float) -> void:
 		"paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric":  # no footsteps
 			if floori(before) != floori(after):
 				u.game.sfx.play("paragon_glide", u.position)
+		"descended":
+			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
+				u.game.sfx.play("plate_step", u.position, 0.8)
 		"grey_hawk":
 			if floori(before) != floori(after) and not u.is_charging():
 				u.game.sfx.play("hawk_beat", u.position)
@@ -1189,6 +1207,13 @@ func struck(target) -> void:
 			game._effects.append(spray(at, dir, 12 if armoured else 5, HOT if armoured else STEEL, 150.0))
 		"paragon_archer", "paragon_mage":
 			ParagonFeats.strike(u, target, at, dir)
+		"descended":  # the cut stops, and the fire goes on
+			var hand: Vector2 = u.position + Vector2(0.0, -2.0)
+			for i in 2:
+				game._effects.append(slash(hand, dir, 1.0 if blows % 2 == 0 else -1.0, 1, 38.0 - 6.0 * i, 8.0 - 4.0 * i, GILT if i == 0 else STEEL))
+			game._effects.append(BitsFx.burst("flame", hand + dir * 26.0, dir, 0.7, 12, 190.0, 3.4, 0.45, Color(0.95, 0.98, 1.0), GILT, -60.0))
+			game._effects.append(plume(_feet() - dir * 4.0, -dir, 3, 12.0, 0.5))
+			game._shake_at(u.position, 0.16)
 		"seraphim":
 			var hand: Vector2 = u.position - Vector2(0.0, u.FLY_LIFT * 0.55)
 			for i in 2:
@@ -1343,6 +1368,10 @@ func landed(at: Vector2) -> void:
 	match u.type_id:
 		"paragon_mage":
 			ParagonFeats.landed(u, at)
+		"descended":
+			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 14, 95.0, 3.8, 0.55, Color(0.95, 0.98, 1.0), GILT, -80.0))
+			u.game._effects.append(BitsFx.burst("dot", at, way, 1.2, 9, 160.0, 1.3, 0.5, STEEL, GILT, 220.0))
+			u.game._effects.append(BitsFx.ring(at + Vector2(0.0, 7.0), u._tdef.burst_reach * 1.2, STEEL, 0.4))
 		"imp":
 			u.game._effects.append(BitsFx.burst("flame", at, Vector2.ZERO, 0.0, 6, 60.0, 2.5, 0.4, BitsFx.HOT, BitsFx.COAL, -70.0))
 		"fae":

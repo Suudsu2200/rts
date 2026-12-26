@@ -120,7 +120,7 @@ const TYPES := {
 		"ability": "starfall", "blinks": true, "paragon": "paragon_mage",
 		"cost": 200, "time": 28.0, "supply": 2, "key": "M"},
 	## The answer to a Cleric's prayers. seraph.gd has its Descend ("dive" is the sheet it plays by hand).
-	"seraphim": {"name": "Seraphim", "desc": "Six wings, silver plate with only light inside it, and a sword that burns. Flies, and cuts down whatever it meets in the air or on the ground. Descend (D): it falls on a spot out of the sky and stuns everyone there, and for a second it's on the ground among them.",
+	"seraphim": {"name": "Seraphim", "desc": "Six wings, silver plate with only light inside it, and a sword that burns. Flies, and cuts down whatever it meets in the air or on the ground. Descend (D): from a long way off it comes down on a spot like a thrown spear, and stuns everyone there. It doesn't get its wings back: it fights on from the ground, and its sword throws silver fire.",
 		"flies": true, "hits_air": true, "requires": "armory",
 		"hp": 300, "armor": 2, "damage": 22, "cooldown": 1.4, "range": 14, "speed": 108, "sight": 300,
 		"radius": 10, "shape": "round", "barrel": [1.3, 0.4, 1],
@@ -129,7 +129,20 @@ const TYPES := {
 		"death": "seraphim_death", "death_frames": 16,
 		"attack": "seraphim_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
 		"dive": "seraphim_dive", "dive_frames": 16, "cast_time": 0.1, "cast_hit": 0.5,
-		"attack_sound": "seraph_cut", "ability": "descend",
+		"attack_sound": "seraph_cut", "ability": "descend", "becomes": "descended",
+		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
+	## Never trained: what a Seraphim is once it's come down (seraph.gd). Its fire bursts on whoever it hits (burst_reach, burst_share:
+	## paragon_feats.gd star_burst).
+	"descended": {"name": "Descended", "desc": "A Seraphim that came down, and gave up its wings to do it. There's fire where they were. It fights on foot, and every cut of its sword throws holy fire at whatever's in front of it, in the air or on the ground.",
+		"hits_air": true,
+		"hp": 300, "armor": 3, "damage": 24, "cooldown": 1.5, "range": 115, "speed": 78, "sight": 290,
+		"burst_reach": 26.0, "burst_share": 0.5,
+		"radius": 10, "shape": "round", "barrel": [1.3, 0.4, 1],
+		"sprite": "descended", "sprite_scale": 2.0, "span": 4.7, "frame_px": 256, "portrait_scale": 1.1, "muzzle": Vector3(1.9, 0.0, 0.6),
+		"walk": "descended_walk", "walk_frames": 10, "walk_stride": 1.9,
+		"death": "descended_death", "death_frames": 14,
+		"attack": "descended_attack", "attack_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
+		"shot_style": "orb", "shot_look": "holyfire", "shot_time": 0.26, "attack_sound": "holy_fire", "impact_sound": "holy_fire_hit",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
 	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it breathes
 	## fire. shot_style "breath": a stream that pours for breath_time s in breath_pulses pulses, adding
@@ -561,8 +574,8 @@ const ABILITIES := {
 	## with him to the spot, fighting what they meet; for `time` s they run `speed` faster and strike `haste` faster.
 	"lead": {"name": "Lead the Charge", "key": "F", "range": 420.0, "radius": 130.0, "time": 5.0, "speed": 0.5, "haste": 0.3,
 		"cooldown": 30.0, "color": Color(0.66, 0.8, 1.0)},
-	"descend": {"name": "Descend", "key": "D", "range": 240.0, "radius": 52.0, "damage": 40.0, "stun": 1.0,
-		"cooldown": 20.0, "color": Color(0.66, 0.8, 1.0)},
+	"descend": {"name": "Descend", "key": "D", "range": 340.0, "radius": 56.0, "damage": 55.0, "stun": 1.2,
+		"cooldown": 1.0, "color": Color(0.66, 0.8, 1.0)},
 	## The other Paragons' (paragon_feats.gd). radius: half the width of Dawnshot's line. buildings: how much of the damage they take.
 	"dawnshot": {"name": "Dawnshot", "key": "F", "range": 2000.0, "radius": 13.0, "length": 540.0, "damage": 130.0, "buildings": 0.5,
 		"cooldown": 28.0, "color": Color(0.66, 0.8, 1.0)},
