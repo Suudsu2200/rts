@@ -42,6 +42,7 @@ const FeatsFx = preload("res://feats_fx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const ParagonFeats = preload("res://paragon_feats.gd")
+const Seraph = preload("res://seraph.gd")
 
 ## foot: how far below the centre its feet are drawn, in radii. lead: seconds before a blow lands
 ## that it starts to draw back; run_lead: the same while it's still running in (0: it just runs).
@@ -894,6 +895,9 @@ func draw_over(body: Vector2) -> void:
 			var across: Vector2 = u._facing.orthogonal() * (i - 2) * 7.0 + Vector2(0.0, -4.0)
 			var from: Vector2 = body + across + u._facing * (18.0 - 52.0 * ph)
 			u.draw_line(from, from - u._facing * (10.0 + 8.0 * ph), Color(STEEL, 0.5 * sin(ph * PI)), 1.2)
+	if u.type_id in ["seraphim", "descended"]:
+		var m := motion()
+		Seraph.draw_on(u, body, m, u.radius * spec.foot)
 	if u.type_id == "baloth":
 		_draw_eyes(body)
 	elif u.type_id == "salamander":

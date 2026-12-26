@@ -18,6 +18,7 @@ extends RefCounted
 const UnitTypes = preload("res://unit_types.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const Seraph = preload("res://seraph.gd")
 const FLAME := preload("res://assets/buildings/vigil_flame.png")
 const IDS := ["dawnshot", "fallen_star", "hold_vigil"]
 const CALLS := {"dawnshot": "dawnshot_draw", "fallen_star": "star_called"}   # what's heard as they start
@@ -327,6 +328,8 @@ static func draw(game, c: CanvasItem, e: Dictionary) -> void:
 			_draw_star(c, e)
 		"smite":
 			_draw_smite(c, e)
+		"blade":  # a dead Seraphim's sword
+			Seraph.draw_dying(c, e)
 		"hold":
 			for i in FIRES:
 				var a: float = i * TAU / FIRES

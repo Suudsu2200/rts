@@ -10,11 +10,14 @@ extends RefCounted
 ## From the climb till it's up again it takes no orders; what it's told meanwhile it does afterwards. In the air it can only be hit
 ## by what can hit flyers; once it's landed, by anybody.
 ##
+## And the fire on its sword, on the ground or off it: draw_fire().
+##
 ## On the logic step; nothing random. How it looks is the "seraphim_dive" sheet (art/blender/seraphim.py), played by frame() here.
 
 const UnitTypes = preload("res://unit_types.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
+const Blade = preload("res://assets/units/seraph_blade.gd")
 
 const UP := 0.5              # s
 const PACE := 780.0          # px/s, coming down
@@ -152,3 +155,97 @@ func _become() -> void:
 	u.hp = u.max_hp * left
 	for id in u.game.players[u.player_id].upgrades:
 		u.apply_upgrade(id)
+
+
+# --- The fire on its sword --------------------------------------------------------------
+
+## Where the sword is in a frame of one of its sheets, px from the middle of the picture: [guard, point]. fwd is the way the
+## picture faces.
+static func blade(type: String, r: float, facing: Vector2, sheet: String, phase: float) -> Array:
+	var t: Dictionary = UnitTypes.TYPES[type]
+	var frames: Array = Blade.AT[type].get(sheet, Blade.AT[type][""])
+	var at: Array = frames[clampi(int(phase * frames.size()), 0, frames.size() - 1)]
+	var fwd := Vector2.from_angle(UnitTypes.sprite_frame(facing) * TAU / UnitTypes.SPRITE_DIRS)
+	var px: float = r * 6.4 * float(t.sprite_scale) / float(t.span)
+	var out := []
+	for p in at:
+		var g: Vector2 = fwd * p.x + fwd.orthogonal() * p.y
+		out.append(Vector2(g.x, g.y * 0.82 - p.z * 0.57) * px)
+	return out
+
+
+## Flames coming off it, from `a` (the guard) to `b` (the point): they start along its edges, let go, and go up. drift: which way the
+## air's going past, px/s. power: 1 as it carries it, more as it swings.
+static func draw_fire(c: CanvasItem, a: Vector2, b: Vector2, clock: float, power: float, drift := Vector2.ZERO) -> void:
+	var long := a.distance_to(b)
+	if power <= 0.02 or long < 2.0:
+		return
+	var way := (b - a) / long
+	var side := way.orthogonal()
+	var n := clampi(int(long * 0.7), 8, 28)
+	var seen := 1.0 - 0.5 * pow(absf(way.y), 3.0)  # held upright, it'd hide the blade
+	for i in n:
+		var rate := 1.5 + 0.4 * (i % 3)
+		var turn := clock * rate + i * 0.618
+		var age := fposmod(turn, 1.0)
+		var along := fposmod(i * 0.381966 + floorf(turn) * 0.27, 1.0)      # somewhere else each time
+		var edge := 1.0 if (i + int(floorf(turn))) % 2 == 0 else -1.0
+		var from: Vector2 = a.lerp(b, 0.04 + 0.96 * along) + side * edge * 0.9
+		var at: Vector2 = from + side * edge * 1.8 * age + Vector2(0.0, -9.0 * age * age * power) + drift * age / rate
+		var hue := Color.WHITE.lerp(ARGENT, minf(age * 2.0, 1.0)).lerp(Color(0.28, 0.45, 1.0), maxf(age * 1.8 - 0.8, 0.0))
+		var tall := (5.0 + 5.0 * sin(minf(age * 1.6, 1.0) * PI * 0.5)) * power * (1.0 - 0.55 * age)
+		var lean: Vector2 = Vector2(2.2 * sin(turn * 6.0 + i * 2.4), -tall) + drift.limit_length(60.0) * 0.07 + way * 1.5
+		_tongue(c, at, lean, 1.35 * power * (1.0 - age * age), 1.6 * sin(turn * 7.0 + i), Color(hue, 0.78 * seen * minf(age * 9.0 + 0.3, 1.0) * (1.0 - age * age)))
+	for i in 5:  # and a few sparks that get further
+		var turn := clock * 0.8 + i * 0.618
+		var age := fposmod(turn, 1.0)
+		var from: Vector2 = a.lerp(b, fposmod(i * 0.73 + floorf(turn) * 0.41, 1.0))
+		c.draw_circle(from + Vector2(5.0 * sin(turn * 4.0 + i * 2.0), -27.0 * age * power) + drift * age, 0.9 * (1.0 - age) + 0.2, Color(PALE, 0.9 * sin(age * PI)))
+
+
+## One lick of flame: from a point, wider, and drawn out to a point again that's blown to one side.
+static func _tongue(c: CanvasItem, at: Vector2, up: Vector2, wide: float, sway: float, color: Color) -> void:
+	if wide < 0.2 or up.length_squared() < 1.0:
+		return
+	var side := up.orthogonal().normalized()
+	var left := PackedVector2Array([at])
+	var right := PackedVector2Array()
+	for q in [[0.18, 0.85], [0.36, 1.0], [0.56, 0.66], [0.78, 0.3]]:
+		var mid: Vector2 = at + up * q[0] + side * sway * sin(q[0] * 5.0) * q[0]
+		left.append(mid + side * wide * q[1])
+		right.append(mid - side * wide * q[1])
+	left.append(at + up + side * sway * sin(5.0))
+	right.reverse()
+	left.append_array(right)
+	c.draw_colored_polygon(left, color)
+
+
+## On a Seraphim, or a Descended (unit_feel.gd draw_over). body: where the middle of its picture is, before motion has leaned it.
+static func draw_on(u, body: Vector2, motion: Array, foot: float) -> void:
+	var anim: Array = u._anim_state() if u._freeze <= 0.0 else u._freeze_anim
+	var ends := blade(u.type_id, u.radius, u._facing if u._freeze <= 0.0 else u._freeze_facing, anim[0], anim[1])
+	var feet := Vector2(0.0, foot)
+	for i in 2:
+		ends[i] = body + feet + ((ends[i] - feet) * motion[2]).rotated(motion[1])
+	var power := 1.0 + 0.7 * exp(-u._attack_age * 4.0)
+	var drift := Vector2.ZERO
+	if u._seraph != null and u._seraph.busy():
+		power = 1.5
+		if u._seraph.t > u._seraph.UP and not u._seraph.landed():
+			drift = (u._seraph._from - u._seraph._to).normalized() * 90.0 + Vector2(0.0, -40.0)
+	elif u._moved:
+		drift = u._facing * -26.0
+	draw_fire(u, ends[0], ends[1], u._cast_clock + u._hover_phase, power, drift)
+
+
+## The same for one that's been killed (falls.gd): it burns on a while where it's stuck in the ground, and goes out.
+static func dying(u, f: Dictionary, lift: float) -> Dictionary:
+	return {"kind": "argent", "what": "blade", "pos": u.position, "owner": u.player_id, "type": u.type_id, "r": u.radius, "facing": u._facing,
+			"time": f.time, "lands": f.lands, "lift": lift, "t": 0.0, "dur": f.time}
+
+
+static func draw_dying(c: CanvasItem, e: Dictionary) -> void:
+	var up: float = e.lift * (1.0 - pow(minf(e.t / e.lands, 1.0), 2.0))
+	var ends := blade(e.type, e.r, e.facing, "death", minf(e.t / e.time, 0.999))
+	var at: Vector2 = e.pos - Vector2(0.0, up)
+	draw_fire(c, at + ends[0], at + ends[1], e.t + 3.0, 1.0 - smoothstep(e.lands, e.dur, e.t))
