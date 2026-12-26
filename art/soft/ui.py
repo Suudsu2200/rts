@@ -785,14 +785,6 @@ def u_rabidfangs(b):
         b.blob(mat("g_green"), (x, y, 0.2), (r, r * 1.2, r))
 
 
-def u_deathfrenzy(b):
-    for k in range(12):
-        a = k * math.tau / 12
-        w = V((math.cos(a), math.sin(a), 0))
-        b.cone(mat("g_red"), w * 0.45 - V((0, 0, 0.2)), w * (0.98 if k % 2 else 0.8) - V((0, 0, 0.2)), 0.13)
-    b.skull((0, 0.02, 0.1), 0.6, horns=False, eyes="g_red")
-
-
 def u_infernal_pact(b):
     ring_of(b, "g_fire", 0.84, 0.065)
     pts = [V((math.cos(a) * 0.82, math.sin(a) * 0.82, 0.1)) for a in (-math.pi / 2 + k * math.tau / 5 for k in range(5))]

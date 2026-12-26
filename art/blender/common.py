@@ -13,10 +13,12 @@ Every unit gets three sheets, so one render serves every player:
 The game draws <name>.png, then <name>_team.png modulated by the team colour on top.
 """
 import bpy
+import bmesh
 import math
+import time
 import os
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 DIRECTIONS = 16
 COLS = 4
@@ -48,7 +50,7 @@ def material(name, rgb, metal=0.0, rough=0.5, emit=0.0, team=False):
     b.inputs["Metallic"].default_value = metal
     b.inputs["Roughness"].default_value = rough
     if emit > 0.0:
-        b.inputs["Emission"].default_value = (*rgb, 1)
+        b.inputs["Emission" if "Emission" in b.inputs else "Emission Color"].default_value = (*rgb, 1)  # (renamed in Blender 4)
         b.inputs["Emission Strength"].default_value = emit
     if team:
         _team_materials.add(m.name)
@@ -142,15 +144,18 @@ class Builder:
             o.scale = o.scale * k
 
     def _finish(self, o, mat, bevel=0.0, smooth=True):
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        if tuple(o.scale) != (1.0, 1.0, 1.0) or o.matrix_basis.to_quaternion().angle > 0.0:
+            bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
         if self.mask is not None:  # made during the mask pass: use the mask's flat materials
             mat = self.mask[0] if mat.name in _team_materials else self.mask[1]
         o.data.materials.append(mat)
         if smooth:
-            for p in o.data.polygons:
-                p.use_smooth = True
-            o.data.use_auto_smooth = True
-            o.data.auto_smooth_angle = math.radians(35)
+            o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
+            if hasattr(o.data, "use_auto_smooth"):
+                o.data.use_auto_smooth = True
+                o.data.auto_smooth_angle = math.radians(35)
+            else:  # Blender 4.1 and later
+                o.data.set_sharp_from_angle(angle=math.radians(35))
         if bevel > 0.0:
             mod = o.modifiers.new("bevel", "BEVEL")
             mod.width = bevel
@@ -164,6 +169,20 @@ class Builder:
             self._group.append(o)
         return o
 
+    def _shape(self, make, at, turn):
+        """A part from a bmesh, already turned and scaled. The same shapes bpy.ops makes, without its going over the
+        whole scene for each one: figures that are rebuilt for every pose have hundreds."""
+        bm = bmesh.new()
+        make(bm)
+        bmesh.ops.transform(bm, matrix=turn, verts=bm.verts)
+        me = bpy.data.meshes.new("part")
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new("part", me)
+        o.location = at
+        bpy.context.scene.collection.objects.link(o)
+        return o
+
     def box(self, mat, center, dims, bevel=0.03, rot=(0, 0, 0)):
         bpy.ops.mesh.primitive_cube_add(size=1, location=center, rotation=rot)
         o = bpy.context.active_object
@@ -171,9 +190,18 @@ class Builder:
         return self._finish(o, mat, bevel)
 
     def blob(self, mat, center, radii, rot=(0, 0, 0)):
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=32, ring_count=16, location=center, rotation=rot)
-        o = bpy.context.active_object
-        o.scale = radii
+        ball = bpy.data.meshes.get("ball")
+        if ball is None:                                     # one, copied for each
+            bm = bmesh.new()
+            bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1)
+            ball = bpy.data.meshes.new("ball")
+            bm.to_mesh(ball)
+            bm.free()
+        me = ball.copy()
+        me.transform(Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*radii, 1.0)))
+        o = bpy.data.objects.new("part", me)
+        o.location = center
+        bpy.context.scene.collection.objects.link(o)
         return self._finish(o, mat)
 
     def rod(self, mat, a, b, radius, verts=16, bevel=0.0):
@@ -189,11 +217,8 @@ class Builder:
     def cone(self, mat, base, tip, radius, verts=12, radius2=0.0, smooth=False):
         """A cone from a circular base at `base` to `tip`; radius2 > 0 cuts it off flat there."""
         a, b = Vector(base), Vector(tip)
-        bpy.ops.mesh.primitive_cone_add(radius1=radius, radius2=radius2, depth=(b - a).length, vertices=verts,
-                                        location=(a + b) / 2)
-        o = bpy.context.active_object
-        o.rotation_mode = "QUATERNION"
-        o.rotation_quaternion = (b - a).to_track_quat("Z", "Y")
+        o = self._shape(lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, segments=verts, radius1=radius, radius2=radius2, depth=(b - a).length),
+                        (a + b) / 2, (b - a).to_track_quat("Z", "Y").to_matrix().to_4x4())
         return self._finish(o, mat, smooth=smooth)
 
     def ring(self, mat, center, major, minor, axis="X"):
@@ -221,6 +246,13 @@ def setup_stage(look_at=(0, 0, 0.9), ortho_scale=3.2):
         scene.collection.objects.link(o)
     scene.world = bpy.data.worlds.new("world")
     scene.world.color = (0.22, 0.23, 0.26)
+    if bpy.app.version >= (5, 0, 0):  # worlds are always made of nodes now
+        nt = scene.world.node_tree
+        bg = next((n for n in nt.nodes if n.type == "BACKGROUND"), None) or nt.nodes.new("ShaderNodeBackground")
+        out = next((n for n in nt.nodes if n.type == "OUTPUT_WORLD"), None) or nt.nodes.new("ShaderNodeOutputWorld")
+        nt.links.new(bg.outputs[0], out.inputs[0])
+        bg.inputs["Color"].default_value = (0.22, 0.23, 0.26, 1)
+        bg.inputs["Strength"].default_value = 1.0
 
     cam = bpy.data.cameras.new("cam")
     cam.type = "ORTHO"
@@ -233,16 +265,16 @@ def setup_stage(look_at=(0, 0, 0.9), ortho_scale=3.2):
     scene.camera = c
 
     r = scene.render
-    r.engine = "BLENDER_EEVEE"
+    engines = [e.identifier for e in r.bl_rna.properties["engine"].enum_items]
+    r.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
     r.film_transparent = True
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGBA"
     scene.view_settings.view_transform = "Standard"
     ev = scene.eevee
-    ev.use_gtao = True
-    ev.gtao_distance = 0.4
-    ev.use_soft_shadows = True
-    ev.shadow_cascade_size = "2048"
+    for key, value in (("use_gtao", True), ("gtao_distance", 0.4), ("use_soft_shadows", True), ("shadow_cascade_size", "2048")):
+        if hasattr(ev, key):  # (Blender 4.2 and later do without these)
+            setattr(ev, key, value)
     ev.taa_render_samples = 32
 
 
@@ -268,7 +300,14 @@ def _save(px, path):
     img.pixels.foreach_set(np.ascontiguousarray(px[::-1]).ravel())
     img.filepath_raw = path
     img.file_format = "PNG"
-    img.save()
+    for wait in (0.5, 1.0, 2.0, 4.0, 0.0):      # Windows can hold a file for a moment after something has read it
+        try:
+            img.save()
+            break
+        except RuntimeError:
+            if not wait:
+                raise
+            time.sleep(wait)
     bpy.data.images.remove(img)
 
 

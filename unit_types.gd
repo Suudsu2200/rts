@@ -8,7 +8,24 @@ extends RefCounted
 
 const PX := 26.0
 
-const TYPES := {
+## What the game reads: live copies of the tables below, which the experiments switched on (experiments.gd) may change
+## before a match starts. With none on they're exactly the same.
+static var TYPES: Dictionary = TYPES_BASE.duplicate(true)
+static var RACES: Dictionary = RACES_BASE.duplicate(true)
+static var ABILITIES: Dictionary = ABILITIES_BASE.duplicate(true)
+static var BUILDINGS: Dictionary = BUILDINGS_BASE.duplicate(true)
+static var UPGRADES: Dictionary = UPGRADES_BASE.duplicate(true)
+
+
+static func reset() -> void:
+	TYPES = TYPES_BASE.duplicate(true)
+	RACES = RACES_BASE.duplicate(true)
+	ABILITIES = ABILITIES_BASE.duplicate(true)
+	BUILDINGS = BUILDINGS_BASE.duplicate(true)
+	UPGRADES = UPGRADES_BASE.duplicate(true)
+
+
+const TYPES_BASE := {
 	"worker": {"name": "Worker", "desc": "Gathers minerals and constructs buildings.", "worker": true,
 		"hp": 45, "armor": 0, "damage": 5, "cooldown": 1.07, "range": 4, "speed": 102, "sight": 208,
 		"radius": 9, "shape": "round", "barrel": [1.15, 0.45, 1],
@@ -17,25 +34,28 @@ const TYPES := {
 		"walk": "worker_walk", "walk_frames": 8, "walk_stride": 1.305,
 		## The pick swing doubles as the mining / building loop (one swing per attack_time).
 		"attack": "worker_work", "attack_frames": 12, "attack_time": 1.07, "attack_hit": 0.45,
-		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
+		"cost": 50, "time": 12.0, "supply": 1, "key": "W"},
 	## shot_style "arrow" draws a flying arrow for shot_time seconds instead of an instant tracer.
 	"archer": {"name": "Archer", "desc": "Ranged infantry. Looses arrows from afar.",
-		"hp": 60, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
-		"radius": 9, "shape": "hex", "barrel": [1.9, 0.28, 1],
+		"hp": 72, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
+		"radius": 10, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
 		"walk": "archer_walk", "walk_frames": 12, "walk_stride": 1.895,
 		"attack": "archer_attack", "attack_frames": 7, "attack_time": 0.61,
 		"death": "archer_death", "death_frames": 8,
 		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
-		"cost": 75, "time": 26.0, "supply": 1, "key": "A", "paragon": "paragon_archer"},
+		"cost": 90, "time": 30.0, "supply": 1, "key": "A", "paragon": "paragon_archer"},
 	"swordsman": {"name": "Swordsman", "desc": "A knight in plate with sword and shield. Tough and hits hard up close.",
-		"hp": 135, "armor": 1, "damage": 14, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
-		"radius": 10, "shape": "octagon", "barrel": [1.3, 0.45, 1], "sprite": "swordsman",
-		"walk": "swordsman_walk", "walk_frames": 8, "walk_stride": 1.468,
+		"hp": 135, "armor": 1, "damage": 17, "cooldown": 1.1, "range": 4, "speed": 96, "sight": 234,
+		## Room for his shoulders: men in a line stand most of a body apart, so each can be made out (rim: with a dark edge
+		## drawn round him, against whoever's behind).
+		"radius": 13.5, "shape": "octagon", "barrel": [1.06, 0.37, 1], "sprite": "swordsman", "sprite_scale": 0.76, "rim": true,
+		"walk": "swordsman_walk", "walk_frames": 12, "walk_stride": 2.2,  # (drawn for 1.91: his feet slip a little, sooner than patter)
 		"death": "swordsman_death", "death_frames": 9,
 		"attack": "swordsman_attack", "attack_frames": 12, "attack_time": 0.8, "attack_hit": 0.4167,
+		"attack2": "swordsman_attack2", "attack2_frames": 12, "attack3": "swordsman_attack3", "attack3_frames": 12,  # one after another
 		"attack_sound": "sword",
-		"cost": 120, "time": 30.0, "supply": 2, "key": "S",
+		"cost": 140, "time": 35.0, "supply": 2, "key": "S",
 		"paragon": "paragon_swordsman"},  # what he gets up as if he takes the crown at an Argent Vigil (paragon.gd)
 	## Never trained: a Swordsman who has been crowned. was: whose upgrades he still has. cleave: how much of a blow lands on
 	## everyone else within cleave_reach px and cleave_angle radians either side of the way he's facing. cost: only for
@@ -97,20 +117,20 @@ const TYPES := {
 	"cleric": {"name": "Cleric", "desc": "Heals wounded allies nearby with holy light. Cannot attack.",
 		"hp": 75, "armor": 1, "damage": 0, "cooldown": 1.0, "range": 4, "speed": 82, "sight": 260,
 		"heal": 9.0, "heal_range": 60, "heal_color": Color(1.0, 0.85, 0.4),
-		"radius": 9, "shape": "round", "barrel": [1.0, 0.3, 1],
+		"radius": 10, "shape": "round", "barrel": [1.0, 0.3, 1],
 		"sprite": "cleric", "sprite_scale": 1.1, "muzzle": Vector3(0.52, -0.15, 0.45),
 		"death": "cleric_death", "death_frames": 12,
 		"walk": "cleric_walk", "walk_frames": 8, "walk_stride": 1.2,
 		"attack": "cleric_cast", "attack_frames": 10, "attack_time": 1.2,
-		"cost": 90, "time": 25.0, "supply": 1, "key": "C", "paragon": "paragon_cleric"},
+		"cost": 105, "time": 29.0, "supply": 1, "key": "C", "paragon": "paragon_cleric"},
 	## The glass cannon: slow and frail, but his orbs hit hard and Starfall wrecks clumps.
 	## hover: floats above the ground (drawn lifted and bobbing over a shadow).
 	## shot_style "orb": a slow homing orb; its damage lands when the orb does.
 	## cast: the animation for his ability, cast_frames over cast_time seconds; the spell is
 	## released cast_hit of the way in.
 	"mage": {"name": "Mage", "desc": "A floating wizard. Slow and frail, but his arcane orbs hit hard. Starfall (F): three waves of stars rain on every foe in an area.",
-		"hp": 40, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
-		"radius": 9, "shape": "round", "barrel": [1.2, 0.3, 1],
+		"hp": 52, "armor": 0, "damage": 16, "cooldown": 1.7, "range": 150, "speed": 70, "sight": 260,
+		"radius": 10, "shape": "round", "barrel": [1.2, 0.3, 1],
 		"sprite": "mage", "sprite_scale": 1.1, "muzzle": Vector3(1.1, 0.19, 0.85), "hover": true,
 		"death": "mage_death", "death_frames": 12,
 		"walk": "mage_walk", "walk_frames": 8, "walk_stride": 4.2,
@@ -118,7 +138,7 @@ const TYPES := {
 		"cast": "mage_cast", "cast_frames": 10, "cast_time": 0.9, "cast_hit": 0.75,
 		"shot_style": "orb", "shot_time": 0.38, "attack_sound": "arcane_bolt", "impact_sound": "arcane_hit",
 		"ability": "starfall", "blinks": true, "paragon": "paragon_mage",
-		"cost": 200, "time": 28.0, "supply": 2, "key": "M"},
+		"cost": 230, "time": 33.0, "supply": 2, "key": "A"},
 	## The answer to a Cleric's prayers. seraph.gd has its Descend ("dive" is the sheet it plays by hand).
 	"seraphim": {"name": "Seraphim", "desc": "Six wings, silver plate with only light inside it, and a sword that burns. Flies, and cuts down whatever it meets in the air or on the ground. Descend (D): from a long way off it comes down on a spot like a thrown spear, and stuns everyone there. It doesn't get its wings back: it fights on from the ground, and its sword throws silver fire.",
 		"flies": true, "hits_air": true, "requires": "armory",
@@ -144,16 +164,16 @@ const TYPES := {
 		"attack": "descended_attack", "attack_frames": 10, "attack2": "descended_attack2", "attack2_frames": 10, "attack_time": 0.9, "attack_hit": 0.45,
 		"shot_style": "orb", "shot_look": "holyfire", "shot_time": 0.26, "attack_sound": "holy_fire", "impact_sound": "holy_fire_hit",
 		"cost": 300, "time": 48.0, "supply": 4, "key": "S"},
-	## The heavy: a great fire salamander from the Bestiary. Slow, big and hard to kill, it breathes
+	## The heavy: a great fire salamander out of the Abyssals' Warren. Slow, big and hard to kill, it breathes
 	## fire. shot_style "breath": a stream that pours for breath_time s in breath_pulses pulses, adding
 	## up to its damage, on its target and (at half) on foes in the way; all of them catch fire: burning
 	## units take burn_dps for burn_time seconds (armor doesn't help; a new hit restarts the burn).
 	## fireborn: it can't be set alight.
 	## hellfire_dps: what the ground its Firewake leaves burning does (fire_beast.gd has the rules).
-	## The Bestiary's Draconic Aspect gives it wings: it flies (see Unit.flying).
-	"salamander": {"name": "Salamander", "desc": "A furnace with legs. Slow, huge and hard to kill; breathes a stream of fire that burns everything in its way. Firewake (F): it surges forward and leaves the ground burning behind it.",
+	## The Warren's Draconic Aspect gives it wings: it flies (see Unit.flying).
+	"salamander": {"race": "abyssal", "name": "Salamander", "desc": "A furnace with legs. Slow, huge and hard to kill; breathes a stream of fire that burns everything in its way. Firewake (F): it surges forward and leaves the ground burning behind it.",
 		"hp": 300, "armor": 2, "damage": 17, "cooldown": 1.6, "range": 110, "speed": 70, "sight": 250,
-		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1], "requires": "tower",
+		"radius": 14, "shape": "round", "barrel": [1.2, 0.4, 1], "requires": "works",
 		"sprite": "salamander", "sprite_scale": 1.0, "frame_px": 256, "muzzle": Vector3(0.95, 0.0, 0.42),
 		"death": "salamander_death", "death_frames": 10,
 		"walk": "salamander_walk", "walk_frames": 10, "walk_stride": 1.5,
@@ -175,7 +195,7 @@ const TYPES := {
 		"attack": "grey_hawk_attack", "attack_frames": 9, "attack_time": 0.55, "attack_hit": 0.45,
 		"dive": "grey_hawk_dive", "dive_frames": 4,
 		"attack_sound": "hawk_rake",
-		"cost": 110, "time": 22.0, "supply": 2, "key": "H"},
+		"cost": 110, "time": 22.0, "supply": 2, "key": "G"},
 	## The most powerful thing on the field, and the only unit nobody trains: three Mages who
 	## know the Forbidden Rite give their lives to call it up (main.gd start_rite). A towering
 	## horned demon in black iron, fire in its eyes and the void behind its ribs. Slow, but its
@@ -207,7 +227,7 @@ const TYPES := {
 		"walk": "mycolid_walk", "walk_frames": 8, "walk_stride": 0.685,
 		"attack": "mycolid_work", "attack_frames": 12, "attack_time": 1.0, "attack_hit": 0.45,
 		"attack_sound": "squelch",
-		"cost": 50, "time": 12.0, "supply": 1, "key": "S"},
+		"cost": 50, "time": 12.0, "supply": 1, "key": "C"},
 	## pack: Pack Hunt, +pack damage (fraction) for each other unit of its type within pack_range
 	## px, up to pack_max.
 	"wolf": {"name": "Dire Wolf", "desc": "A fast, shaggy pack hunter. Pack Hunt: +15% damage for each other Dire Wolf close by (up to +45%).",
@@ -220,7 +240,7 @@ const TYPES := {
 		"attack": "wolf_attack", "attack_frames": 8, "attack_time": 0.55, "attack_hit": 0.45,
 		"death": "wolf_death", "death_frames": 8,
 		"attack_sound": "wolf_maul",
-		"cost": 75, "time": 20.0, "supply": 1, "key": "W"},
+		"cost": 75, "time": 20.0, "supply": 1, "key": "D"},
 	## slow / slow_time: each hit slows the target by this fraction for slow_time seconds.
 	"dryad": {"name": "Dryad", "desc": "A willowy spirit of living wood. Her thorn spears slow what they hit. Entangle (D): roots burst up and hold every foe in an area.",
 		"race": "faedrel",
@@ -305,11 +325,11 @@ const TYPES := {
 		"shot_style": "orb", "shot_look": "seed", "shot_time": 0.26, "shot_color": Color(0.45, 1.0, 0.7),
 		"attack_sound": "seed_throw", "impact_sound": "seed_burst",
 		"cost": 150, "time": 30.0, "supply": 2, "key": "T"},
-	## A great eagle-lion. Flies from birth, big and tough, rakes ground and air alike; Battle
+	## A great eagle-lion. Flies from birth, big and quick, rakes ground and air alike; Battle
 	## Screech stuns every foe in a cone in front of it.
-	"gryphon": {"name": "Gryphon", "desc": "An eagle-lion. Flies, hard to bring down, and rakes foes on the ground or in the air. Battle Screech (S): a deafening cry that stuns every foe in a cone in front of it.",
+	"gryphon": {"name": "Gryphon", "desc": "An eagle-lion. Flies, fast on the wing, and rakes foes on the ground or in the air. Battle Screech (S): a deafening cry that stuns every foe in a cone in front of it.",
 		"race": "faedrel", "flies": true, "hits_air": true,
-		"hp": 400, "armor": 2, "damage": 16, "cooldown": 1.3, "range": 14, "speed": 100, "sight": 300,
+		"hp": 280, "armor": 1, "damage": 16, "cooldown": 1.3, "range": 14, "speed": 126, "sight": 300,
 		"radius": 8.5, "shape": "round", "barrel": [1.3, 0.5, 1],
 		"sprite": "gryphon", "sprite_scale": 1.64, "frame_px": 256, "portrait_scale": 0.55,
 		"death": "gryphon_death", "death_frames": 10,
@@ -321,20 +341,20 @@ const TYPES := {
 	## The Faedrel's greatest: hart.gd has what he does, and blossom.gd the blossom that comes out on the Elder Ancient that's
 	## calling him. once: a building only ever trains one. smash: his antlers catch every ground foe within that many px of
 	## the one he's after. bloom_aura: the Bloom goes where he goes. He walks through the crowd (phasing).
-	"hart": {"name": "White Hart", "desc": "The oldest thing in the wood. While he's on his way, the Elder Ancient that called him comes into blossom, for anyone to see; each Ancient can only ever call him once. He carries the Bloom with him, and his antlers clear a path. Moonleap (D): over anything, rooting whoever he lands among. Wildwood (F): a thicket springs up that only your side can pass.",
+	"hart": {"name": "White Hart", "desc": "The oldest thing in the wood. While he's on his way, the Elder Ancient that called him comes into blossom, for anyone to see; each Ancient can only ever call him once. He carries the Bloom with him, and his antlers clear a path. Moonleap (D): over anything, throwing back whoever he lands among and rooting your foes. Wildwood (F): a thicket springs up that only your side can pass.",
 		"race": "faedrel", "once": true, "bloom_aura": 120.0, "no_air": true, "phasing": true,
-		"hp": 720, "armor": 2, "damage": 34, "cooldown": 1.7, "range": 22, "speed": 96, "sight": 320,
+		"hp": 540, "armor": 2, "damage": 34, "cooldown": 1.7, "range": 22, "speed": 84, "sight": 320,
 		"smash": 40.0, "building_bonus": 0.5,
-		"radius": 15, "shape": "round", "barrel": [1.4, 0.4, 1],
+		"radius": 13, "shape": "round", "barrel": [1.4, 0.4, 1],
 		"sprite": "hart", "sprite_scale": 2.100, "span": 6.0, "frame_px": 256, "portrait_scale": 0.75,
 		"death": "hart_death", "death_frames": 16,
 		"walk": "hart_walk", "walk_frames": 12, "walk_stride": 1.75,
 		"attack": "hart_attack", "attack_frames": 9, "attack_time": 0.9, "attack_hit": 0.4,
 		"leap": "hart_leap", "leap_frames": 8, "call": "hart_call", "call_frames": 10, "cast_time": 0.2, "cast_hit": 0.5,
 		"attack_sound": "hart_rake", "ability": "moonleap",
-		"cost": 450, "time": 110.0, "supply": 8, "key": "H"},
+		"cost": 600, "time": 110.0, "supply": 8, "key": "W"},
 	# --- The Abyssal Horde (docs/abyssal.md): goblins, shades and vermin under demon overlords.
-	"drudge": {"name": "Goblin Drudge", "desc": "A goblin slave. Gathers minerals, and is thrown into the pit to summon each new building.",
+	"drudge": {"name": "Drudge Goblin", "desc": "A goblin slave. Gathers minerals, and is thrown into the pit to summon each new building.",
 		"race": "abyssal", "worker": true,
 		"hp": 40, "armor": 0, "damage": 5, "cooldown": 1.07, "range": 4, "speed": 104, "sight": 208,
 		"radius": 8, "shape": "round", "barrel": [1.0, 0.45, 1],
@@ -343,13 +363,13 @@ const TYPES := {
 		"walk": "drudge_walk", "walk_frames": 8, "walk_stride": 0.587,
 		"attack": "drudge_work", "attack_frames": 12, "attack_time": 1.07, "attack_hit": 0.45,
 		"attack_sound": "clank",
-		"cost": 40, "time": 10.0, "supply": 1, "key": "S"},
+		"cost": 40, "time": 10.0, "supply": 1, "key": "D"},
 	## batch: how many come out per training. supply is each one's, so a litter takes supply * batch.
 	"gnawer": {"name": "Gnawer", "desc": "A plague rat that died and wasn't allowed to stop. Come three to a litter, fast and frail. 1 supply each.",
 		"race": "abyssal", "batch": 3,
 		"hp": 35, "armor": 0, "damage": 6, "cooldown": 0.8, "range": 4, "speed": 125, "sight": 200,
 		"radius": 7, "shape": "round", "barrel": [1.0, 0.4, 1],
-		"sprite": "gnawer", "sprite_scale": 1.3,
+		"sprite": "gnawer", "sprite_scale": 1.75,
 		"death": "gnawer_death", "death_frames": 9,
 		"walk": "gnawer_walk", "walk_frames": 8, "walk_stride": 1.0,
 		"attack": "gnawer_attack", "attack_frames": 6, "attack_time": 0.5, "attack_hit": 0.5,
@@ -388,20 +408,55 @@ const TYPES := {
 		"hellfire_radius": 42.0, "hellfire_time": 4.0, "hellfire_dps": 9.0,
 		"attack_sound": "engine_launch", "impact_sound": "engine_impact",
 		"cost": 300, "time": 45.0, "supply": 4, "key": "E"},
-	## Its boulder comes down where its target stood (hurting everyone within splash) and rolls on for `roll` px,
-	## starting at roll_speed px/s, over every ground foe in its way (golem_stone.gd).
-	"golem": {"name": "Runestone Golem", "desc": "A heap of quarry stone that the wizards talked into standing up, with more power in it than its seams can hold. It pulls a boulder out of the ground and hurls it one-handed; the boulder comes down, and keeps going, over everyone in its way. The tighter they're packed the better. Slow to throw, slow to walk, and hard to knock down; can't hit flyers.",
-		"race": "human", "no_air": true,
-		"hp": 320, "armor": 3, "damage": 26, "cooldown": 3.4, "range": 220, "speed": 56, "sight": 270,
+	## storm: it has no sprite sheet, and is drawn by tempest_fx.gd. (Its id is what it was before it was a storm: a golem.)
+	## It strikes with lightning, dragged across `sweep` px of ground in sweep_time s, that hurts every ground foe within `reach`
+	## of where it touches (storm_lash.gd). raise: s it takes to gather first.
+	"golem": {"name": "Arcane Tempest", "desc": "A storm the wizards raised indoors and had to let out. A small black cloud gathers by its head, and the lightning out of that whips across the ground, through its target and everyone beside him. The wider they're standing the better. Flies, slowly, and stops to strike. Can't hit other flyers.",
+		"race": "human", "flies": true, "no_air": true,
+		"hp": 240, "armor": 3, "damage": 26, "cooldown": 2.6, "range": 220, "speed": 56, "sight": 270,
 		"building_bonus": 0.5,
 		"radius": 16, "shape": "square", "barrel": [1.2, 0.5, 1],
-		"sprite": "golem", "sprite_scale": 1.3, "frame_px": 256, "portrait_scale": 0.8, "muzzle": Vector3(0.85, 0.12, 1.4),
+		"storm": true, "sprite": "golem", "sprite_scale": 1.3, "frame_px": 256, "portrait_scale": 0.66, "portrait_drop": 0.85, "muzzle": Vector3(0.85, 0.12, 1.4),
 		"death": "golem_death", "death_frames": 18,
 		"walk": "golem_walk", "walk_frames": 8, "walk_stride": 0.8,
 		"attack": "golem_attack", "attack_frames": 12, "attack_time": 1.6, "attack_hit": 0.5,
-		"shot_style": "boulder", "shot_time": 0.65, "splash": 18.0, "roll": 150.0, "roll_speed": 270.0,
-		"attack_sound": "golem_throw",
-		"cost": 275, "time": 44.0, "supply": 4, "key": "G"},
+		"shot_style": "lash", "sweep": 130.0, "sweep_time": 0.4, "raise": 0.35, "reach": 18.0,
+		"attack_sound": "storm_lash",
+		"cost": 275, "time": 44.0, "supply": 4, "key": "T"},
+	## These three are only trained while they're switched on (experiments.gd); midtier.gd has what they do.
+	## rides: he throws on the move. mark, mark_time: how much more whoever he hits is hurt by his side, and for how long.
+	"outrider": {"name": "Outrider", "desc": "A javelin man on a fast horse. He throws at the gallop: tell him where to go, and he'll throw at whoever he passes without pulling up. Whoever he hits carries his pennon for a few seconds, and everyone on your side hurts them a fifth more.",
+		"race": "human", "rides": true, "mark": 0.2, "mark_time": 5.0, "javelin": true,
+		"hp": 95, "armor": 0, "damage": 13, "cooldown": 1.5, "range": 108, "speed": 132, "sight": 260,
+		"radius": 12, "shape": "round", "barrel": [1.3, 0.4, 1],
+		"sprite": "outrider", "sprite_scale": 1.05, "frame_px": 256, "muzzle": Vector3(0.6, -0.3, 1.5),
+		"death": "outrider_death", "death_frames": 9,
+		"walk": "outrider_walk", "walk_frames": 12, "walk_stride": 2.6,
+		"ride": "outrider_ride", "ride_frames": 12,
+		"attack": "outrider_attack", "attack_frames": 9, "attack_time": 0.6, "attack_hit": 0.4,
+		"shot_style": "arrow", "shot_time": 0.16, "attack_sound": "thorn_throw", "impact_sound": "arrow_hit",
+		"cost": 125, "time": 27.0, "supply": 2, "key": "R", "requires": "armory"},
+	"saint": {"name": "Stone Saint", "desc": "A statue off the front of the Reliquary, got down and gone to war. Aegis (F): it kneels, and a dome of light goes up round it that no arrow, bolt or cannonball comes in through, until it's taken too many. It doesn't stop anybody walking in; nor lightning, nor breath, nor magic.",
+		"race": "human",
+		"hp": 240, "armor": 4, "damage": 16, "cooldown": 1.9, "range": 8, "speed": 58, "sight": 230,
+		"radius": 14, "shape": "square", "barrel": [1.2, 0.5, 1],
+		"sprite": "saint", "sprite_scale": 1.12, "frame_px": 256, "portrait_scale": 0.95,
+		"death": "saint_death", "death_frames": 8,
+		"walk": "saint_walk", "walk_frames": 8, "walk_stride": 1.5,
+		"plant": "saint_plant", "plant_frames": 6,
+		"attack": "saint_attack", "attack_frames": 7, "attack_time": 0.9, "attack_hit": 0.45,
+		"attack_sound": "golem_step", "ability": "aegis",
+		"cost": 200, "time": 36.0, "supply": 3, "key": "D"},
+	## pull: everyone within radius px of the middle of them is dragged up to `by` px toward it, and hurt per_armor more for each point of armour.
+	"lodestone": {"name": "Lodestone", "desc": "A standing stone the wizards woke up. It drags whoever's round its target into a heap, and the more iron they're wearing the more it hurts: there's nothing better against armour, and nothing better to do just before a Tempest's lightning comes across. It can't touch what flies, or shift what's very big.",
+		"race": "human", "no_air": true, "pull": {"radius": 82.0, "by": 58.0, "per_armor": 6.0},
+		"hp": 150, "armor": 2, "damage": 8, "cooldown": 4.2, "range": 185, "speed": 62, "sight": 250,
+		"radius": 12, "shape": "square", "barrel": [1.2, 0.5, 1],
+		"sprite": "lodestone", "sprite_scale": 1.2, "frame_px": 256, "portrait_scale": 0.95, "hover": true,
+		"death": "lodestone_death", "death_frames": 8,
+		"attack": "lodestone_attack", "attack_frames": 8, "attack_time": 1.3, "attack_hit": 0.5,
+		"shot_style": "haul", "attack_sound": "storm_gather",
+		"cost": 175, "time": 34.0, "supply": 2, "key": "D"},
 	## guard, guard_radius: how much of what hurts his comrades within that many px he takes himself (bulwark.gd).
 	"bear": {"name": "Bulwark Bear", "desc": "A great brown bear in a knight's plate, and a wall that's fond of you. Whoever fights beside him has a third of their hurt taken by him, on a hide much thicker than theirs. Stand Fast (F): he rears up and roars, and for 6 s it's half, for everyone round about. Slow, and not much of a killer; put him where it's worst. Can't hit flyers.",
 		"race": "human",
@@ -416,7 +471,7 @@ const TYPES := {
 		"attack_sound": "bear_swipe", "ability": "stand_fast",
 		"cost": 225, "time": 36.0, "supply": 4, "key": "B"},
 	## air_bonus: extra damage (fraction) against flyers.
-	"imp": {"name": "Imp", "desc": "A small, winged, delighted thing with a handful of fire. The Horde's only flyer, and what it sends up after other people's: it does half as much damage again to anything in the air. A good hit from anybody will swat it.",
+	"imp": {"name": "Drudge Imp", "desc": "A small, winged, delighted thing with a handful of fire. The Horde's only flyer, and what it sends up after other people's: it does half as much damage again to anything in the air. A good hit from anybody will swat it.",
 		"race": "abyssal", "flies": true,
 		"hp": 48, "armor": 0, "damage": 8, "cooldown": 1.0, "range": 115, "speed": 122, "sight": 260,
 		"air_bonus": 0.5,
@@ -427,7 +482,7 @@ const TYPES := {
 		"attack": "imp_attack", "attack_frames": 9, "attack_time": 0.6, "attack_hit": 0.5,
 		"shot_style": "orb", "shot_look": "flame", "shot_time": 0.24, "shot_color": Color(1.0, 0.45, 0.1),
 		"attack_sound": "imp_throw", "impact_sound": "wildfire_hit",
-		"cost": 75, "time": 18.0, "supply": 1, "key": "I"},
+		"cost": 75, "time": 18.0, "supply": 1, "key": "D"},
 	## overrun: a blow struck at a run (charge_bonus, charge_time) doesn't stop it. It rolls on over its target
 	## for overrun_time s at overrun_speed times its pace, for `overrun` damage to every ground foe it crosses
 	## (war_wheel.gd).
@@ -466,7 +521,7 @@ const TYPES := {
 	"broodmother": {"name": "Broodmother", "desc": "A bloated spider-thing from the deep pits. Slow and tough; spits festering ichor. Anything that dies within 4 s of a hit (but a Spiderling) bursts open, and two Spiderlings crawl out.",
 		"race": "abyssal", "infest": 4.0, "infest_spawn": "broodling", "infest_count": 2,
 		"hp": 360, "armor": 1, "damage": 16, "cooldown": 2.0, "range": 140, "speed": 62, "sight": 280,
-		"radius": 15, "shape": "round", "barrel": [1.5, 0.6, 1],
+		"radius": 15, "shape": "round", "barrel": [1.5, 0.6, 1], "requires": "nest",
 		"sprite": "broodmother", "sprite_scale": 0.8, "frame_px": 256, "muzzle": Vector3(0.75, 0.0, 0.5), "portrait_scale": 0.8,
 		"death": "broodmother_death", "death_frames": 12,
 		"walk": "broodmother_walk", "walk_frames": 8, "walk_stride": 1.0,
@@ -497,23 +552,26 @@ const TYPES := {
 		"cast": "hellpriest_cast", "cast_frames": 8, "cast_time": 0.8, "cast_hit": 0.6,
 		"shot_style": "orb", "shot_look": "skull", "shot_time": 0.32, "shot_color": Color(1.0, 0.25, 0.05),
 		"attack_sound": "hellbolt", "impact_sound": "hellbolt_hit", "ability": "offering",
-		"cost": 125, "time": 30.0, "supply": 2, "key": "P"},
+		"cost": 125, "time": 30.0, "supply": 2, "key": "E"},
 }
 
 ## Races: the ids their games are built from. hq: the town hall (start base, drop-off,
 ## expansions); worker; supply: the supply building; build: every building the worker can raise;
-## basic / advanced: the two pages of the worker's build menu, in order;
+## basic / advanced: the two pages of the worker's build menu, in order: the town hall, then what trains units, then
+## supply and defense, then what only researches (or crowns). Each has 7 slots at most.
+## Every unit, building and upgrade has a `key` on the left of the keyboard, out of its name, that nothing else on
+## the same card has (F is Back on the build pages, X cancels in a building);
 ## ready: the race's call, for finished research (units and buildings have their own: sfx.gd VOICES). A player's race is Player.race in main.gd.
-const RACES := {
+const RACES_BASE := {
 	"human": {"name": "Human", "hq": "hq", "worker": "worker", "supply": "depot", "ready": "horn",
 		"build": ["depot", "barracks", "hq", "tower", "armory", "watchtower", "bestiary", "reliquary", "vigil"],
-		"basic": ["depot", "barracks", "hq", "watchtower"], "advanced": ["tower", "armory", "bestiary", "reliquary", "vigil"]},
+		"basic": ["hq", "barracks", "depot", "watchtower"], "advanced": ["tower", "bestiary", "reliquary", "armory", "vigil"]},
 	"faedrel": {"name": "Faedrel", "hq": "grove", "worker": "mycolid", "supply": "lantern", "ready": "call",
 		"build": ["lantern", "hollow", "grove", "enchanted", "moonwell", "thornspire", "ancient", "treantseed"],
-		"basic": ["lantern", "hollow", "grove", "thornspire"], "advanced": ["enchanted", "moonwell", "ancient", "treantseed"]},
+		"basic": ["grove", "hollow", "lantern", "thornspire"], "advanced": ["enchanted", "ancient", "treantseed", "moonwell"]},
 	"abyssal": {"name": "Abyssal", "hq": "hellmaw", "worker": "drudge", "supply": "totem", "ready": "cackle",
 		"build": ["totem", "warren", "hellmaw", "altar", "bonespire", "nest", "works"],
-		"basic": ["totem", "warren", "hellmaw", "bonespire"], "advanced": ["altar", "nest", "works"]},
+		"basic": ["hellmaw", "warren", "totem", "bonespire"], "advanced": ["altar", "nest", "works"]},
 }
 
 ## The Bloom (Faedrel): glowing moss around every Faedrel building (its "bloom" radius in px,
@@ -561,10 +619,10 @@ const RITE_COLOR := Color(0.75, 0.2, 1.0)
 ## apart; the first lands on enemy units (not buildings) delay seconds after the rune circle
 ## appears, so a quick player can pull units out, and units that get out between waves take
 ## less. cooldown is per caster.
-const ABILITIES := {
+const ABILITIES_BASE := {
 	## The White Hart (hart.gd). Moonleap: to a spot up to `range` px off, over anything; ground foes within `radius` of it are
-	## hurt, and held for `hold` s. Wildwood: a thicket `length` px long, across the way he's facing, up to `range` px off.
-	"moonleap": {"name": "Moonleap", "key": "D", "range": 290.0, "radius": 62.0, "damage": 30.0, "hold": 1.4,
+	## hurt, and held for `hold` s; everyone on the ground there, friend or foe, is thrown clear, to `throw` px off. Wildwood: a thicket `length` px long, across the way he's facing, up to `range` px off.
+	"moonleap": {"name": "Moonleap", "key": "D", "range": 290.0, "radius": 62.0, "damage": 30.0, "hold": 1.4, "throw": 74.0,
 		"cooldown": 20.0, "color": Color(0.72, 0.9, 1.0)},
 	"wildwood": {"name": "Wildwood", "key": "F", "range": 210.0, "length": 190.0, "time": 7.0, "radius": 95.0,
 		"cooldown": 34.0, "color": Color(0.45, 1.0, 0.6)},
@@ -619,117 +677,121 @@ const ABILITIES := {
 	## them up again before it can move), +armor while anchored.
 	"anchor": {"name": "Anchor", "key": "F", "self": true, "armor": 2.0, "regen": 0.0, "deploy": 1.5, "pack": 1.2,
 		"cooldown": 0.0, "color": Color(1.0, 0.4, 0.1)},
+	## The Stone Saint's dome (midtier.gd): it stops `strength` damage before it breaks, mends that much a second once it's
+	## been let alone, and is back at half `broken` s after it's broken.
+	"aegis": {"name": "Aegis", "key": "F", "self": true, "armor": 2.0, "regen": 0.0, "deploy": 0.9, "pack": 0.6, "radius": 92.0,
+		"strength": 170.0, "mends": 14.0, "broken": 9.0, "cooldown": 0.0, "color": Color(1.0, 0.87, 0.55)},
 	"offering": {"name": "Blood Offering", "key": "F", "range": 170.0, "radius": 130.0, "pick": 40.0,
 		"time": 10.0, "haste": 0.5, "speed": 0.3, "cooldown": 15.0, "color": Color(1.0, 0.12, 0.08)},
 }
 
 ## size is the footprint in map cells (Terrain.CELL px). supply is what the finished building provides.
-## requires (here and on unit types) names a building that must be finished first.
-const BUILDINGS := {
+## requires (here and on unit types) names a building that must be finished first. (Several: any one of them will do.)
+const BUILDINGS_BASE := {
 	"hq": {"name": "Command Center", "desc": "Trains Workers. Workers drop off minerals here.", "hq": true, "dropoff": true,
-		"hp": 1350, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
+		"hp": 1350, "armor": 1, "size": 3, "cost": 400, "time": 63.9, "supply": 15, "sight": 286,
 		"trains": ["worker"], "key": "C"},
 	"depot": {"name": "Supply Depot", "desc": "Provides 8 supply.",
-		"hp": 360, "armor": 1, "size": 1, "cost": 100, "time": 21.0, "supply": 8, "sight": 234,
+		"hp": 360, "armor": 1, "size": 1, "cost": 100, "time": 18.9, "supply": 8, "sight": 234,
 		"trains": [], "key": "S"},
 	"barracks": {"name": "Barracks", "desc": "Trains Archers and Swordsmen.",
-		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
+		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 41.4, "supply": 0, "sight": 234,
 		"trains": ["archer", "swordsman"], "key": "B"},
 	"armory": {"name": "Armory", "desc": "Smiths and armorers. Researches upgrades for Swordsmen, Clerics and Archers.",
-		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 46.0, "supply": 0, "sight": 234,
+		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 41.4, "supply": 0, "sight": 234,
 		"trains": [], "researches": ["tower_shield", "blessed_silver", "deadly_shot"], "key": "A", "requires": "barracks"},
 	## A building with damage / cooldown / range shoots at enemies like a unit (building.gd
 	## _defend); its arrows leave muzzle_height px above the footprint centre, shot_time to fly.
 	"watchtower": {"name": "Watchtower", "desc": "Base defense. Archers on its platform shoot at enemies in range.",
-		"hp": 360, "armor": 1, "size": 1, "cost": 125, "time": 35.0, "supply": 0, "sight": 300,
-		"trains": [], "key": "T", "requires": "barracks",
+		"hp": 360, "armor": 1, "size": 1, "cost": 125, "time": 31.5, "supply": 0, "sight": 300,
+		"trains": [], "key": "W", "requires": "barracks",
 		"damage": 12, "cooldown": 1.0, "range": 180, "shot_time": 0.12, "muzzle_height": 34.0},
-	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Trains Mages and wakes Runestone Golems; researches Dimensional Blink.",
-		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 50.0, "supply": 0, "sight": 260,
+	"tower": {"name": "Wizard's Tower", "desc": "Where the arcane is studied. Trains Mages and raises Arcane Tempests; researches Dimensional Blink.",
+		"hp": 675, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
 		"trains": ["mage", "golem"], "researches": ["blink"], "key": "W", "requires": "barracks"},
-	"bestiary": {"name": "Bestiary", "desc": "A mews, pens and a fire pit. Trains Grey Hawks and Bulwark Bears, and Salamanders once there's a Wizard's Tower; researches Draconic Aspect.",
-		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["grey_hawk", "bear", "salamander"], "researches": ["draconic_aspect"], "key": "E", "requires": "barracks"},
+	"bestiary": {"name": "Bestiary", "desc": "A mews, pens and a fire pit. Trains Grey Hawks and Bulwark Bears.",
+		"hp": 900, "armor": 1, "size": 3, "cost": 200, "time": 49.5, "supply": 0, "sight": 260,
+		"trains": ["grey_hawk", "bear"], "key": "B", "requires": "barracks"},
 
 	"reliquary": {"name": "Reliquary", "desc": "The Humans' cathedral, with a star kept in its steeple. Trains Clerics; and Seraphim, once there's an Armory.",
-		"hp": 1000, "armor": 1, "size": 3, "cost": 175, "time": 50.0, "supply": 0, "sight": 280,
+		"hp": 1000, "armor": 1, "size": 3, "cost": 175, "time": 45.0, "supply": 0, "sight": 280,
 		"trains": ["cleric", "seraphim"], "key": "R", "requires": "barracks"},
 	## unique: a player can only have one. (vigil.gd has its fires.)
 	"vigil": {"name": "Argent Vigil", "desc": "A forgotten shrine round a silver pool, where six fires are kept. They light one at a time; when all six burn, a crown rises from the water, and a Swordsman, Archer, Mage or Cleric sent out to kneel there gets up a Paragon. The fires go out as the crown's taken, and don't light again until the Paragon's dead. You can have only one.",
-		"hp": 900, "armor": 1, "size": 3, "cost": 350, "time": 70.0, "supply": 0, "sight": 260, "unique": true,
-		"trains": [], "key": "V", "requires": "armory"},
+		"hp": 900, "armor": 1, "size": 3, "cost": 350, "time": 63.0, "supply": 0, "sight": 260, "unique": true,
+		"trains": [], "key": "V", "requires": ["tower", "reliquary"]},
 
 	# --- The Faedrel: grown, not built (UnitTypes.is_grown). bloom: the Bloom's radius in px.
 	"grove": {"name": "Heartgrove", "desc": "The heart of a Faedrel base: a great tree. Trains Mycolids, who bring it their minerals. Spreads a wide Bloom and needs none to be planted.",
 		"race": "faedrel", "hq": true, "dropoff": true, "bloom": 288.0,
-		"hp": 1260, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
-		"trains": ["mycolid"], "key": "G"},
+		"hp": 1260, "armor": 1, "size": 3, "cost": 400, "time": 63.9, "supply": 15, "sight": 286,
+		"trains": ["mycolid"], "key": "E"},
 	"lantern": {"name": "Spore Lantern", "desc": "Provides 8 supply and spreads a wide Bloom: plant Lanterns to make room for more buildings.",
 		"race": "faedrel", "bloom": 200.0,
-		"hp": 270, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
-		"trains": [], "key": "L"},
+		"hp": 270, "armor": 0, "size": 1, "cost": 100, "time": 16.2, "supply": 8, "sight": 234,
+		"trains": [], "key": "S"},
 	"hollow": {"name": "Wildwood Hollow", "desc": "A den under a root arch. Trains Dire Wolves and Fae; researches Blood Moon and Moonlit Wings.",
 		"race": "faedrel", "bloom": 128.0,
-		"hp": 810, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
-		"trains": ["wolf", "fae"], "researches": ["bloodmoon", "moonwings"], "key": "H"},
-	"enchanted": {"name": "Enchanted Grove", "desc": "Birches strung with pennants round a flower taller than a man. Trains Dryads and Centaurs; researches Briarthorn. Needs a Wildwood Hollow.",
+		"hp": 810, "armor": 1, "size": 2, "cost": 150, "time": 36.0, "supply": 0, "sight": 234,
+		"trains": ["wolf", "fae"], "researches": ["bloodmoon", "moonwings"], "key": "W"},
+	"enchanted": {"name": "Enchanted Grove", "desc": "Birches strung with pennants round a flower taller than a man. Trains Dryads, Centaurs and Gryphons; researches Briarthorn. Needs a Wildwood Hollow.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
-		"hp": 810, "armor": 1, "size": 2, "cost": 175, "time": 50.0, "supply": 0, "sight": 260,
-		"trains": ["dryad", "centaur"], "researches": ["briarthorn"], "key": "N"},
+		"hp": 810, "armor": 1, "size": 2, "cost": 175, "time": 45.0, "supply": 0, "sight": 260,
+		"trains": ["dryad", "centaur", "gryphon"], "researches": ["briarthorn"], "key": "E"},
 	"thornspire": {"name": "Thorn Spire", "desc": "Base defense. Shoots thorns at enemies in range, slowing them.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
-		"hp": 315, "armor": 1, "size": 1, "cost": 125, "time": 30.0, "supply": 0, "sight": 300,
+		"hp": 315, "armor": 1, "size": 1, "cost": 125, "time": 27.0, "supply": 0, "sight": 300,
 		"trains": [], "key": "T",
 		"damage": 10, "cooldown": 1.0, "range": 170, "shot_time": 0.16, "muzzle_height": 41.0,
 		"slow": 0.3, "slow_time": 1.2},
 	## heal_aura: friendly units within heal_range px of its edge regrow heal_aura health a second.
 	"moonwell": {"name": "Moonwell", "desc": "A pool of moonlight. Trains Wisps; researches the Bloom's blessings: Verdant Embrace, Wild Fervor, Mossguard and Swiftmoss.",
 		"race": "faedrel", "bloom": 128.0, "requires": "hollow",
-		"hp": 630, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
-		"trains": ["wisp"], "researches": ["verdant", "wildfervor", "mossguard", "swiftmoss"], "key": "M"},
-	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Trains Gryphons; researches Ironbark; and, once in its life, calls the White Hart. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
+		"hp": 630, "armor": 1, "size": 2, "cost": 150, "time": 40.5, "supply": 0, "sight": 260,
+		"trains": ["wisp"], "researches": ["verdant", "wildfervor", "mossguard", "swiftmoss"], "key": "W"},
+	"ancient": {"name": "Elder Ancient", "desc": "A vast old oak, half awake. Researches Ironbark and, once in its life, calls the White Hart. Once one stands, Mycolids can plant Treefolk anywhere on the Bloom.",
 		"race": "faedrel", "bloom": 128.0, "requires": "moonwell",
-		"hp": 990, "armor": 1, "size": 3, "cost": 225, "time": 55.0, "supply": 0, "sight": 260,
-		"trains": ["gryphon", "hart"], "researches": ["ironbark"], "key": "A"},
+		"hp": 990, "armor": 1, "size": 3, "cost": 225, "time": 49.5, "supply": 0, "sight": 260,
+		"trains": ["hart"], "researches": ["ironbark"], "key": "A"},
 	## becomes: not a building for long. A Mycolid plants it anywhere on the Bloom; it grows like
 	## any Faedrel building, then pulls up its roots and walks off as this unit (main.gd _hatch).
 	## Its supply is held from planting.
 	"treantseed": {"name": "Treefolk", "desc": "Plant a Treefolk anywhere on your Bloom. It grows where it's planted, like a building, and walks off as a Treefolk once it's grown. Needs an Elder Ancient.",
 		"race": "faedrel", "becomes": "treant", "bloom": 0.0, "requires": "ancient",
 		"hp": 225, "armor": 1, "size": 1, "cost": 275, "time": 42.0, "supply": 0, "sight": 200,
-		"trains": [], "key": "E"},
+		"trains": [], "key": "T"},
 
 	# --- The Abyssal Horde: summoned, not built (UnitTypes.is_summoned). A Drudge is thrown into
 	# the pit: the building claws its way up out of a hellfire rift by itself, and the Drudge is gone.
-	"hellmaw": {"name": "Hellmaw", "desc": "The heart of an Abyssal base: a demon's skull roaring over a lake of fire. Trains Goblin Drudges, who bring it their minerals.",
+	"hellmaw": {"name": "Hellmaw", "desc": "The heart of an Abyssal base: a demon's skull roaring over a lake of fire. Trains Drudge Goblins, who bring it their minerals.",
 		"race": "abyssal", "hq": true, "dropoff": true,
-		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 71.0, "supply": 15, "sight": 286,
-		"trains": ["drudge"], "key": "H"},
+		"hp": 1400, "armor": 1, "size": 3, "cost": 400, "time": 63.9, "supply": 15, "sight": 286,
+		"trains": ["drudge"], "key": "E"},
 	"totem": {"name": "Skull Totem", "desc": "Provides 8 supply.",
 		"race": "abyssal",
-		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 20.0, "supply": 8, "sight": 234,
-		"trains": [], "key": "S"},
-	"warren": {"name": "Goblin Warren", "desc": "A burrowed mound. Trains Gnawers (three to a litter); researches Rabid Fangs.",
+		"hp": 300, "armor": 0, "size": 1, "cost": 100, "time": 18.0, "supply": 8, "sight": 234,
+		"trains": [], "key": "T"},
+	"warren": {"name": "Goblin Warren", "desc": "A burrowed mound. Trains Gnawers (three to a litter), Broodmothers once there's a Brood Nest, and Salamanders once there's a Blasted Works; researches Rabid Fangs and Draconic Aspect.",
 		"race": "abyssal",
-		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 40.0, "supply": 0, "sight": 234,
-		"trains": ["gnawer"], "researches": ["rabidfangs"], "key": "W"},
+		"hp": 900, "armor": 1, "size": 2, "cost": 150, "time": 36.0, "supply": 0, "sight": 234,
+		"trains": ["gnawer", "broodmother", "salamander"], "researches": ["rabidfangs", "draconic_aspect"], "key": "W"},
 	"bonespire": {"name": "Bone Spire", "desc": "Base defense. Hurls bone shards at enemies in range.",
 		"race": "abyssal", "requires": "warren",
-		"hp": 380, "armor": 1, "size": 1, "cost": 125, "time": 32.0, "supply": 0, "sight": 300,
-		"trains": [], "key": "T",
+		"hp": 380, "armor": 1, "size": 1, "cost": 125, "time": 28.8, "supply": 0, "sight": 300,
+		"trains": [], "key": "B",
 		"damage": 11, "cooldown": 1.0, "range": 175, "shot_time": 0.14, "muzzle_height": 35.0},
-	"altar": {"name": "Blood Altar", "desc": "A stepped dais running with blood. Calls up Souldrinkers and Imps and trains Hellpriests; researches Death Frenzy and the Infernal Pact.",
+	"altar": {"name": "Blood Altar", "desc": "A stepped dais running with blood. Calls up Souldrinkers and Drudge Imps and trains Hellpriests; researches the Infernal Pact.",
 		"race": "abyssal", "requires": "warren",
-		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 45.0, "supply": 0, "sight": 260,
-		"trains": ["souldrinker", "hellpriest", "imp"], "researches": ["deathfrenzy", "infernal_pact"], "key": "A"},
-	"works": {"name": "Blasted Works", "desc": "A foundry gouged out of the scorched earth, its forges stoked with screaming souls. Builds Infernal Engines and Gorewheels, and lets its Wildfires off the chain.",
+		"hp": 750, "armor": 1, "size": 2, "cost": 150, "time": 40.5, "supply": 0, "sight": 260,
+		"trains": ["souldrinker", "hellpriest", "imp"], "researches": ["infernal_pact"], "key": "A"},
+	"works": {"name": "Blasted Works", "desc": "A foundry gouged out of the scorched earth, its forges stoked with screaming souls. Builds Infernal Engines and Gorewheels, and lets the Warrens raise Salamanders.",
 		"race": "abyssal", "requires": "altar",
-		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 60.0, "supply": 0, "sight": 260,
-		"trains": ["engine", "gorewheel", "wildfire"], "researches": [], "key": "B"},
-	"nest": {"name": "Brood Nest", "desc": "A heap of webbed rubble full of glowing eggs. Trains Broodmothers.",
+		"hp": 1000, "armor": 1, "size": 3, "cost": 200, "time": 54.0, "supply": 0, "sight": 260,
+		"trains": ["engine", "gorewheel"], "researches": [], "key": "W"},
+	"nest": {"name": "Brood Nest", "desc": "A heap of webbed rubble full of glowing eggs. While it stands, the Warrens can raise Broodmothers.",
 		"race": "abyssal", "requires": "altar",
-		"hp": 900, "armor": 1, "size": 2, "cost": 200, "time": 50.0, "supply": 0, "sight": 260,
-		"trains": ["broodmother"], "key": "N"},
+		"hp": 900, "armor": 1, "size": 2, "cost": 200, "time": 45.0, "supply": 0, "sight": 260,
+		"trains": [], "key": "B"},
 }
 
 ## Sprite sheets rendered by art/blender (see art/blender/common.py): SPRITE_DIRS facings in a
@@ -738,6 +800,7 @@ const BUILDINGS := {
 ## frame is drawn r * 2 * SPRITE_WORLD px wide (times the type's sprite_scale, if any). muzzle is the gun tip in Blender units:
 ## Vector3(forward, to the right, height above the frame centre).
 ## (A long animation can have fewer facings and more frames: "death_dirs": 8.)
+const Tempest = preload("res://tempest_fx.gd")
 const SPRITE_DIRS := 16
 const SPRITE_COLS := 4
 const SPRITE_FRAME := 128  # (a type's frame_px overrides it: big units are rendered at 256)
@@ -755,14 +818,14 @@ const _LIFT := 0.5735764    # cos(SPRITE_ELEVATION): heights look shorter
 static var _sheets := {}  # sprite name -> [colour, team, flash] textures
 
 
-## Research (Armory, Bestiary): each improves one unit type, once per player, for its units
+## Research (Armory, Warren and the rest): each improves one unit type, once per player, for its units
 ## already out and all to come. Units with an upgrade are drawn from their <sprite>_up sheets
 ## (art/blender <unit>.py --upgraded): a tower shield, silver trim and a halo, a crimson-bound
 ## bow, dragon wings.
 ##   hp: added health. heal_targets / heal_factor: heals this many allies at once, each at this
 ##   fraction of the rate. unarmored_bonus: extra damage (fraction) against units with 0 armor.
-##   flying: the unit takes to the air (Unit.flying).
-const UPGRADES := {
+##   flying: the unit takes to the air (Unit.flying). requires: a building needed first, as for units.
+const UPGRADES_BASE := {
 	"tower_shield": {"name": "Tower Shield", "effect": "Swordsmen carry great tower shields: +30 health.",
 		"unit": "swordsman", "hp": 30, "cost": 100, "time": 60.0, "key": "T"},
 	"blessed_silver": {"name": "Blessed Silver", "effect": "Clerics heal two allies at once, each at 75% of the rate.",
@@ -778,13 +841,13 @@ const UPGRADES := {
 	"blink": {"name": "Dimensional Blink", "effect": "Mages can Blink (S): channel for 2 s, then the Mage and every friendly unit near it vanish and reappear a short way off.",
 		"unit": "mage", "visual": false, "cost": 175, "time": 75.0, "key": "D"},
 	"draconic_aspect": {"name": "Draconic Aspect", "effect": "Salamanders grow wings and fly: over cliffs, forest and armies, out of reach of swords.",
-		"unit": "salamander", "flying": true, "cost": 200, "time": 80.0, "key": "D"},
+		"race": "abyssal", "unit": "salamander", "flying": true, "requires": "works", "cost": 200, "time": 80.0, "key": "D"},
 	## The Faedrel's. cooldown_mult: attack cooldown times this. damage / armor / range: added.
 	## slow: replaces the unit's slow. bounces: added bounces.
 	"bloodmoon": {"name": "Blood Moon", "effect": "Dire Wolves attack 25% faster. Their eyes and markings burn blood-red.",
 		"race": "faedrel", "unit": "wolf", "cooldown_mult": 0.8, "cost": 125, "time": 60.0, "key": "B"},
 	"briarthorn": {"name": "Briarthorn", "effect": "Dryads' thorn spears do 3 more damage and slow by 50%.",
-		"race": "faedrel", "unit": "dryad", "damage": 3, "slow": 0.5, "cost": 125, "time": 60.0, "key": "R"},
+		"race": "faedrel", "unit": "dryad", "damage": 3, "slow": 0.5, "cost": 125, "time": 60.0, "key": "B"},
 	"moonwings": {"name": "Moonlit Wings", "effect": "Fae bolts bounce to two more foes, and Fae reach 20 further.",
 		"race": "faedrel", "unit": "fae", "bounces": 2, "range": 20, "cost": 150, "time": 70.0, "key": "W"},
 	## The Moonwell's blessings of the Bloom: whole-army auras that work on every unit of yours
@@ -799,16 +862,12 @@ const UPGRADES := {
 	"swiftmoss": {"name": "Swiftmoss", "effect": "Your units on the Bloom move 20% faster. Pale streaks of wind trail at their feet.",
 		"race": "faedrel", "unit": "", "visual": false, "bloom_speed": 0.2, "cost": 125, "time": 55.0, "key": "S"},
 	"ironbark": {"name": "Ironbark", "effect": "Treefolk are plated in iron-hard bark: +2 armor and +60 health.",
-		"race": "faedrel", "unit": "treant", "armor": 2, "hp": 60, "cost": 175, "time": 75.0, "key": "I"},
+		"race": "faedrel", "unit": "treant", "armor": 2, "hp": 60, "cost": 175, "time": 75.0, "key": "R"},
 	## The Abyssal Horde's. life: seconds added to a timed unit's life.
 	"rabidfangs": {"name": "Rabid Fangs", "effect": "Gnawers froth with rabies: +2 damage and +10 health. Their eyes burn brighter.",
 		"race": "abyssal", "unit": "gnawer", "visual": false, "damage": 2, "hp": 10, "cost": 100, "time": 50.0, "key": "R"},
-	## frenzy: whenever one of your units is slain by a foe, your units within frenzy_range px of
-	## it fly into a Bloodlust for frenzy seconds.
-	"deathfrenzy": {"name": "Death Frenzy", "effect": "Whenever one of your units is slain, your units close by fly into a Bloodlust for 3 s.",
-		"race": "abyssal", "unit": "", "visual": false, "frenzy": 3.0, "frenzy_range": 100.0, "cost": 150, "time": 60.0, "key": "D"},
 	"infernal_pact": {"name": "Infernal Pact", "effect": "Three Hellpriests together can perform the Rite (D): they channel for 5 s and give their lives to summon a Baloth.",
-		"race": "abyssal", "unit": "hellpriest", "visual": false, "cost": 250, "time": 90.0, "key": "I"},
+		"race": "abyssal", "unit": "hellpriest", "visual": false, "cost": 250, "time": 90.0, "key": "R"},
 }
 const UPGRADE_VARIANT := "_up"
 const SUPPLY_MAX := 200
@@ -856,8 +915,12 @@ static func hit_damage(damage: float, armor: float) -> float:
 ## variant ("" or UPGRADE_VARIANT) picks the upgraded sheets: "archer_walk" -> "archer_up_walk".
 ## Shared by units on the map, the selection bar and the command card.
 ## tex: the sheet's textures (sheet_textures) if the caller has them already.
+## flash whitens it (0..1, struck); below 0 it's darkened by as much (a body).
 static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: Vector2, color: Color, flash := 0.0, anim := "", phase := 0.0, variant := "", tex: Array = []) -> void:
 	var t: Dictionary = TYPES[id]
+	if t.has("storm"):  # there's no picture of it: it's drawn as it goes
+		Tempest.draw_still(c, at, r * float(t.sprite_scale), facing, color, flash, anim, phase)
+		return
 	if t.has("sprite"):
 		var size: float = r * t.get("sprite_scale", 1.0)
 		var sprite: String = t.sprite
@@ -871,7 +934,7 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 				src = Rect2(clampi(int(phase * frames), 0, frames - 1) * fp, dir * fp, fp, fp)
 			else:
 				src = Rect2((dir % SPRITE_COLS) * fp, (dir / SPRITE_COLS) * fp, fp, fp)
-			_draw_textures(c, tex, at, size, src, color, flash)
+			_draw_textures(c, tex, at, size, src, color, flash, t.has("rim"))
 			return
 		if anim != "" and t.has(anim):
 			var frames: int = t[anim + "_frames"]
@@ -885,7 +948,7 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 			var src := Rect2((i % SPRITE_COLS) * fp, (i / SPRITE_COLS) * fp, fp, fp)
 			_draw_sprite(c, sprite + variant, at, size, src, color, flash)
 		return
-	color = color.lerp(Color(Color.WHITE, color.a), flash)
+	color = color.lerp(Color(Color.WHITE, color.a), flash) if flash >= 0.0 else color.darkened(-flash)
 	var ang := facing.angle()
 	var outer := _shape_points(t.shape, r, ang, at)
 	var inner := _shape_points(t.shape, r - maxf(1.5, r * 0.25), ang, at)
@@ -907,6 +970,8 @@ static func draw_body(c: CanvasItem, id: String, at: Vector2, r: float, facing: 
 ## "") or an animation's, plain or upgraded (variant).
 static func sheet_textures(id: String, anim: String, variant: String) -> Array:
 	var t: Dictionary = TYPES[id]
+	if t.has("storm"):
+		return []
 	var sprite: String = t.sprite
 	var name := sprite + variant
 	if anim != "" and t.has(anim):
@@ -934,14 +999,19 @@ static func _draw_sprite(c: CanvasItem, sprite: String, at: Vector2, r: float, s
 	_draw_textures(c, _sheet(sprite), at, r, src, color, flash)
 
 
-static func _draw_textures(c: CanvasItem, tex: Array, at: Vector2, r: float, src: Rect2, color: Color, flash: float) -> void:
+static func _draw_textures(c: CanvasItem, tex: Array, at: Vector2, r: float, src: Rect2, color: Color, flash: float, rim := false) -> void:
 	var size := r * 2.0 * SPRITE_WORLD
 	var dst := Rect2(at - Vector2.ONE * size * 0.5, Vector2.ONE * size)
+	if rim:
+		for off in [Vector2(-1.1, -0.5), Vector2(1.1, -0.5)]:
+			c.draw_texture_rect_region(tex[0], Rect2(dst.position + off, dst.size), src, Color(0.03, 0.03, 0.05, 0.8 * color.a))
 	c.draw_texture_rect_region(tex[0], dst, src, Color(1, 1, 1, color.a))
 	# The armour is rendered grey; the team layer laid over it carries the team colour.
 	c.draw_texture_rect_region(tex[1], dst, src, Color(color.r * 1.3, color.g * 1.3, color.b * 1.3, color.a))
 	if flash > 0.0:
 		c.draw_texture_rect_region(tex[2], dst, src, Color(1, 1, 1, flash * color.a))
+	elif flash < 0.0:
+		c.draw_texture_rect_region(tex[2], dst, src, Color(0.05, 0.05, 0.06, -flash * color.a))
 
 
 ## Pixels of ground a unit of this type covers in one walk cycle at radius r (0 if it has none).

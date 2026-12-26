@@ -179,10 +179,10 @@ func draw(b, scale: float) -> void:
 			continue
 		var f := int(_time * 11.0 + i * 5) % 24
 		var size := Vector2(56.0, 88.0) * scale * (0.86 + 0.1 * sin(i * 2.7)) * Vector2(0.4 + 0.6 * k, k)
-		var flip := 1.0 if i % 2 == 0 else -1.0
+		var flip := 1.0 if i % 2 == 0 else -1.0  # (a negative width turns the picture over where it is: its corner doesn't move)
 		for q in 4:
 			b.draw_circle(BRAZIERS[i] - Vector2(0.0, 5.0), 11.0 - 2.4 * q, Color(ARGENT, 0.035 * k * (0.9 + 0.1 * sin(_time * 2.0 + i))))
-		b.draw_texture_rect_region(FLAME, Rect2(BRAZIERS[i] - Vector2(size.x * 0.5 * flip, size.y * 0.84), Vector2(size.x * flip, size.y)), Rect2((f % 8) * 56.0, (f / 8) * 88.0, 56.0, 88.0), Color(1.0, 1.0, 1.0, minf(k * 1.6, 1.0)))
+		b.draw_texture_rect_region(FLAME, Rect2(BRAZIERS[i] - Vector2(size.x * 0.5, size.y * 0.84), Vector2(size.x * flip, size.y)), Rect2((f % 8) * 56.0, (f / 8) * 88.0, 56.0, 88.0), Color(1.0, 1.0, 1.0, minf(k * 1.6, 1.0)))
 	if _risen > 0.0 and _hanging():
 		var up := _risen * _risen * (3.0 - 2.0 * _risen)
 		b.draw_set_transform(WATER + Vector2(0.0, 2.0), 0.0, Vector2(1.0, 0.45))

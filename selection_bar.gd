@@ -11,6 +11,7 @@ extends Control
 const Building = preload("res://building.gd")
 const Unit = preload("res://unit.gd")
 const UnitTypes = preload("res://unit_types.gd")
+const Veterans = preload("res://veterans.gd")
 const CommandCard = preload("res://command_card.gd")
 const UiSkin = preload("res://ui_skin.gd")
 
@@ -118,12 +119,12 @@ func _draw_single_unit(u) -> void:
 	var p := Rect2(Vector2(PAD, PAD), Vector2(PORTRAIT, PORTRAIT))
 	_draw_portrait_frame(p, u.color)
 	var fit: float = UnitTypes.get_type(u.type_id).get("portrait_scale", 1.0)  # wide ones (wings) shrink to fit
-	UnitTypes.draw_body(self, u.type_id, p.get_center(), PORTRAIT * 0.3 * fit, UiSkin.LOOK, u.color, 0.0, "", 0.0, u.variant)
+	UnitTypes.draw_body(self, u.type_id, p.get_center() + Vector2(0.0, PORTRAIT * 0.3 * fit * float(UnitTypes.get_type(u.type_id).get("portrait_drop", 0.0))), PORTRAIT * 0.3 * fit, UiSkin.LOOK, u.color, 0.0, "", 0.0, u.variant)
 	_draw_health_bar(Rect2(p.position + Vector2(0, PORTRAIT + 4), Vector2(PORTRAIT, 8)), u.hp / u.max_hp)
 
 	var x := p.end.x + 18
-	_text(Vector2(x, PAD + 16), UnitTypes.get_type(u.type_id).name, 18, Color.WHITE)
-	_text(Vector2(x, PAD + 36), game.players[u.player_id].name, 13, u.color)
+	_text(Vector2(x, PAD + 16), UnitTypes.get_type(u.type_id).name if u.epithet == "" else u.epithet, 18, Color.WHITE if u.rank < 2 else Veterans.GOLD)
+	_text(Vector2(x, PAD + 36), game.players[u.player_id].name + ("" if u.rank == 0 else "     %s %s: +%d%% damage and health" % [Veterans.RANKS[u.rank - 1][1], UnitTypes.get_type(u.type_id).name, roundi(Veterans.RANKS[u.rank - 1][2] * 100.0)]), 13, u.color)
 	var order_text: String = ORDER_NAMES[u.order]
 	if u.carrying > 0:
 		order_text += "  (carrying %d)" % u.carrying
@@ -187,6 +188,8 @@ func _draw_building(b) -> void:
 		var bc: Color = b.WITHER_COLOR if b.withering else Color(0.95, 0.8, 0.3)
 		_text(Vector2(x, PAD + 82), "%s  %d%%" % ["Growing" if b.grown else "Under construction", floori(b.build_progress * 100.0)], 13, bc)
 		_draw_progress(Rect2(x, PAD + 90, 220, 8), b.build_progress, bc)
+		if info.has("becomes"):
+			_text(Vector2(x + 240, PAD + 98), "Rally: " + ("set (right-click to move)" if b.has_rally else "none (right-click to set)"), 12, Color(1, 1, 1, 0.5))
 		if b.withering:
 			_text(Vector2(x, PAD + 116), "Paused: off the Bloom (it grows again once the Bloom is back)", 12, Color(1, 0.5, 0.4))
 		elif not b.grown and not b._builder_working():

@@ -144,10 +144,11 @@ static func tear(c: CanvasItem, at: Vector2, way: Vector2, wide: float, color: C
 static func star(c: CanvasItem, at: Vector2, r: float, turn: float, color: Color) -> void:
 	if r < 0.2:
 		return
-	var pts := PackedVector2Array()
-	for i in 8:
-		pts.append(at + Vector2.from_angle(turn + i * TAU / 8.0) * r * (1.0 if i % 2 == 0 else 0.28))
-	c.draw_colored_polygon(pts, color)
+	var tint := PackedColorArray([color, color, color, color])
+	for i in 2:  # two diamonds, crossed (as one polygon, the tiniest can't be triangulated)
+		var ray := Vector2.from_angle(turn + i * PI / 2.0) * r
+		var side := ray.orthogonal() * 0.25
+		c.draw_primitive(PackedVector2Array([at + ray, at + side, at - ray, at - side]), tint, PackedVector2Array())
 
 
 # --- Bolts (main.gd's _draw_orb) ------------------------------------------------------------------

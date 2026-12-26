@@ -3,11 +3,11 @@ sallet with its visor down and a long plume; a tabard and a heavy cape in the te
 drag behind everything he does; a curved heater shield; a broad longsword. He stands like a swordsman,
 one foot forward and his weight low.
 
-Renders the standing sprite plus three animations:
-  swordsman_walk    8 frames: the walk cycle, his shoulders turning against his hips
-  swordsman_attack  12 frames: from guard he winds up, sword cocked back over his right shoulder and body
-                    turned away, steps in as he whips it out to his right and cuts across his front (landing
-                    at t = HIT), follows through past his left side, and comes back up to guard.
+He's made to be looked down on, small, in a crowd of others like him: his helm and shoulders are bigger than a man's,
+and brightest, and his legs are dark steel.
+Renders the standing sprite plus his animations:
+  swordsman_walk    12 frames: the walk cycle, his shoulders turning against his hips
+  swordsman_attack, _attack2, _attack3   12 frames each: his three blows (see "His blows"), landing at t = HIT
   swordsman_death   9 frames: he reels back a step, totters as his knees go, and crashes flat on
                     his back in full plate (t = 0.6); his legs bounce, his sword is flung clear.
   swordsman_kneel   24 frames, 256 px, 6 to a row, from the front only: he sets his sword's point down and goes
@@ -36,33 +36,38 @@ C.reset_scene()
 m = P.Mats()
 # Tower Shield's gilding: a deeper, more saturated gold than the shared one, with a faint glow
 # so it still reads as gold on the shadowed side at sprite size.
+silver = C.material("shield_silver", (0.50, 0.53, 0.58), metal=0.3, rough=0.35)     # the band round the plain shield
 trim = C.material("tower_gold", (1.0, 0.52, 0.0), metal=0.7, rough=0.2, emit=0.45)
 mail = C.material("mail", (0.2, 0.205, 0.225), metal=0.6, rough=0.6)
 blade_mat = C.material("blade", (0.75, 0.78, 0.85), metal=0.9, rough=0.22)
 plate_mat = C.material("plate", (0.72, 0.75, 0.82), metal=0.75, rough=0.36)
+leg_mat = C.material("leg_plate", (0.23, 0.24, 0.28), metal=0.7, rough=0.45)
 b = C.Builder("swordsman")
 HIP_Z, KNEE_Z, WAIST = 0.90, 0.50, 1.0
+P.WALK_SWING = 0.56      # a longer step than most: at his pace a short one has him scuttling
 body = b.pivot("body", (0.0, 0.0, 0.0))
 torso = b.pivot("torso", (0.0, 0.0, WAIST), parent=body)  # everything above the belt turns on it
+head = b.pivot("head", (0.0, 0.0, 1.42), parent=torso)
+head.scale = (1.24, 1.24, 1.2)
 
 
 def thigh(y):
     s = 1 if y > 0 else -1
     b.cone(mail, (0.0, y * 0.9, 0.92), (0.0, y, 0.52), 0.105, verts=14, radius2=0.07, smooth=True)
-    b.cone(plate_mat, (0.025, y * 1.0, 0.82), (0.025, y, 0.56), 0.1, verts=14, radius2=0.074, smooth=True)     # cuisse
+    b.cone(leg_mat, (0.025, y * 1.0, 0.82), (0.025, y, 0.56), 0.1, verts=14, radius2=0.074, smooth=True)     # cuisse
     b.cone(m.gold, (0.025, y * 1.0, 0.835), (0.025, y * 1.0, 0.815), 0.102, verts=14, radius2=0.102)
 
 
 def shin(y):
     s = 1 if y > 0 else -1
-    b.blob(plate_mat, (0.03, y, 0.5), (0.085, 0.078, 0.085))                                      # knee cop, winged
-    b.cone(plate_mat, (0.03, y + 0.05 * s, 0.5), (-0.01, y + 0.13 * s, 0.52), 0.055, verts=10, radius2=0.02, smooth=True)
-    b.cone(plate_mat, (0.015, y, 0.45), (-0.005, y, 0.3), 0.07, verts=14, radius2=0.076, smooth=True)     # greave, with a calf to it
-    b.cone(plate_mat, (-0.005, y, 0.3), (0.0, y, 0.1), 0.076, verts=14, radius2=0.05, smooth=True)
-    b.blob(plate_mat, (0.0, y, 0.085), (0.062, 0.058, 0.06))
+    b.blob(leg_mat, (0.03, y, 0.5), (0.085, 0.078, 0.085))                                      # knee cop, winged
+    b.cone(leg_mat, (0.03, y + 0.05 * s, 0.5), (-0.01, y + 0.13 * s, 0.52), 0.055, verts=10, radius2=0.02, smooth=True)
+    b.cone(leg_mat, (0.015, y, 0.45), (-0.005, y, 0.3), 0.07, verts=14, radius2=0.076, smooth=True)     # greave, with a calf to it
+    b.cone(leg_mat, (-0.005, y, 0.3), (0.0, y, 0.1), 0.076, verts=14, radius2=0.05, smooth=True)
+    b.blob(leg_mat, (0.0, y, 0.085), (0.062, 0.058, 0.06))
     for q in range(3):                                                                            # lames of the sabaton
-        b.blob(plate_mat, (0.055 + 0.055 * q, y + 0.006 * q * s, 0.055 - 0.006 * q), (0.06, 0.056 - 0.006 * q, 0.05 - 0.007 * q))
-    b.cone(plate_mat, (0.17, y + 0.012 * s, 0.035), (0.25, y + 0.02 * s, 0.02), 0.038, verts=10, smooth=True)
+        b.blob(leg_mat, (0.055 + 0.055 * q, y + 0.006 * q * s, 0.055 - 0.006 * q), (0.06, 0.056 - 0.006 * q, 0.05 - 0.007 * q))
+    b.cone(leg_mat, (0.17, y + 0.012 * s, 0.035), (0.25, y + 0.02 * s, 0.02), 0.038, verts=10, smooth=True)
 
 
 hips, knees = P.leg_rig(b, body, 0.125, HIP_Z, KNEE_Z, thigh, shin)
@@ -81,6 +86,7 @@ with b.under(torso):
     # Gorget, and the sallet: a rounded skull sweeping to a tail, the visor drawn to a prow.
     b.cone(plate_mat, (0.0, 0.0, 1.38), (0.01, 0.0, 1.47), 0.115, verts=16, radius2=0.085, smooth=True)
     b.cone(m.gold, (0.0, 0.0, 1.385), (0.0, 0.0, 1.4), 0.119, verts=16, radius2=0.116)
+with b.under(head):
     b.blob(plate_mat, (0.0, 0.0, 1.61), (0.138, 0.124, 0.142))
     b.cone(plate_mat, (-0.04, 0.0, 1.57), (-0.2, 0.0, 1.505), 0.118, verts=14, radius2=0.03, smooth=True)
     b.blob(m.black, (0.085, 0.0, 1.6), (0.07, 0.1, 0.024))                                      # the sight
@@ -90,14 +96,15 @@ with b.under(torso):
         b.cone(plate_mat, (0.035, 0.085 * s, 1.635), (0.135, 0.02 * s, 1.632), 0.026, verts=10, radius2=0.016, smooth=True)  # the brow over it
         b.blob(m.gold, (0.01, 0.112 * s, 1.59), (0.022, 0.016, 0.022))
     b.cone(plate_mat, (0.09, 0.0, 1.725), (-0.13, 0.0, 1.685), 0.02, verts=8, radius2=0.012, smooth=True)    # its comb
-    # Pauldrons: domes, one lame sliding under another, rolled at the edge.
+with b.under(torso):
+    # Pauldrons: great domes, one lame sliding under another, rolled at the edge.
     for s in (P.L, P.R):
         pm = trim if UPGRADED else plate_mat
-        b.blob(pm, (-0.005, 0.235 * s, 1.385), (0.118, 0.095, 0.085))
-        b.blob(pm, (-0.005, 0.285 * s, 1.33), (0.11, 0.074, 0.08))
-        b.blob(pm, (-0.005, 0.312 * s, 1.27), (0.095, 0.057, 0.066))
-        edge = [Vector((0.115 * math.sin(q), (0.27 + 0.045 * math.cos(q * 0.5)) * s, 1.30 - 0.0 * q)) for q in (-1.5 + 0.375 * n for n in range(9))]
-        P.strand(b, m.gold if not UPGRADED else plate_mat, edge, [0.013] * 9, tip=False)
+        b.blob(pm, (-0.005, 0.255 * s, 1.41), (0.172, 0.135, 0.12))
+        b.blob(pm, (-0.005, 0.33 * s, 1.345), (0.158, 0.105, 0.108))
+        b.blob(pm, (-0.005, 0.37 * s, 1.27), (0.132, 0.078, 0.085))
+        edge = [Vector((0.165 * math.sin(q), (0.315 + 0.07 * math.cos(q * 0.5)) * s, 1.305)) for q in (-1.5 + 0.375 * n for n in range(9))]
+        P.strand(b, m.gold if not UPGRADED else plate_mat, edge, [0.02] * 9, tip=False)
 
 
 def cloth(phase=0.0, wind=0.0, sway=0.0, flat=0.0):
@@ -114,10 +121,11 @@ def cloth(phase=0.0, wind=0.0, sway=0.0, flat=0.0):
                     f = r / rows
                     rip = math.sin(f * 6.0 - w + y * 1.4) * (0.018 + 0.075 * wind) * f
                     out = 0.115 + 0.045 * (1 - y * y) + (0.10 + 0.42 * wind) * f ** 1.3 + (0.024 if k % 2 else -0.012) * f + rip
-                    pts.append(Vector((-out + 0.1 * flat * f, y * (0.2 + (0.09 + 0.14 * flat) * f) + sway * f * f, 1.4 - (0.98 - 0.2 * wind) * f)))
+                    pts.append(Vector((-out + 0.1 * flat * f, y * (0.22 + (0.03 + 0.17 * flat) * f) + sway * f * f, 1.4 - (0.86 - 0.14 * wind) * f)))
                 P.strand(b, m.team, pts, [0.036 + 0.0014 * r for r in range(rows + 1)], tip=False)
             for s in (-1, 1):
                 b.blob(m.gold, (0.055, 0.15 * s, 1.415), (0.028, 0.03, 0.028))
+        with b.under(head):
             for k in range(7):                                       # the plume, a long horse-tail of feathers
                 y = (k - 3) / 3
                 pts = [Vector((-0.02, 0, 1.74)), Vector((-0.10, 0.018 * y, 1.82 - 0.02 * abs(y)))]
@@ -145,7 +153,10 @@ def cloth(phase=0.0, wind=0.0, sway=0.0, flat=0.0):
             P.strand(b, m.gold, [Vector((0.195, -0.045, 1.275)), Vector((0.21, 0.0, 1.275)), Vector((0.195, 0.045, 1.275))], [0.013] * 3, tip=False)
 
 
-SHIELD_AT, SHIELD_TURN = Vector((0.36, 0.33, 1.12)), 0.35
+SHIELD_AT, SHIELD_TURN = Vector((0.13, 0.50, 1.08)), 1.05     # on guard he carries it at his side, not out in front of him
+
+
+BAND = 0.035           # how wide the silver round the shield is
 
 
 def shield(at, turn, tip=0.0):
@@ -153,26 +164,37 @@ def shield(at, turn, tip=0.0):
     n = Vector((math.cos(turn), math.sin(turn), 0.0))
     side = Vector((-math.sin(turn), math.cos(turn), 0.0))
     up = (Vector((0, 0, 1)) - n * tip).normalized()
-    hw, top, low = (0.27, 0.44, -0.5) if UPGRADED else (0.235, 0.27, -0.36)
+    hw, top, low = (0.34, 0.52, -0.62) if UPGRADED else (0.32, 0.37, -0.50)     # bigger than life: it's half of his outline
     cols, rows = 6, 8
 
     def width(v):                                        # how wide it is at height v
         if UPGRADED:
             return hw
-        f = max(0.0, (top - 0.24 - v) / (top - 0.24 - low))
+        f = max(0.0, (top - 0.33 - v) / (top - 0.33 - low))
         return hw * max(1.0 - f ** 2.1, 0.0)
 
     def on(u, v, lift=0.0):
         x = u * width(v)
         crown = 0.035 * (1 - u * u) if v == top else 0.0
-        return at + side * x + up * (v + crown) + n * (lift - 1.9 * x * x - 0.12 * v * v)
+        return at + side * x + up * (v + crown) + n * (lift - 1.35 * x * x - 0.10 * v * v)
     heights = [top + (low - top) * r / rows for r in range(rows + 1)]
     verts = [on(-1 + 2 * c / cols, v) for v in heights for c in range(cols + 1)]
     faces = [[r * (cols + 1) + c, r * (cols + 1) + c + 1, (r + 1) * (cols + 1) + c + 1, (r + 1) * (cols + 1) + c] for r in range(rows) for c in range(cols)]
     P.sheet(b, m.paint, verts, faces)
     P.sheet(b, m.leather, [q - n * 0.022 for q in verts], faces)
     rim = [on(-1 + 2 * c / cols, top) for c in range(cols + 1)] + [on(1, v) for v in heights[1:]] + [on(1 - 2 * c / cols, low) for c in range(1, cols + 1)] + [on(-1, v) for v in heights[::-1][1:]]
-    P.strand(b, trim if UPGRADED else plate_mat, [q - n * 0.008 for q in rim], [0.02] * len(rim), tip=False)
+    P.strand(b, trim if UPGRADED else silver, [q - n * 0.008 for q in rim], [0.026] * len(rim), tip=False)
+    if not UPGRADED:                                     # a flat band of silver round the face, so the colour stops short of the edge
+        flat = [(-hw + 2 * hw * c / cols, top + 0.035 * (1 - (-1 + 2 * c / cols) ** 2)) for c in range(cols + 1)] + [(width(v), v) for v in heights[1:]] + [(-width(v), v) for v in heights[::-1][1:-1]]
+        cx, cy = 0.0, 0.02
+        band = []
+        for x, v in flat:
+            d = math.hypot(x - cx, v - cy)
+            k = 1 - BAND * (1.3 if v == low else 1.0) / d
+            for q, w in ((x, v), (cx + (x - cx) * k, cy + (v - cy) * k)):
+                band.append(at + side * q + up * w + n * (0.034 - 1.35 * q * q - 0.10 * w * w))     # (the board is 0.02 thick)
+        N = len(flat)
+        P.sheet(b, silver, band, [[2 * i, 2 * i + 1, 2 * ((i + 1) % N) + 1, 2 * ((i + 1) % N)] for i in range(N)])
     mid = 0.12 if UPGRADED else 0.05
     if UPGRADED:                                         # the Warden's star
         for k in range(8):
@@ -182,7 +204,7 @@ def shield(at, turn, tip=0.0):
         P.strand(b, trim, [on(math.cos(j * math.tau / 16) * 0.47, mid + math.sin(j * math.tau / 16) * 0.127, 0.02) for j in range(17)], [0.018] * 17, tip=False)
     else:                                                # a chevron
         P.strand(b, m.gold, [on(-0.92, -0.06, 0.012), on(0, 0.12, 0.016), on(0.92, -0.06, 0.012)], [0.02, 0.022, 0.02], tip=False)
-    b.blob(trim if UPGRADED else m.gold, on(0, mid, 0.02), (0.055, 0.055, 0.055))
+    b.blob(trim if UPGRADED else m.gold, on(0, mid, 0.02), (0.07, 0.07, 0.07))
     return at - n * 0.05 - up * 0.02
 
 
@@ -207,7 +229,7 @@ def shield_arm(at=SHIELD_AT, turn=SHIELD_TURN, tip=0.0):
 # --- Sword arm: rebuilt for every pose -------------------------------------------------
 
 SHOULDER = Vector((0.0, -0.265, 1.34))
-READY_HAND, READY_DIR = Vector((0.34, -0.30, 1.10)), Vector((0.55, -0.05, 0.83))
+READY_HAND, READY_DIR = Vector((0.27, -0.40, 1.03)), Vector((0.68, -0.12, 0.72))
 
 
 def sword(hand, blade):
@@ -243,6 +265,7 @@ def stance(step=0.0):
     """One foot forward, knees soft; step (0..1) lunges onto it."""
     P.stand(body, hips, knees)
     torso.rotation_euler = (0, 0, 0)
+    head.rotation_euler = (0, 0, 0)
     hips[P.L].rotation_euler = (0.05, -0.22 - 0.34 * step, 0)
     knees[P.L].rotation_euler = (0, 0.2 + 0.3 * step, 0)
     hips[P.R].rotation_euler = (-0.05, 0.12 + 0.30 * step, 0)
@@ -250,34 +273,87 @@ def stance(step=0.0):
     body.location = (0, 0, -0.012 - 0.055 * step)
 
 
-# Attack keyframes: (t, sword hand, blade direction, body turn, forward lean).
-# A positive turn brings the right (sword) shoulder forward.
+# --- His blows ------------------------------------------------------------------------
+# Three of them, one after another (unit_feel.gd), each starting from about where the last one left him: a cut down from
+# his right shoulder, a backhand up out of it from his left hip, and an overhead chop with all his weight. In each his
+# hips go first, his shoulders whip round after them, the arm comes last and the blade last of all; and the shield is
+# never idle: it covers him as he winds up, and is hauled back as the cut goes in, which is what pulls him round.
+#
+# A key: t; hips and shoulders (which way they're turned: + brings his sword side forward; the shoulders' is from straight
+# ahead, not from the hips); lean (forward) and tilt (down to his right); step (0..1, onto his front foot) and drop (how far
+# he sinks); then, in his chest's space, his sword hand and blade, and the shield's place, turn and tip; then the cape: thrown
+# to his left, and back.
 HIT = 5 / 12  # the frame the blade connects (unit_types.gd attack_hit)
-ATTACK = [
-    (0.00, READY_HAND, READY_DIR, 0.0, 0.0),                                         # on guard
-    (0.25, Vector((-0.08, -0.40, 1.55)), Vector((-0.70, -0.45, 0.55)), -0.50, -0.06),  # cocked back
-    (1 / 3, Vector((0.28, -0.44, 1.36)), Vector((0.25, -0.95, 0.12)), -0.15, 0.04),    # out to the right
-    (HIT, Vector((0.55, -0.06, 1.12)), Vector((0.95, 0.15, -0.20)), 0.35, 0.14),      # cuts across the front
-    (0.50, Vector((0.42, 0.16, 0.98)), Vector((0.45, 0.85, -0.30)), 0.50, 0.12),
-    (0.60, Vector((0.28, 0.26, 0.90)), Vector((-0.05, 0.95, -0.30)), 0.55, 0.10),     # past the left side
-    (0.80, Vector((0.30, -0.20, 0.98)), Vector((0.85, -0.20, 0.30)), 0.15, 0.03),     # recover
-    (1.00, READY_HAND, READY_DIR, 0.0, 0.0),                                         # back on guard
+K = 1 / 12
+V = Vector
+GUARD = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, READY_HAND, READY_DIR, SHIELD_AT, SHIELD_TURN, 0.0, 0.0, 0.08)
+CUT = [
+    (0,) + GUARD,
+    (1 * K, -0.27, -0.45, -0.02, 0.05, -0.15, 0.02, V((0.16, -0.46, 1.22)), V((0.05, -0.45, 0.90)), V((0.24, 0.42, 1.16)), 0.75, 0.0, -0.05, 0.10),
+    (2 * K, -0.51, -0.95, -0.08, 0.10, -0.40, 0.05, V((-0.06, -0.48, 1.50)), V((-0.55, -0.25, 0.80)), V((0.30, 0.36, 1.22)), 0.65, 0.08, -0.14, 0.12),
+    (3 * K, -0.57, -1.12, -0.12, 0.12, -0.50, 0.07, V((-0.10, -0.42, 1.60)), V((-0.80, 0.05, 0.60)), V((0.31, 0.35, 1.24)), 0.65, 0.10, -0.18, 0.12),
+    (4 * K, 0.22, -0.25, 0.10, 0.02, 0.55, 0.06, V((0.12, -0.55, 1.50)), V((-0.45, -0.85, 0.30)), V((0.14, 0.50, 1.14)), 1.10, 0.0, -0.20, 0.45),
+    (5 * K, 0.51, 0.55, 0.30, -0.08, 1.05, 0.10, V((0.46, -0.36, 1.12)), V((0.82, -0.50, -0.25)), V((-0.12, 0.56, 1.12)), 1.65, -0.10, 0.02, 0.75),
+    (6 * K, 0.62, 1.02, 0.36, -0.14, 1.10, 0.13, V((0.48, 0.02, 0.92)), V((0.62, 0.62, -0.45)), V((-0.24, 0.52, 1.14)), 2.00, -0.15, 0.26, 0.55),
+    (7 * K, 0.62, 1.16, 0.34, -0.14, 1.05, 0.14, V((0.38, 0.16, 0.86)), V((0.10, 0.92, -0.35)), V((-0.27, 0.50, 1.15)), 2.10, -0.15, 0.32, 0.30),
+    (8 * K, 0.54, 0.98, 0.27, -0.10, 0.85, 0.11, V((0.36, 0.12, 0.88)), V((0.20, 0.95, -0.20)), V((-0.18, 0.54, 1.13)), 1.85, -0.08, 0.22, 0.16),
+    (9 * K, 0.32, 0.58, 0.16, -0.05, 0.55, 0.07, V((0.38, -0.04, 0.95)), V((0.60, 0.65, 0.20)), V((0.0, 0.54, 1.10)), 1.45, 0.0, 0.08, 0.10),
+    (10 * K, 0.14, 0.24, 0.07, 0.0, 0.25, 0.03, V((0.36, -0.20, 1.02)), V((0.65, 0.25, 0.60)), V((0.10, 0.51, 1.09)), 1.15, 0.0, 0.0, 0.08),
+    (1.0,) + GUARD,
+]
+BACKHAND = [      # not from his guard: it comes straight up out of the end of the cut, and he only coils tighter meanwhile
+    (0, 0.61, 1.18, 0.30, -0.14, 0.85, 0.14, V((0.33, 0.18, 0.88)), V((-0.04, 0.93, -0.36)), V((-0.20, 0.54, 1.17)), 1.90, -0.10, 0.26, 0.18),
+    (1 * K, 0.60, 1.21, 0.26, -0.14, 0.58, 0.15, V((0.28, 0.20, 0.90)), V((-0.18, 0.92, -0.35)), V((-0.10, 0.55, 1.20)), 1.65, -0.04, 0.22, 0.12),
+    (2 * K, 0.61, 1.26, 0.22, -0.14, 0.30, 0.16, V((0.24, 0.20, 0.91)), V((-0.32, 0.88, -0.34)), V((0.0, 0.53, 1.23)), 1.42, 0.04, 0.20, 0.10),
+    (3 * K, 0.64, 1.32, 0.20, -0.14, 0.14, 0.17, V((0.21, 0.19, 0.92)), V((-0.42, 0.84, -0.33)), V((0.06, 0.51, 1.25)), 1.28, 0.08, 0.20, 0.10),
+    (4 * K, -0.07, 0.45, 0.16, -0.02, 0.60, 0.09, V((0.42, -0.02, 1.06)), V((0.40, 0.90, 0.05)), V((0.12, 0.51, 1.18)), 1.05, 0.05, 0.22, 0.40),
+    (5 * K, -0.35, -0.32, 0.10, 0.08, 0.95, 0.06, V((0.50, -0.26, 1.24)), V((0.93, 0.30, 0.12)), V((-0.04, 0.57, 1.13)), 1.45, 0.0, 0.0, 0.72),
+    (6 * K, -0.49, -0.80, 0.02, 0.14, 0.95, 0.04, V((0.34, -0.55, 1.40)), V((0.50, -0.78, 0.38)), V((-0.14, 0.57, 1.14)), 1.70, -0.08, -0.26, 0.50),
+    (7 * K, -0.51, -0.95, -0.03, 0.15, 0.85, 0.04, V((0.16, -0.62, 1.46)), V((-0.10, -0.86, 0.50)), V((-0.16, 0.56, 1.15)), 1.75, -0.08, -0.30, 0.28),
+    (8 * K, -0.43, -0.80, -0.02, 0.11, 0.65, 0.03, V((0.14, -0.58, 1.38)), V((-0.10, -0.74, 0.68)), V((-0.08, 0.56, 1.13)), 1.55, 0.0, -0.18, 0.15),
+    (9 * K, -0.24, -0.45, 0.0, 0.06, 0.40, 0.02, V((0.20, -0.48, 1.24)), V((0.15, -0.45, 0.88)), V((0.04, 0.54, 1.10)), 1.30, 0.0, -0.06, 0.10),
+    (10 * K, -0.09, -0.18, 0.0, 0.02, 0.18, 0.01, V((0.28, -0.38, 1.15)), V((0.38, -0.20, 0.88)), V((0.11, 0.51, 1.09)), 1.12, 0.0, 0.0, 0.08),
+    (1.0,) + GUARD,
+]
+CHOP = [
+    (0,) + GUARD,
+    (1 * K, -0.14, -0.25, -0.02, 0.0, -0.20, 0.08, V((0.22, -0.40, 1.34)), V((0.15, -0.10, 0.98)), V((0.24, 0.43, 1.14)), 0.80, 0.0, 0.0, 0.10),
+    (2 * K, -0.27, -0.55, -0.16, 0.06, -0.50, 0.03, V((0.08, -0.32, 1.72)), V((-0.45, 0.10, 0.88)), V((0.32, 0.36, 1.22)), 0.60, 0.10, -0.05, 0.10),
+    (3 * K, -0.30, -0.62, -0.26, 0.08, -0.65, -0.02, V((-0.04, -0.26, 1.80)), V((-0.90, 0.15, 0.25)), V((0.34, 0.34, 1.28)), 0.55, 0.16, -0.08, 0.10),
+    (4 * K, 0.16, -0.10, 0.12, 0.0, 0.60, 0.0, V((0.30, -0.26, 1.76)), V((0.05, 0.05, 1.0)), V((0.16, 0.49, 1.15)), 1.05, 0.0, -0.05, 0.55),
+    (5 * K, 0.38, 0.42, 0.52, -0.04, 1.25, 0.17, V((0.54, -0.18, 1.14)), V((0.93, -0.10, -0.38)), V((-0.12, 0.56, 1.12)), 1.65, -0.10, 0.02, 0.95),
+    (6 * K, 0.41, 0.55, 0.62, -0.06, 1.25, 0.22, V((0.46, -0.06, 0.96)), V((0.70, 0.05, -0.72)), V((-0.20, 0.54, 1.13)), 1.85, -0.12, 0.06, 0.60),
+    (7 * K, 0.41, 0.55, 0.60, -0.06, 1.20, 0.22, V((0.45, -0.05, 0.94)), V((0.68, 0.08, -0.73)), V((-0.18, 0.55, 1.13)), 1.80, -0.12, 0.08, 0.26),
+    (8 * K, 0.34, 0.46, 0.48, -0.04, 1.00, 0.17, V((0.43, -0.10, 0.97)), V((0.80, 0.08, -0.55)), V((-0.08, 0.56, 1.11)), 1.60, -0.05, 0.05, 0.16),
+    (9 * K, 0.20, 0.28, 0.26, 0.0, 0.62, 0.09, V((0.40, -0.20, 1.03)), V((0.88, 0.02, 0.10)), V((0.04, 0.53, 1.09)), 1.30, 0.0, 0.0, 0.10),
+    (10 * K, 0.08, 0.10, 0.10, 0.0, 0.28, 0.03, V((0.36, -0.27, 1.08)), V((0.72, 0.0, 0.60)), V((0.11, 0.51, 1.08)), 1.12, 0.0, 0.0, 0.08),
+    (1.0,) + GUARD,
 ]
 
 
-STEP = [(0.0, 0.0, 0.0, 0.0, 0.0), (0.25, -0.45, -0.14, 0.1, 0.0), (1 / 3, 0.4, -0.20, 0.35, 0.25), (HIT, 1.0, -0.1, 0.8, 1.0), (0.5, 1.0, 0.16, 0.6, 1.0),
-        (0.6, 0.9, 0.24, 0.35, 0.8), (0.8, 0.4, 0.1, 0.1, 0.35), (1.0, 0.0, 0.0, 0.0, 0.0)]   # t, step, cloth thrown to his left, wind, shield drawn in
+def blow(keys):
+    def pose(t):
+        hipped, turn, lean, tilt, step, sink, hand, blade, at, faces, tip, sway, wind = P.keyframes(keys, t)
+        stance(max(step, 0.0))
+        back = max(-step, 0.0)                               # his weight on his back foot, the front one light
+        front, rear = 0.55 * sink * 4, 0.45 * sink * 4
+        hips[P.L].rotation_euler = (0.05, -0.22 - 0.36 * max(step, 0.0) - 0.10 * back - front * 0.5, 0)
+        knees[P.L].rotation_euler = (0, 0.2 + 0.34 * max(step, 0.0) + 0.16 * back + front, 0)
+        hips[P.R].rotation_euler = (-0.05 - 0.05 * max(step, 0.0), 0.12 + 0.36 * max(step, 0.0) - 0.16 * back - rear * 0.35, 0)
+        knees[P.R].rotation_euler = (0, 0.14 + 0.16 * max(step, 0.0) + 0.42 * back + rear, 0)
+        body.location = (0.07 * step, 0.0, -0.012 - 0.06 * abs(step) - sink * 0.8)
+        body.rotation_euler = (0, 0, hipped)
+        body_lean, chest = lean * 0.25, lean * 0.85
+        body.rotation_euler = (body_lean * math.sin(hipped), body_lean * math.cos(hipped), hipped)
+        torso.rotation_euler = (chest * math.sin(turn) + tilt * math.cos(turn), chest * math.cos(turn) - tilt * math.sin(turn), turn - hipped)
+        head.rotation_euler = (0, 0, -0.75 * turn)           # his eyes stay on his man
+        cloth(0.1 + t, wind, sway)
+        shield_arm(at, faces, tip)
+        sword_arm(hand, blade)
+    return pose
 
 
-def attack_pose(t):
-    hand, blade, turn, lean = P.keyframes(ATTACK, t)
-    step, sway, wind, tuck = P.keyframes(STEP, t)
-    stance(step)
-    body.rotation_euler = (0, lean * 0.4, turn * 0.3)        # his shoulders lead, his hips follow
-    torso.rotation_euler = (0.05 * turn, lean * 0.9, turn * 0.7)
-    cloth(0.1 + t, 0.08 + wind, sway)
-    shield_arm(SHIELD_AT + Vector((-0.12 * tuck, 0.06 * tuck, -0.03 * tuck)), SHIELD_TURN + 0.5 * tuck, 0.1 * tuck)
-    sword_arm(hand, blade)
+attack_pose, backhand_pose, chop_pose = blow(CUT), blow(BACKHAND), blow(CHOP)
 
 
 def death_pose(t, facing=0):
@@ -286,6 +362,7 @@ def death_pose(t, facing=0):
     standing."""
     P.stand(body, hips, knees)
     torso.rotation_euler = (0, 0, 0)
+    head.rotation_euler = (0, 0, 0)
     cloth(t * 1.2, 0.35 * math.sin(math.pi * min(t / 0.6, 1.0)), 0.12 * math.sin(t * 9) * (1 - t), min(t / 0.6, 1.0))
     shield_arm(SHIELD_AT.lerp(Vector((0.2, 0.52, 1.16)), min(t / 0.6, 1.0)), SHIELD_TURN + 0.5 * min(t / 0.6, 1.0))
     x, z, pitch, l_hip, l_knee, r_hip, r_knee = P.keyframes([   # x, z: where his hips are
@@ -344,7 +421,7 @@ def walk_pose(t):
     twist = math.sin(a)
     torso.rotation_euler = (0.03 * math.cos(a), 0.07, -0.2 * twist)      # shoulders against hips
     cloth(t, 0.42, -0.05 * twist)
-    shield_arm(SHIELD_AT + Vector((0.02 * twist, 0, 0.015 * math.cos(2 * a))), SHIELD_TURN)
+    shield_arm(SHIELD_AT + Vector((0.07 * twist, 0.02 * twist, 0.03 * math.cos(2 * a - 0.6))), SHIELD_TURN - 0.16 * twist, 0.05 * math.sin(2 * a))   # heavy: it swings with his arm, and lags
     sword_arm(READY_HAND + Vector((-0.03 - 0.05 * twist, 0.0, 0.02 * math.cos(2 * a))), READY_DIR + Vector((0.08 * twist, 0, 0)))
 
 
@@ -358,13 +435,27 @@ def kneel_pose(t):
 
 
 print("WALK_STRIDE", P.walk_stride(HIP_Z))
-attack_pose(0.0)
-P.render(b, NAME)
+ONLY = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""   # one sheet by itself (still, walk, attack, attack2, attack3, death, kneel), so several can be drawn at once
+if ONLY not in ("", "still"):
+    C.setup_stage(look_at=(0.0, 0.0, P.LOOK), ortho_scale=P.SPAN)       # (P.render does this for the still)
+if ONLY in ("", "still"):
+    attack_pose(0.0)
+    P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
-P.render_anim(b, NAME + "_walk", 8, walk_pose)
-P.render_anim(b, NAME + "_attack", 12, attack_pose)
-P.render_anim(b, NAME + "_death", 9, death_pose, span=0.9)
-if hasattr(C, "shoot_sheet"):
-    C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
+if ONLY in ("", "walk"):
+    P.render_anim(b, NAME + "_walk", 12, walk_pose)
+if ONLY in ("", "attack"):
+    P.render_anim(b, NAME + "_attack", 12, attack_pose)
+if ONLY in ("", "attack2"):
+    P.render_anim(b, NAME + "_attack2", 12, backhand_pose)
+if ONLY in ("", "attack3"):
+    P.render_anim(b, NAME + "_attack3", 12, chop_pose)
+if ONLY in ("", "death"):
+    P.render_anim(b, NAME + "_death", 9, death_pose, span=0.9)
+if ONLY in ("", "kneel"):
+    if hasattr(C, "shoot_sheet"):
+        C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
+    else:
+        P.render_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, 4)
 print("DONE")

@@ -4,14 +4,19 @@ extends Node2D
 ## Archers, Swordsmen and Clerics. Destroy every enemy building to win. Combat stats follow StarCraft II (unit_types.gd).
 
 const Unit = preload("res://unit.gd")
+const HealthBars = preload("res://health_bars.gd")
 const Building = preload("res://building.gd")
 const Mineral = preload("res://mineral.gd")
+const Pool = preload("res://pool.gd")
 const Terrain = preload("res://terrain.gd")
 const Forest = preload("res://forest.gd")
 const SelectionBar = preload("res://selection_bar.gd")
 const CommandCard = preload("res://command_card.gd")
 const UiSkin = preload("res://ui_skin.gd")
 const UnitTypes = preload("res://unit_types.gd")
+const Disc = preload("res://disc.gd")
+const MageFx = preload("res://mage_fx.gd")
+const RiteFx = preload("res://rite_fx.gd")
 const Sfx = preload("res://sfx.gd")
 const TreefolkFx = preload("res://treefolk_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
@@ -20,7 +25,7 @@ const Falls = preload("res://falls.gd")
 const RuinFx = preload("res://ruin_fx.gd")
 const Finale = preload("res://finale.gd")
 const WolfFx = preload("res://wolf_fx.gd")
-const GolemStone = preload("res://golem_stone.gd")
+const StormLash = preload("res://storm_lash.gd")
 const Hart = preload("res://hart.gd")
 const Paragon = preload("res://paragon.gd")
 const ParagonFeats = preload("res://paragon_feats.gd")
@@ -29,11 +34,17 @@ const SpellFx = preload("res://spell_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const FireBeast = preload("res://fire_beast.gd")
 const HellShot = preload("res://hell_shot.gd")
+const Herd = preload("res://herd.gd")
+const Midtier = preload("res://midtier.gd")
+const Wilds = preload("res://wilds.gd")
+const Veterans = preload("res://veterans.gd")
+const Chronicle = preload("res://chronicle.gd")
+const Experiments = preload("res://experiments.gd")
 
 const MAP_SIZE := Vector2(3200, 3200)
 const CELL := 64.0  # spatial-hash cell for unit lookups (not the terrain grid)
 const HUMAN := 0
-const START_WORKERS := 12
+const START_WORKERS := 6
 const START_MINERALS := 50
 const PLAYER_COLORS := [Color(0.25, 0.55, 1.0), Color(0.95, 0.3, 0.3)]
 const PLAYER_NAMES := ["Blue (You)", "Red"]
@@ -59,6 +70,7 @@ class Player:
 	var color: Color
 	var start_cell: Vector2i
 	var minerals := START_MINERALS
+	var essence := 0        # out of the pools (pool.gd), if that's switched on
 	var mined := 0          # total minerals gathered (stats)
 	var supply_used := 0    # living units plus units in production
 	var supply_cap := 0
@@ -75,6 +87,7 @@ var players: Array[Player] = []
 var units: Array = []
 var buildings: Array = []
 var minerals: Array = []
+var pools: Array = []
 var selection: Array = []
 var selected_building = null      # the building whose card and panel show (the first selected)
 var selected_buildings: Array = []
@@ -110,6 +123,10 @@ var _autotest_time := 0.0  # >0 when run with `-- --autotest=SECONDS`
 var _autotest_shot := ""
 ## Each player's race at the start, from `-- --race=faedrel,human` (the human player's first).
 var start_races := ["human", "human"]
+var veterans := false    # soldiers earn ranks and names (veterans.gd)
+var names_given := {}
+var story = null         # chronicle.gd, if one's being kept
+var domes := []          # Stone Saints that have ever knelt (midtier.gd)
 var thickets := []       # the White Hart's, standing now (hart.gd; they're in _effects too)
 var bloom_layer: Node2D  # the Faedrel's Bloom, drawn on the ground under everything
 
@@ -147,12 +164,15 @@ const MINIMAP_SIZE := 220.0
 
 func _ready() -> void:
 	randomize()
+	Experiments.apply()
 	# The human player's race as picked in the main menu (GameSettings.race, game_settings.gd);
 	# --race= below overrides it. Looked up by path so this runs without the menu too.
 	if ResourceLoader.exists("res://game_settings.gd"):
 		var picked = load("res://game_settings.gd").get("race")
 		if picked is String and UnitTypes.RACES.has(picked):
 			start_races[HUMAN] = picked
+	for i in range(1, start_races.size()):  # the computer plays any of them (--race= picks it, for testing)
+		start_races[i] = UnitTypes.RACES.keys().pick_random()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--autotest="):
 			_autotest_time = float(arg.get_slice("=", 1))
@@ -169,6 +189,8 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 
+	if Experiments.on("grass") or Experiments.on("river"):
+		Wilds.lay(terrain, Experiments.on("grass"), Experiments.on("river"))
 	var forest := Forest.new()
 	forest.setup(terrain, MAP_SIZE)
 	add_child(forest)
@@ -185,6 +207,7 @@ func _ready() -> void:
 	building_layer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	add_child(building_layer)
 	unit_layer = building_layer
+	Wilds.dress(self, forest, building_layer)
 	overlay = Node2D.new()
 	overlay.z_index = 100
 	add_child(overlay)
@@ -194,6 +217,9 @@ func _ready() -> void:
 	camera.make_current()
 	camera.zoom = Vector2.ONE * ZOOM_DEFAULT
 	_init_fog()
+	veterans = Experiments.on("veterans")
+	if Experiments.on("chronicle"):
+		story = Chronicle.new(self)
 
 	_build_hud()
 	_create_players()
@@ -212,6 +238,8 @@ func _ready() -> void:
 func _create_players() -> void:
 	for site in Terrain.base_sites():
 		_place_minerals(site.center, site.dir)
+		if Experiments.on("essence"):
+			_place_pool(site)
 	for i in PLAYER_NAMES.size():
 		var p := Player.new()
 		p.id = i
@@ -225,7 +253,7 @@ func _create_players() -> void:
 	_update_supply()
 
 
-## A player's starting base for their race: its town hall at their start and 12 workers mining.
+## A player's starting base for their race: its town hall at their start and START_WORKERS workers mining.
 func _spawn_base(p: Player) -> void:
 	var r := race_info(p.id)
 	var hq = place_building(p, r.hq, p.start_cell - Vector2i.ONE, true)
@@ -355,8 +383,22 @@ func _seed_supply(pid: int, planned := true) -> int:
 	return total
 
 
+## Whether an effect is a body on the ground, to be drawn under the living. (One shot out of the air, or a Treefolk
+## coming down, is over them till it lands.)
+func _body_down(e: Dictionary) -> bool:
+	if e.kind == "timber":
+		return e.t >= TreefolkFx.FALL_TIME
+	return e.kind == "fallen" and (e.get("lift", 0.0) <= 0.0 or e.t >= e.lands)
+
+
 ## Salamanders' fire, on the ground where it can't hide anyone standing in it (and a Dryad's flowers).
 func _draw_ground_fire() -> void:
+	for e in _effects:  # the dead first: everything else, and everyone living, goes over them
+		if _body_down(e) and _view_rect.grow(60.0).has_point(e.pos):
+			if e.kind == "timber":
+				TreefolkFx.draw(bloom_layer, e)
+			else:
+				UnitFeel.draw_fx(bloom_layer, e)
 	for e in _effects:
 		if e.kind == "feat" and e.has("low"):
 			if in_view(e.pos):
@@ -367,8 +409,12 @@ func _draw_ground_fire() -> void:
 				ParagonFeats.draw_ground(self, bloom_layer, e)
 		elif e.kind == "entangle" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			SpellFx.entangle_ground(bloom_layer, e)
-		elif e.kind == "boulder" and in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
-			GolemStone.draw_ground(bloom_layer, e)
+		elif e.kind == "lash" and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+			StormLash.draw_ground(bloom_layer, e)
+		elif e.kind == "herd" and _view_rect.grow(300.0).has_point(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+			Herd.draw_ground(bloom_layer, e)
+		elif e.kind == "haul" and in_view(e.pos):
+			Midtier.draw_haul(bloom_layer, e)
 		elif e.kind == "hellfire" and e.has("low") and in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
 			FireBeast.draw_patch(bloom_layer, e)
 		elif e.kind == "hellfire" and not e.has("low") and in_view(e.pos):
@@ -377,24 +423,60 @@ func _draw_ground_fire() -> void:
 			Hart.draw_thicket(bloom_layer, e)
 		elif e.kind == "rest" and _view_rect.grow(90.0).has_point(e.pos):
 			Hart.draw_rest(bloom_layer, e)
+		elif e.kind == "gore" and in_view(e.pos):
+			Hart.draw_gore_ground(bloom_layer, e)
 		elif e.kind == "quake" and in_view(e.pos):
 			TreefolkFx.draw_ground(bloom_layer, e)
+		elif e.kind == "pentagram" and _view_rect.grow(e.radius).has_point(e.pos):
+			_draw_pentagram(e)
+		elif e.kind == "starfall" and _view_rect.grow(100.0).has_point(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+			MageFx.starfall_ground(bloom_layer, e)
+		elif e.kind == "summon" and _view_rect.grow(160.0).has_point(e.pos):
+			RiteFx.arrival_ground(bloom_layer, e)
+		elif e.kind == "blink" and (_view_rect.grow(130.0).has_point(e.pos) or _view_rect.grow(130.0).has_point(e.to)):
+			MageFx.blink_ground(bloom_layer, e)
+	_draw_blinks(bloom_layer, true)
+	_draw_rites(bloom_layer, true)
 	for u in units:
 		if u._beast != null and in_view(u.position) and (u.player_id == HUMAN or is_visible_at(u.position)):
 			u._beast.draw_ground(bloom_layer)
 
 
+## The mark a Drudge leaves in the ground when it's given to the pit: a purple pentagram, struck a line at a time under
+## the foundation it paid for, that burns a moment and fades.
+func _draw_pentagram(e: Dictionary) -> void:
+	var drawn := clampf(e.t / 0.4, 0.0, 1.0)
+	var fade := 1.0 - smoothstep(0.45, 1.0, e.t / e.dur)
+	var r: float = e.radius
+	Disc.dot(bloom_layer, e.pos, r, Color(0.4, 0.05, 0.65, 0.22 * drawn * fade))
+	for pass_ in 2:  # a wide glow, and the bright line in it
+		var c := Color(0.62, 0.15, 1.0, 0.35 * fade) if pass_ == 0 else Color(0.88, 0.6, 1.0, 0.95 * fade)
+		var w := 7.0 if pass_ == 0 else 2.0
+		bloom_layer.draw_arc(e.pos, r, -PI / 2, -PI / 2 + TAU * drawn, 48, c, w)
+		for k in 5:
+			var f := clampf(drawn * 5.0 - k, 0.0, 1.0)
+			if f <= 0.0:
+				break
+			var a: Vector2 = e.pos + Vector2.from_angle(-PI / 2 + k * TAU * 0.4) * r
+			var b: Vector2 = e.pos + Vector2.from_angle(-PI / 2 + (k + 1) * TAU * 0.4) * r
+			bloom_layer.draw_line(a, a.lerp(b, f), c, w)
+
+
 ## The Bloom: a glow of moss and spores round each Faedrel building, fading out at its edge (only
 ## where the local player can see the building).
 func _draw_bloom() -> void:
+	if not domes.is_empty():
+		Midtier.draw_ground(bloom_layer, self)
 	var now := Time.get_ticks_msec() * 0.001
 	var c := UnitTypes.BLOOM_COLOR
 	for b in buildings:
 		if not b.grown or not b.visible:
 			continue
 		var r: float = b.bloom_radius()
+		if r <= 0.0 or not _view_rect.grow(r).has_point(b.position):
+			continue
 		for k in 4:
-			bloom_layer.draw_circle(b.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.07 + 0.02 * k))
+			Disc.dot(bloom_layer, b.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.07 + 0.02 * k))
 		bloom_layer.draw_arc(b.position, r, 0.0, TAU, 64, Color(c, 0.18), 2.0)
 		var seed := int(b.position.x * 7.0 + b.position.y * 13.0)
 		var n := int(r / 6.0)
@@ -403,28 +485,52 @@ func _draw_bloom() -> void:
 			var h2 := float((seed * 3 + i * 104729) % 1000) / 1000.0
 			var p: Vector2 = b.position + Vector2.from_angle(h * TAU) * sqrt(h2) * r * 0.97
 			var tw := 0.5 + 0.5 * sin(now * (1.2 + h2) + i)
-			bloom_layer.draw_circle(p, 1.1 + 0.6 * tw, Color(c, 0.12 + 0.3 * tw))
+			Disc.dot(bloom_layer, p, 1.1 + 0.6 * tw, Color(c, 0.12 + 0.3 * tw))
 	for u in units:  # the Bloom round a rooted Treefolk, spores swirling round it
 		var r: float = u.bloom_reach()
-		if r <= 0.0 or not u.visible or u.dead:
-			continue
-		if u._hart != null:  # (only a breath of it, round him: there's a battle to see)
-			for k in 2:
-				bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.3), Color(0.1, 0.42, 0.22, 0.05))
+		if r <= 0.0 or not u.visible or u.dead or not _view_rect.grow(r).has_point(u.position):
 			continue
 		for k in 4:
-			bloom_layer.draw_circle(u.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.06 + 0.02 * k))
+			Disc.dot(bloom_layer, u.position, r * (1.0 - k * 0.18), Color(0.1, 0.42, 0.22, 0.06 + 0.02 * k))
 		bloom_layer.draw_arc(u.position, r, now * 0.4, now * 0.4 + TAU, 64, Color(c, 0.2), 2.0)
 		for i in 14:
 			var a := now * 0.5 + i * TAU / 14.0
 			var d := r * (0.35 + 0.6 * fposmod(i * 0.37 + now * 0.05, 1.0))
 			var tw := 0.5 + 0.5 * sin(now * 2.0 + i)
-			bloom_layer.draw_circle(u.position + Vector2.from_angle(a) * d, 1.2 + 0.6 * tw, Color(c, 0.15 + 0.3 * tw))
+			Disc.dot(bloom_layer, u.position + Vector2.from_angle(a) * d, 1.2 + 0.6 * tw, Color(c, 0.15 + 0.3 * tw))
 	_draw_ground_fire()
 
 
 ## Eight mineral fields in an L around the d-ward corner of a base site (centre cell c),
 ## two cells out from the Command Center's edge.
+## A pool of Essence beside a base site, across from the minerals: as near as they are, on the first side with room for it.
+func _place_pool(site: Dictionary) -> void:
+	var d: Vector2i = site.dir
+	for o in [Vector2i(-4, 2), Vector2i(2, -4), Vector2i(-4, 0), Vector2i(0, -4), Vector2i(-4, -2), Vector2i(-2, -4), Vector2i(-5, 2), Vector2i(2, -5)]:
+		var c: Vector2i = site.center + Vector2i(o.x * d.x, o.y * d.y) - Vector2i(1 if o.x * d.x < 0 else 0, 1 if o.y * d.y < 0 else 0)
+		var r := Rect2i(c, Vector2i.ONE * 2)
+		if not terrain.is_area_free(r) or terrain.level_of(c) != terrain.level_of(site.center) or terrain.level_of(c + Vector2i.ONE) != terrain.level_of(site.center):
+			continue
+		var m := Pool.new()
+		m.game = self
+		m.setup(c, site.kind == "third")
+		building_layer.add_child(m)
+		terrain.set_blocked(m.footprint(), true)
+		pools.append(m)
+		return
+	push_warning("no room for a pool at ", site.center)
+
+
+## What the player is short of to pay for this ("minerals", "Essence"), or "".
+func short_of(p: Player, info: Dictionary) -> String:
+	return "minerals" if p.minerals < info.cost else ("Essence" if p.essence < info.get("essence", 0) else "")
+
+
+func pay(p: Player, info: Dictionary, back := false) -> void:
+	p.minerals += info.cost if back else -int(info.cost)
+	p.essence += info.get("essence", 0) * (1 if back else -1)
+
+
 func _place_minerals(c: Vector2i, d: Vector2i) -> void:
 	var offsets := [Vector2i(4, 0), Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 3),
 		Vector2i(3, 4), Vector2i(2, 4), Vector2i(1, 4), Vector2i(0, 4)]
@@ -440,22 +546,29 @@ func _place_minerals(c: Vector2i, d: Vector2i) -> void:
 # --- Simulation ---------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	for u in units:
+		u.was_at = u.position
 	_rebuild_grid()
 	_separate_all()
 	# Vision is refreshed one player at a time, each FOG_INTERVAL, spread evenly over the
 	# interval: a big army's sight is a lot of cells, and doing every side at once made a hitch.
 	_fog_timer -= delta
+	if not terrain.tall.is_empty() and Engine.get_physics_frames() % 4 == 0:
+		Wilds.look(self)
 	if _fog_timer <= 0.0:
 		_fog_timer = FOG_INTERVAL / _vision.size()
 		_fog_turn = (_fog_turn + 1) % _vision.size()
 		_update_fog(_fog_turn)
 	if not game_over:
 		match_time += delta
+		if story != null:
+			story.tick(delta)
 		_run_ai(delta)
 	_run_rites(delta)
 	var landed := []
 	var felled := []
-	var stones := []
+	var lashes := []
+	var herds := []
 	for e in _effects:
 		e.t += delta
 		if e.kind == "fireball":
@@ -468,8 +581,10 @@ func _physics_process(delta: float) -> void:
 				landed.append(e)
 		elif e.kind == "argent":
 			ParagonFeats.step(self, e, delta)
-		elif e.kind == "boulder":
-			stones.append(e)
+		elif e.kind == "lash":
+			lashes.append(e)
+		elif e.kind == "herd":
+			herds.append(e)
 		elif e.kind == "hellfire" and e.t >= 0.0:  # (before that it's still falling: fire_beast.gd)
 			e.tick -= delta
 			if e.tick <= 0.0:
@@ -487,8 +602,10 @@ func _physics_process(delta: float) -> void:
 	_effects = _effects.filter(func(e): return e.t < e.dur)
 	if not thickets.is_empty():
 		thickets = thickets.filter(func(e): return e.t < e.until)
-	for e in stones:
-		GolemStone.step(self, e, delta)
+	for e in lashes:
+		StormLash.step(self, e)
+	for e in herds:
+		Herd.step(self, e)
 	for e in landed:
 		_fireball_lands(e)
 	for e in felled:
@@ -562,7 +679,10 @@ func _update_supply() -> void:
 		p.supply_cap = mini(cap, UnitTypes.SUPPLY_MAX)
 
 
-func deposit(player_id: int, amount: int) -> void:
+func deposit(player_id: int, amount: int, essence := false) -> void:
+	if essence:
+		players[player_id].essence += amount
+		return
 	players[player_id].minerals += amount
 	players[player_id].mined += amount
 
@@ -601,6 +721,9 @@ func mining_spot(m, worker) -> Vector2:
 	var hq = nearest_dropoff(worker)
 	var toward: Vector2 = ((hq.position if hq != null else worker.position) - m.position).normalized()
 	var reach: float = Terrain.CELL * 0.5 + worker.radius + 2.0
+	if m.is_pool:  # three can stand at it, side by side
+		reach = Terrain.CELL + worker.radius + 6.0
+		toward = toward.rotated([0.0, 0.6, -0.6][worker.get_instance_id() / 64 % 3])
 	for a in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
 		var p: Vector2 = m.position + toward.rotated(a) * reach
 		if not terrain.is_solid_at(p):
@@ -658,12 +781,14 @@ func has_building(pid: int, type_id: String) -> bool:
 
 
 ## The name of the building the player still needs before making this unit or building
-## (its "requires"), or "" if nothing is missing.
+## (its "requires"), or "" if nothing is missing. If any one of several would do, it names them all.
 func missing_tech(pid: int, info: Dictionary) -> String:
-	var req: String = info.get("requires", "")
-	if req == "" or has_building(pid, req):
+	var req = info.get("requires", "")
+	if req is String:
+		return "" if req == "" or has_building(pid, req) else str(UnitTypes.get_building(req).name)
+	if req.any(func(id): return has_building(pid, id)):  # any one of these will do
 		return ""
-	return UnitTypes.get_building(req).name
+	return " or ".join(req.map(func(id): return UnitTypes.get_building(id).name))
 
 
 ## Starts training a unit at a building. Returns false (and tells the human why) if it can't.
@@ -682,14 +807,14 @@ func queue_unit(b, type_id: String) -> bool:
 	if b.queue.size() >= Building.MAX_QUEUE:
 		_refuse(p, "The queue is full.")
 		return false
-	if p.minerals < t.cost:
-		_refuse(p, "Not enough minerals.")
+	if short_of(p, t) != "":
+		_refuse(p, "Not enough %s." % short_of(p, t))
 		return false
 	if p.supply_used + UnitTypes.train_supply(type_id) > p.supply_cap:
 		var more: String = UnitTypes.get_building(race_info(p.id).supply).name
 		_refuse(p, ("Not enough supply. Build more %ss." % more) if p.supply_cap < UnitTypes.SUPPLY_MAX else "Supply limit reached.")
 		return false
-	p.minerals -= t.cost
+	pay(p, t)
 	p.supply_used += UnitTypes.train_supply(type_id)
 	b.queue.append(type_id)
 	return true
@@ -707,13 +832,17 @@ func start_research(b, id: String) -> bool:
 	if is_researching(p.id, id):
 		_refuse(p, "%s is already being researched." % up.name)
 		return false
+	var need := missing_tech(p.id, up)
+	if need != "":
+		_refuse(p, "Requires %s." % a_an(need))
+		return false
 	if b.queue.size() >= Building.MAX_QUEUE:
 		_refuse(p, "The queue is full.")
 		return false
-	if p.minerals < up.cost:
-		_refuse(p, "Not enough minerals.")
+	if short_of(p, up) != "":
+		_refuse(p, "Not enough %s." % short_of(p, up))
 		return false
-	p.minerals -= up.cost
+	pay(p, up)
 	b.queue.append(id)
 	return true
 
@@ -739,13 +868,13 @@ func cancel_training(b, index: int) -> void:
 		return
 	var p := players[b.player_id]
 	if UnitTypes.is_upgrade(b.queue[index]):
-		p.minerals += UnitTypes.UPGRADES[b.queue[index]].cost
+		pay(p, UnitTypes.UPGRADES[b.queue[index]], true)
 		b.queue.remove_at(index)
 		if index == 0:
 			b.train_progress = 0.0
 		return
 	var t := UnitTypes.get_type(b.queue[index])
-	p.minerals += t.cost
+	pay(p, t, true)
 	p.supply_used -= UnitTypes.train_supply(b.queue[index])
 	b.queue.remove_at(index)
 	if index == 0:
@@ -815,6 +944,11 @@ func can_place(type_id: String, top_left: Vector2i, margin := 0, pid := -1) -> b
 	var r := Rect2i(top_left, Vector2i.ONE * s)
 	if r.position.x < 1 or r.position.y < 1 or r.end.x > Terrain.SIZE - 1 or r.end.y > Terrain.SIZE - 1:
 		return false
+	if not terrain.wet.is_empty():
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				if terrain.wet[y * Terrain.SIZE + x]:
+					return false
 	for y in range(r.position.y - 1, r.end.y + 1):
 		for x in range(r.position.x - 1, r.end.x + 1):
 			if terrain.is_ramp_cell(Vector2i(x, y)):
@@ -868,8 +1002,8 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 	if info.get("unique", false) and _has_one(p.id, type_id):
 		_refuse(p, "You can have only one %s." % info.name)
 		return false
-	if p.minerals < info.cost:
-		_refuse(p, "Not enough minerals.")
+	if short_of(p, info) != "":
+		_refuse(p, "Not enough %s." % short_of(p, info))
 		return false
 	if not can_place(type_id, top_left, 0, p.id) or _overlaps_plan(p.id, Rect2i(top_left, Vector2i.ONE * int(info.size))):
 		_refuse(p, place_problem(type_id, top_left))
@@ -879,10 +1013,10 @@ func order_build(worker, type_id: String, top_left: Vector2i, queued := false) -
 		return false
 	if _is_ai(p.id) and not planned_builds(p.id).filter(func(c): return c.type == type_id).is_empty():
 		return false  # the AI already has a worker on its way to put one of these down
-	p.minerals -= info.cost
+	pay(p, info)
 	var center: Vector2 = (Vector2(top_left) + Vector2.ONE * info.size * 0.5) * Terrain.CELL
 	worker.order_cmd({"kind": "place", "type": type_id, "cell": top_left, "point": center,
-			"paid": info.cost, "resume": null}, queued)
+			"paid": info.cost, "paid_essence": info.get("essence", 0), "resume": null}, queued)
 	return true
 
 
@@ -917,6 +1051,7 @@ func _overlaps_plan(pid: int, r: Rect2i) -> bool:
 func refund_plan(pid: int, cmd: Dictionary) -> void:
 	if cmd.get("paid", 0) > 0:
 		players[pid].minerals += cmd.paid
+		players[pid].essence += cmd.get("paid_essence", 0)
 		cmd.paid = 0
 
 
@@ -944,6 +1079,7 @@ func found_building(worker, cmd: Dictionary):
 			sfx.play("pit_summon", b.position)
 			_add_sparks(b.position, ABYSS_FIRE, 16, 0.8, b.half * 1.4)
 			_effects.append({"kind": "offering", "pos": worker.position, "radius": 24.0, "color": ABYSS_FIRE, "t": 0.0, "dur": 0.6})
+			_effects.append({"kind": "pentagram", "pos": b.position, "radius": b.half * 1.75, "t": 0.0, "dur": 2.6})
 		worker.die(-1)
 	elif b.grown and (p.id == HUMAN or is_visible_at(b.position)):
 		sfx.play("seed", b.position)
@@ -977,6 +1113,8 @@ func on_building_destroyed(b, killer_id: int) -> void:
 	_update_supply()
 	if b.player_id == HUMAN or is_visible_at(b.position):
 		RuinFx.fall(b)
+	if story != null:
+		story.razed(b, killer_id)
 	if killer_id >= 0:
 		players[killer_id].kills += 1
 	if not buildings.any(func(o): return o.player_id == p.id):
@@ -1040,6 +1178,7 @@ func _ai_tick(p: Player) -> void:
 	var rax := mine_b.filter(func(b): return b.type_id == "barracks")
 	var building_now := mine_b.filter(func(b): return b.constructing)
 
+	_ai_pools(p, workers, hqs)
 	# Idle workers go back to mining, at whichever base is shortest of miners.
 	for w in workers:
 		if w.is_idle() and not hqs.is_empty():
@@ -1094,7 +1233,7 @@ func _ai_tick(p: Player) -> void:
 	elif rax.size() >= 4 and has_building(p.id, "armory") and not mine_b.any(func(b): return b.type_id == "bestiary"):
 		_ai_build(p, "bestiary", workers)
 
-	elif rax.size() >= 4 and has_building(p.id, "bestiary") and not mine_b.any(func(b): return b.type_id == "vigil") and p.minerals >= 450:
+	elif rax.size() >= 4 and missing_tech(p.id, UnitTypes.get_building("vigil")) == "" and not mine_b.any(func(b): return b.type_id == "vigil") and p.minerals >= 450:
 		_ai_build(p, "vigil", workers)
 	# The crown goes to whichever idle Swordsman, Archer, Mage or Cleric is nearest it.
 	for v in mine_b.filter(func(b): return b._vigil != null and not b.constructing and b._vigil.charged()):
@@ -1114,8 +1253,7 @@ func _ai_tick(p: Player) -> void:
 				if w != null and order_build(w, "watchtower", spot):
 					break
 
-	# Armory upgrades, for whichever unit it fields most of first (the Bestiary's once it has
-	# a couple of Salamanders).
+	# Armory upgrades, for whichever unit it fields most of first.
 	for arm in mine_b.filter(func(b): return b.type_id == "armory" and b.can_train() and b.queue.is_empty()):
 		var counts := {"deadly_shot": 0, "tower_shield": 0, "blessed_silver": 0}
 		for u in army:
@@ -1132,35 +1270,24 @@ func _ai_tick(p: Player) -> void:
 				and army.filter(func(u): return u.type_id == "mage").size() >= 3 \
 				and p.minerals >= UnitTypes.UPGRADES.blink.cost + 100:
 			start_research(tw, "blink")
-	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train() and b.queue.is_empty()):
-		if not p.upgrades.has("draconic_aspect") and not is_researching(p.id, "draconic_aspect") \
-				and army.filter(func(u): return u.type_id == "salamander").size() >= 2 \
-				and p.minerals >= UnitTypes.UPGRADES.draconic_aspect.cost + 100:
-			start_research(best, "draconic_aspect")
-	# Bestiary: a Grey Hawk for every five or so other fighters, and once there's a Wizard's
-	# Tower a Salamander for every eight.
-	var beasts := army.filter(func(u): return u.type_id == "salamander").size()
+	# Bestiary: a Grey Hawk for every five or so other fighters, and a Bear for every nine.
 	var hawks := army.filter(func(u): return u.type_id == "grey_hawk").size()
 	var bears := army.filter(func(u): return u.type_id == "bear").size()
 	for best in mine_b.filter(func(b): return b.type_id == "bestiary" and b.can_train()):
-		beasts += best.queue.count("salamander")
 		hawks += best.queue.count("grey_hawk")
 		bears += best.queue.count("bear")
 		if not best.queue.is_empty():
 			continue
-		if has_building(p.id, "tower") and beasts * 8 < army.size() - beasts - hawks and p.minerals >= 300:
-			if queue_unit(best, "salamander"):
-				beasts += 1
-		elif bears * 9 < army.size() - beasts - hawks - bears and p.minerals >= 275:  # and a Bear for every nine
+		if bears * 9 < army.size() - hawks - bears and p.minerals >= 275:
 			if queue_unit(best, "bear"):
 				bears += 1
-		elif hawks * 5 < army.size() - beasts - hawks and p.minerals >= 160:
+		elif hawks * 5 < army.size() - hawks and p.minerals >= 160:
 			if queue_unit(best, "grey_hawk"):
 				hawks += 1
 
 	# Infantry: mostly Archers, with Swordsmen up front (about one per three Archers), and from the
 	# Reliquary a Cleric for every five fighters and a Seraphim for every nine; a Mage for every six. Queued units count toward the mix.
-	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0, "seraphim": 0}
+	var mix := {"archer": 0, "swordsman": 0, "cleric": 0, "mage": 0, "golem": 0, "seraphim": 0, "outrider": 0, "saint": 0, "lodestone": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
 	var wizard_towers := mine_b.filter(func(b): return b.type_id == "tower")
@@ -1170,7 +1297,10 @@ func _ai_tick(p: Player) -> void:
 			mix[q] = mix.get(q, 0) + 1
 	for b in reliquaries:
 		if b.can_train() and b.queue.is_empty():
-			if mix.cleric * 5 < mix.archer + mix.swordsman - 2:
+			if Experiments.on("saint") and mix.cleric > mix.saint and mix.saint * 8 < mix.archer + mix.swordsman - 4:
+				if queue_unit(b, "saint"):
+					mix.saint += 1
+			elif mix.cleric * 5 < mix.archer + mix.swordsman - 2:
 				if queue_unit(b, "cleric"):
 					mix.cleric += 1
 			elif has_building(p.id, "armory") and mix.seraphim * 9 < mix.archer + mix.swordsman - 3 and p.minerals >= 350:
@@ -1180,6 +1310,9 @@ func _ai_tick(p: Player) -> void:
 		if b.can_train() and b.queue.is_empty() and mix.mage * 6 < mix.archer + mix.swordsman - 3:
 			if queue_unit(b, "mage"):
 				mix.mage += 1
+		elif Experiments.on("lodestone") and b.can_train() and b.queue.is_empty() and mix.lodestone <= mix.golem and mix.lodestone * 9 < mix.archer + mix.swordsman - 3:
+			if queue_unit(b, "lodestone"):
+				mix.lodestone += 1
 		elif b.can_train() and b.queue.is_empty() and mix.golem * 7 < mix.archer + mix.swordsman - 2 and p.minerals >= 350:
 			if queue_unit(b, "golem"):  # and Golems, one behind every seven men
 				mix.golem += 1
@@ -1188,6 +1321,8 @@ func _ai_tick(p: Player) -> void:
 			var pick := "archer"
 			if mix.swordsman * 3 < mix.archer - 1:
 				pick = "swordsman"
+			elif Experiments.on("outrider") and has_building(p.id, "armory") and mix.outrider * 4 < mix.archer:
+				pick = "outrider"
 			if queue_unit(b, pick):
 				mix[pick] += 1
 
@@ -1371,7 +1506,20 @@ func _ai_cast(army: Array) -> void:
 				continue
 			var lp: Dictionary = UnitTypes.ABILITIES.moonleap
 			var foes := units_near(u.position, lp.range).filter(func(o): return o.player_id != u.player_id and not o.dead and not o.flying)
-			if u.ability_ready():
+			if u.ability_ready() and lp.has("veil"):  # (with his herd: to where three or more of his own are hurt, and foes are on them)
+				var most := 2
+				var spot = null
+				for f in units_near(u.position, lp.range):
+					if f.player_id != u.player_id or f.dead or not foes.any(func(o): return o.position.distance_to(f.position) < 90.0):
+						continue
+					var n := units_near(f.position, lp.veil_radius).filter(func(o): return o.player_id == u.player_id and not o.dead and o.hp < o.max_hp * 0.8).size()
+					if n > most:
+						most = n
+						spot = f.position
+				if spot != null:
+					u.command_cast(spot)
+					continue
+			elif u.ability_ready():
 				var most := 3
 				var spot = null
 				for f in foes:
@@ -1432,6 +1580,8 @@ func _ai_root(army: Array) -> void:
 			if u.rooted and u._deploy <= 0.0 and not is_valid_target(u.target) and find_enemy_target(u, u.attack_range) == null:
 				u.set_rooted(false)
 			continue
+		if u.ability == "aegis":
+			Midtier.ai(self, u)
 		if u.ability != "root":
 			continue
 		var near := units_near(u.position, 160.0).filter(func(o): return o.player_id != u.player_id and not o.flying)
@@ -1442,8 +1592,8 @@ func _ai_root(army: Array) -> void:
 
 
 ## The Faedrel AI: Mycolids all game, Spore Lanterns ahead of supply, Wildwood Hollows turning
-## out wolves and Fae, an Enchanted Grove (two later) for Dryads and Centaurs, a Moonwell for its
-## blessings and an Elder Ancient for Gryphons and Treefolk, Thorn
+## out wolves and Fae, an Enchanted Grove (two later) for Dryads, Centaurs and Gryphons, a Moonwell for its
+## blessings and an Elder Ancient for Treefolk, Thorn
 ## Spires at each grove, research once a unit type is out in numbers, and the same attack waves.
 const AI_HOLLOWS_PER_BASE := 3  # like the Humans' Barracks
 const AI_MAX_HOLLOWS := 8
@@ -1468,6 +1618,7 @@ func _ai_tick_abyssal(p: Player) -> void:
 	var has := func(id: String) -> bool: return mine_b.any(func(b): return b.type_id == id) \
 			or planned_builds(p.id).any(func(c): return c.type == id)
 
+	_ai_pools(p, workers, maws)
 	for w in workers:
 		if w.is_idle() and not maws.is_empty():
 			var g = _ai_mining_base(maws, workers)
@@ -1509,7 +1660,7 @@ func _ai_tick_abyssal(p: Player) -> void:
 		pass  # nothing else until the new Hellmaw is paid for
 	elif warrens.size() + altars.size() < mini(AI_BARRACKS_PER_BASE * maws.size(), AI_MAX_WARRENS) and p.supply_cap >= 23 \
 			and workers.size() >= 13 and not rising.any(func(b): return b.type_id in ["warren", "altar"]):
-		# Warrens for Gnawers, then Blood Altars (Wildfires and Hellpriests), about two to one.
+		# Warrens for Gnawers, then Blood Altars (Souldrinkers and Hellpriests), about two to one.
 		_ai_build(p, "altar" if has_building(p.id, "warren") and altars.size() < warrens.size() + 1 else "warren", workers)
 	elif warrens.size() + altars.size() >= 4 and has_building(p.id, "altar") and not has.call("nest"):
 		_ai_build(p, "nest", workers)
@@ -1531,8 +1682,9 @@ func _ai_tick_abyssal(p: Player) -> void:
 	var count := {}
 	for u in army:
 		count[u.type_id] = count.get(u.type_id, 0) + 1
-	var wants := {"rabidfangs": count.get("gnawer", 0) >= 6, "deathfrenzy": army.size() >= 12,
-			"infernal_pact": count.get("hellpriest", 0) >= 3}
+	var wants := {"rabidfangs": count.get("gnawer", 0) >= 6,
+			"infernal_pact": count.get("hellpriest", 0) >= 3,
+			"draconic_aspect": count.get("salamander", 0) >= 2}
 	for b in mine_b:
 		if not b.can_train() or not b.queue.is_empty():
 			continue
@@ -1543,9 +1695,9 @@ func _ai_tick_abyssal(p: Player) -> void:
 				break
 
 	# The mix: Souldrinkers at the core, Gnawers swarming round them (two for every Souldrinker
-	# and a few more), a Hellpriest for every five fighters, a Broodmother for every seven and an
-	# Infernal Engine for every six. Queued units count.
-	var mix := {"gnawer": 0, "souldrinker": 0, "hellpriest": 0, "broodmother": 0, "engine": 0, "imp": 0, "gorewheel": 0, "wildfire": 0}
+	# and a few more), a Hellpriest for every five fighters, a Broodmother for every seven, an
+	# Infernal Engine for every six and (with a Blasted Works) a Salamander for every eight. Queued units count.
+	var mix := {"gnawer": 0, "souldrinker": 0, "hellpriest": 0, "broodmother": 0, "engine": 0, "imp": 0, "gorewheel": 0, "salamander": 0}
 	for u in army:
 		if mix.has(u.type_id):
 			mix[u.type_id] += 1
@@ -1553,7 +1705,7 @@ func _ai_tick_abyssal(p: Player) -> void:
 		for q in b.queue:
 			if mix.has(q):
 				mix[q] += 3 if q == "gnawer" else 1
-	var total: int = mix.souldrinker + mix.hellpriest + mix.broodmother + mix.engine + mix.gorewheel + mix.wildfire
+	var total: int = mix.souldrinker + mix.hellpriest + mix.broodmother + mix.engine + mix.gorewheel + mix.salamander
 	var flyers := units.filter(func(u): return u.player_id != p.id and u.flying and not u.scout).size()
 	for b in mine_b:
 		if saving or not b.can_train() or b.queue.size() >= 2:
@@ -1561,7 +1713,11 @@ func _ai_tick_abyssal(p: Player) -> void:
 		var pick := ""
 		match b.type_id:
 			"warren":
-				if mix.gnawer < mix.souldrinker * 2 + 6:
+				if has_building(p.id, "works") and mix.salamander * 8 < total - 3 and p.minerals >= 300 and b.queue.is_empty():
+					pick = "salamander"
+				elif has_building(p.id, "nest") and mix.broodmother * 7 < total - 4 and p.minerals >= 275 and b.queue.is_empty():
+					pick = "broodmother"
+				elif mix.gnawer < mix.souldrinker * 2 + 6:
 					pick = "gnawer"
 			"altar":
 				pick = "souldrinker"
@@ -1569,16 +1725,11 @@ func _ai_tick_abyssal(p: Player) -> void:
 					pick = "hellpriest"
 				elif mix.imp < flyers + floori(total / 5.0):  # one for every flyer out there, and a few besides
 					pick = "imp"
-			"nest":
-				if mix.broodmother * 7 < total - 4 and p.minerals >= 275 and b.queue.is_empty():
-					pick = "broodmother"
 			"works":
 				if mix.engine * 6 < total - 2 and p.minerals >= 300 and b.queue.is_empty():
 					pick = "engine"
 				elif mix.gorewheel * 5 < total and p.minerals >= 250 and b.queue.is_empty():
 					pick = "gorewheel"
-				elif mix.wildfire * 7 < total - 3 and p.minerals >= 200 and b.queue.is_empty():
-					pick = "wildfire"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 3 if pick == "gnawer" else 1
 			if pick != "gnawer" and pick != "imp":
@@ -1599,6 +1750,7 @@ func _ai_tick_faedrel(p: Player) -> void:
 	var has := func(id: String) -> bool: return mine_b.any(func(b): return b.type_id == id) \
 			or planned_builds(p.id).any(func(c): return c.type == id)
 
+	_ai_pools(p, workers, groves)
 	for w in workers:
 		if w.is_idle() and not groves.is_empty():
 			var g = _ai_mining_base(groves, workers)
@@ -1683,9 +1835,8 @@ func _ai_tick_faedrel(p: Player) -> void:
 				start_research(b, id)
 				break
 
-	# Units: wolves and Fae from the Hollows, Dryads and Centaurs from the Enchanted Grove (about
-	# two wolves to each Dryad, a Centaur to every two Dryads), Gryphons and Treefolk from the
-	# Ancient. Queued ones count. (Wisps only scout: the AI doesn't train them.)
+	# Units: wolves and Fae from the Hollows, Dryads, Centaurs and Gryphons from the Enchanted
+	# Grove (about two wolves to each Dryad, a Centaur to every two Dryads), Treefolk from the Ancient. Queued ones count. (Wisps only scout: the AI doesn't train them.)
 	var mix := {"wolf": 0, "dryad": 0, "fae": 0, "centaur": 0, "treant": 0, "tender": 0, "gryphon": 0, "hart": 0}
 	for u in army:
 		mix[u.type_id] = mix.get(u.type_id, 0) + 1
@@ -1713,14 +1864,14 @@ func _ai_tick_faedrel(p: Player) -> void:
 				if mix.fae * 4 < total - 2:
 					pick = "fae"
 			"enchanted":
-				if mix.dryad * 2 < mix.wolf:
+				if mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
+					pick = "gryphon"
+				elif mix.dryad * 2 < mix.wolf:
 					pick = "dryad"
 				elif mix.centaur * 2 < mix.dryad and p.minerals >= 175:
 					pick = "centaur"
 			"ancient":
-				if mix.gryphon * 6 < total - 4 and p.minerals >= 350 and b.queue.is_empty():
-					pick = "gryphon"
-				elif not b.hart_called and total >= 12 and p.minerals >= 650 and b.queue.is_empty():
+				if not b.hart_called and total >= 12 and p.minerals >= 800 and b.queue.is_empty():
 					pick = "hart"
 		if pick != "" and queue_unit(b, pick):
 			mix[pick] += 1
@@ -1743,7 +1894,7 @@ func _ai_attack_goal(p: Player, from: Vector2):
 
 
 func _ai_build(p: Player, type_id: String, workers: Array) -> void:
-	if p.minerals < UnitTypes.get_building(type_id).cost:
+	if short_of(p, UnitTypes.get_building(type_id)) != "":
 		return
 	var spot = _ai_find_spot(p, type_id)
 	if spot == null:
@@ -1766,6 +1917,30 @@ func _ai_pick_builder(workers: Array, near: Vector2):
 			best_d = d
 			best = w
 	return best
+
+
+## Pools: once a base is going and there's something to make soldiers in, two workers draw from the pool beside it (three
+## when it's short of Essence, and none when it has more than it can use). One is moved at a time.
+func _ai_pools(p: Player, workers: Array, hqs: Array) -> void:
+	if pools.is_empty() or workers.size() < 9 or not buildings.any(func(b): return b.player_id == p.id and not b.is_dropoff() and not b.info().trains.is_empty()):
+		return
+	var want := 3 if p.essence < 120 else (2 if p.essence < 350 else 0)
+	for m in pools:
+		if not hqs.any(func(b): return b.position.distance_to(m.position) < 300.0):
+			continue
+		var there := workers.filter(func(w): return is_instance_valid(w.mineral) and w.mineral == m)
+		if there.size() < want:
+			var w = _ai_pick_builder(workers.filter(func(o): return not there.has(o) and (o.mineral == null or not o.mineral.is_pool)), m.position)
+			if w != null and w.position.distance_to(m.position) < 700.0:
+				w.command_gather(m)
+				return
+		elif there.size() > want:
+			var spare = there.filter(func(o): return o.carrying == 0)
+			if not spare.is_empty():
+				var field = find_mineral_near(m.position, 500.0, spare[0])
+				if field != null:
+					spare[0].command_gather(field)
+			return
 
 
 ## The Command Center whose minerals have the fewest workers on them for their size.
@@ -1921,6 +2096,7 @@ func find_enemy_target(u, r: float):
 		# same rules as gap / can_target / target_tier, worked out inline.
 		var upos: Vector2 = u.position
 		var urad: float = u.radius
+		var tall := Unit.TALL if u.attack_range < 60.0 and not u.flying else 1.0  # (as far as his arm's concerned: see gap_to)
 		var pid: int = u.player_id
 		var u_fly: bool = u.flying
 		var u_lv := terrain.level_at(upos)
@@ -1928,10 +2104,10 @@ func find_enemy_target(u, r: float):
 		var vision: PackedByteArray = _vision[pid]
 		var mn: float = u.min_reach()
 		for o in units_near(upos, reach):
-			if o.player_id == pid:
+			if o.player_id == pid or o.lurking:
 				continue
 			var opos: Vector2 = o.position
-			var d: float = upos.distance_to(opos) - o.radius - urad
+			var d: float = Vector2(opos.x - upos.x, (opos.y - upos.y) * tall).length() - o.radius - urad
 			if d > r or d < mn:
 				continue
 			if o.flying:
@@ -2007,6 +2183,8 @@ func can_hurt(o, u) -> bool:
 ## Whether u may attack t: anything on its own level or below, but higher ground only while
 ## u's side has vision there (someone up there, as in StarCraft). Units without it walk up.
 func can_target(u, t) -> bool:
+	if not t.is_building and t.lurking and t.player_id != u.player_id:
+		return false
 	if not t.is_building and t.flying:
 		return (u.is_building or u.can_hit_air()) and air_visible(u.player_id, t.position)
 	if (not u.is_building and u.flying) or terrain.level_at(t.position) <= terrain.level_at(u.position):
@@ -2050,19 +2228,24 @@ func find_heal_target(u, r: float, exclude = null):
 ## unit looking up its own neighbours). The rules:
 ##   - flyers only drift apart from other flyers, gently;
 ##   - phasing units (Baloth) walk through the crowd and nothing walks into them;
+##   - the White Hart does too on the move, but standing or fighting he keeps his ground: everyone else makes room;
 ##   - workers busy on the mineral line pass through one another, and barely budge for others;
+##   - nobody shoves an enemy who's standing his ground: whoever's walking gives way, and slips round him;
+##   - otherwise the bigger of the two gives way less;
 ##   - a guard never shoves its ward: it yields the whole overlap, stepping aside if the ward
 ##     is on the move.
 ## Each unit moves by its share of every overlap it is in, measured from where everyone stood
 ## at the start of the pass.
-const SEP_CELL := 40.0  # px: at least the widest two units' radii together, so overlaps are in adjacent cells
+const SEP_CELL := 48.0  # px: at least the widest two units' radii together, so overlaps are in adjacent cells
 const SEP_W := int(MAP_SIZE.x / SEP_CELL) + 1
 var _sep_head := PackedInt32Array()  # per cell: the first unit index in it (-1: none)
 var _sep_next := PackedInt32Array()  # per unit: the next unit index in the same cell
 var _sep_pos := PackedVector2Array()
 var _sep_rad := PackedFloat32Array()
-var _sep_kind := PackedByteArray()   # 0 on foot, 1 flying, 2 phasing, 3 a worker on the mineral line
+var _sep_kind := PackedByteArray()   # 0 on foot, 1 flying, 2 phasing, 3 a worker on the mineral line, 4 keeping his ground
 var _sep_guard := PackedByteArray()  # 1: guarding another unit
+var _sep_walk := PackedByteArray()   # 1: it walked this step
+var _sep_side := PackedInt32Array()  # whose it is
 var _sep_move := PackedVector2Array()
 
 
@@ -2073,7 +2256,7 @@ func _separate_all() -> void:
 	if _sep_head.size() != SEP_W * SEP_W:
 		_sep_head.resize(SEP_W * SEP_W)
 	_sep_head.fill(-1)
-	for a in [_sep_next, _sep_pos, _sep_rad, _sep_kind, _sep_guard, _sep_move]:
+	for a in [_sep_next, _sep_pos, _sep_rad, _sep_kind, _sep_guard, _sep_walk, _sep_side, _sep_move]:
 		a.resize(n)
 	_sep_move.fill(Vector2.ZERO)
 	for i in n:
@@ -2082,7 +2265,11 @@ func _separate_all() -> void:
 		_sep_pos[i] = p
 		_sep_rad[i] = u.radius
 		_sep_kind[i] = 1 if u.flying or Paragon.staged(u) else (2 if u.phasing else (3 if u.is_worker and u.is_gathering() else 0))
+		if u._hart != null and not u._moved and not u._hart.busy():
+			_sep_kind[i] = 4
 		_sep_guard[i] = 1 if u.order == Unit.Order.PROTECT else 0
+		_sep_walk[i] = 1 if u._moved else (2 if u.planted() else 0)
+		_sep_side[i] = u.player_id
 		var c := clampi(int(p.y / SEP_CELL), 0, SEP_W - 1) * SEP_W + clampi(int(p.x / SEP_CELL), 0, SEP_W - 1)
 		_sep_next[i] = _sep_head[c]
 		_sep_head[c] = i
@@ -2097,7 +2284,7 @@ func _separate_all() -> void:
 		while j != -1:
 			var d := p - _sep_pos[j]
 			var md := r + _sep_rad[j]
-			if absf(d.x) < md and absf(d.y) < md:
+			if absf(d.x) < md and absf(d.y) * Unit.TALL < md:
 				_sep_pair(i, j)
 			j = _sep_next[j]
 		for c in [cy * SEP_W + cx + 1 if cx + 1 < SEP_W else -1,
@@ -2110,14 +2297,17 @@ func _separate_all() -> void:
 			while j != -1:
 				var d := p - _sep_pos[j]
 				var md := r + _sep_rad[j]
-				if absf(d.x) < md and absf(d.y) < md:
+				if absf(d.x) < md and absf(d.y) * Unit.TALL < md:
 					_sep_pair(i, j)
 				j = _sep_next[j]
 	for i in n:
 		var k := _sep_kind[i]
 		var p := _sep_pos[i]
 		var r := _sep_rad[i]
-		var np := (p + _sep_move[i]).clamp(Vector2(r, r), MAP_SIZE - Vector2(r, r))
+		var by := _sep_move[i]
+		if k != 1:  # it's shouldered aside, however many it's in among: it doesn't leap
+			by = by.limit_length(maxf(units[i].speed * 1.6 / PHYSICS_HZ, 4.0))
+		var np := (p + by).clamp(Vector2(r, r), MAP_SIZE - Vector2(r, r))
 		if k != 1:
 			np = terrain.push_out(np, r)
 		if np != p:
@@ -2128,11 +2318,14 @@ func _separate_all() -> void:
 func _sep_pair(i: int, j: int) -> void:
 	var d := _sep_pos[i] - _sep_pos[j]
 	var min_d := _sep_rad[i] + _sep_rad[j]
-	if absf(d.x) >= min_d or absf(d.y) >= min_d:
+	if absf(d.x) >= min_d or absf(d.y) * Unit.TALL >= min_d:
+		return
+	var seen := (d * Vector2(1.0, Unit.TALL)).length()
+	if seen >= min_d:
 		return
 	var dist := d.length()
-	if dist >= min_d:
-		return
+	if seen > 0.01:
+		min_d *= dist / seen  # how far apart they ought to be, in this direction
 	var ki := _sep_kind[i]
 	var kj := _sep_kind[j]
 	var dir := Vector2.RIGHT.rotated(randf() * TAU) if dist < 0.01 else d / dist
@@ -2144,8 +2337,29 @@ func _sep_pair(i: int, j: int) -> void:
 		return
 	if ki == 2 or kj == 2 or (ki == 3 and kj == 3):
 		return
+	if ki == 4 or kj == 4:
+		if kj != 4:
+			_sep_move[j] -= dir * over
+		elif ki != 4:
+			_sep_move[i] += dir * over
+		return
 	_sep_move[i] += _sep_share(i, j, dir, d) * over
 	_sep_move[j] += _sep_share(j, i, -dir, -d) * over
+
+
+## Which way unit u has to go to get clear of comrades it's standing too much on top of (ZERO: it has room enough).
+func elbow_room(u) -> Vector2:
+	var away := Vector2.ZERO
+	for v in units_near(u.position, u.radius + 26.0):
+		if v == u or v.player_id != u.player_id or v.flying or v.dead or v.phasing:
+			continue
+		var d: Vector2 = u.position - v.position
+		var min_d: float = u.radius + v.radius
+		if absf(d.x) < min_d and absf(d.y) * Unit.TALL < min_d:
+			var over := min_d - (d * Vector2(1.0, Unit.TALL)).length()
+			if over > min_d * 0.15 and (v.planted() or v.get_index() < u.get_index()):  # (of two both looking, one stays)
+				away += (d.normalized() if d.length() > 0.01 else Vector2.RIGHT.rotated(randf() * TAU)) * over
+	return away
 
 
 ## How far (as a fraction of the overlap, along its direction) unit a moves off unit b.
@@ -2159,7 +2373,31 @@ func _sep_share(a: int, b: int, dir: Vector2, d: Vector2) -> Vector2:
 			if ub.is_walking():  # step aside out of the moving ward's way
 				return (dir + ub._facing.orthogonal() * signf(ub._facing.orthogonal().dot(d) + 0.001)).normalized()
 			return dir
-	return dir * (0.15 if _sep_kind[a] == 3 else 0.5)
+	# Nobody shifts somebody who's fighting where he stands. (Two such, badly overlapped, creep apart: too slowly to see.)
+	if _sep_walk[a] == 2:
+		var min_d := _sep_rad[a] + _sep_rad[b]
+		var over := min_d - (d * Vector2(1.0, Unit.TALL)).length()
+		return dir * minf(0.1 / maxf(over, 0.1), 0.5) if _sep_walk[b] == 2 and over > min_d * 0.3 else Vector2.ZERO
+	if _sep_walk[a] == 0 and _sep_walk[b] == 2 and _sep_kind[a] != 3:
+		return dir
+	# Somebody walking gives way to whoever's standing: to any foe, and to a comrade who's fighting where he stands.
+	if (_sep_walk[a] == 1) != (_sep_walk[b] == 1) and (_sep_side[a] != _sep_side[b] or _sep_walk[a] == 2 or _sep_walk[b] == 2):
+		if _sep_walk[a] != 1:
+			return Vector2.ZERO  # it stands its ground
+		if _sep_kind[a] != 3:
+			var to: Vector2 = units[a]._facing
+			if to.dot(dir) > -0.2:
+				return dir
+			var round_ := dir.orthogonal()  # walking right into him: round whichever side is nearer the way it's going
+			var turn := to.dot(round_)
+			return dir + round_ * (0.9 if turn > 0.02 or (turn > -0.02 and a % 2 == 0) else -0.9)
+	if _sep_kind[a] == 3:
+		return dir * 0.15
+	if _sep_kind[b] == 3:
+		return dir * 0.5
+	var wa := _sep_rad[a] * _sep_rad[a]
+	var wb := _sep_rad[b] * _sep_rad[b]
+	return dir * (wb / (wa + wb))
 
 
 func on_unit_killed(u, killer_id: int) -> void:
@@ -2169,16 +2407,12 @@ func on_unit_killed(u, killer_id: int) -> void:
 	if u._infested > 0.0:
 		_burst_spiderlings(u)
 	_drink_souls(u)
+	if story != null:
+		story.killed(u, killer_id)
+	if veterans:
+		Veterans.fell(u)
 	if killer_id >= 0 and killer_id != u.player_id:
 		players[killer_id].kills += 1
-		var owner := players[u.player_id]
-		if owner.upgrades.has("deathfrenzy"):
-			# Death Frenzy: its comrades close by fly into a brief Bloodlust.
-			var up: Dictionary = UnitTypes.UPGRADES.deathfrenzy
-			var ab: Dictionary = UnitTypes.ABILITIES.offering
-			for o in units_near(u.position, up.frenzy_range):
-				if o != u and o.player_id == u.player_id and not o.dead and not o.is_worker:
-					o.bloodlust(up.frenzy, ab.haste, ab.speed)
 	if UnitTypes.get_type(u.type_id).has("windup"):
 		if u.player_id == HUMAN or is_visible_at(u.position):
 			_effects.append(TreefolkFx.timber(u))
@@ -2207,18 +2441,18 @@ func on_unit_fired(u, _target) -> void:
 	if t.get("shot_style", "") in ["arrow", "thorn"]:
 		var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing)
 		var flight: float = t.get("shot_time", 0.08)
-		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight,
+		_effects.append({"kind": "arrow", "pos": from, "to": u._shot_to, "flight": flight, "javelin": u.color if t.has("javelin") else null,
 				"deadly": u.unarmored_bonus > 0.0, "thorn": t.shot_style == "thorn", "briar": u.slow >= 0.45,
 				"color": Color.WHITE, "t": 0.0, "dur": flight + ARROW_TRAIL_FADE})
 	elif t.get("shot_style", "") == "fire":
 		var from: Vector2 = u.pick_point() + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + (Vector2(0, -0.2 * Unit.FLY_LIFT) if u.flying else Vector2.ZERO)
 		var flight: float = t.get("shot_time", 0.3)
-		_effects.append({"kind": "fire", "pos": from, "target": _target, "to": u._shot_to,
+		_effects.append({"kind": "fire", "pos": from, "target": _target if u._wall == null else null, "to": u._shot_to,
 				"flight": flight, "trail": [], "color": Color.WHITE, "t": 0.0, "dur": flight + FIRE_TRAIL_FADE})
 	elif t.get("shot_style", "") == "orb":
 		var from: Vector2 = (u.pick_point() if u.flying else u.position) + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) + Vector2(0, -4)
 		var flight: float = t.get("shot_time", 0.3)
-		_effects.append({"kind": "orb", "pos": from, "target": _target, "to": _target.position,
+		_effects.append({"kind": "orb", "pos": from, "target": _target if u._wall == null else null, "to": _target.position if u._wall == null else u._shot_to,
 				"flight": flight, "bend": 0.0 if t.get("shot_look", "") == "holyfire" else randf_range(-1.0, 1.0), "trail": [],
 				"color": t.get("shot_color", UnitTypes.ABILITIES.starfall.color), "small": u.flying, "look": t.get("shot_look", ""),
 				"t": 0.0, "dur": flight + ORB_TRAIL_FADE})
@@ -2309,6 +2543,9 @@ func _entangle_lands(e: Dictionary) -> void:
 ## A Treefolk sinks its roots in or pulls them up.
 func on_rooted(u, on: bool) -> void:
 	if u.player_id == HUMAN or is_visible_at(u.position):
+		if u.ability == "aegis":
+			sfx.play("holy_fire_hit" if on else "golem_step", u.position)
+			return
 		if u.ability == "anchor":  # an Infernal Engine drives its stakes in (or wrenches them out)
 			sfx.play("engine_setup" if on else "engine_pack", u.position)
 			if on:
@@ -2372,6 +2609,13 @@ func _fireball_lands(e) -> void:
 	var t: Dictionary = UnitTypes.get_type(e.type)
 	var at: Vector2 = e.to
 	var pid: int = e.owner
+	var wall = Midtier.screen(self, e.pos, pid, at)
+	if wall != null:  # it goes off on a Saint's dome, and nobody under it is burnt
+		Midtier.stop(wall, t.damage * 1.5, Midtier.edge(wall, e.pos, at))
+		_shake_at(at, 0.5)
+		if is_visible_at(at):
+			sfx.play(t.impact_sound, at)
+		return
 	var splash: float = t.splash
 	var shooter = e.shooter if is_instance_valid(e.shooter) and not e.shooter.dead else null
 	for o in units_near(at, splash + 30.0):
@@ -2513,33 +2757,39 @@ func blink(u, to: Vector2) -> void:
 			and not (o.is_worker and o.order in [Unit.Order.GATHER, Unit.Order.RETURN, Unit.Order.BUILD]))
 	if not group.has(u):
 		group.append(u)
+	var who := []  # (for mage_fx.gd)
 	for o in group:
+		var was: Vector2 = o.position
 		var p: Vector2 = o.position + off
 		o.position = p.clamp(Vector2.ONE * 8.0, Vector2.ONE * (Terrain.SIZE * Terrain.CELL - 8.0)) if o.flying else terrain.nearest_open(p)
 		o.reset_physics_interpolation()  # a jump, not a glide
+		who.append([was, o.position, o.radius])
 		if o.order in [Unit.Order.MOVE, Unit.Order.ATTACK_MOVE, Unit.Order.IDLE, Unit.Order.PROTECT]:
 			o.command_stop()
 	if u.player_id == HUMAN or is_visible_at(from) or is_visible_at(from + off):
 		sfx.play("blink", from + off)
-		_effects.append({"kind": "blink", "pos": from, "to": from + off, "radius": ab.radius, "t": 0.0, "dur": 0.7})
+		_effects.append({"kind": "blink", "pos": from, "to": from + off, "radius": ab.radius, "who": who, "t": 0.0, "dur": 0.95})
+		MageFx.blink_hits(self, from, from + off)
 
 
-## While a Mage channels Blink: a violet ring tightening round the group, and a dashed ring
-## where they'll land.
-func _draw_blinks() -> void:
+## While a Mage channels Blink: a whirlpool opening under the group, and another (only its owner sees it) where
+## they'll land. ground: the part that's under everyone.
+func _draw_blinks(c: CanvasItem, ground: bool) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES.blink
 	for u in units:
 		if u.order != Unit.Order.BLINK or (u.player_id != HUMAN and not is_visible_at(u.position)):
 			continue
 		var k: float = 1.0 - u._blink_t / ab.channel
 		var dest: Vector2 = u.position + (u.blink_to - u.position).limit_length(ab.range)
-		overlay.draw_set_transform(u.position, 0.0, Vector2(1.0, 0.8))
-		overlay.draw_circle(Vector2.ZERO, ab.radius, Color(ab.color, 0.06 + 0.12 * k))
-		overlay.draw_arc(Vector2.ZERO, ab.radius * (1.0 - 0.15 * k), 0.0, TAU, 48, Color(ab.color, 0.5 + 0.4 * k), 2.0)
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		if u.player_id == HUMAN:
-			_draw_dotted(overlay, _circle_points(dest, ab.radius * 0.6, 40), Color(ab.color, 0.4 + 0.5 * k), 6.0, 1.5)
-			overlay.draw_line(u.position, dest, Color(ab.color, 0.25), 1.0)
+		var clock: float = ab.channel - u._blink_t
+		if ground:
+			MageFx.gate_ground(c, u.position, ab.radius, k, clock)
+			if u.player_id == HUMAN:
+				MageFx.gate_ground(c, dest, ab.radius, k * 0.8, -clock, 0.7)
+		else:
+			MageFx.gate_over(c, u.position, ab.radius, k, clock)
+			if u.player_id == HUMAN:
+				MageFx.thread(c, u.position, dest, k, clock)
 
 
 # --- The Forbidden Rite -------------------------------------------------------------
@@ -2569,9 +2819,22 @@ func start_rite(mages: Array) -> bool:
 	var center := terrain.nearest_open(mid / 3.0)
 	var r := {"owner": pid, "members": best, "center": center, "t": 0.0}
 	rites.append(r)
+	var spots := []
 	for i in 3:
-		var spot := center + Vector2.from_angle(-PI / 2.0 + i * TAU / 3.0) * Vector2(1.0, 0.8) * UnitTypes.RITE_RING
-		best[i].command_rite(r, terrain.nearest_open(spot))
+		spots.append(terrain.nearest_open(center + Vector2.from_angle(-PI / 2.0 + i * TAU / 3.0) * Vector2(1.0, 0.8) * UnitTypes.RITE_RING))
+	# Who stands where: whichever way is the least walking. (Sent across each other's way, two of them can meet head-on
+	# and never get by.)
+	var who := []
+	var least := INF
+	for way in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]:
+		var walk := 0.0
+		for i in 3:
+			walk += best[i].position.distance_squared_to(spots[way[i]])
+		if walk < least:
+			least = walk
+			who = way
+	for i in 3:
+		best[i].command_rite(r, spots[who[i]])
 	return true
 
 
@@ -2597,6 +2860,8 @@ func _run_rites(delta: float) -> void:
 					if u.order == Unit.Order.RITE:
 						u.order = Unit.Order.IDLE
 			rites.erase(r)
+			if r.t > 0.0 and (r.owner == HUMAN or is_visible_at(r.center)):
+				RiteFx.gutters(self, r.center)
 			if r.t > 0.0 and r.owner == HUMAN:
 				announce("The %s was broken." % rite_name(r.owner), Color(0.8, 0.5, 1.0))
 			continue
@@ -2613,6 +2878,7 @@ func _run_rites(delta: float) -> void:
 func _complete_rite(r: Dictionary) -> void:
 	rites.erase(r)
 	var p := players[r.owner]
+	var souls: Array = r.members.map(func(u): return u.position)
 	for u in r.members:
 		u.rite = null
 		u.die(-1)
@@ -2620,51 +2886,23 @@ func _complete_rite(r: Dictionary) -> void:
 	b._facing = (MAP_SIZE * 0.5 - b.position).normalized()
 	if r.owner == HUMAN or is_visible_at(r.center):
 		sfx.play("rite_summon", r.center)
-		_effects.append({"kind": "summon", "pos": r.center, "color": UnitTypes.RITE_COLOR, "t": 0.0, "dur": 1.4})
-		_add_sparks(r.center, UnitTypes.RITE_COLOR, 24, 0.9, 130.0)
+		_effects.append(RiteFx.arrival(r.center, souls))
+		RiteFx.arrives(self, r.center)
+		if b._feel != null:
+			b._feel.risen = 0.0
 	if r.owner == HUMAN:
 		announce("A Baloth answers the %s." % rite_name(r.owner), Color(0.85, 0.55, 1.0), 4.0)
 
 
-## Draws each Rite: while the Mages gather, a faint circle where it will be; while they
-## channel, a turning rune ring that blazes brighter, beams of power from each Mage into the
-## middle, and a swelling knot of energy where the Baloth will rise.
-func _draw_rites() -> void:
-	var c := UnitTypes.RITE_COLOR
+## Draws each Rite (rite_fx.gd). ground: the part that's under everyone.
+func _draw_rites(c: CanvasItem, ground: bool) -> void:
 	for r in rites:
-		if r.owner != HUMAN and not is_visible_at(r.center):
+		if (r.owner != HUMAN and not is_visible_at(r.center)) or not _view_rect.grow(160.0).has_point(r.center):
 			continue
-		var k: float = clampf(r.t / UnitTypes.RITE_TIME, 0.0, 1.0)
-		var R := UnitTypes.RITE_RING * 1.5
-		overlay.draw_set_transform(r.center, 0.0, Vector2(1.0, 0.8))
-		if r.t <= 0.0:
-			overlay.draw_arc(Vector2.ZERO, R, 0.0, TAU, 40, Color(c, 0.35), 1.5)
-			overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			continue
-		var spin: float = r.t * (0.8 + 2.5 * k)
-		overlay.draw_circle(Vector2.ZERO, R, Color(c.darkened(0.5), 0.15 + 0.25 * k))
-		overlay.draw_arc(Vector2.ZERO, R, 0.0, TAU, 48, Color(c, 0.5 + 0.5 * k), 2.5)
-		overlay.draw_arc(Vector2.ZERO, R * 0.7, -spin, -spin + TAU, 40, Color(c.lightened(0.3), 0.4 + 0.5 * k), 1.5)
-		var star := PackedVector2Array()
-		for i in 6:  # a hexagram turning inside the ring
-			star.append(Vector2.from_angle(spin + i * TAU / 3.0 + (PI / 3.0 if i >= 3 else 0.0)) * R * 0.92)
-		for i in 3:
-			overlay.draw_line(star[i], star[(i + 1) % 3], Color(c, 0.6 * k + 0.2), 1.5)
-			overlay.draw_line(star[3 + i], star[3 + (i + 1) % 3], Color(c, 0.6 * k + 0.2), 1.5)
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		for u in r.members:
-			if is_valid_target(u):
-				var from: Vector2 = u.position + Vector2(0, -26)
-				var pulse := 0.6 + 0.4 * sin(r.t * 18.0 + u.position.x)
-				overlay.draw_line(from, r.center - Vector2(0, 14), Color(c, 0.35 * pulse + 0.3 * k), 4.0 + 3.0 * k)
-				overlay.draw_line(from, r.center - Vector2(0, 14), Color(c.lightened(0.6), 0.8 * pulse), 1.2)
-		var core := 4.0 + 16.0 * k * k
-		overlay.draw_circle(r.center - Vector2(0, 14), core * 1.8, Color(c, 0.25))
-		overlay.draw_circle(r.center - Vector2(0, 14), core, Color(c.lightened(0.4), 0.85))
-		for i in 8:  # motes spiralling in
-			var a: float = r.t * 3.0 + i * TAU / 8.0
-			var d: float = R * (1.0 - fposmod(r.t * 0.7 + i * 0.13, 1.0))
-			overlay.draw_circle(r.center + Vector2(cos(a), sin(a) * 0.8) * d - Vector2(0, 14.0 * (1.0 - d / R)), 1.8, Color(c.lightened(0.5), 0.9))
+		if ground:
+			RiteFx.circle_ground(c, r, Time.get_ticks_msec() * 0.001)
+		else:
+			RiteFx.circle_over(c, r)
 
 
 ## A worker's pick lands while mining or building.
@@ -2939,7 +3177,7 @@ func on_cast_started(u, at: Vector2) -> void:
 			sfx.play("starfall_charge" if u.ability == "starfall" else "seed", u.position)
 
 
-## The spell leaves the caster: for Starfall, a rune circle at `at` that the stars strike
+## The spell leaves the caster: for Starfall, a circle of night sky at `at` (mage_fx.gd) that the stars strike
 ## once its delay runs out (_starfall_lands).
 func cast_ability(u, id: String, at: Vector2) -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES[id]
@@ -2972,7 +3210,7 @@ func cast_ability(u, id: String, at: Vector2) -> void:
 		for i in 5:
 			var d: float = sqrt(randf()) * ab.radius * 0.85
 			stars.append([Vector2.from_angle(randf() * TAU) * Vector2(d, d * 0.8), randf_range(0.0, 0.2), wave])
-	_effects.append({"kind": "starfall", "pos": at, "owner": u.player_id, "caster": u,
+	_effects.append({"kind": "starfall", "pos": at, "from": u.position, "owner": u.player_id, "caster": u,
 			"radius": ab.radius, "damage": ab.damage / ab.waves, "delay": ab.delay,
 			"waves": ab.waves, "wave_gap": ab.wave_gap, "hits": 0, "stars": stars, "color": ab.color,
 			"t": 0.0, "dur": ab.delay + (ab.waves - 1) * ab.wave_gap + STARFALL_AFTER})
@@ -2990,7 +3228,7 @@ func _starfall_lands(e: Dictionary) -> void:
 			caster.kills += 1
 	if e.owner == HUMAN or is_visible_at(e.pos):
 		sfx.play("starfall", e.pos, 1.0 + 0.06 * e.hits)  # each wave a touch higher
-		_add_sparks(e.pos, e.color, 12, 0.7, e.radius * 1.5)
+		MageFx.starfall_hits(self, e)
 
 
 ## Bright motes bursting out from `pos` and fading (orb impacts, Starfall).
@@ -3087,7 +3325,8 @@ func _on_console_submitted(text: String) -> void:
 	match cmd:
 		"money":
 			players[HUMAN].minerals += 1000
-			console_print("+1000 minerals.")
+			players[HUMAN].essence += 500 if not pools.is_empty() else 0
+			console_print("+1000 minerals%s." % ("" if pools.is_empty() else ", +500 Essence"))
 		"supply":
 			players[HUMAN].supply_cap = mini(players[HUMAN].supply_cap + 50, UnitTypes.SUPPLY_MAX)
 			console_print("+50 supply (until the next building finishes or dies).")
@@ -3167,7 +3406,8 @@ func _btn(id: String, key: String, name: String, mode := "", enabled := true, co
 ## missing (it says which; pressing it anyway explains).
 func _tech_btn(id: String, info: Dictionary, name: String, mode: String) -> Dictionary:
 	var need := missing_tech(HUMAN, info)
-	var b := _btn(id, info.key, name, mode, need == "" and players[HUMAN].minerals >= info.cost, info.cost)
+	var b := _btn(id, info.key, name, mode, need == "" and short_of(players[HUMAN], info) == "", info.cost)
+	b.essence = info.get("essence", 0)
 	# Tooltip details (command_card.gd draws them in the hover box).
 	b.title = name
 	b.desc = info.get("desc", "")
@@ -3209,8 +3449,8 @@ func _unit_stats_text(t: Dictionary) -> String:
 		extra.append("+%d%% vs armored" % roundi(t.armored_bonus * 100.0))
 	if t.has("guard"):
 		extra.append("takes %d%% of the damage meant for anyone beside him" % roundi(t.guard * 100.0))
-	if t.has("roll"):
-		extra.append("its boulder rolls on for %d, over everyone in its way" % t.roll)
+	if t.has("sweep"):
+		extra.append("hits everyone along a line %d wide" % t.sweep)
 	if t.has("stoke"):
 		extra.append("+%d%% attack speed with every throw, up to five" % roundi(t.stoke * 100.0))
 	if t.has("air_bonus"):
@@ -3240,14 +3480,20 @@ func _research_btn(id: String) -> Dictionary:
 	var up: Dictionary = UnitTypes.UPGRADES[id]
 	var me := players[HUMAN]
 	var b: Dictionary
+	var need := ""
 	if me.upgrades.has(id):
 		b = _btn("research_" + id, up.key, "%s (researched)" % up.name, "", false)
 	elif is_researching(HUMAN, id):
 		b = _btn("research_" + id, up.key, "%s (researching)" % up.name, "", false)
 	else:
-		b = _btn("research_" + id, up.key, "Research %s" % up.name, "", me.minerals >= up.cost, up.cost)
+		need = missing_tech(HUMAN, up)
+		b = _btn("research_" + id, up.key, "Research %s" % up.name, "", need == "" and short_of(me, up) == "", up.cost)
 	b.title = b.name
+	if need != "":
+		b.name += "   (requires %s)" % need
+		b.need = need
 	b.desc = up.effect
+	b.essence = up.get("essence", 0)
 	b.tooltip_cost = up.cost  # shown even once researched
 	b.time = up.time
 	return b
@@ -3261,16 +3507,18 @@ func card_buttons() -> Array:
 	var b := []
 	b.resize(12)
 	var me := players[HUMAN]
+	var by_name := false  # what's on the card has keys out of its name, not its slot's
 	var has_worker := selection.any(func(u): return is_instance_valid(u) and u.is_worker)
 	if not selection.is_empty():
 		if card_page in ["build", "advanced"] and has_worker:
+			by_name = true
 			var menu: Array = race_info(HUMAN).basic if card_page == "build" else race_info(HUMAN).advanced
 			var verb: String = {"faedrel": "Plant ", "abyssal": "Summon "}.get(me.race, "Build ")
 			for i in menu.size():
 				var id: String = menu[i]
 				var info := UnitTypes.get_building(id)
 				b[i] = _tech_btn("build_" + id, info, verb + info.name, "place:" + id)
-			b[7] = _btn("back", "Esc", "Back")
+			b[7] = _btn("back", "F", "Back")
 		else:
 			b[0] = _btn("move", "Q", "Move", "move")
 			b[1] = _btn("stop", "W", "Stop")
@@ -3332,7 +3580,7 @@ func card_buttons() -> Array:
 			if not harts.is_empty():
 				var lp: Dictionary = UnitTypes.ABILITIES.moonleap
 				var can := harts.filter(func(u): return u.ability_ready())
-				var ml := _btn("moonleap", lp.key, "Moonleap: the Hart bounds over anything to the spot you click; foes he lands among take %d damage and are rooted for %s s (%d s cooldown)" % [lp.damage, _speed_text(lp.hold), lp.cooldown], "moonleap", not can.is_empty())
+				var ml := _btn("moonleap", lp.key, ("Moonleap: the Hart bounds over anything to the spot you click; your own near where he lands take half damage for %d s, and foes are thrown back (%d s cooldown)" % [lp.veil, lp.cooldown]) if lp.has("veil") else "Moonleap: the Hart bounds over anything to the spot you click; foes he lands among take %d damage and are rooted for %s s (%d s cooldown)" % [lp.damage, _speed_text(lp.hold), lp.cooldown], "moonleap", not can.is_empty())
 				if can.is_empty():
 					ml.cool = harts.map(func(u): return u.ability_cd).min() / lp.cooldown
 				b[6] = ml
@@ -3380,6 +3628,11 @@ func card_buttons() -> Array:
 				var all_anchored := engines.all(func(u): return u.rooted)
 				b[7] = _btn("anchor", ab.key, ("Pull up the stakes (%s s) to move again" % _speed_text(ab.pack) if all_anchored else \
 						"Anchor: dig its claws in (%s s). It can only shoot anchored, and can't move; +%d armor" % [_speed_text(ab.deploy), ab.armor]), "")
+			var saints := selection.filter(func(u): return is_instance_valid(u) and u.ability == "aegis")
+			if not saints.is_empty():
+				var ab: Dictionary = UnitTypes.ABILITIES.aegis
+				b[7] = _btn("aegis", ab.key, "Get up: the dome goes out, and it can walk again" if saints.all(func(u): return u.rooted) else \
+						"Aegis: it kneels, and a dome goes up that no arrow, bolt or cannonball comes in through. It stops %d damage before it breaks, and is back %d s after. It can't move meanwhile" % [ab.strength, ab.broken], "")
 			var blinkers := selection.filter(func(u): return is_instance_valid(u) and u._tdef.get("blinks", false))
 			if me.upgrades.has("blink") and not blinkers.is_empty():
 				var ab: Dictionary = UnitTypes.ABILITIES.blink
@@ -3404,11 +3657,12 @@ func card_buttons() -> Array:
 				b[7] = _btn("advanced", "F", verb + " advanced structure")
 	elif is_valid_target(selected_building) and selected_building.player_id == HUMAN:
 		var sb = card_building()
+		by_name = true
 		if not sb.constructing:
 			var trains: Array = sb.info().trains
 			var res: Array = sb.info().get("researches", [])
-			# What it trains takes the top row (Q W E R) and researches the middle row (A S D),
-			# slot 7 (F) staying free for Cancel; four researches follow straight after the units.
+			# What it trains takes the top row and researches the middle row, slot 7 staying free
+			# for Cancel; four researches follow straight after the units.
 			for i in trains.size():
 				var t := UnitTypes.get_type(trains[i])
 				b[i] = _tech_btn("train_" + trains[i], t, ("Call the " if t.get("once", false) else "Train ") + t.name, "")
@@ -3419,14 +3673,15 @@ func card_buttons() -> Array:
 			for i in res.size():
 				b[rfirst + i] = _research_btn(res[i])
 			if not sb.queue.is_empty():
-				b[7] = _btn("cancel", "Esc", "Cancel last in queue")
-	# SC2-style grid hotkeys: every button takes the key of its slot, so the whole card sits
-	# under the left hand (Q W E R over A S D F), whatever it holds.
+				b[7] = _btn("cancel", "X", "Cancel last in queue")
+	# Units' orders have SC2-style grid hotkeys: every button takes the key of its slot, under the left hand (Q W E R
+	# over A S D F). What's built, trained or researched has its own key instead (unit_types.gd), out of its name.
 	for i in GRID_KEYS.size():
-		if b[i] != null:
+		if b[i] != null and not by_name:
 			b[i].key = GRID_KEYS[i]
 	b[8] = _btn("army", "F2", "Select army")
-	b[9] = _btn("base", "B", "Select " + UnitTypes.get_building(race_info(HUMAN).hq).name)
+	var b_taken := b.slice(0, 8).any(func(o): return o != null and o.key == "B")
+	b[9] = _btn("base", "Bksp" if b_taken else "B", "Select " + UnitTypes.get_building(race_info(HUMAN).hq).name)
 	b[10] = _btn("fullscreen", "F11", "Fullscreen")
 	b[11] = _btn("help", "F1", "Controls")
 	return b
@@ -3452,8 +3707,8 @@ func run_card_command(id: String) -> void:
 		var need := missing_tech(HUMAN, UnitTypes.get_building(type_id))
 		if need != "":
 			announce("Requires %s." % a_an(need), Color(1.0, 0.75, 0.4))
-		elif players[HUMAN].minerals < UnitTypes.get_building(type_id).cost:
-			announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
+		elif short_of(players[HUMAN], UnitTypes.get_building(type_id)) != "":
+			announce("Not enough %s." % short_of(players[HUMAN], UnitTypes.get_building(type_id)), Color(1.0, 0.75, 0.4))
 		else:
 			target_mode = "place:" + type_id
 		return
@@ -3509,6 +3764,14 @@ func run_card_command(id: String) -> void:
 			var on := not engines.all(func(u): return u.rooted)
 			_acknowledge(engines)
 			for u in engines:
+				if on:
+					u.command_stop()
+				u.set_rooted(on)
+		"aegis":
+			var saints := selection.filter(func(u): return is_valid_target(u) and u.ability == "aegis")
+			var on := not saints.all(func(u): return u.rooted)
+			_acknowledge(saints)
+			for u in saints:
 				if on:
 					u.command_stop()
 				u.set_rooted(on)
@@ -3622,7 +3885,7 @@ func _apply_target_mode(world: Vector2, shift := false) -> void:
 		if order_build(builder, type_id, top_left, shift):
 			_acknowledge([builder])
 			_add_effect("move", center, Color(0.4, 1.0, 0.4), 0.4)
-			if shift and players[HUMAN].minerals >= UnitTypes.get_building(type_id).cost:
+			if shift and short_of(players[HUMAN], UnitTypes.get_building(type_id)) == "":
 				target_mode = mode  # Shift: keep placing
 			else:
 				card_page = ""
@@ -3746,7 +4009,7 @@ func _own_building_at(world: Vector2):
 
 
 func _mineral_at(world: Vector2):
-	for m in minerals:
+	for m in minerals + pools:
 		if m.edge_dist(world) <= 4.0:
 			return m
 	return null
@@ -3770,6 +4033,12 @@ func toggle_fullscreen() -> void:
 		win.position = DisplayServer.screen_get_position(screen)
 		win.size = DisplayServer.screen_get_size(screen)
 	_borderless_full = not _borderless_full
+
+
+## Something worth telling at the end (chronicle.gd). matters: 1 a little, 4 the most.
+func chronicle(what: String, pid: int, matters: int) -> void:
+	if story != null:
+		story.tell(what, pid, matters)
 
 
 func announce(text: String, color: Color, duration := 3.0) -> void:
@@ -3959,7 +4228,7 @@ func _update_fog(only := -1) -> void:
 	fog_tex.update(_fog_img)
 	for u in units:
 		if u.player_id != HUMAN:
-			u.visible = air_visible(HUMAN, u.position) if u.flying and fog_enabled else is_visible_at(u.position)
+			u.visible = air_visible(HUMAN, u.position) if u.flying and fog_enabled else is_visible_at(u.position) and not u.lurking
 	for b in buildings:
 		if b.player_id != HUMAN and not b.visible:
 			# An enemy building appears once actually spotted, then stays on the map.
@@ -4048,7 +4317,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 
 
 func _set_rally(b, world: Vector2) -> void:
-	if b.info().trains.is_empty():
+	if b.info().trains.is_empty() and not b.info().has("becomes"):  # (a Treefolk seed: where he goes once he's grown)
 		return
 	b.has_rally = true
 	b.rally_point = world
@@ -4081,7 +4350,7 @@ func _handle_key(event: InputEventKey) -> void:
 				if b.enabled or UnitTypes.ABILITIES.has(b.id) or b.has("need"):
 					run_card_command(b.id)  # (a recharging Starfall, or a missing building, says so)
 				elif b.cost > 0:
-					announce("Not enough minerals.", Color(1.0, 0.75, 0.4))
+					announce("Not enough %s." % ("minerals" if players[HUMAN].minerals < b.cost else "Essence"), Color(1.0, 0.75, 0.4))
 				return
 	match key:
 		KEY_F2:
@@ -4275,16 +4544,45 @@ func _command_at(world: Vector2, attack: bool, queued := false) -> void:
 
 
 func _formation_order(group: Array, world: Vector2, attack: bool, queued := false) -> void:
+	var kind := "attack_move" if attack else "move"
 	var n := group.size()
+	if n == 0:
+		return
+	# Sent somewhere well away, an army keeps the shape it's in, so a line you've drawn up stays a line; one that's
+	# strung out closes up on the way. Sent to a spot in the middle of itself, it gathers there.
+	var mid := Vector2.ZERO
+	for u in group:
+		mid += u.position / n
+	var wide := 0.0
+	for u in group:
+		wide = maxf(wide, u.position.distance_to(mid))
+	var room := 30.0 + 19.0 * sqrt(n)  # how far out from its middle a crowd of n has any need to be
+	if world.distance_to(mid) > wide * 0.7 + 20.0 and wide <= room * 2.2:
+		var k := minf(1.0, room * 1.5 / maxf(wide, 1.0))
+		for u in group:
+			# His place, or as near it as he'd still be on the same side of any wall or cliff as the spot clicked.
+			var place: Vector2 = (u.position - mid) * k
+			for part in [1.0, 0.66, 0.33, 0.0]:
+				if u.flying or part == 0.0 or terrain.has_los(world, world + place * part, u.radius):
+					place *= part
+					break
+			u.order_cmd({"kind": kind, "point": (world + place).clamp(Vector2.ZERO, MAP_SIZE)}, queued)
+		return
 	var cols := ceili(sqrt(n))
 	var rows := ceili(float(n) / cols)
 	var spacing := Unit.RADIUS * 2.4
-	for i in n:
-		var col := i % cols
-		var row := floori(float(i) / cols)
-		var offset := Vector2((col - (cols - 1) * 0.5) * spacing, (row - (rows - 1) * 0.5) * spacing)
-		var point := (world + offset).clamp(Vector2.ZERO, MAP_SIZE)
-		group[i].order_cmd({"kind": "attack_move" if attack else "move", "point": point}, queued)
+	for u in group:
+		if not u.flying:
+			spacing = maxf(spacing, minf(u.radius, 16.0) * 2.0 + 2.0)
+	# Rows from the top, and left to right along each, so nobody has to cross anybody to get to his place.
+	var order := group.duplicate()
+	order.sort_custom(func(a, b): return a.position.y < b.position.y)
+	for row in rows:
+		var line := order.slice(row * cols, (row + 1) * cols)
+		line.sort_custom(func(a, b): return a.position.x < b.position.x)
+		for col in line.size():
+			var offset := Vector2((col - (line.size() - 1) * 0.5) * spacing, (row - (rows - 1) * 0.5) * spacing / Unit.TALL)
+			line[col].order_cmd({"kind": kind, "point": (world + offset).clamp(Vector2.ZERO, MAP_SIZE)}, queued)
 
 
 ## Selected units with Shift-queued orders: a faint line through each waypoint, green for moves,
@@ -4473,6 +4771,9 @@ func _draw_arrow(e: Dictionary) -> void:
 		# The arrow itself: dark shaft, steel head, white fletching.
 		var at := from.lerp(to, reach)
 		var dir := (to - from).normalized()
+		if e.get("javelin") != null:
+			Midtier.draw_javelin(overlay, e, at, dir)
+			return
 		overlay.draw_line(at - dir * 10.0, at, Color(0.35, 0.22, 0.1), 1.6)
 		if thorn:
 			overlay.draw_line(at - dir * 1.0, at + dir * 3.0, Color(glow.lightened(0.3)), 2.4)
@@ -4538,62 +4839,6 @@ func _draw_orb(e: Dictionary) -> void:
 		overlay.draw_circle(at, 2.0 * k, Color(1, 1, 1, 0.95))
 
 
-## Starfall: a rune circle turns and brightens on the ground (the warning), then stars streak
-## down out of the sky in waves; each wave ends in a violet blast and a fading scorch ring. The
-## circle stays up until the last wave has landed, so you can see where it's still dangerous.
-func _draw_starfall(e: Dictionary) -> void:
-	var c: Color = e.color
-	var r: float = e.radius
-	var z := 1.0 / camera.zoom.x
-	var squash := Vector2(1.0, 0.8)
-	var last_land: float = e.delay + (e.waves - 1) * e.wave_gap
-	if e.t < last_land:
-		var w: float = minf(e.t / e.delay, 1.0)  # 0..1 through the warning
-		var spin: float = e.t * 1.6
-		overlay.draw_set_transform(e.pos, 0.0, squash)
-		overlay.draw_circle(Vector2.ZERO, r, Color(c, 0.08 + 0.12 * w))
-		overlay.draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(c, 0.5 + 0.4 * w), 2.0 + z)
-		overlay.draw_arc(Vector2.ZERO, r * 0.72, spin, spin + TAU, 40, Color(c.lightened(0.3), 0.3 + 0.5 * w), 1.2 + z)
-		for k in 8:  # runes riding the ring between the two circles
-			var a := -spin * 0.7 + k * TAU / 8.0
-			var p := Vector2.from_angle(a) * r * 0.86
-			overlay.draw_line(p - Vector2.from_angle(a + 0.6) * 4.0, p + Vector2.from_angle(a + 0.6) * 4.0, Color(c.lightened(0.5), 0.5 + 0.5 * w), 1.6)
-			overlay.draw_line(p - Vector2.from_angle(a - 0.9) * 3.0, p + Vector2.from_angle(a - 0.9) * 3.0, Color(c.lightened(0.5), 0.5 + 0.5 * w), 1.6)
-		for k in 5:  # a star drawn across the middle
-			var a0 := spin * -0.4 + k * TAU / 5.0 - PI / 2.0
-			overlay.draw_line(Vector2.from_angle(a0) * r * 0.55, Vector2.from_angle(a0 + TAU * 2.0 / 5.0) * r * 0.55, Color(c, 0.25 + 0.4 * w), 1.4)
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# The stars: each falls along a slant from high above, landing with its wave.
-	for st in e.stars:
-		var land_t: float = e.delay + st[2] * e.wave_gap
-		var fall_t: float = land_t - 0.35 - st[1] * 0.4
-		var f: float = (e.t - fall_t) / (land_t - fall_t)
-		if f <= 0.0 or f >= 1.0:
-			continue
-		var land: Vector2 = e.pos + st[0]
-		var sky := land + Vector2(-90.0, -320.0)
-		var head := sky.lerp(land, f * f)
-		var tail := sky.lerp(land, maxf(f * f - 0.25, 0.0))
-		overlay.draw_line(tail, head, Color(c, 0.4), 4.0 + z)
-		overlay.draw_line(tail.lerp(head, 0.5), head, Color(1.0, 0.95, 1.0, 0.9), 1.8)
-		overlay.draw_circle(head, 2.6, Color(1, 1, 1, 0.95))
-	# Each wave's blast.
-	for wave in e.waves:
-		var k: float = (e.t - e.delay - wave * e.wave_gap) / STARFALL_AFTER
-		if k < 0.0 or k >= 1.0:
-			continue
-		var flash := maxf(1.0 - k * 4.0, 0.0)
-		overlay.draw_set_transform(e.pos, 0.0, squash)
-		overlay.draw_circle(Vector2.ZERO, r * (0.6 + 0.5 * k), Color(c.lightened(0.4), 0.45 * flash))
-		overlay.draw_circle(Vector2.ZERO, r * 0.4 * (1.0 - k), Color(1, 1, 1, 0.7 * flash))
-		overlay.draw_arc(Vector2.ZERO, r * (0.9 + 0.5 * k), 0.0, TAU, 48, Color(c, 0.7 * (1.0 - k)), 2.5 * (1.0 - k) + z)
-		overlay.draw_circle(Vector2.ZERO, r * 0.95, Color(0.12, 0.05, 0.2, 0.15 * (1.0 - k)))  # scorch
-		for st in e.stars:
-			if st[2] == wave:
-				overlay.draw_circle(st[0] / squash, 3.0 + 6.0 * (1.0 - k), Color(c.lightened(0.3), 0.6 * (1.0 - k)))
-		overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
 const MARK_TIME := 0.9
 const MARK_FLASHES := 3
 
@@ -4617,6 +4862,8 @@ func _draw_mark(e: Dictionary, k: float) -> void:
 
 
 func _draw_overlay() -> void:
+	if not domes.is_empty():
+		Midtier.draw_domes(overlay, self)
 	# Effects are timed in logic steps; draw them as far on as the frame is between steps, so
 	# they animate at the full frame rate.
 	var lead := Engine.get_physics_interpolation_fraction() / PHYSICS_HZ
@@ -4627,12 +4874,13 @@ func _draw_overlay() -> void:
 	_draw_overlay_now()
 	for i in _effects.size():
 		_effects[i].t = was[i]
+	HealthBars.draw(overlay, self, HealthBars.held(get_window()))
 
 
 func _draw_overlay_now() -> void:
 	_draw_waypoints()
-	_draw_rites()
-	_draw_blinks()
+	_draw_rites(overlay, false)
+	_draw_blinks(overlay, false)
 	for e in _effects:
 		var k: float = e.t / e.dur
 		match e.kind:
@@ -4648,9 +4896,20 @@ func _draw_overlay_now() -> void:
 				pass  # (drawn under everyone: _draw_bloom)
 			"fireball_impact":
 				_draw_fireball_impact(e)
-			"boulder":
-				if in_view(e.at) and (e.owner == HUMAN or is_visible_at(e.at)):
-					GolemStone.draw(overlay, e)
+			"lash":
+				if in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+					StormLash.draw(overlay, e)
+			"herd":
+				if _view_rect.grow(120.0).has_point(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+					Herd.draw(overlay, e)
+			"haul":
+				if in_view(e.pos):
+					Midtier.draw_thread(overlay, e)
+			"aegis":
+				Midtier.draw_struck(overlay, e)
+			"stormcloud":
+				if in_view(e.pos) and (e.owner == HUMAN or is_visible_at(e.pos)):
+					StormLash.draw_cloud(overlay, e)
 			"soul":
 				_draw_soul(e)
 			"orb":
@@ -4666,41 +4925,35 @@ func _draw_overlay_now() -> void:
 				ParagonFeats.draw(self, overlay, e)
 			"spirit":
 				Hart.draw_spirit(overlay, e)
+			"gore":
+				Hart.draw_gore(overlay, e)
 			"quake", "leaves", "footfall", "timber":
-				TreefolkFx.draw(overlay, e)
+				if not _body_down(e):
+					TreefolkFx.draw(overlay, e)
 			"feat":
 				if not e.has("low"):
 					FeatsFx.draw(overlay, e)
 			"slash", "spray", "plume", "fallen", "unbound":
-				UnitFeel.draw_fx(overlay, e)
+				if not _body_down(e):
+					UnitFeel.draw_fx(overlay, e)
 			"tears", "devoured":
 				BalothFx.draw(overlay, e)
 			"motes", "shed", "flutter":
 				Falls.draw(overlay, e)
 			"bite":
 				WolfFx.draw(overlay, e)
-			"summon":  # the Baloth rises: a blinding column and a shockwave
-				overlay.draw_set_transform(e.pos, 0.0, Vector2(1.0, 0.8))
-				overlay.draw_arc(Vector2.ZERO, lerpf(10.0, 140.0, sqrt(k)), 0.0, TAU, 48, Color(e.color, 1.0 - k), 4.0)
-				overlay.draw_circle(Vector2.ZERO, 50.0 * (1.0 - k), Color(e.color.lightened(0.5), 0.6 * (1.0 - k)))
-				overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-				var w := 30.0 * (1.0 - k)
-				overlay.draw_rect(Rect2(e.pos + Vector2(-w * 0.5, -260.0), Vector2(w, 260.0)), Color(e.color.lightened(0.6), 0.7 * (1.0 - k)))
+			"summon":
+				RiteFx.arrival_over(overlay, e)
 			"fire_burst":
 				BitsFx.blaze(overlay, e.pos, e.radius, k)
 			"starfall":
 				if e.owner == HUMAN or is_visible_at(e.pos):
-					_draw_starfall(e)
+					MageFx.starfall_over(overlay, e)
 			"entangle":
 				if e.owner == HUMAN or is_visible_at(e.pos):
 					SpellFx.entangle_over(overlay, e)
-			"blink":  # a violet flash collapsing where they left and bursting where they arrive
-				var ec: Color = UnitTypes.ABILITIES.blink.color
-				for spot in [[e.pos, 1.0 - k], [e.to, k]]:
-					overlay.draw_set_transform(spot[0], 0.0, Vector2(1.0, 0.8))
-					overlay.draw_circle(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), Color(ec, 0.35 * (1.0 - k)))
-					overlay.draw_arc(Vector2.ZERO, e.radius * (0.3 + 0.9 * spot[1]), 0.0, TAU, 40, Color(ec.lightened(0.4), 0.9 * (1.0 - k)), 2.5)
-					overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"blink":
+				MageFx.blink_over(overlay, e)
 			"offering":
 				SpellFx.offering(overlay, e, k)
 			"screech":
@@ -4853,16 +5106,15 @@ func _circle_points(center: Vector2, r: float, n: int) -> PackedVector2Array:
 	return pts
 
 
-## The F1 controls text, for the human player's race. The card's keys follow its grid (Q W E R
-## over A S D F), so the building lines are built from the same layout card_buttons uses.
+## The F1 controls text, for the human player's race.
 func _help_text() -> String:
 	var r: Dictionary = race_info(HUMAN) if players.size() > HUMAN else UnitTypes.RACES[GameSettings.race]
 	var worker: String = UnitTypes.get_type(r.worker).name
 	var verb: String = {"faedrel": "plant", "abyssal": "summon"}.get(players[HUMAN].race if players.size() > HUMAN else "human", "build")
 	var common := "Left-drag: select   Double-click / Ctrl+click: all of that type on screen (units or buildings)   Shift+order: queue it   Right-click: move / attack / mine / help build\n" \
-		+ "The command card's hotkeys sit under your left hand, one per slot: Q W E R on the top row, A S D F below.   Units: Q move   W stop   E protect a unit   A attack-move (A, then click any unit or building to attack it, even your own)   S / D / F abilities\n"
-	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console"
-	var builds := "%ss: R return cargo   S gather   D %s basic: %s   F %s advanced: %s   Esc back" % [worker, verb, _keys_text(r.basic), verb, _keys_text(r.advanced)]
+		+ "Hotkeys sit under your left hand. Units, buildings and upgrades have a letter from their name.   Units: Q move   W stop   E protect a unit   A attack-move (A, then click any unit or building to attack it, even your own)   S / D / F abilities\n"
+	var tail := "Screen edge / arrows / middle-drag: pan   Wheel: zoom   Space: jump to base   F11: fullscreen   Enter: console\nHealth bars show on whatever's selected; hold Alt to see everybody's"
+	var builds := "%ss: R return cargo   S gather   D %s basic: %s   F %s advanced: %s   F / Esc back" % [worker, verb, _keys_text(r.basic), verb, _keys_text(r.advanced)]
 	var shops := []
 	for id in r.build:
 		var info := UnitTypes.get_building(id)
@@ -4872,27 +5124,26 @@ func _help_text() -> String:
 			continue
 		var parts := []
 		for i in trains.size():
-			parts.append("%s %s" % [GRID_KEYS[i], UnitTypes.get_type(trains[i]).name.to_lower()])
-		var rfirst := trains.size() if res.size() > 3 else 4
+			parts.append("%s %s" % [UnitTypes.get_type(trains[i]).key, UnitTypes.get_type(trains[i]).name.to_lower()])
 		for i in res.size():
-			parts.append("%s %s" % [GRID_KEYS[rfirst + i], UnitTypes.UPGRADES[res[i]].name.to_lower()])
+			parts.append("%s %s" % [UnitTypes.UPGRADES[res[i]].key, UnitTypes.UPGRADES[res[i]].name.to_lower()])
 		shops.append("%s (%s)" % ["  ".join(parts), info.name])
 	var abilities := {
-		"human": "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)   S Dimensional Blink, then click where to land   D the Forbidden Rite (three Mages summon a Baloth)\n",
+		"human": "Mages: F Starfall, then click where the stars should fall (Shift-click: one per Mage)   S Dimensional Blink, then click where to land\n",
 		"faedrel": "Dryads: D Entangle, then click where the roots should burst up   Gryphons: S Battle Screech, then click the way to screech   Treefolk: F Root / Uproot   Moonwell blessings work on Faedrel units standing on the Bloom (Grove Tenders carry it with them); buildings regrow. Seeds grow by themselves on the Bloom; right-click a growing seed to tend it (50% faster)\n",
 		"abyssal": "Hellpriests: F Blood Offering, then click one of your units to sacrifice (its comrades nearby go into a Bloodlust)   D the Infernal Pact's Rite (three Hellpriests summon a Baloth)   Infernal Engines: F Anchor (it can only shoot anchored; F again pulls the stakes up). The Drudge is thrown into the pit and the building rises by itself\n",
 	}
 	return common + builds + "\n" \
 		+ abilities.get(players[HUMAN].race if players.size() > HUMAN else "human", "") \
-		+ "Buildings: " + "   ".join(shops) + "   Esc / F cancel last   right-click sets rally\n" \
-		+ "F2: select army   B / Backspace: select %s   Ctrl+1-9: set group   1-9: recall\n" % UnitTypes.get_building(r.hq).name + tail
+		+ "Buildings: " + "   ".join(shops) + "   Esc / X cancel last   right-click sets rally\n" \
+		+ "F2: select army   B / Backspace: select %s (Backspace where B is something else)   Ctrl+1-9: set group   1-9: recall\n" % UnitTypes.get_building(r.hq).name + tail
 
 
-## "Q depot, W barracks, ..." for one page of the build menu.
+## "S supply depot, B barracks, ..." for one page of the build menu.
 func _keys_text(menu: Array) -> String:
 	var parts := []
 	for i in menu.size():
-		parts.append("%s %s" % [GRID_KEYS[i], UnitTypes.get_building(menu[i]).name.to_lower()])
+		parts.append("%s %s" % [UnitTypes.get_building(menu[i]).key, UnitTypes.get_building(menu[i]).name.to_lower()])
 	return ", ".join(parts)
 
 
@@ -4965,6 +5216,10 @@ func _build_hud() -> void:
 				img.set_pixel(x, y, Color(0.16, 0.15, 0.14))   # cliff
 			elif terrain.is_ramp_cell(c):
 				img.set_pixel(x, y, Color(0.72, 0.66, 0.50))   # ramp
+			elif terrain.is_wet(terrain.cell_center(c)):
+				img.set_pixel(x, y, Color(0.16, 0.33, 0.42))   # the river
+			elif terrain.is_tall(terrain.cell_center(c)):
+				img.set_pixel(x, y, Color(0.34, 0.42, 0.18))   # tall grass
 			elif terrain.is_path_cell(c):
 				img.set_pixel(x, y, Color(0.55, 0.48, 0.35) * lift)   # dirt path
 			else:
@@ -5090,6 +5345,8 @@ func _draw_minimap() -> void:
 	minimap.draw_texture_rect(_minimap_terrain, full, false)
 	for m in minerals:
 		minimap.draw_rect(Rect2(m.position * k - Vector2(1.5, 1.5), Vector2(3, 3)), CommandCard.MINERAL)
+	for m in pools:
+		minimap.draw_circle(m.position * k, 2.6, Pool.COLOR)
 	minimap.draw_texture_rect(fog_tex, full, false)
 	for b in buildings:
 		if not b.visible:
@@ -5135,8 +5392,9 @@ func _update_hud() -> void:
 	hud_status.text = status
 
 	var supply_col := "ff6655" if me.supply_used >= me.supply_cap and me.supply_cap < UnitTypes.SUPPLY_MAX else "ffffff"
-	hud_resources.text = "[color=#%s]◆[/color] %d      [color=#%s]Supply  %d / %d[/color]" % [
-		CommandCard.MINERAL.to_html(false), me.minerals, supply_col, me.supply_used, me.supply_cap]
+	var drawn := "" if pools.is_empty() else "[color=#%s]●[/color] %d      " % [Pool.COLOR.to_html(false), me.essence]
+	hud_resources.text = "[color=#%s]◆[/color] %d      %s[color=#%s]Supply  %d / %d[/color]" % [
+		CommandCard.MINERAL.to_html(false), me.minerals, drawn, supply_col, me.supply_used, me.supply_cap]
 
 
 func _finish_autotest() -> void:
@@ -5151,8 +5409,8 @@ func _finish_autotest() -> void:
 		for u in mine:
 			if not u.is_worker:
 				army[u.type_id] = army.get(u.type_id, 0) + 1
-		line += " | %s minerals=%d mined=%d supply=%d/%d workers=%d army=%s kills=%d buildings=%s alive=%s" % [
-			p.name, p.minerals, p.mined, p.supply_used, p.supply_cap,
+		line += " | %s minerals=%d essence=%d mined=%d supply=%d/%d workers=%d army=%s kills=%d buildings=%s alive=%s" % [
+			p.name, p.minerals, p.essence, p.mined, p.supply_used, p.supply_cap,
 			mine.filter(func(u): return u.is_worker).size(), army,
 			p.kills, counts, p.alive]
 		line += " upgrades=%s" % [p.upgrades.keys()]

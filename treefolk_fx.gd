@@ -155,4 +155,5 @@ static func _draw_timber(c: CanvasItem, e: Dictionary, t: float) -> void:
 	# back, so its foot stays about where it stood and its crown lands well out to the side.
 	var at: Vector2 = e.pos + Vector2(e.side * r * 1.95 * sin(FALL_LEAN[frame]), 0.0)
 	var fade := 1.0 - clampf((t - 1.7) / 0.6, 0.0, 1.0)
-	UnitTypes.draw_body(c, e.type, at, r, e.facing, Color(e.color, fade), 0.0, "death", (frame + 0.5) / FALL_UNTIL.size(), e.variant)
+	var gone := smoothstep(FALL_TIME * 0.5, FALL_TIME, t)  # its side's colour goes out of it (as unit_feel.gd's ASH, GLOOM)
+	UnitTypes.draw_body(c, e.type, at, r, e.facing, Color(e.color.lerp(Color(0.36, 0.36, 0.38), gone), fade), -0.45 * gone, "death", (frame + 0.5) / FALL_UNTIL.size(), e.variant)

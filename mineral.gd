@@ -16,6 +16,7 @@ static var _textures := {}
 static var _glow: Texture2D
 
 var is_building := false
+var is_pool := false
 var game  # main.gd
 var cell := Vector2i.ZERO
 var radius := Terrain.CELL * 0.5
@@ -43,6 +44,15 @@ func edge_dist(p: Vector2) -> float:
 
 func is_free_for(worker) -> bool:
 	return miner == null or miner == worker or not is_instance_valid(miner) or miner.dead
+
+
+func claim(worker) -> void:
+	miner = worker
+
+
+func release(worker) -> void:
+	if miner == worker:
+		miner = null
 
 
 ## Removes up to n minerals; returns how many were taken. The field disappears when empty.

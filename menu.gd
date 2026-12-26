@@ -5,6 +5,7 @@ extends Control
 ## Runs started for testing (`-- --autotest=…` or `--shot=…`) skip straight into the game.
 
 const UnitTypes = preload("res://unit_types.gd")
+const Experiments = preload("res://experiments.gd")
 
 const GOLD := Color(0.95, 0.8, 0.42)
 const INK := Color(0.9, 0.92, 0.86)
@@ -17,6 +18,7 @@ var _hover := ""           # "race:N", "play", "quit" or ""
 var _clock := 0.0
 var _rects := {}           # hit areas, rebuilt each draw
 var _embers := []          # [pos, vel, life]
+var _bench := false        # the list of experiments is up
 
 
 func _ready() -> void:
@@ -55,6 +57,9 @@ func _play() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_E or (_bench and event.keycode == KEY_ESCAPE):
+			_bench = not _bench
+			return
 		match event.keycode:
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 				_play()
@@ -75,7 +80,16 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		for k in _rects:
 			if _rects[k].has_point(event.position):
-				if k == "play":
+				if k == "bench":
+					_bench = not _bench
+				elif k == "all":
+					var all_on := Experiments.LIST.all(func(e): return Experiments.on(e.id))
+					for e in Experiments.LIST:
+						Experiments.turn(e.id, not all_on)
+				elif k.begins_with("exp:"):
+					var id: String = k.get_slice(":", 1)
+					Experiments.turn(id, not Experiments.on(id))
+				elif k == "play":
 					_play()
 				elif k == "quit":
 					get_tree().quit()
@@ -128,6 +142,11 @@ func _draw() -> void:
 			_centered(font, "? ? ?", r.get_center() + Vector2(0, -2), 20, Color(0.45, 0.48, 0.42))
 			_centered(font, "More peoples stir", r.get_center() + Vector2(0, 20), 12, Color(0.4, 0.42, 0.38))
 
+	if _bench:
+		_rects.clear()
+		_draw_bench(font, s)
+		return
+
 	# The chosen race's army marching left to right across the field.
 	_draw_parade(race, field)
 
@@ -147,12 +166,45 @@ func _draw() -> void:
 
 	# Buttons under the field.
 	var by := field.end.y + 22
-	var play := Rect2(s.x * 0.5 - 210, by, 200, 48)
-	var quit := Rect2(s.x * 0.5 + 10, by, 200, 48)
+	var play := Rect2(s.x * 0.5 - 320, by, 200, 48)
+	var bench := Rect2(s.x * 0.5 - 100, by, 200, 48)
+	var quit := Rect2(s.x * 0.5 + 120, by, 200, 48)
+	_rects["bench"] = bench
+	var tried := Experiments.LIST.filter(func(e): return Experiments.on(e.id)).size()
+	_draw_button(font, bench, "Experiments  %d/%d" % [tried, Experiments.LIST.size()], "E", false, _hover == "bench")
 	_rects["play"] = play
 	_rects["quit"] = quit
 	_draw_button(font, play, "Play as %s" % race.name, "Enter", true, _hover == "play")
 	_draw_button(font, quit, "Quit", "Esc", false, _hover == "quit")
+
+
+## The things being tried out (experiments.gd), each with its own switch.
+func _draw_bench(font: Font, s: Vector2) -> void:
+	_centered(font, "Things being tried out. Click one to switch it off or on; it counts from the next match.", Vector2(s.x * 0.5, 238), 15, DIM)
+	var list: Array = Experiments.LIST
+	var w := minf(560.0, (s.x - 60.0) * 0.5)
+	var rows := ceili(list.size() / 2.0)
+	var h := minf(92.0, (s.y - 340.0) / rows - 8.0)
+	for i in list.size():
+		var e: Dictionary = list[i]
+		var on := Experiments.on(e.id)
+		var r := Rect2(s.x * 0.5 - w - 6.0 + (i % 2) * (w + 12.0), 256.0 + (i / 2) * (h + 8.0), w, h)
+		_rects["exp:" + e.id] = r
+		var hot: bool = _hover == "exp:" + e.id
+		draw_rect(r, (Color(0.12, 0.16, 0.12) if on else Color(0.08, 0.09, 0.085)).lightened(0.04 if hot else 0.0))
+		draw_rect(r, GOLD if on else Color(0.35, 0.38, 0.33), false, 1.5)
+		var at := r.position + Vector2(14, 13)  # the switch itself
+		draw_rect(Rect2(at, Vector2(36, 18)), Color(0.35, 0.5, 0.2) if on else Color(0.2, 0.21, 0.2))
+		draw_rect(Rect2(at + Vector2(20 if on else 2, 2), Vector2(14, 14)), INK if on else DIM)
+		draw_string(font, r.position + Vector2(62, 28), e.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK if on else DIM)
+		draw_multiline_string(font, r.position + Vector2(62, 46), e.desc, HORIZONTAL_ALIGNMENT_LEFT, w - 74.0, 12, int((h - 34.0) / 16.0), Color(INK if on else DIM, 0.8))
+	var y := 256.0 + rows * (h + 8.0) + 10.0
+	var all := Rect2(s.x * 0.5 - 210, y, 200, 42)
+	var back := Rect2(s.x * 0.5 + 10, y, 200, 42)
+	_rects["all"] = all
+	_rects["bench"] = back
+	_draw_button(font, all, "All off" if list.all(func(e): return Experiments.on(e.id)) else "All on", "", false, _hover == "all")
+	_draw_button(font, back, "Done", "E", true, _hover == "bench")
 
 
 func _draw_race_card(font: Font, r: Rect2, race: Dictionary, picked: bool, hot: bool) -> void:

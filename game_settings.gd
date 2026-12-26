@@ -10,11 +10,11 @@ const RACES := {
 	"human": {
 		"name": "Human",
 		"tagline": "The Kingdoms of Men",
-		"desc": "Steel, faith and fire. Humans hold the line with Swordsmen and Archers, heal with Clerics, call down Starfall with their Mages, wake Runestone Golems whose boulders roll through whole companies, and raise beasts in the Bestiary. Their Mages can fold space itself, blinking a whole company across the field.",
+		"desc": "Steel, faith and fire. Humans hold the line with Swordsmen and Archers, heal with Clerics, call down Starfall with their Mages, raise Arcane Tempests whose lightning rakes across whole companies, and raise beasts in the Bestiary. Their Mages can fold space itself, blinking a whole company across the field.",
 		"traits": ["Sturdy infantry and strong upgrades from the Armory",
-				"Mages, Salamanders and Grey Hawks for every kind of fight",
+				"Mages, Tempests and Grey Hawks for every kind of fight",
 				"Dimensional Blink: Mages carry the army across the field"],
-		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "seraphim", "descended", "grey_hawk", "bear", "salamander", "paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric"],
+		"roster": ["worker", "swordsman", "archer", "cleric", "mage", "golem", "seraphim", "descended", "grey_hawk", "bear", "paragon_swordsman", "paragon_archer", "paragon_mage", "paragon_cleric"],
 		"crest": [Color(0.18, 0.32, 0.7), Color(0.95, 0.8, 0.4)],
 	},
 	"faedrel": {
@@ -30,11 +30,11 @@ const RACES := {
 	"abyssal": {
 		"name": "Abyssal",
 		"tagline": "The Horde Below",
-		"desc": "Goblins, demons and monstrous vermin, whipped on by their overlords. The Horde throws a Drudge into the pit for every building it summons, floods the field with litters of plague rats, sends in Souldrinkers that feed on the dying, sends up Imps after anything that flies, shells the enemy with its Infernal Engines, drives Gorewheels through whatever is left, and its Hellpriests offer up their own for a Bloodlust. Three Hellpriests sworn to the Infernal Pact can summon a Baloth.",
+		"desc": "Goblins, demons and monstrous vermin, whipped on by their overlords. The Horde throws a Drudge into the pit for every building it summons, floods the field with litters of plague rats, sends in Souldrinkers that feed on the dying, sends up Drudge Imps after anything that flies, shells the enemy with its Infernal Engines, drives Gorewheels through whatever is left, looses Salamanders that burn everything in their way, and its Hellpriests offer up their own for a Bloodlust. Three Hellpriests sworn to the Infernal Pact can summon a Baloth.",
 		"traits": ["Summoned, not built: each building costs a Drudge's life",
 				"Rat swarms, Spiderlings bursting from the dead, Souldrinkers that feed on the fallen",
-				"Blood Offering, Death Frenzy and the Baloth of the Pact"],
-		"roster": ["drudge", "gnawer", "souldrinker", "hellpriest", "imp", "broodmother", "engine", "gorewheel", "wildfire", "baloth"],
+				"Blood Offering, and the Baloth of the Pact"],
+		"roster": ["drudge", "gnawer", "souldrinker", "hellpriest", "imp", "broodmother", "engine", "gorewheel", "salamander", "baloth"],
 		"crest": [Color(0.32, 0.05, 0.04), Color(1.0, 0.4, 0.1)],
 	},
 }

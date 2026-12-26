@@ -1,5 +1,8 @@
 # If the Salamander goes to the Abyssals
 
+**It has gone:** it's trained at the Goblin Warren once there's a Blasted Works, with Draconic Aspect
+researched at the Warren too ([abyssal.md](abyssal.md)). What follows is the proposal as it was written before that.
+
 A proposal: only the Bear is in the game so far. The pictures are real renders in the game's own style
 (`art/blender/concept_beasts.py`): `docs/pictures/bestiary-ideas.png`.
 
@@ -44,9 +47,9 @@ A small keep that goes where it's told, more or less.
 ## Where the Salamander would go
 
 Into the **Brood Nest**, beside the Broodmother, with Draconic Aspect researched there too. It would be the
-Horde's only heavy flyer (the Imp is a light one), and it already looks like theirs. Its cost, rules and art can stay
+Horde's only heavy flyer (the Drudge Imp is a light one), and it already looks like theirs. Its cost, rules and art can stay
 as they are: it needs its `race`, its trainer and its research moved, the computer players taught, and the
 Bestiary's fire pit (in the building's art) turned into whatever the new beast sleeps in.
 
-The one thing to think about is that the Horde would then have four things that throw fire: Imp, Wildfire,
+The one thing to think about is that the Horde would then have four things that throw fire: Drudge Imp, Wildfire,
 Hellpriest, Salamander. They do it differently, but the Hellpriest might want to be the one that changes.

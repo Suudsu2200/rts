@@ -98,4 +98,4 @@ static func _some(b, places: Array, from: float, to: float, big: float, on: floa
 		var size: float = big * pop * (0.82 + 0.36 * fposmod(i * 0.618, 1.0))
 		var at: Vector2 = (places[i] - middle) * scale + Vector2(sin(now * 1.2 + i * 1.9) * 0.4, 0.0)
 		var flip := 1.0 if i % 2 == 0 else -1.0
-		b.draw_texture_rect_region(SHEET, Rect2(at - Vector2(size * 0.5 * flip, size * 0.5), Vector2(size * flip, size)), Rect2((i * 5 % 8) * CELL, 0.0, CELL, CELL))
+		b.draw_texture_rect_region(SHEET, Rect2(at - Vector2(size, size) * 0.5, Vector2(size * flip, size)), Rect2((i * 5 % 8) * CELL, 0.0, CELL, CELL))

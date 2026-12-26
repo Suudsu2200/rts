@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://8ljlf2vx1k0i"
-path="res://.godot/imported/ancient_build2_flash.png-eb1c16c3c6ef799a81e09a2b7a4968fb.ctex"
+path.bptc="res://.godot/imported/ancient_build2_flash.png-eb1c16c3c6ef799a81e09a2b7a4968fb.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/buildings/ancient_build2_flash.png"
-dest_files=["res://.godot/imported/ancient_build2_flash.png-eb1c16c3c6ef799a81e09a2b7a4968fb.ctex"]
+dest_files=["res://.godot/imported/ancient_build2_flash.png-eb1c16c3c6ef799a81e09a2b7a4968fb.bptc.ctex"]
 
 [params]
 
 compress/mode=2
 compress/high_quality=true
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -25,6 +27,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

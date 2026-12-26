@@ -72,11 +72,11 @@ Spore Lantern                (supply, spreads the Bloom)
 Wildwood Hollow ── Dire Wolf, Fae
  │                 researches Blood Moon, Moonlit Wings
  ├── Thorn Spire             (defence: thorns that slow)
- ├── Enchanted Grove ── Dryad, Centaur
+ ├── Enchanted Grove ── Dryad, Centaur, Gryphon
  │                      researches Briarthorn
  └── Moonwell ── Wisp (a scout)
       │          researches Verdant Embrace, Wild Fervor, Mossguard, Swiftmoss
-      └── Elder Ancient ── Gryphon
+      └── Elder Ancient ── White Hart
            │               researches Ironbark
            └── Treefolk    planted by Mycolids anywhere on the Bloom
 ```
@@ -90,7 +90,7 @@ Wildwood Hollow ── Dire Wolf, Fae
   now marches a wave at the pace of its slowest unit and attacks only once its army is worth
   15% more than the strongest foe's (or its supply is nearly full).
 - **The Enchanted Grove, the Centaur, and a scouting Wisp.** A new tier-2 building, the
-  Enchanted Grove (`enchanted`, key N, 2x2, 175, 50 s, 810 health, needs a Hollow): a ring of
+  Enchanted Grove (`enchanted`, key N, 2x2, 175, 45 s, 810 health, needs a Hollow): a ring of
   silver-barked trees arching over a fairy ring. Dryads are trained there now, with the new
   Centaur, and Briarthorn moved there with them. The Hollow keeps Dire Wolves and Fae (Fae no
   longer need a Moonwell) and Blood Moon. The Wisp no longer bursts: it's a scout that can't
@@ -106,6 +106,9 @@ Wildwood Hollow ── Dire Wolf, Fae
   units** (armor 1 or more), and every thrust **Impales**: it runs on through its target and hits
   up to 2 more ground foes standing in line within 60 px behind it, for full damage.
 - **Moonlit Wings** moved from the Heartgrove to the Wildwood Hollow, beside the Fae it's for.
+- **Hotkeys since then:** units, buildings and upgrades now have a left-hand letter out of their name instead of
+  their slot's (`key` in `unit_types.gd`), and X cancels. Build menus go town hall, production, supply and defense,
+  then upgrade-only buildings. Units' orders are still on the grid below.
 - **Hotkeys and the build menu.** Every command card now uses SC2-style grid hotkeys: each slot
   has a fixed left-hand key, Q W E R over A S D F. Units: Q move, W stop, E protect, A attack,
   S / D / F abilities (Battle Screech S, Entangle D, Root F). A building trains on Q W E R and
@@ -142,8 +145,8 @@ Wildwood Hollow ── Dire Wolf, Fae
   with a seed-staff. Moderate ranged damage (14, range 160), 130 health. It carries the Bloom
   110 px round it, so the Moonwell's blessings follow the army, and seeds (Treefolk too) can be
   planted at its feet, far from home.
-- **Gryphon** [`gryphon`] (Elder Ancient, 300, 4 supply, 50 s): a great eagle-lion. Flies,
-  400 health, armor 2, rakes ground and air for 16. **Battle Screech** (C, 24 s cooldown):
+- **Gryphon** [`gryphon`] (Enchanted Grove, 300, 4 supply, 50 s): a great eagle-lion. Flies,
+  280 health, armor 1, speed 126, rakes ground and air for 16. **Battle Screech** (C, 24 s cooldown):
   every foe in a 170 px cone in front of it is stunned for 1.6 s and takes 8.
 - **Moonlit Wings** moved to the Heartgrove. The **Moonwell** now researches the Bloom's
   blessings, each working on every Faedrel unit standing on the Bloom:
@@ -153,13 +156,13 @@ Wildwood Hollow ── Dire Wolf, Fae
 
 | Building | Size | Cost | Time | Health | Notes |
 |---|---|---|---|---|---|
-| **Heartgrove** [`grove`] | 3x3 | 400 | 71 s | 1400 | The heart of a base: a vast hollow mother tree with a glowing doorway between its roots. Trains Mycolids, takes their crystals, 15 supply, Bloom 9. Needs no Bloom. |
-| **Spore Lantern** [`lantern`] | 1x1 | 100 | 18 s | 300 | A cluster of tall glowcaps under a lantern-shaped bulb of spores. 8 supply, Bloom 6. |
-| **Wildwood Hollow** [`hollow`] | 2x2 | 150 | 40 s | 900 | A den under a great twisted root arch. Trains Dire Wolves and Fae. Researches Blood Moon. |
-| **Enchanted Grove** [`enchanted`] | 2x2 | 175 | 50 s | 810 | A ring of slender silver-barked trees arching over a fairy ring of glowing flowers round a rune stone, lights hanging from their boughs, a twisted gateway and a rack of leaf-bladed spears. Trains Dryads and Centaurs. Researches Briarthorn. Needs a Hollow. |
-| **Thorn Spire** [`thornspire`] | 1x1 | 125 | 30 s | 350 | A spiral of thorny vines around a glowing pod. Shoots thorns: 10 damage, range 170, and the target is slowed by 30% for 1.2 s. Needs a Hollow. |
-| **Moonwell** [`moonwell`] | 2x2 | 150 | 45 s | 700 | A ring of standing stones round a pool of moonlight. Trains Wisps. (Its passive heal was removed.) Researches Moonlit Wings. Needs a Hollow. |
-| **Elder Ancient** [`ancient`] | 3x3 | 225 | 55 s | 1100 | An ancient, half-awake oak with a face in its bark. Trains Treefolk. Researches Ironbark. Needs a Moonwell. |
+| **Heartgrove** [`grove`] | 3x3 | 400 | 63.9 s | 1400 | The heart of a base: a vast hollow mother tree with a glowing doorway between its roots. Trains Mycolids, takes their crystals, 15 supply, Bloom 9. Needs no Bloom. |
+| **Spore Lantern** [`lantern`] | 1x1 | 100 | 16.2 s | 300 | A cluster of tall glowcaps under a lantern-shaped bulb of spores. 8 supply, Bloom 6. |
+| **Wildwood Hollow** [`hollow`] | 2x2 | 150 | 36 s | 900 | A den under a great twisted root arch. Trains Dire Wolves and Fae. Researches Blood Moon. |
+| **Enchanted Grove** [`enchanted`] | 2x2 | 175 | 45 s | 810 | A ring of slender silver-barked trees arching over a fairy ring of glowing flowers round a rune stone, lights hanging from their boughs, a twisted gateway and a rack of leaf-bladed spears. Trains Dryads and Centaurs. Researches Briarthorn. Needs a Hollow. |
+| **Thorn Spire** [`thornspire`] | 1x1 | 125 | 27 s | 350 | A spiral of thorny vines around a glowing pod. Shoots thorns: 10 damage, range 170, and the target is slowed by 30% for 1.2 s. Needs a Hollow. |
+| **Moonwell** [`moonwell`] | 2x2 | 150 | 40.5 s | 700 | A ring of standing stones round a pool of moonlight. Trains Wisps. (Its passive heal was removed.) Researches Moonlit Wings. Needs a Hollow. |
+| **Elder Ancient** [`ancient`] | 3x3 | 225 | 49.5 s | 1100 | An ancient, half-awake oak with a face in its bark. Trains Treefolk. Researches Ironbark. Needs a Moonwell. |
 
 All Faedrel buildings have 0 or 1 armor, regrow health, and grow in three visible stages:
 
@@ -327,7 +330,7 @@ The race code is kept small so it merges cleanly with the menu work:
 
 The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. He isn't summoned; he answers.
 
-- **Calling him.** 450 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into flower,
+- **Calling him.** 600 minerals, 8 supply, 110 s at an Elder Ancient. While he's on his way the tree comes into flower,
   in all colours: in the grass at its foot, then its arms, then its crown. Anyone who can see it can tell how far on it
   is. Then the trunk splits, and he walks out of it. **Each Elder Ancient can only do this once**; the flowers stay.
 - **The wait.** Besides the flowers, a soft gold light comes up in the hollow under the tree's face, where he'll step out, and beats
@@ -341,12 +344,14 @@ The Faedrel's greatest unit, and the Baloth's opposite: light, quick and quiet. 
   `docs/pictures/white-hart-death.png`
   Cancelled part way, they drop. It all stays inside the tree's footprint, and its Bloom doesn't change.
 - **Looks.** Pure light: solid white, with a glow round him. He moves in long floating bounds. Only his wake is ghostly,
-  and it lasts 1.25 s.
-- **Numbers.** 720 health, 2 armor, 34 damage every 1.7 s to every ground foe within 40 px of the one he hits, speed 96.
+  and it's only there while he's on the move.
+- **Numbers.** 540 health, 2 armor, 34 damage every 1.7 s to every ground foe within 40 px of the one he hits, speed 84.
+  The ground his antlers catch lights up, with three gashes of moonlight across it.
   He can't hit flyers. He walks through crowds, as the Baloth does, and carries the Bloom 120 px round him.
-- **Moonleap (D).** Over anything, up to 290 px. Foes within 62 px of where he lands take 30 and are rooted 1.4 s. 20 s.
+- **Moonleap (D).** Over anything, up to 290 px. Foes within 62 px of where he lands take 30 and are rooted 1.4 s, and
+  everyone on the ground there, either side, is thrown clear of him. 20 s.
 - **Wildwood (F).** A thicket 190 px long, across the way he's facing, for 7 s. No foe on foot can cross it; his own side
   can. It doesn't stop shots. 34 s. Path-finding doesn't know about it: whoever walks into it goes along to the nearer end.
-- The computer player calls him once it has 12 fighters and 650 minerals, and uses both abilities.
+- The computer player calls him once it has 12 fighters and 800 minerals, and uses both abilities.
 
 Rules in `hart.gd`, the blossom in `blossom.gd`, art in `art/blender/hart.py` and `art/soft/blossom.py`.

@@ -354,3 +354,29 @@ def render_anim(b, name, frames, pose, span=1.0, dirs=None):
         preview_dir=os.path.join(ROOT, "art", "previews"),
         tmp_dir=os.path.join(ROOT, "art", ".frames"),
         **({"dirs": dirs} if dirs else {}))
+
+
+def render_sheet(b, name, frames, pose, px, cols, facing):
+    """An animation seen from one facing only, `cols` pictures to a row, px across, its last frame the pose's end (what
+    art/soft/render.py calls shoot_sheet). Blender only."""
+    np = C.np
+    out, tmp = os.path.join(ROOT, "assets", "units"), os.path.join(ROOT, "art", ".frames", name + "_sheet.png")
+    upright(b)
+    sheets, saved = {}, {}
+    for mode in ("color", "mask"):
+        C._mask_mode(b, mode == "mask", saved)
+        sheet = np.zeros(((frames + cols - 1) // cols * px, cols * px, 4), dtype=np.float32)
+        for f in range(frames):
+            pose(f / (frames - 1))
+            b.root.rotation_euler = (0, 0, -facing * math.tau / C.DIRECTIONS)
+            C._render(tmp, px)
+            y, x = f // cols * px, f % cols * px
+            sheet[y:y + px, x:x + px] = C._load(tmp)
+        if mode == "mask":
+            C._mask_mode(b, False, saved)
+        sheets[mode] = sheet
+    pose(0.0)
+    team = sheets["color"].copy()
+    team[..., 3] *= sheets["mask"][..., 0]
+    C._save(sheets["color"], os.path.join(out, name + ".png"))
+    C._save(team, os.path.join(out, name + "_team.png"))

@@ -5,6 +5,7 @@ extends Control
 
 const UnitTypes = preload("res://unit_types.gd")
 const UiSkin = preload("res://ui_skin.gd")
+const Chronicle = preload("res://chronicle.gd")
 
 const WAIT := 1.7       # s before anything's said
 const DROP := 0.55      # s the board takes to come down
@@ -91,6 +92,13 @@ func _draw() -> void:
 	var fall := 1.0 - pow(1.0 - k, 3.0) + 0.05 * sin(clampf((t - DROP * 0.55) / 0.6, 0.0, 1.0) * PI)
 	var top := lerpf(-SIZE.y - 40.0, size.y * 0.17, fall)
 	var r := Rect2(Vector2((size.x - SIZE.x) * 0.5, top), SIZE)
+	if _game.story != null:  # the board hangs a little higher, and the tale of it under that
+		r.position.y = lerpf(-SIZE.y - 40.0, size.y * 0.045, fall)
+		var under := Rect2(Vector2(r.position.x, r.end.y + 10.0), Chronicle.SIZE)
+		under.position.y = lerpf(-under.size.y - 40.0, under.position.y, smoothstep(DROP * 0.7, DROP * 1.5, t))
+		UiSkin.panel(self, under, _race, _team)
+		draw_rect(under, Color(0.03, 0.03, 0.04, 0.62))
+		_game.story.draw(self, get_theme_default_font(), under, t - DROP)
 	UiSkin.panel(self, r, _race, _team)
 	draw_rect(r, Color(0.03, 0.03, 0.04, 0.5))
 	var font := get_theme_default_font()

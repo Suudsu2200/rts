@@ -102,12 +102,6 @@ const SOUNDS := {
 	"bear_roar": [3, -8.0, 2200.0, 1.03],       # Stand Fast
 	"bear_step": [4, -20.0, 1100.0, 1.05],
 	"bear_fall": [3, -11.0, 1700.0, 1.04],      # he lies down
-	"golem_step": [4, -17.0, 1300.0, 1.05],     # a Runestone Golem puts a foot down
-	"golem_pull": [3, -13.0, 1500.0, 1.05],     # pulls a boulder up out of the ground
-	"golem_throw": [4, -11.0, 1700.0, 1.05],    # and lets it go
-	"boulder_land": [4, -10.0, 2400.0, 1.05],    # it comes down
-	"boulder_hit": [5, -12.0, 1500.0, 1.08],    # goes over somebody
-	"boulder_break": [4, -11.0, 1700.0, 1.06],  # and breaks up
 	"vigil_ready": [1, -10.0, 3200.0, 1.0],     # the last of the Argent Vigil's fires is lit
 	"crowning": [1, -8.0, 3600.0, 1.0],         # a soldier kneels, and gets up a Paragon
 	"paragon_glide": [3, -23.0, 900.0, 1.06],   # he goes by, not touching the ground
@@ -156,7 +150,10 @@ const SOUNDS := {
 	"hart_land": [3, -7.0, 2200.0, 1.04],
 	"wildwood": [3, -7.0, 2400.0, 1.04],        # a thicket coming up all at once
 	"hart_fall": [2, -9.0, 2600.0, 1.0],
-	"golem_fall": [3, -10.0, 2000.0, 1.04],
+	"storm_gather": [3, -14.0, 1500.0, 1.05],   # an Arcane Tempest's cloud gathers
+	"storm_lash": [4, -8.0, 2200.0, 1.05],      # the lightning cracks across (art/audio/storm_sfx.gd made these four)
+	"storm_hit": [5, -14.0, 1300.0, 1.08],      # it goes through somebody
+	"storm_gone": [3, -10.0, 2000.0, 1.04],     # and the storm blows itself out
 	"imp_throw": [5, -15.0, 1300.0, 1.09],       # an Imp hurls its handful
 	"imp_fall": [3, -13.0, 1300.0, 1.07],
 	"wheel_roll": [4, -19.0, 1000.0, 1.06],      # a Gorewheel turns over
@@ -206,6 +203,10 @@ const SOUNDS := {
 	"brood_fall": [3, -9.0, 1700.0, 1.04],
 	"husk_fall": [4, -17.0, 1000.0, 1.08],  # a Spiderling
 	"litter_out": [3, -15.0, 1300.0, 1.06],      # Gnawers scrabble up out of a Warren
+	"golem_pull": [3, -9.0, 1600.0, 1.05],       # a Lodestone drags them in
+	"golem_step": [4, -10.0, 1300.0, 1.06],      # a Stone Saint's shield comes down
+	"golem_fall": [3, -7.0, 1700.0, 1.04],       # and stone falling to bits
+	"boulder_break": [3, -7.0, 1700.0, 1.05],    # a dome gives
 	"egg_bursts": [3, -14.0, 1300.0, 1.05],      # a Nest's great egg splits
 	"blood_rises": [3, -14.0, 1400.0, 1.04],     # a Blood Altar's bowl goes up in a column
 	"forge_roars": [3, -13.0, 1500.0, 1.04],     # the Blasted Works' furnace opens

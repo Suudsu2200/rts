@@ -1,5 +1,5 @@
 extends RefCounted
-## A Runestone Golem's boulder: the rules of it, and how it's drawn.
+## An Arcane Tempest's boulder: the rules of it, and how it's drawn.
 ##
 ## It's thrown at where its target stands, not at the target, and takes a moment to get there. Coming down it
 ## hurts every ground foe within `splash`; then it rolls on the way it was going for `roll` px, slowing all
@@ -14,6 +14,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const FeatsFx = preload("res://feats_fx.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const UnitFeel = preload("res://unit_feel.gd")
+const CRACKS = preload("res://assets/units/boulder_roll_team.png")   # the light in its cracks, to be its owner's colour
 const SHEET = preload("res://assets/units/boulder_roll.png")
 
 const FRAME := 128.0          # px of one frame of the sheet, FRAMES across and one row a facing
@@ -22,9 +23,8 @@ const SIZE := 11.0            # its radius on the ground, px
 const ROLL_END := 0.5         # how much of the damage is left when it stops
 const SLOWEST := 0.25         # how much of its pace is left when it stops
 const HALF := SIZE * 0.8      # how far to either side of its path it reaches, rolling
-const APEX := 58.0            # how high it's thrown, at its full range
-const RUNE := Color(0.66, 0.4, 1.0)
-const ROCK := Color(0.42, 0.42, 0.45)
+const APEX := 40.0            # how high it's thrown, at its full range: flat and hard
+const ROCK := Color(0.42, 0.42, 0.43)
 
 
 static func throw(game, u, target) -> void:
@@ -36,7 +36,7 @@ static func throw(game, u, target) -> void:
 	var dir: Vector2 = (to - u.position).normalized()
 	var way := dir if dir != Vector2.ZERO else Vector2(u._facing)
 	game._effects.append({"kind": "boulder", "run": _run(game, to, way, t.roll), "pos": u.position + dir * u.radius, "lift": u.position.y + dir.y * u.radius - from.y, "to": to, "at": u.position, "dir": way,
-			"flight": t.shot_time, "owner": u.player_id, "shooter": u, "type": u.type_id, "state": 0, "rolled": 0.0, "hit": [],
+			"flight": t.shot_time, "owner": u.player_id, "rune": Color(u.color, 1.0).lightened(0.12), "shooter": u, "type": u.type_id, "state": 0, "rolled": 0.0, "hit": [],
 			"apex": APEX * clampf(u.position.distance_to(to) / t.range, 0.35, 1.0), "turn": 0.0, "t": 0.0, "dur": t.shot_time + 4.0})
 	if u.player_id == game.HUMAN or game.is_visible_at(u.position):
 		game.sfx.play(t.attack_sound, u.position)
@@ -58,7 +58,7 @@ static func step(game, e: Dictionary, delta: float) -> void:
 	if e.state == 0:
 		var f := minf(e.t / e.flight, 1.0)
 		e.at = e.pos.lerp(e.to, f)
-		e.turn += delta * 1.1
+		e.turn += delta * 2.6
 		if f >= 1.0:
 			e.state = 1
 			_hurt(game, e, t.splash, t.damage)
@@ -100,7 +100,7 @@ static func _hurt(game, e: Dictionary, reach: float, damage: float) -> void:
 			o.jolt(side * (8.0 if side.dot(o.position - e.at) >= 0.0 else -8.0) + e.dir * 9.0)
 		if _visible(game, e):
 			game.sfx.play("boulder_hit", o.position)
-			game._effects.append(UnitFeel.spray(o.position, e.dir, 5, RUNE.lightened(0.4), 90.0))
+			game._effects.append(UnitFeel.spray(o.position, e.dir, 5, e.rune.lightened(0.4), 90.0))
 
 
 ## It hits something it can't roll over, or runs out of way to go, and goes to pieces.
@@ -128,10 +128,10 @@ static func _seen(game, e: Dictionary, sound: String) -> void:
 		return
 	var ground: Vector2 = e.at + Vector2(0.0, SIZE * 0.6)
 	game._effects.append(FeatsFx.chips(ground, e.dir if sound == "boulder_land" else -e.dir, 9, ROCK))
-	game._effects.append(BitsFx.burst("dot", ground, Vector2.ZERO, 0.0, 9, 110.0, 1.4, 0.55, RUNE.lightened(0.5), RUNE, -30.0))
+	game._effects.append(BitsFx.burst("dot", ground, Vector2.ZERO, 0.0, 9, 110.0, 1.4, 0.55, e.rune.lightened(0.5), e.rune, -30.0))
 	game._effects.append(FeatsFx.gust(ground, 40.0 if sound == "boulder_land" else 26.0, 14))
 	if sound == "boulder_land":
-		game._effects.append(BitsFx.ring(ground, 30.0, RUNE, 0.45))
+		game._effects.append(BitsFx.ring(ground, 30.0, e.rune, 0.45))
 		game._shake_at(e.at, 0.45)
 	else:
 		game._effects.append(FeatsFx.chips(ground, e.dir, 9, ROCK.lightened(0.15)))
@@ -153,7 +153,7 @@ static func draw_ground(c: CanvasItem, e: Dictionary) -> void:
 ## arrowheads light up along the way one after another. Rolling, it's only what's left ahead of it.
 static func _draw_path(c: CanvasItem, e: Dictionary) -> void:
 	var t: Dictionary = UnitTypes.get_type(e.type)
-	var hue := RUNE.lightened(0.25)
+	var hue: Color = e.rune.lightened(0.25)
 	var dir: Vector2 = e.dir
 	var flying: bool = e.state == 0
 	var k: float = clampf(e.t / e.flight, 0.0, 1.0) if flying else 1.0
@@ -197,12 +197,24 @@ static func draw(c: CanvasItem, e: Dictionary) -> void:
 	if e.state == 2:
 		return
 	var at: Vector2 = e.at - Vector2(0.0, _height(e))
+	if e.state == 0:  # the air it tears through
+		var gone: float = minf(e.t / e.flight, 1.0)
+		for i in 3:
+			var then: Dictionary = e.duplicate()
+			then.t = maxf(e.t - e.flight * [0.3, 0.2, 0.1][i], 0.0)
+			var tail: Vector2 = e.pos.lerp(e.to, then.t / e.flight) - Vector2(0.0, _height(then))
+			var side: Vector2 = (at - tail).orthogonal().normalized() * SIZE * [0.95, 0.65, 0.3][i]
+			if at.distance_to(tail) > 2.0:
+				c.draw_primitive(PackedVector2Array([at + side, tail, at - side]), PackedColorArray([Color(e.rune.lightened(0.2 + 0.3 * i), 0.34), Color(e.rune, 0.0), Color(e.rune.lightened(0.2 + 0.3 * i), 0.34)]), PackedVector2Array())
+		if gone < 0.35:  # torn loose
+			c.draw_arc(e.pos - Vector2(0.0, e.lift), 8.0 + 60.0 * gone, 0.0, TAU, 28, Color(e.rune.lightened(0.5), 0.8 * (1.0 - gone / 0.35)), 2.2 * (1.0 - gone / 0.35) + 0.4)
 	for i in 7:  # light coming off it
 		var f := fposmod(e.t * 2.6 + i / 7.0, 1.0)
 		var off := Vector2(sin(i * 2.4) * SIZE * 0.8, cos(i * 3.1) * SIZE * 0.6 - 5.0 * f)
-		c.draw_circle(at - e.dir * 30.0 * f + off * (1.0 + 0.4 * f), 2.0 * (1.0 - f), Color(RUNE.lightened(0.4 * (1.0 - f)), 0.75 * (1.0 - f)))
+		c.draw_circle(at - e.dir * 30.0 * f + off * (1.0 + 0.4 * f), 2.0 * (1.0 - f), Color(e.rune.lightened(0.4 * (1.0 - f)), 0.75 * (1.0 - f)))
 	for i in 3:
-		c.draw_circle(at, SIZE * (1.7 - 0.25 * i), Color(RUNE, 0.07))
+		c.draw_circle(at, SIZE * (1.7 - 0.25 * i), Color(e.rune, 0.07))
 	var cell := Rect2(floorf(fposmod(e.turn, 1.0) * FRAMES) * FRAME, UnitTypes.sprite_frame(e.dir) * FRAME, FRAME, FRAME)
 	var wide := SIZE * 2.0 * 3.2 / 1.9  # (the sheet's frame is 3.2 units across, and it's 1.9 of them)
 	c.draw_texture_rect_region(SHEET, Rect2(at - Vector2(wide, wide) * 0.5, Vector2(wide, wide)), cell)
+	c.draw_texture_rect_region(CRACKS, Rect2(at - Vector2(wide, wide) * 0.5, Vector2(wide, wide)), cell, e.rune.lightened(0.15))

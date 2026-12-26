@@ -28,7 +28,7 @@ extends RefCounted
 ##   Gorewheel    a runaway: the burners open, and then it's somebody else's problem
 ##   Fae          a spark: here, there, and a star let go in between
 ##   Wisp         a light in the trees, always just leaving
-##   Golem        a landslide with manners: down, into the ground, up, and over; everything it does shakes something
+##   Tempest      a storm on its end (tempest_fx.gd): its eyes light up, and there's a cloud by its head
 ##   Bear         a wall that's fond of you: rolls along, clouts what's in front of him, and stands up when it matters
 ## (What the air and ground do round these is drawn by feats_fx.gd and bits_fx.gd.)
 ## A unit of one of these types owns one of these (unit.gd _feel). Everything here is seen and heard
@@ -36,6 +36,8 @@ extends RefCounted
 ## (The Treefolk's weight is in unit.gd _heavy_motion and treefolk_fx.gd: its windup is a rule.)
 
 const UnitTypes = preload("res://unit_types.gd")
+const Hart = preload("res://hart.gd")
+const Disc = preload("res://disc.gd")
 const BalothFx = preload("res://baloth_fx.gd")
 const WolfFx = preload("res://wolf_fx.gd")
 const FeatsFx = preload("res://feats_fx.gd")
@@ -49,9 +51,9 @@ const Seraph = preload("res://seraph.gd")
 ## before: [part of the lead, attack frame]; after: [seconds since the blow, attack frame]. The
 ## frames are played by feel: drawn back and held, through in an instant, held where it hit.
 const TYPES := {
-	"swordsman": {"foot": 1.3, "lead": 0.34, "run_lead": 0.2,
-		"before": [[0.25, 1], [0.5, 2], [0.86, 3], [1.0, 4]],
-		"after": [[0.13, 5], [0.2, 6], [0.34, 7], [0.42, 8], [0.5, 9], [0.58, 10]]},
+	"swordsman": {"foot": 0.8, "lead": 0.4, "run_lead": 0.24,
+		"before": [[0.18, 1], [0.38, 2], [0.86, 3], [1.0, 4]],
+		"after": [[0.1, 5], [0.17, 6], [0.36, 7], [0.46, 8], [0.56, 9], [0.65, 10]]},
 	"paragon_swordsman": {"foot": 1.62, "lead": 0.6, "run_lead": 0.42,
 		"before": [[0.2, 1], [0.4, 2], [0.92, 3], [1.0, 4]],
 		"after": [[0.2, 5], [0.3, 6], [0.48, 7], [0.6, 8], [0.72, 9], [0.84, 10]]},
@@ -71,6 +73,15 @@ const TYPES := {
 	"archer": {"foot": 1.15, "lead": 0.38, "run_lead": 0.26,
 		"before": [[0.24, 3], [0.46, 4], [0.76, 5], [1.0, 6]],
 		"after": [[0.07, 0], [0.15, 1], [0.24, 2]]},
+	"outrider": {"foot": 1.7, "lead": 0.42, "run_lead": 0.2,
+		"before": [[0.35, 1], [0.7, 2], [1.0, 3]],
+		"after": [[0.08, 4], [0.18, 5], [0.3, 6], [0.44, 7], [0.58, 8]]},
+	"saint": {"foot": 1.4, "lead": 0.55, "run_lead": 0.0,
+		"before": [[0.4, 1], [1.0, 2]],
+		"after": [[0.12, 3], [0.26, 4], [0.42, 5], [0.56, 6]]},
+	"lodestone": {"foot": 1.2, "lead": 0.8, "run_lead": 0.0,
+		"before": [[0.5, 1], [1.0, 2]],
+		"after": [[0.12, 3], [0.26, 4], [0.42, 5], [0.58, 6], [0.72, 7]]},
 	"wolf": {"foot": 1.1, "lead": 0.26, "run_lead": 0.24,
 		"before": [[0.4, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.18, 5], [0.27, 6], [0.36, 7]]},
@@ -129,7 +140,7 @@ const TYPES := {
 		"before": [[0.5, 1], [1.0, 2]],
 		"after": [[0.09, 3], [0.19, 4], [0.28, 5]]},
 	"wisp": {"foot": 1.1, "lead": 0.0, "run_lead": 0.0, "before": [[1.0, 0]], "after": [[0.0, 0]]},  # (it never strikes)
-	"golem": {"foot": 1.15, "lead": 1.2, "run_lead": 0.0,
+	"golem": {"foot": 1.15, "lead": 0.0, "run_lead": 0.0,
 		"before": [[0.15, 1], [0.42, 2], [0.6, 3], [0.76, 4], [0.95, 5], [1.0, 6]],
 		"after": [[0.12, 6], [0.28, 7], [0.55, 8], [0.75, 9], [0.95, 10], [1.1, 11]]},
 	"hart": {"foot": 1.5, "lead": 0.42, "run_lead": 0.0,
@@ -160,7 +171,7 @@ const FALL_TIME := 0.8     # s a drawn death takes
 const WHOOSH_TIME := 0.2   # s before a thrust lands that its whoosh starts: the sound's own length
 const SWIPE_TIME := 0.28   # the same for a Baloth's claws
 ## ...and for the others timed to the blow itself: [sound, s before it lands].
-const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "descended": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42], "golem": ["golem_pull", 0.92]}
+const BEFORE_BLOW := {"mage": ["mage_gather", 0.56], "paragon_swordsman": ["paragon_swing", 0.3], "paragon_archer": ["paragon_draw", 0.55], "seraphim": ["seraph_swing", 0.26], "descended": ["seraph_swing", 0.26], "paragon_mage": ["star_gather", 0.74], "gryphon": ["gryphon_stoop", 0.26], "engine": ["engine_strain", 0.6], "salamander": ["beast_inhale", 0.55], "wildfire": ["wildfire_gather", 0.44], "hellpriest": ["wildfire_gather", 0.46], "tender": ["seed_ripen", 0.5], "gorewheel": ["wheel_rev", 0.42]}
 const FEATS := ["mage", "grey_hawk", "gryphon", "engine", "worker", "dryad", "wildfire", "hellpriest", "gnawer", "broodling", "broodmother", "tender", "imp", "gorewheel", "fae", "golem", "mycolid", "drudge", "bear", "hart"]  # what feats_fx.gd draws for
 const KINDLE := 2.8        # s after an Engine fires that the next shot catches (its frame 12)
 const WAKE := 1.25         # s his wake hangs in the air
@@ -191,6 +202,9 @@ const STEEL := Color(0.92, 0.96, 1.0)
 const HOT := Color(1.0, 0.8, 0.45)
 const DUST := Color(0.5, 0.42, 0.3)
 const SOUL := Color(0.7, 0.9, 1.0)
+## After the cut, when the backhand's to follow: [s after it landed, which of the backhand's frames], until he draws back for it.
+const COIL := [[0.3, 0], [0.46, 1]]
+const UNCOIL := [[0.09, 8], [0.18, 9], [0.27, 10]]
 const CLAW := Color(0.85, 0.2, 0.45)
 
 var u                     # the unit
@@ -204,9 +218,13 @@ var _swell := 0.0         # 1 as a soul goes down, fading
 var _souls := []          # s until each soul on its way arrives
 var _block := 0.0
 var _p := -1.0            # _drawn_back() as of this tick
+var _coiled := false      # a Swordsman's cut has gone through and he's staying down there: the backhand comes up out of it
+var _uncoil := 9.0        # s since he gave that up
 var _high := false        # what it is attacking is in the air too
+var _drift := 0.0         # 0 standing .. 1 on the move: how much of the White Hart's wake there is to see
 var _wake := []           # where he's been, newest first: [where, how high, which way, the pose he was in, s ago]
 var _landing := 9.0      # s since the White Hart came down
+var risen := 1.0          # how far a Baloth has hauled itself up out of the pit, 0..1. Only looks
 var _was := 0.0           # how far an Engine was from travelling to anchored, a tick ago
 var _swung := false       # this blow's whoosh has been heard
 var _wound_down := true   # an Engine's next shot has caught
@@ -214,7 +232,7 @@ var _trail := []          # where a running wolf's eyes have been, newest first
 
 
 static func make(unit):
-	for sheet in ["death", "dive", "leap", "attack2", "free", "roar", "loose", "setup", "death2", "call", "cast"]:
+	for sheet in ["death", "dive", "leap", "attack2", "attack3", "free", "roar", "loose", "setup", "plant", "ride", "death2", "call", "cast"]:
 		if unit._tdef.has(sheet):
 			UnitTypes.sheet_textures(unit.type_id, sheet, "")  # loaded now, not in the middle of a fight
 	if not TYPES.has(unit.type_id):
@@ -245,6 +263,7 @@ func _feet() -> Vector2:
 
 func tick(delta: float) -> void:
 	_landing += delta
+	risen = minf(risen + delta / 0.85, 1.0)
 	if u._hart != null:
 		_leave_wake(delta)
 	if u.type_id == "engine":
@@ -262,6 +281,8 @@ func tick(delta: float) -> void:
 		if _heard():
 			u.game.sfx.play("soul_feed", u.position, 1.0 - 0.06 * fed)  # deeper the fuller it is
 	_p = _drawn_back()
+	if u.type_id == "swordsman":
+		_run_together(delta)
 	if _p > 0.0 and is_instance_valid(u.target):
 		_high = not u.target.is_building and u.target.flying
 	if u.type_id == "wolf":
@@ -302,6 +323,17 @@ func tick(delta: float) -> void:
 				u.game.sfx.play("claw_leap", u.position)
 
 
+## A Swordsman's blows run together: he doesn't come back to his guard after the cut if there's still somebody in front of
+## him, but coils where it left him and goes from there. Left alone for a moment, he starts again from the cut.
+func _run_together(delta: float) -> void:
+	if u._attack_age > 1.7:
+		blows = 0
+	var was := _coiled
+	_coiled = blows % 3 == 1 and u._attack_age >= COIL[0][0] and not u._moved \
+			and u.game.is_valid_target(u.target) and u.gap_to(u.target) <= u.attack_range
+	_uncoil = 0.0 if was and not _coiled and u._attack_age > COIL[0][0] and not u._moved else _uncoil + delta
+
+
 ## Seconds until its next blow could land: the rest of its cooldown, or the ground still to cover if
 ## that takes longer. INF if it isn't on its way to one.
 func _until_blow() -> float:
@@ -337,6 +369,11 @@ func anim() -> Array:
 		if not u.rooted:
 			return []  # folded up, on the road
 		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
+	if u.type_id == "saint" and (u.rooted or u._deploy > 0.0) and pose() < 0:
+		var ab: Dictionary = UnitTypes.ABILITIES.aegis
+		return ["plant", clampf(1.0 - u._deploy / ab.deploy if u.rooted else u._deploy / ab.pack, 0.0, 0.999)]
+	if u.type_id == "outrider" and u._moved:  # his arm goes, and the horse doesn't miss a step
+		return ["ride", maxf(u._walk, 0.0)] if u._attack_age < 0.34 else []
 	if u._seraph != null and u._seraph.busy():
 		return ["dive", (u._seraph.frame() + 0.5) / float(u._tdef.dive_frames)]
 	if u.type_id == "grey_hawk" and u._moved and u.is_charging() and u._attack_age > 0.5:
@@ -363,13 +400,24 @@ func anim() -> Array:
 		for step in (TOIL if u.type_id == "worker" else DRUDGERY):
 			if through <= step[0]:
 				return ["attack", (step[1] + 0.5) / float(u._tdef.attack_frames)]
+	if _coiled:
+		var at := 1
+		if _p >= 0.0:
+			at = 2 if _p <= 0.4 else (3 if _p <= 0.86 else 4)
+		elif u._attack_age < COIL[1][0]:
+			at = 0
+		return ["attack2", (at + 0.5) / float(u._tdef.attack2_frames)]
+	if _uncoil < UNCOIL[-1][0] and not u._moved and _p < 0.0:
+		for step in UNCOIL:
+			if _uncoil < step[0]:
+				return ["attack", (step[1] + 0.5) / float(u._tdef.attack_frames)]
 	var frame := pose()
 	if frame < 0:
 		return []
 	var sheet := "attack"
 	if u._tdef.has("attack2"):  # one side, then the other
 		var next: int = blows if _p >= 0.0 and u._attack_age > spec.after[-1][0] else blows - 1
-		sheet = "attack" if posmod(next, 2) == 0 else "attack2"
+		sheet = ["attack", "attack2", "attack3"][posmod(next, 3 if u._tdef.has("attack3") else 2)]
 	return [sheet, (frame + 0.5) / float(u._tdef[sheet + "_frames"])]
 
 
@@ -405,7 +453,7 @@ func _draw_hearth() -> void:
 		return
 	u.draw_set_transform(Vector2(0.0, u.radius * 0.75), 0.0, Vector2(1.0, 0.72))
 	for i in 3:
-		u.draw_circle(Vector2.ZERO, u.radius * (2.5 - 0.45 * i) * (0.5 + 0.5 * k), Color(0.05, 0.025, 0.015, 0.17 * k))
+		Disc.dot(u, Vector2.ZERO, u.radius * (2.5 - 0.45 * i) * (0.5 + 0.5 * k), Color(0.05, 0.025, 0.015, 0.17 * k))
 	var beat := 0.75 + 0.25 * sin(u._cast_clock * 2.2)
 	for i in 9:
 		var a := i * TAU / 9.0 + 0.25 * sin(i * 5.1)
@@ -484,8 +532,8 @@ func motion() -> Array:
 				size = Vector2(1.0 - 0.02 * back, 1.0 + 0.03 * back)
 			elif hit > 0.02:
 				var big := hit * (1.6 if heavy else 1.0)
-				off = fwd * 6.0 * big
-				lean = 0.09 * big * side
+				off = fwd * 1.5 * big  # (the lunge is in the drawing)
+				lean = 0.04 * big * side
 				size = Vector2(1.0 + 0.04 * big, 1.0 - 0.06 * big)
 			elif u._walk >= 0.0:
 				var sink := exp(-fposmod(u._walk * 2.0 + 0.5, 1.0) * 5.0)
@@ -696,21 +744,6 @@ func motion() -> Array:
 				lean = 0.04 * side * clampf(run, 0.0, 1.0)
 			else:  # ticking over
 				off = rattle * 0.3
-		"golem":
-			if _p > 0.0:
-				var strain := sin(clampf((_p - 0.25) / 0.4, 0.0, 1.0) * PI)  # as it comes up out of the ground
-				off = Vector2(sin(u._cast_clock * 61.0), 0.0) * 1.1 * strain
-				if _p > 0.76:  # right back under it
-					off += fwd * -4.0 * smoothstep(0.76, 0.95, _p)
-			elif u._attack_age < 1.1:
-				off = fwd * 7.0 * exp(-u._attack_age * 5.0)
-				size = Vector2(1.0 + 0.03 * hit, 1.0 - 0.04 * hit)
-			elif u._walk >= 0.0:
-				var sink := exp(-fposmod(u._walk * 2.0 + 0.5, 1.0) * 5.0)
-				size = Vector2(1.0 + 0.015 * sink, 1.0 - 0.03 * sink)
-				lean = 0.03 * sin(u._walk * TAU)
-			else:  # its stones settle, and lift
-				off = Vector2(0.0, -0.8 * sin(u._cast_clock * 1.2 + u._hover_phase))
 		"hart":
 			var h = u._hart
 			if h.coming > 0.0 and h.out() < 1.0:
@@ -846,6 +879,11 @@ func motion() -> Array:
 			elif u._walk >= 0.0:  # it finds every stone
 				off = Vector2(0.0, -1.2 * absf(sin(u._walk * 2.0 * TAU)))
 				lean = 0.012 * sin(u._walk * TAU)
+	if risen < 1.0:  # drawn up thin out of the ground, then a bit too tall, then itself
+		var up := smoothstep(0.12, 0.72, risen)
+		var over := sin(clampf((risen - 0.55) / 0.45, 0.0, 1.0) * PI)
+		size *= Vector2(lerpf(0.55, 1.0, up) - 0.05 * over, maxf(up, 0.02) + 0.14 * over)
+		off.x += 2.0 * sin(risen * 60.0) * (1.0 - risen)
 	return [off, lean, size]
 
 
@@ -861,7 +899,7 @@ func draw_under() -> void:
 		var up: float = u._hart.height()
 		if up > 0.0 and u._hart.out() >= 1.0:  # his shadow stays on the ground
 			u.draw_set_transform(_feet() - u.position, 0.0, Vector2(1.0, 0.45))
-			u.draw_circle(Vector2.ZERO, u.radius * (1.5 - up * 0.006), Color(0.05, 0.1, 0.16, 0.2))
+			Disc.dot(u, Vector2.ZERO, u.radius * (1.5 - up * 0.006), Color(0.05, 0.1, 0.16, 0.2))
 			u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_draw_wake()
 	if u.type_id == "engine":
@@ -870,7 +908,7 @@ func draw_under() -> void:
 		var f := minf(fed, 1.0)
 		u.draw_set_transform(Vector2(0.0, u.radius * spec.foot * 0.8), 0.0, Vector2(1.0, 0.5))
 		for i in 4:  # rings of light laid over one another: bright in the middle, no hard edge
-			u.draw_circle(Vector2.ZERO, u.radius * (1.3 + 0.1 * fed) * (1.0 - 0.22 * i), Color(SOUL, 0.03 * f + 0.07 * _swell))
+			Disc.dot(u, Vector2.ZERO, u.radius * (1.3 + 0.1 * fed) * (1.0 - 0.22 * i), Color(SOUL, 0.03 * f + 0.07 * _swell))
 		u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -912,8 +950,6 @@ func draw_over(body: Vector2) -> void:
 		_draw_embers(body)
 	elif u.type_id == "gorewheel":
 		_draw_burners(body)
-	elif u.type_id == "golem":
-		_draw_power(body)
 	elif u.type_id in ["fae", "wisp", "imp"]:
 		_draw_sparkle(body)
 	elif u.type_id == "tender":
@@ -923,7 +959,7 @@ func draw_over(body: Vector2) -> void:
 			for i in 6:
 				var ph := fposmod(u._cast_clock * 1.6 + i / 6.0, 1.0)
 				var way := Vector2.from_angle(i * 2.4 + ph * 3.0) * 17.0 * (1.0 - ph)
-				u.draw_circle(seed_at + way, 1.3 * ph, Color(BitsFx.BLOOM.lightened(0.4), _p * ph))
+				Disc.dot(u, seed_at + way, 1.3 * ph, Color(BitsFx.BLOOM.lightened(0.4), _p * ph))
 	elif u.type_id == "broodmother":
 		if _p > 0.3 or u._attack_age < 0.5:  # it runs out of the corners of her mouth
 			var maw: Vector2 = body + FeatsFx.on_model(u, Vector3(0.95, 0.0, -0.25))
@@ -957,7 +993,7 @@ func draw_over(body: Vector2) -> void:
 		for j in 4:
 			var a: float = u._cast_clock * 2.6 + i * TAU / 3.0 - j * 0.16
 			var p := body + Vector2(cos(a) * u.radius * 1.25, sin(a) * u.radius * 0.55 - u.radius * 0.5)
-			u.draw_circle(p, 1.9 - 0.35 * j, Color(SOUL, 0.7 * strength * (1.0 - j * 0.22)))
+			Disc.dot(u, p, 1.9 - 0.35 * j, Color(SOUL, 0.7 * strength * (1.0 - j * 0.22)))
 
 
 func _bless(body: Vector2, ally, phase: float) -> void:
@@ -981,7 +1017,7 @@ func _draw_embers(body: Vector2) -> void:
 	for i in 7:
 		var ph := fposmod(u._cast_clock * (0.9 + 0.13 * (i % 3)) + i * 0.618, 1.0)
 		var at: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 0.9 + sin(ph * 6.0 + i) * 3.0, 5.0 - ph * (34.0 - drift.length() * 0.5)) + drift * ph
-		u.draw_circle(at, 1.5 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.9 * sin(ph * PI)))
+		Disc.dot(u, at, 1.5 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.9 * sin(ph * PI)))
 	if _p > 0.0:
 		var fist: Vector2 = body + FeatsFx.on_model(u, Vector3(-0.1, 0.36, 0.3))
 		_glow(fist, 9.0 * _p * (1.0 + 0.12 * sin(u._cast_clock * 47.0)), Color(BitsFx.FLAME, 0.16))
@@ -1003,12 +1039,12 @@ func _draw_sparkle(body: Vector2) -> void:
 		var a := sin(ph * PI) * (0.35 + 0.65 * moving)
 		match u.type_id:
 			"imp":
-				u.draw_circle(at, 1.2 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), a))
+				Disc.dot(u, at, 1.2 * (1.0 - ph) + 0.3, Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), a))
 			"fae":
 				BitsFx.star(u, at, 2.6 * (1.0 - 0.5 * ph), key + ph * 2.0, Color(BitsFx.PINK if i % 2 == 0 else BitsFx.FAE.lightened(0.4), a))
 			"wisp":
-				u.draw_circle(at, 3.4 * (1.0 - ph), Color(0.5, 0.85, 1.0, 0.16 * a))
-				u.draw_circle(at, 1.3 * (1.0 - ph) + 0.3, Color(0.8, 0.95, 1.0, 0.8 * a))
+				Disc.dot(u, at, 3.4 * (1.0 - ph), Color(0.5, 0.85, 1.0, 0.16 * a))
+				Disc.dot(u, at, 1.3 * (1.0 - ph) + 0.3, Color(0.8, 0.95, 1.0, 0.8 * a))
 
 
 ## A Gorewheel's pipes: they roar once it has its run-up, and go on till it stops.
@@ -1023,19 +1059,6 @@ func _draw_burners(body: Vector2) -> void:
 			var ph := fposmod(u._cast_clock * 3.4 + i / 5.0 + side, 1.0)
 			var way: Vector2 = -u._facing * 24.0 * roar + Vector2(sin(i * 2.4) * 3.0, -7.0)
 			BitsFx.tear(u, pipe + way * ph, way * 0.45 * (1.0 - ph), 4.2 * roar * (1.0 - ph), Color(BitsFx.HOT.lerp(BitsFx.COAL, ph), 0.75 * (1.0 - ph)))
-
-
-## A Golem's power getting out through its cracks: motes that lift off it; far more as it hauls on a boulder,
-## when they come up out of the ground as well.
-func _draw_power(body: Vector2) -> void:
-	var haul := clampf(_p, 0.0, 1.0)
-	for i in int(12.0 * haul):  # (only as it heaves: at rest the light's all between its stones)
-		var ph := fposmod(u._cast_clock * (0.55 + 0.5 * haul) + i * 0.618, 1.0)
-		var at: Vector2 = body + Vector2(sin(i * 2.4) * u.radius * 1.35, cos(i * 1.7) * u.radius * 0.7 + 6.0 - 22.0 * ph)
-		u.draw_circle(at, 1.7 * (1.0 - ph) + 0.3, Color(Color(0.75, 0.5, 1.0).lerp(Color(0.4, 0.15, 0.9), ph), 0.8 * sin(ph * PI)))
-	if haul > 0.12 and haul < 0.5:
-		var hole: Vector2 = body + FeatsFx.on_model(u, Vector3(0.70, 0.24, -0.85))
-		_glow(hole, 13.0 * sin((haul - 0.12) / 0.38 * PI), Color(0.6, 0.3, 1.0, 0.18))
 
 
 ## The fire in a Baloth's eyes: a glow over its face, and tongues of it streaming up and away, held
@@ -1053,7 +1076,7 @@ func _draw_eyes(body: Vector2) -> void:
 		var ph := fposmod(u._cast_clock * 1.9 + i / 8.0, 1.0)
 		var p: Vector2 = face + across * (2.6 if i % 2 == 0 else -2.6) - fwd * ph * 7.0 + Vector2(sin(ph * 7.0 + i * 2.0) * 1.3, -2.0 - ph * 11.0 * rage)
 		var heat := Color(1.0, 0.75, 0.25).lerp(Color(1.0, 0.18, 0.02), ph)
-		u.draw_circle(p, 1.25 * (1.0 - ph) + 0.25, Color(heat, 0.8 * (1.0 - ph) * (0.25 + 0.75 * toward)))
+		Disc.dot(u, p, 1.25 * (1.0 - ph) + 0.25, Color(heat, 0.8 * (1.0 - ph) * (0.25 + 0.75 * toward)))
 
 
 ## Between its eyes, from the middle of its body (which `move` has shifted, leant and stretched).
@@ -1091,7 +1114,7 @@ func _leave_trail() -> void:
 
 func _glow(at: Vector2, r: float, color: Color) -> void:
 	for i in 3:  # laid over one another: bright in the middle, no hard edge
-		u.draw_circle(at, r * (1.0 - 0.28 * i), color)
+		Disc.dot(u, at, r * (1.0 - 0.28 * i), color)
 
 
 # --- What happens to it --------------------------------------------------------------
@@ -1136,12 +1159,6 @@ func stepped(before: float, after: float) -> void:
 			if floori(before * 2.0) != floori(after * 2.0):
 				u.game.sfx.play("bear_step", u.position)
 				u.game._effects.append(plume(_feet() - u._facing * 8.0, -u._facing, 2, 9.0, 0.5))
-		"golem":
-			if floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
-				u.game.sfx.play("golem_step", u.position)
-				var side: Vector2 = u._facing.orthogonal() * (8.0 if before < 0.5 else -8.0)
-				u.game._effects.append(plume(_feet() + side, u._facing, 4, 11.0, 0.55))
-				u.game._shake_at(u.position, 0.05)
 		"gorewheel":
 			if floori(before * 1.0) != floori(after * 1.0):
 				u.game.sfx.play("wheel_roll", u.position, 1.15 if u.is_charging() else 1.0)
@@ -1188,6 +1205,7 @@ func toiled(at: Vector2) -> void:
 ## still there).
 func struck(target) -> void:
 	blows += 1
+	_coiled = false
 	heavy = u.is_charging() if u.type_id in ["centaur", "grey_hawk"] else blows % 3 == 0
 	_wound_down = false
 	var dir: Vector2 = (target.position - u.position).normalized()
@@ -1202,7 +1220,10 @@ func struck(target) -> void:
 		"swordsman":
 			if heavy:
 				game.sfx.play("sword_heavy", u.position)
-			game._effects.append(slash(u.position + Vector2(0.0, -2.0), dir, 1.0 if blows % 2 == 0 else -1.0, 1, 27.0 if heavy else 23.0, 3.4 if heavy else 2.4, STEEL))
+			var arc := slash(u.position + Vector2(0.0, -2.0), dir, 1.0 if blows % 3 == 2 else -1.0, 1, 27.0 if heavy else 24.0, 3.4 if heavy else 2.4, STEEL)
+			if heavy:
+				arc.span = 0.5  # straight down, this one
+			game._effects.append(arc)
 			game._effects.append(spray(at, dir, (10 if heavy else 6) if armoured else 3, HOT if armoured else STEEL, 95.0))
 			if not target.is_building:
 				target.jolt(dir * (8.0 if heavy else 4.0))
@@ -1282,8 +1303,12 @@ func struck(target) -> void:
 			game._effects.append(BitsFx.burst("flame", hand, dir, 0.5, 9, 120.0, 3.2, 0.4, BitsFx.HOT, BitsFx.COAL, -60.0))
 			game._effects.append(BitsFx.burst("dot", hand, dir, 0.8, 7, 150.0, 1.1, 0.55, BitsFx.HOT, BitsFx.COAL, 160.0))
 		"hart":  # his antlers come right across, and whoever was there goes with them
-			for i in 3:
-				game._effects.append(slash(u.position + dir * (10.0 + 5.0 * i) + Vector2(0.0, -6.0), dir, 1.0, 2, 40.0 + 5.0 * i, 2.6 - 0.5 * i, SILVERED if i % 2 == 0 else BitsFx.BLOOM))
+			if u._tdef.has("herd"):  # (unless he sends others: herd.gd)
+				game.sfx.play("hart_float", u.position, 0.8)
+				game._effects.append(BitsFx.ring(_feet() + dir * 12.0, 30.0, SILVERED, 0.6))
+				game._effects.append(BitsFx.burst("leaf", u.position + dir * 16.0 - Vector2(0.0, 18.0), dir, 0.7, 7, 110.0, 2.8, 0.7, u.color.lightened(0.15), u.color.darkened(0.3), 60.0))
+				return
+			game._effects.append(Hart.gore(target.position, dir, u._tdef.smash, u.color))  # (on just the ground main.gd smash() catches)
 			game._effects.append(BitsFx.burst("leaf", target.position, dir.orthogonal(), 1.1, 12, 120.0, 3.2, 0.7, u.color.lightened(0.15), u.color.darkened(0.3), 70.0))
 			game._effects.append(spray(at + dir * 10.0, dir, 8, HOT if armoured else SILVERED, 110.0))
 			game._effects.append(plume(_feet() + dir * 12.0, dir, 5, 24.0, 0.6))
@@ -1297,10 +1322,6 @@ func struck(target) -> void:
 			game._shake_at(u.position, 0.12)
 			if not target.is_building:
 				target.jolt((dir + dir.orthogonal() * -0.7) * 12.0)
-		"golem":
-			game._effects.append(FeatsFx.chips(u.position - Vector2(0.0, 12.0), dir, 8, Color(0.42, 0.42, 0.45)))  # what falls off it
-			game._effects.append(plume(_feet() + dir * 9.0, dir, 6, 20.0, 0.7))
-			game._shake_at(u.position, 0.15)
 		"imp":
 			var fist: Vector2 = u.pick_point() + FeatsFx.on_model(u, Vector3(0.4, 0.1, 0.1))
 			game._effects.append(BitsFx.burst("flame", fist, dir, 0.5, 5, 80.0, 2.0, 0.3, BitsFx.HOT, BitsFx.COAL, -40.0, 2.0))
@@ -1412,6 +1433,8 @@ func _leave_wake(delta: float) -> void:
 	while not _wake.is_empty() and _wake[-1][4] > WAKE:
 		_wake.pop_back()
 	var h = u._hart
+	var going: bool = u._moved or h.leaping >= 0.0
+	_drift = move_toward(_drift, 1.0 if going else 0.0, delta * (5.0 if going else 4.0))
 	if h.coming > 0.0:
 		return
 	if _wake.is_empty() or _wake[0][0].distance_squared_to(u.position) > 9.0:
@@ -1420,20 +1443,20 @@ func _leave_wake(delta: float) -> void:
 
 ## Moonlight, left hanging in the air behind him: three ribbons of it winding round each other along the line of his
 ## bounds, breaking up into sparks as they go; and he himself, twice over, fainter and fainter. All of it's behind him, and
-## thin enough to see through.
+## thin enough to see through. Only while he's going somewhere: standing, or fighting, he's just himself.
 func _draw_wake() -> void:
 	var glow := 0.85 + 0.15 * sin(u._cast_clock * 1.9)
 	var middle := Vector2(0.0, 3.0 - u._hart.height())
 	if u._hart.coming <= 0.0 or u._hart.out() >= 1.0:
-		for i in 9:  # beams, turning slowly
+		for i in (9 if _drift > 0.0 else 0):  # beams, turning slowly
 			var a: float = i * TAU / 9.0 + u._cast_clock * 0.16
 			var beam: Vector2 = Vector2(cos(a), sin(a) * 0.8) * u.radius * (4.0 + 0.7 * sin(u._cast_clock * 1.3 + i * 2.1))
 			var wide := beam.orthogonal().normalized() * 5.5
-			u.draw_colored_polygon(PackedVector2Array([middle - wide, middle + beam, middle + wide]), Color(1.0, 0.99, 0.93, 0.075 * glow))
+			u.draw_colored_polygon(PackedVector2Array([middle - wide, middle + beam, middle + wide]), Color(1.0, 0.99, 0.93, 0.075 * glow * _drift))
 		for i in 14:  # the light he gives off
-			u.draw_circle(middle, u.radius * (3.2 - 0.19 * i), Color(1.0, 1.0, 0.96, 0.034 * glow))
+			Disc.dot(u, middle, u.radius * (3.2 - 0.19 * i), Color(1.0, 1.0, 0.96, 0.034 * glow * u.thin))
 	var n := _wake.size()
-	if n < 3:
+	if n < 3 or _drift <= 0.0:
 		return
 	var foot: float = u.radius * float(spec.foot)
 	for ghost in [0.34, 0.17]:
@@ -1441,7 +1464,7 @@ func _draw_wake() -> void:
 			if w[4] >= ghost:
 				var at: Vector2 = w[0] - u.position - Vector2(0.0, w[1])
 				if at.length() > 10.0:
-					UnitTypes.draw_body(u, u.type_id, at, u.radius, w[2], Color(u.color.lerp(SILVERED, 0.5), 0.2 if ghost < 0.2 else 0.11), 0.0, w[3][0], w[3][1], u.variant)
+					UnitTypes.draw_body(u, u.type_id, at, u.radius, w[2], Color(u.color.lerp(SILVERED, 0.5), (0.2 if ghost < 0.2 else 0.11) * _drift), 0.0, w[3][0], w[3][1], u.variant)
 				break
 	for strand in 3:
 		var hue: Color = [SILVERED, Color(0.55, 0.95, 0.95), Color(0.72, 0.7, 1.0)][strand]
@@ -1452,7 +1475,7 @@ func _draw_wake() -> void:
 			var wave := sin(w[4] * 5.0 + strand * TAU / 3.0 + w[0].x * 0.02) * (4.0 + 9.0 * old)
 			var at: Vector2 = w[0] - u.position - w[2] * 14.0 + Vector2(0.0, foot * 0.35 - w[1] - 8.0) + Vector2(0.0, wave)
 			if i > 0:
-				u.draw_line(last, at, Color(hue, 0.42 * (1.0 - old) * minf(i * 0.25, 1.0)), (4.2 if strand == 0 else 2.6) * (1.0 - old) + 0.6)
+				u.draw_line(last, at, Color(hue, 0.42 * (1.0 - old) * minf(i * 0.25, 1.0) * _drift), (4.2 if strand == 0 else 2.6) * (1.0 - old) + 0.6)
 			last = at
 	for i in range(1, n, 2):  # sparks, sinking
 		var w: Array = _wake[i]
@@ -1460,8 +1483,8 @@ func _draw_wake() -> void:
 		var seed_: float = w[0].x * 0.37 + w[0].y * 0.21
 		var at: Vector2 = w[0] - u.position + Vector2(sin(seed_) * 9.0, foot * 0.4 - w[1] - 10.0 + cos(seed_ * 1.7) * 13.0 + 12.0 * old)
 		var size := (1.0 - old) * (1.4 + 1.6 * absf(sin(w[4] * 9.0 + seed_)))
-		u.draw_line(at - Vector2(size * 1.6, 0.0), at + Vector2(size * 1.6, 0.0), Color(SILVERED, 0.8 * (1.0 - old)), 0.9)
-		u.draw_line(at - Vector2(0.0, size * 1.6), at + Vector2(0.0, size * 1.6), Color(SILVERED, 0.8 * (1.0 - old)), 0.9)
+		u.draw_line(at - Vector2(size * 1.6, 0.0), at + Vector2(size * 1.6, 0.0), Color(SILVERED, 0.8 * (1.0 - old) * _drift), 0.9)
+		u.draw_line(at - Vector2(0.0, size * 1.6), at + Vector2(0.0, size * 1.6), Color(SILVERED, 0.8 * (1.0 - old) * _drift), 0.9)
 
 
 ## The White Hart throws his head back on the way in, and the tree answers.
@@ -1681,10 +1704,17 @@ static func plume(at: Vector2, dir: Vector2, count: int, reach: float, dur: floa
 	return {"kind": "plume", "pos": at, "parts": parts, "t": 0.0, "dur": dur}
 
 
+const LIES := 0.9    # s an ordinary soldier lies there, at most
+const ASH := Color(0.36, 0.36, 0.38)   # what its side's colour goes to as it falls: a red or a blue is somebody alive
+const GLOOM := 0.45  # and how much the whole of it darkens
+const SPENT := 0.55  # how solid a body still looks once it's down, so the eye stays on the living
+
 ## A body going down: its drawn death, played over `time` s and sliding by `slide`; then it lies
 ## there and fades.
 static func fallen(unit, foot: float, time: float, slide: Vector2, dur: float) -> Dictionary:
-	return {"kind": "fallen", "pos": unit.position, "type": unit.type_id, "r": unit.radius, "facing": unit._facing,
+	if unit.supply <= 2:
+		dur = minf(dur, time + LIES)  # the rank and file don't litter the field
+	return {"kind": "fallen", "pos": unit.position, "type": unit.type_id, "r": unit.radius, "facing": unit._look,
 			"color": unit.color, "variant": unit.variant, "foot": foot, "time": time, "slide": slide,
 			"t": 0.0, "dur": dur}
 
@@ -1694,7 +1724,7 @@ static func unbound(unit, souls: int) -> Dictionary:
 	var parts := []
 	for i in souls:
 		parts.append([randf() * TAU, randf_range(-1.0, 1.0) * 26.0, randf_range(55.0, 95.0), i * 0.07])
-	return {"kind": "unbound", "pos": unit.position, "type": unit.type_id, "r": unit.radius, "facing": unit._facing,
+	return {"kind": "unbound", "pos": unit.position, "type": unit.type_id, "r": unit.radius, "facing": unit._look,
 			"color": unit.color, "variant": unit.variant, "souls": parts, "t": 0.0, "dur": 1.5}
 
 
@@ -1717,7 +1747,7 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 		"plume":
 			var out := 1.0 - (1.0 - k) * (1.0 - k)
 			for p in e.parts:
-				c.draw_circle(e.pos + p[0] * out + Vector2(0.0, -p[2] * k), p[1] * (0.6 + 1.1 * k), Color(DUST, 0.26 * (1.0 - k)))
+				Disc.dot(c, e.pos + p[0] * out + Vector2(0.0, -p[2] * k), p[1] * (0.6 + 1.1 * k), Color(DUST, 0.26 * (1.0 - k)))
 		"fallen":
 			var f := clampf(t / e.time, 0.0, 1.0)
 			var slid: float = 1.0 - pow(1.0 - clampf(t / (e.time * 1.5), 0.0, 1.0), 2.0)
@@ -1726,7 +1756,8 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 			if e.get("lift", 0.0) > 0.0:  # shot out of the air (falls.gd)
 				up = e.lift * (1.0 - pow(minf(t / e.lands, 1.0), 2.0))
 			c.draw_set_transform(e.pos + foot + e.slide * slid - Vector2(0.0, up), 0.0, Vector2.ONE)
-			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color, 1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0)), 0.0,
+			var gone := 0.0 if e.type == "hart" else smoothstep(e.time * 0.35, e.time, t)  # (the White Hart is light: it goes out white)
+			UnitTypes.draw_body(c, e.type, -foot, e.r, e.facing, Color(e.color.lerp(ASH, gone), lerpf(1.0, SPENT, smoothstep(e.time * 0.7, e.time + 0.2, t)) * (1.0 - clampf((k - 0.7) / 0.3, 0.0, 1.0))), -GLOOM * gone,
 					e.get("sheet", "death"), minf(f, 0.999), e.variant)
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"unbound":
@@ -1734,7 +1765,7 @@ static func draw_fx(c: CanvasItem, e: Dictionary) -> void:
 
 
 static func _draw_slash(c: CanvasItem, e: Dictionary, k: float) -> void:
-	var span := 1.25
+	var span: float = e.get("span", 1.25)
 	var head := lerpf(-span, span, minf(k / 0.45, 1.0))
 	var tail := lerpf(-span, span, clampf((k - 0.2) / 0.8, 0.0, 1.0))
 	var steps := 12
@@ -1759,4 +1790,4 @@ static func _draw_unbound(c: CanvasItem, e: Dictionary, t: float) -> void:
 			if f <= 0.0 or f >= 1.0:
 				continue
 			var p: Vector2 = e.pos + Vector2(s[1] * f + sin(s[0] + f * 9.0) * 9.0 * f, -s[2] * f * f - 8.0 * f)
-			c.draw_circle(p, 3.0 - 0.28 * j, Color(SOUL, 0.7 * (1.0 - f) * (1.0 - j / 9.0)))
+			Disc.dot(c, p, 3.0 - 0.28 * j, Color(SOUL, 0.7 * (1.0 - f) * (1.0 - j / 9.0)))

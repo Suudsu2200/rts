@@ -2,20 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-path="res://.godot/imported/ancient_work.png-6cab8ab8a6ca2b2becb931648ca258e4.ctex"
+uid="uid://ddsg5v1da8ffr"
+path.bptc="res://.godot/imported/ancient_work.png-6cab8ab8a6ca2b2becb931648ca258e4.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/buildings/ancient_work.png"
-dest_files=["res://.godot/imported/ancient_work.png-6cab8ab8a6ca2b2becb931648ca258e4.ctex"]
+dest_files=["res://.godot/imported/ancient_work.png-6cab8ab8a6ca2b2becb931648ca258e4.bptc.ctex"]
 
 [params]
 
 compress/mode=2
 compress/high_quality=true
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -24,6 +27,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

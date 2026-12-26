@@ -4,13 +4,16 @@ extends RefCounted
 ##   Coming in    he walks out of the trunk of the tree that called him, and rears. Till that's done (COME s)
 ##                he takes no orders.
 ##   Moonleap     (UnitTypes.ABILITIES.moonleap) up and over anything, walls and cliffs and all, to a spot within range.
-##                Where he lands, ground foes within `radius` are hurt, and held for `hold` s by the roots that come up.
+##                Where he lands, ground foes within `radius` are hurt, and held for `hold` s by the roots that come up;
+##                and everyone there on the ground, either side, is thrown clear of him.
 ##   Wildwood     (ABILITIES.wildwood) he rears and stamps, and a thicket springs up across the way he's facing: a line
 ##                `length` px long that no ground foe can cross for `time` s. His own side goes straight through.
 ##
 ## It all runs on the logic step and nothing here is random but the drawing.
 
 const UnitTypes = preload("res://unit_types.gd")
+const Disc = preload("res://disc.gd")
+const Herd = preload("res://herd.gd")
 
 const SPLIT := 1.1           # s the tree stands open, with only light in it
 const STEP_OUT := 4.6        # s he takes to walk out
@@ -134,14 +137,23 @@ func height() -> float:
 
 func _land() -> void:
 	var ab: Dictionary = UnitTypes.ABILITIES.moonleap
+	for o in u.game.units_near(u.position, ab.radius + 24.0):  # he has the ground to himself
+		if o == u or (ab.has("veil") and o.player_id == u.player_id) or o.dead or o.flying or o.position.distance_to(u.position) > ab.radius + o.radius * 0.5:
+			continue
+		var off: Vector2 = o.position - u.position
+		var way: Vector2 = off.normalized() if off.length() > 1.0 else Vector2.from_angle(o.get_instance_id() % 628 * 0.01)
+		o.throw_back(way * maxf(float(ab.throw) - off.length(), 0.0))
 	for o in u.game.units_near(u.position, ab.radius + 24.0):
 		if o.player_id == u.player_id or o.dead or o.flying or o.position.distance_to(u.position) > ab.radius + o.radius * 0.5:
 			continue
-		o.take_damage(ab.damage, u.player_id)
+		if ab.damage > 0.0:
+			o.take_damage(ab.damage, u.player_id)
 		if o.dead:
 			u.kills += 1
 		else:
 			o.entangle(ab.hold)
+	if ab.has("veil"):
+		Herd.veil(u.game, u, ab)
 	if u._feel != null:
 		u._feel.stamped(true)
 
@@ -230,6 +242,54 @@ static func hold_back(game, o, was: Vector2, now: Vector2) -> Vector2:
 
 
 # --- Drawing -------------------------------------------------------------------------
+
+const GORE_TIME := 0.55      # s the marks of his antlers hang in the air
+const GORE_SWEEP := 0.13     # s they take to go across
+
+
+## His antlers, coming across: the ground they catch (`reach` px round `at`, the same as main.gd smash() hurts) lights up,
+## and three gashes of moonlight go through it one after another.
+static func gore(at: Vector2, dir: Vector2, reach: float, color: Color) -> Dictionary:
+	return {"kind": "gore", "pos": at, "dir": dir, "reach": reach, "color": color, "t": 0.0, "dur": GORE_TIME}
+
+
+static func draw_gore_ground(c: CanvasItem, e: Dictionary) -> void:
+	var k: float = clampf(e.t / e.dur, 0.0, 1.0)
+	var fade := (1.0 - k) * (1.0 - k)
+	Disc.dot(c, e.pos, e.reach, Color(SILVER, 0.2 * fade))
+	Disc.dot(c, e.pos, e.reach * 0.7, Color(SILVER, 0.12 * fade))
+	Disc.ring(c, e.pos, e.reach, Color(e.color.lerp(SILVER, 0.6), 0.6 * fade))
+
+
+static func draw_gore(c: CanvasItem, e: Dictionary) -> void:
+	var across: Vector2 = -e.dir.orthogonal()   # the way they go
+	for i in 3:
+		var age: float = e.t - i * 0.025
+		if age <= 0.0:
+			continue
+		var head := clampf(age / GORE_SWEEP, 0.0, 1.0)
+		var left := 1.0 - clampf((age - GORE_SWEEP) / (GORE_TIME - GORE_SWEEP - 0.05), 0.0, 1.0)
+		if left <= 0.0:
+			continue
+		var long: float = e.reach * [0.86, 1.0, 0.8][i]
+		var n := 16
+		for q in n:
+			var f0 := float(q) / n
+			var f1 := float(q + 1) / n
+			if f1 > head + 0.001:
+				break
+			var a := _gash(e, across, long, i, f0)
+			var b := _gash(e, across, long, i, f1)
+			var wide: float = sin((f0 + f1) * 0.5 * PI) * [5.0, 7.0, 4.5][i] * (0.25 + 0.75 * left)
+			c.draw_line(a, b, Color(e.color.lerp(SILVER, 0.45), 0.35 * left), wide * 2.0 + 1.0)
+			c.draw_line(a, b, Color(0.97, 1.0, 1.0, 0.95 * left), wide * 0.6 + 0.6)
+
+
+## A point along one of the gashes, f 0 to 1: they bow away from him.
+static func _gash(e: Dictionary, across: Vector2, long: float, i: int, f: float) -> Vector2:
+	var x := f * 2.0 - 1.0
+	return e.pos + e.dir * ((i - 1) * 13.0 + 11.0 * (1.0 - x * x) - 5.0) + across * x * long
+
 
 ## A thicket, on the ground under everybody.
 static func draw_thicket(c: CanvasItem, e: Dictionary) -> void:

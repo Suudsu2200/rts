@@ -40,6 +40,8 @@ var ramp := PackedByteArray()    # walkable slopes between levels
 var level := PackedByteArray()   # ground level a unit stands on (ramps count as the lower one)
 var path := PackedByteArray()    # walkable cells drawn as dirt paths (visual only)
 var block := PackedByteArray()   # cells covered by buildings and mineral fields
+var tall := PackedByteArray()    # tall grass, and the river (wilds.gd; both empty when they're switched off)
+var wet := PackedByteArray()
 var astar := AStarGrid2D.new()
 
 
@@ -178,6 +180,14 @@ func is_path_cell(c: Vector2i) -> bool:
 	if c.x < 0 or c.y < 0 or c.x >= SIZE or c.y >= SIZE:
 		return false
 	return path[c.y * SIZE + c.x] == 1 and solid[c.y * SIZE + c.x] == 0
+
+
+func is_tall(p: Vector2) -> bool:
+	return not tall.is_empty() and tall[clampi(int(p.y / CELL), 0, SIZE - 1) * SIZE + clampi(int(p.x / CELL), 0, SIZE - 1)] == 1
+
+
+func is_wet(p: Vector2) -> bool:
+	return not wet.is_empty() and wet[clampi(int(p.y / CELL), 0, SIZE - 1) * SIZE + clampi(int(p.x / CELL), 0, SIZE - 1)] == 1
 
 
 func cell_of(p: Vector2) -> Vector2i:

@@ -56,11 +56,9 @@ const TYPES := {
 	"hart": {"time": 1.9, "lands": 1.0, "slide": 0.0, "dust": 0, "sound": "hart_fall", "leaves": 16, "lie": 0.1, "passes": true,
 		"motes": [26, 0.5, Color(0.86, 0.95, 1.0), 40.0, 46.0, 1.8, 2.0]},
 	"bear": {"time": 1.7, "lands": 0.5, "slide": 0.0, "dust": 7, "sound": "bear_fall", "lie": 2.0},
-	## (His light goes out, then he comes down a stone at a time. patter: s at which one lands, and which way from him, in radii.)
-	"golem": {"time": 1.75, "lands": 1.25, "slide": 0.0, "dust": 0, "sound": "golem_fall", "shake": 0.3,
-		"patter": [[0.71, Vector2(0.4, 1.5)], [0.76, Vector2(0.4, -1.5)], [0.87, Vector2(0.4, 1.5)], [0.97, Vector2(0.0, -1.5)], [1.13, Vector2(0.0, 1.4)], [1.18, Vector2(0.0, -1.4)],
-			[1.29, Vector2(1.3, 0.0)], [1.36, Vector2(-1.2, 0.0)], [1.42, Vector2(0.3, 0.8)], [1.47, Vector2(0.0, -0.8)]],
-		"motes": [14, 0.32, Color(0.66, 0.4, 1.0), 34.0, 22.0, 1.7, 1.5]},
+	## (It lets go of itself, and there's nobody there.)
+	"golem": {"time": 1.25, "lands": 0.4, "slide": 0.0, "dust": 0, "sound": "storm_gone", "shake": 0.2,
+		"motes": [14, 0.2, Color(0.8, 0.8, 0.82), 34.0, 22.0, 1.7, 1.5]},
 	## (He won't go down in front of them: he sets his sword in the ground and kneels behind it, and the crown goes out.)
 	"paragon_swordsman": {"time": 2.5, "lands": 1.05, "slide": 0.0, "dust": 4, "sound": "paragon_fall", "lie": 2.4, "lift": 6.0,
 		"motes": [22, 1.45, Color(0.72, 0.84, 1.0), 26.0, 13.0, 1.4, 1.7]},
@@ -73,6 +71,10 @@ const TYPES := {
 	## (Her wings close round her, and open on nobody.)
 	"paragon_cleric": {"time": 3.2, "lands": 3.2, "slide": 0.0, "dust": 0, "sound": "wings_close", "lie": 1.6, "lift": 6.0,
 		"feathers": [12, 1.9, Color(0.8, 0.9, 1.0)], "motes": [26, 1.7, Color(0.85, 0.92, 1.0), 40.0, 14.0, 1.5, 1.8]},
+	"outrider": {"time": 0.95, "lands": 0.6, "slide": 8.0, "dust": 8, "sound": "centaur_fall", "shake": 0.15, "lie": 1.9},
+	"saint": {"time": 0.95, "lands": 0.6, "slide": 0.0, "dust": 10, "sound": "golem_fall", "shake": 0.3, "lie": 2.4},
+	"lodestone": {"time": 0.8, "lands": 0.45, "slide": 0.0, "dust": 7, "sound": "golem_fall", "shake": 0.25, "lie": 2.2,
+		"motes": [14, 0.1, Color(0.45, 0.78, 1.0), 30.0, 20.0, 1.6, 1.2]},
 	"imp": {"time": 0.9, "lands": 0.58, "slide": 0.0, "dust": 2, "sound": "imp_fall",
 		"motes": [10, 0.05, Color(1.0, 0.5, 0.12), 20.0, 12.0, 1.4, 1.0]},
 	"gorewheel": {"time": 1.3, "lands": 0.6, "slide": 0.0, "dust": 11, "sound": "wheel_fall", "shake": 0.4,

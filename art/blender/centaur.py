@@ -1,5 +1,5 @@
-"""Centaur: the wild end of the Faedrel's line. A big dappled chestnut stallion, deep in the chest and
-feathered at the heel, and out of it a man built to match: braided, bearded, painted for war in light, with a
+"""Centaur: the wild end of the Faedrel's line. A dappled chestnut stallion, long in the leg, deep in the
+chest and tucked up behind it like a runner, and out of it a man built to match: braided, bearded, painted for war in light, with a
 stag's antlers grown wide. A mantle of broad leaves on his shoulders, another over his rump, in the team colour.
 His spear is a young ash tree with a leaf of moon-silver on the end as long as his forearm.
 
@@ -51,28 +51,48 @@ tail = b.pivot("tail", (-0.62, 0.0, 1.0), parent=body)
 TORSO_AT = torso.location.copy()
 
 HIP_Z = 0.86
+
+
+
+def barrel(x):
+    """The horse's body at x: (height of its middle, how thick). Deep at the girth, drawn up at the flank, round again over the
+    quarters, with a dip along the back between."""
+    keys = BARREL
+    if x >= keys[0][0]:
+        return keys[0][1:]
+    for (x0, z0, r0), (x1, z1, r1) in zip(keys, keys[1:]):
+        if x >= x1:
+            k = (x0 - x) / (x0 - x1)
+            k = k * k * (3 - 2 * k)
+            return z0 + (z1 - z0) * k, r0 + (r1 - r0) * k
+    return keys[-1][1:]
+
+
+BARREL = ((0.45, 1.005, 0.17), (0.27, 0.985, 0.212), (0.02, 1.01, 0.178), (-0.2, 1.045, 0.15), (-0.42, 1.045, 0.192), (-0.58, 1.03, 0.135))
 legs = {}
 for end, x in (("front", 0.36), ("back", -0.45)):
     for s in (P.L, P.R):
-        y = 0.15 * s
+        y = 0.128 * s
         hip = b.pivot(f"hip_{end}{s}", (x, y, HIP_Z), parent=body)
-        knee = b.pivot(f"knee_{end}{s}", (x, y, 0.42), parent=hip)
         big = end == "back"
+        kx = x - 0.075 if big else x + 0.01                                 # the hock stands out behind him
+        knee = b.pivot(f"knee_{end}{s}", (kx, y, 0.44), parent=hip)
         with b.under(hip):
             if big:                                                        # the haunch, and the second thigh under it
-                b.blob(coat, (x - 0.01, y, 0.88), (0.19, 0.115, 0.2))
-                P.strand(b, coat, [V((x + 0.05, y, 0.8)), V((x + 0.05, y, 0.62)), V((x - 0.015, y, 0.45))], [0.125, 0.088, 0.058], tip=False)
-                b.blob(coat_hi, (x + 0.02, y + 0.075 * s, 0.86), (0.12, 0.05, 0.13))
+                b.blob(coat, (x + 0.01, y, 0.9), (0.168, 0.092, 0.185))
+                P.strand(b, coat, [V((x + 0.05, y, 0.84)), V((x + 0.075, y, 0.68)), V((x - 0.005, y, 0.55)), V((kx, y, 0.45))], [0.118, 0.084, 0.052, 0.038], tip=False)
+                b.blob(coat_hi, (x + 0.03, y + 0.058 * s, 0.89), (0.105, 0.042, 0.12))
             else:                                                          # shoulder and forearm
-                b.blob(coat, (x, y, 0.84), (0.14, 0.1, 0.2))
-                P.strand(b, coat, [V((x, y, 0.76)), V((x + 0.01, y, 0.6)), V((x, y, 0.45))], [0.1, 0.076, 0.054], tip=False)
+                b.blob(coat, (x + 0.01, y, 0.88), (0.115, 0.08, 0.18))
+                P.strand(b, coat, [V((x + 0.01, y, 0.8)), V((x + 0.015, y, 0.63)), V((kx, y, 0.46))], [0.084, 0.058, 0.038], tip=False)
         with b.under(knee):
-            b.blob(coat_dark, (x + 0.008, y, 0.42), (0.062, 0.056, 0.066))
-            P.strand(b, coat_dark, [V((x, y, 0.4)), V((x - 0.012, y, 0.26)), V((x - 0.005, y, 0.13))], [0.046, 0.037, 0.045], tip=False)
-            for k in range(9):                                             # feathering, long over the hoof
+            b.blob(coat_dark, (kx + (-0.006 if big else 0.006), y, 0.44), (0.047, 0.041, 0.056))
+            P.strand(b, coat_dark, [V((kx, y, 0.43)), V((kx + (0.012 if big else -0.006), y, 0.27)), V((kx + (0.02 if big else 0.0), y, 0.14))], [0.036, 0.027, 0.033], tip=False)
+            x = kx + (0.02 if big else 0.0)
+            for k in range(9):                                             # feathering, light, over the hoof
                 a = k / 9 * math.tau
-                P.strand(b, feather, [V((x + 0.03 * math.cos(a), y + 0.03 * math.sin(a), 0.22)), V((x + 0.07 * math.cos(a) - 0.01, y + 0.068 * math.sin(a), 0.11)), V((x + 0.088 * math.cos(a) - 0.02, y + 0.082 * math.sin(a), 0.03))], [0.026, 0.032])
-            b.cone(hoof, (x + 0.02, y, 0.0), (x + 0.005, y, 0.1), 0.078, verts=14, radius2=0.052)
+                P.strand(b, feather, [V((x + 0.022 * math.cos(a), y + 0.022 * math.sin(a), 0.19)), V((x + 0.046 * math.cos(a) - 0.008, y + 0.045 * math.sin(a), 0.11)), V((x + 0.06 * math.cos(a) - 0.016, y + 0.056 * math.sin(a), 0.045))], [0.019, 0.022])
+            b.cone(hoof, (x + 0.022, y, 0.0), (x + 0.004, y, 0.11), 0.062, verts=14, radius2=0.04)
         legs[(s, end)] = (hip, knee)
 
 
@@ -86,53 +106,99 @@ def swirl(at, across, up, r, turns=1.4):
 
 import random  # noqa: E402
 rng = random.Random(5)
+
+
+def smooth(pts, radii, n=6):
+    """The same line and thicknesses with n steps between each point and the next, so it bends rather than kinks."""
+    p = [V((*q, r)) if len(q) == 3 else q for q, r in zip([tuple(q) for q in pts], radii)]
+    out = []
+    for k in range(len(p) - 1):
+        a, c, d, e = p[max(k - 1, 0)], p[k], p[k + 1], p[min(k + 2, len(p) - 1)]
+        for j in range(n):
+            f = j / n
+            out.append(c + (d - a) * 0.5 * f + (a - c * 2.5 + d * 2 - e * 0.5) * f * f + ((c - d) * 1.5 + (e - a) * 0.5) * f * f * f)
+    out.append(p[-1])
+    return [V(q[:3]) for q in out], [max(q[3], 0.002) for q in out]
+
+
+def skinned(mat, pts, radii, wide=1.0, round_=24):
+    """One unbroken skin round a line running fore and aft, `wide` times as broad as it is deep."""
+    verts, faces = [], []
+    pts, radii = [pts[0]] + list(pts) + [pts[-1]], [0.001] + list(radii) + [0.001]
+    for k, (p, r) in enumerate(zip(pts, radii)):
+        way = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)])
+        way = way.normalized() if way.length > 1e-6 else V((-1, 0, 0))
+        up = V((0, 1, 0)).cross(way).normalized()
+        for q in range(round_):
+            a = q / round_ * math.tau
+            verts.append(p + V((0, 1, 0)) * math.cos(a) * r * wide + up * math.sin(a) * r)
+    for k in range(len(pts) - 1):
+        for q in range(round_):
+            n = (q + 1) % round_
+            faces.append((k * round_ + q, k * round_ + n, (k + 1) * round_ + n, (k + 1) * round_ + q))
+    o = P.sheet(b, mat, verts, faces)
+    o.modifiers.clear()                                                    # it's closed: it needs no thickness given it
+    for p in o.data.polygons:
+        p.use_smooth = True
+    return o
+
+
+ALONG = [0.45 - k * 1.03 / 28 for k in range(29)]
 with b.under(body):
     # The horse: chest, barrel, loin and rump in one line, then what lies over it.
-    P.strand(b, coat, [V((0.44, 0, 0.98)), V((0.28, 0, 1.0)), V((0.02, 0, 1.0)), V((-0.22, 0, 1.03)), V((-0.46, 0, 1.03))], [0.21, 0.255, 0.232, 0.215, 0.235], tip=False)
-    b.blob(coat_hi, (0.5, 0.0, 1.0), (0.13, 0.175, 0.19))                   # breast
+    skinned(coat, [V((x, 0, barrel(x)[0])) for x in ALONG], [barrel(x)[1] for x in ALONG], wide=0.94)
+    b.blob(coat, (-0.56, 0, 1.03), (0.085, 0.13, 0.135))                    # closed off, round, behind and before
+    b.blob(coat, (0.43, 0, 1.005), (0.1, 0.158, 0.168))
+    b.blob(coat_hi, (0.47, 0.0, 1.01), (0.115, 0.145, 0.175))                   # breast
     for s in (-1, 1):
-        b.blob(coat_hi, (0.55, 0.075 * s, 0.97), (0.085, 0.085, 0.13))
+        b.blob(coat_hi, (0.515, 0.062 * s, 0.985), (0.075, 0.07, 0.115))
         for k in range(26):                                                # dapples, thickest on the quarters
             x = -0.62 + 0.72 * rng.random() ** 1.5
             a = rng.uniform(0.35, 1.75)
-            r = 0.225 if x < -0.3 else 0.214
+            z, r = barrel(x)
+            r -= 0.002
             size = rng.uniform(0.022, 0.042)
-            b.blob(dapple, (x, math.sin(a) * r * s, 1.025 + math.cos(a) * r), (size, 0.012, size) if a > 0.9 else (size, size, 0.012))
-        swirl((-0.44, 0.262 * s, 0.98), (1, 0, 0), (0, 0, 1), 0.085)          # his mark, on each quarter
+            b.blob(dapple, (x, math.sin(a) * r * s, z + math.cos(a) * r), (size, 0.012, size) if a > 0.9 else (size, size, 0.012))
+        swirl((-0.42, 0.232 * s, 0.93), (1, 0, 0), (0, 0, 1), 0.075)          # his mark, on each quarter
     # Leaves over his rump and round his girth: broad ones, laid like tiles.
-    for row, (x, n, r, long) in enumerate(((-0.52, 9, 0.225, 0.24), (-0.36, 9, 0.225, 0.25), (-0.2, 9, 0.22, 0.25))):
+    for row, (x, n, r, long) in enumerate(((-0.53, 9, 0.165, 0.2), (-0.4, 9, 0.19, 0.2), (-0.27, 9, 0.168, 0.2))):
         for k in range(n):
             a = (k - (n - 1) / 2) * 0.34 + (0.17 if row % 2 else 0)
             out = V((0, math.sin(a), math.cos(a)))
-            F.blade(b, m.team if (k + row) % 3 else team_low, V((x, 0, 1.03)) + out * r, V((-0.75, math.sin(a) * 0.9, -0.25 - 0.55 * abs(math.sin(a)))), long * rng.uniform(0.9, 1.15), 0.085, face=out, curl=0.16)
-    P.strand(b, leather, [V((0.1, 0.245 * math.cos(a), 1.0 + 0.245 * math.sin(a))) for a in [k / 16 * math.tau for k in range(17)]], [0.026] * 17, tip=False)
+            F.blade(b, m.team if (k + row) % 3 else team_low, V((x, 0, barrel(x)[0])) + out * r, V((-0.75, math.sin(a) * 0.9, -0.25 - 0.55 * abs(math.sin(a)))), long * rng.uniform(0.9, 1.15), 0.07, face=out, curl=0.16)
+    P.strand(b, leather, [V((0.1, 0.2 * math.cos(a), 1.0 + 0.2 * math.sin(a))) for a in [k / 16 * math.tau for k in range(17)]], [0.021] * 17, tip=False)
     for k in range(5):                                                     # a strap of leaves across his breast
         a = (k - 2) * 0.42
-        F.blade(b, m.team if k % 2 == 0 else team_low, (0.56 + 0.07 * math.cos(a), 0.2 * math.sin(a), 1.1), (0.35, math.sin(a) * 0.4, -1.0), 0.21, 0.066, face=(1, math.sin(a), 0.3))
-    b.blob(m.moss, (0.06, -0.27, 0.9), (0.09, 0.05, 0.1))                  # a bag at his girth, with herbs in it
+        F.blade(b, m.team if k % 2 == 0 else team_low, (0.52 + 0.07 * math.cos(a), 0.17 * math.sin(a), 1.1), (0.35, math.sin(a) * 0.4, -1.0), 0.21, 0.066, face=(1, math.sin(a), 0.3))
+    b.blob(m.moss, (0.06, -0.215, 0.92), (0.075, 0.042, 0.085))                  # a bag at his girth, with herbs in it
     for k in range(3):
-        F.blade(b, m.moss_light, (0.06, -0.28, 0.98), (0.4 * (k - 1), -0.3, 1.0), 0.14, 0.035, face=(0, -1, 0.3))
+        F.blade(b, m.moss_light, (0.06, -0.225, 0.985), (0.4 * (k - 1), -0.3, 1.0), 0.14, 0.035, face=(0, -1, 0.3))
 
 with b.under(tail):
-    for k in range(11):
-        y = (k - 5) * 0.014
-        long = 0.72 - 0.04 * abs(k - 5)
-        P.strand(b, hair if k % 3 else m.team, [V((-0.62, y, 1.12)), V((-0.76, y * 2.0, 1.06)), V((-0.88, y * 3.4, 0.98 - long * 0.5)), V((-0.92 - 0.012 * (k % 3), y * 3.0, 1.0 - long))], [0.034, 0.042, 0.042])
-    P.strand(b, leather, [V((-0.73, 0.036 * math.cos(a), 1.075 + 0.046 * math.sin(a))) for a in [k / 8 * math.tau for k in range(9)]], [0.016] * 9, tip=False)
+    # Locks round a core, no two the same length: carried high off the dock, then falling in a curve to a point.
+    core, thick = smooth([V((-0.58, 0, 1.09)), V((-0.68, 0, 1.15)), V((-0.79, 0, 1.09)), V((-0.85, 0, 0.92)), V((-0.87, 0, 0.7)), V((-0.94, 0, 0.45)), V((-1.03, 0, 0.32))], [0.036, 0.042, 0.062, 0.075, 0.066, 0.036, 0.004])
+    skinned(hair, core, thick, wide=1.0, round_=16)
+    for k in range(12):
+        a = k * math.tau / 12
+        c, q = math.cos(a), math.sin(a)
+        end = 0.36 + 0.13 * ((k * 5) % 12) / 12
+        pts, r = smooth([V((-0.6, 0.015 * q, 1.1 + 0.012 * c)), V((-0.7, 0.03 * q, 1.15 + 0.02 * c)), V((-0.8 - 0.035 * c, 0.055 * q, 1.07)), V((-0.855 - 0.06 * c, 0.072 * q, 0.88)), V((-0.885 - 0.05 * c, 0.066 * q, 0.66)), V((-0.97 - 0.04 * c, 0.04 * q, end))], [0.012, 0.018, 0.026, 0.03, 0.026, 0.004], 4)
+        skinned(hair, pts, r, round_=8)
+    P.strand(b, leather, [V((-0.69, 0.07 * math.cos(a), 1.145 + 0.042 * math.sin(a))) for a in [k / 8 * math.tau for k in range(9)]], [0.016] * 9, tip=False)
 
 R_SHOULDER = Vector((0.45, -0.22, 1.7))
 L_SHOULDER = Vector((0.45, 0.22, 1.7))
 
 with b.under(torso):
     # The man: his waist grows up out of the horse's shoulders and widens all the way.
-    P.strand(b, coat, [V((0.4, 0, 1.06)), V((0.42, 0, 1.2))], [0.21, 0.165], tip=False)
-    P.strand(b, skin, [V((0.42, 0, 1.2)), V((0.43, 0, 1.36)), V((0.43, 0, 1.54)), V((0.43, 0, 1.64))], [0.16, 0.152, 0.17, 0.15], tip=False)
+    P.strand(b, coat, [V((0.33, 0, 1.04)), V((0.385, 0, 1.12)), V((0.42, 0, 1.22))], [0.185, 0.17, 0.138], tip=False)
+    P.strand(b, skin, [V((0.42, 0, 1.2)), V((0.43, 0, 1.36)), V((0.43, 0, 1.54)), V((0.43, 0, 1.64))], [0.136, 0.13, 0.157, 0.143], tip=False)
     for s in (-1, 1):
         b.blob(skin, (0.52, 0.082 * s, 1.575), (0.08, 0.105, 0.082))        # chest
         b.blob(skin, (0.42, 0.13 * s, 1.55), (0.12, 0.09, 0.14))            # and the width of his back
         b.blob(skin, (0.45, 0.205 * s, 1.69), (0.09, 0.09, 0.088))          # shoulders
         for k in range(3):                                                 # stomach
-            b.blob(skin_low if k == 9 else skin, (0.56 - 0.006 * k, 0.04 * s, 1.45 - 0.072 * k), (0.034, 0.041, 0.036))
+            b.blob(skin_low if k == 9 else skin, (0.54 - 0.006 * k, 0.037 * s, 1.45 - 0.072 * k), (0.034, 0.041, 0.036))
         P.strand(b, coat_dark, [V((0.6, 0.012 * s, 1.52)), V((0.605, 0.07 * s, 1.505)), V((0.56, 0.16 * s, 1.53))], [0.006, 0.009, 0.006], tip=False)
         P.strand(b, m.glow, [V((0.598, 0.045 * s, 1.63)), V((0.585, 0.11 * s, 1.6)), V((0.535, 0.175 * s, 1.62))], [0.008, 0.013, 0.008], tip=False)   # paint
     P.strand(b, leather, [V((0.575, -0.13, 1.68)), V((0.61, -0.02, 1.5)), V((0.56, 0.13, 1.3)), V((0.42, 0.185, 1.22))], [0.022] * 4, tip=False)
@@ -163,7 +229,10 @@ with b.under(torso):
     b.blob(m.silver, head + V((0.112, 0, 0.062)), (0.014, 0.022, 0.024))
     for k in range(13):                                                    # hair, off his brow and right down his back
         y = (k - 6) / 6
-        P.strand(b, hair if k % 4 else m.team, [head + V((0.045, 0.075 * y, 0.095 - 0.03 * y * y)), head + V((-0.09, 0.1 * y, 0.085 - 0.03 * y * y)), head + V((-0.19, 0.135 * y, -0.1)), head + V((-0.24, 0.12 * y, -0.33)), head + V((-0.3 - 0.03 * (k % 2), 0.09 * y, -0.56 + 0.07 * abs(y)))], [0.036, 0.045, 0.046, 0.04])
+        low = -0.6 + 0.12 * abs(y) + 0.1 * ((k * 5) % 7) / 7                # no two locks the same length
+        lift = 0.018 * (k % 2)
+        pts, r = smooth([head + V((0.045, 0.075 * y, 0.095 - 0.03 * y * y)), head + V((-0.09 - lift, 0.1 * y, 0.085 - 0.03 * y * y + lift)), head + V((-0.17 - lift, 0.125 * y, -0.1)), head + V((-0.2 - lift, 0.115 * y, -0.31)), head + V((-0.29 - lift, 0.07 * y, low))], [0.026, 0.038, 0.036, 0.03, 0.004], 5)
+        skinned(hair, pts, r, round_=8)
     # Antlers: a stag's, wide and tined, with leaves come out on them.
     for s in (-1, 1):
         beam = [head + V((-0.01, 0.05 * s, 0.09)), head + V((-0.07, 0.15 * s, 0.17)), head + V((-0.1, 0.27 * s, 0.26)), head + V((-0.06, 0.35 * s, 0.38)), head + V((0.0, 0.37 * s, 0.49))]

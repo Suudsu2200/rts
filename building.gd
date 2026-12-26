@@ -5,6 +5,7 @@ extends Node2D
 ## Mycolid tends them), spread the Bloom round them and slowly regrow lost health.
 
 const UnitTypes = preload("res://unit_types.gd")
+const Midtier = preload("res://midtier.gd")
 const Terrain = preload("res://terrain.gd")
 const BaseLife = preload("res://base_life.gd")
 const Blossom = preload("res://blossom.gd")
@@ -70,6 +71,7 @@ var hart_called := false   # he has come out of this one, and won't again
 var withering := false     # a growing one off the Bloom: it stops growing till the Bloom is back
 var _aura_tick := 0.0      # a Moonwell's next healing pulse
 
+var bar_y := -30.0   # where the foot of its health bar goes: just above whatever was last drawn (health_bars.gd)
 var selected := false:
 	set(value):
 		selected = value
@@ -164,7 +166,13 @@ func _defend(delta: float) -> void:
 	_land = t.shot_time
 	var to: Vector2 = target.position - position
 	_land_at = target.pick_point() if not target.is_building else position + to.limit_length(game.gap(self, target) + half)
+	var wall = Midtier.screen(game, position, player_id, target.position)
+	if wall != null:
+		_land_at = Midtier.edge(wall, position, _land_at)
 	game.on_building_fired(self, target, _land_at)
+	if wall != null:
+		Midtier.stop(wall, t.damage, _land_at)
+		return
 	target.take_damage(t.damage, player_id)
 	if t.has("slow") and not target.is_building:
 		target.apply_slow(t.slow, t.slow_time)
@@ -304,9 +312,7 @@ func _draw() -> void:
 	elif not queue.is_empty():
 		_draw_bar(Vector2(0, h + 8), train_progress / UnitTypes.item(queue[0]).time, Color(0.6, 0.85, 1.0))
 
-	# Health bar above the roof.
-	if hp < max_hp or selected:
-		_draw_bar(Vector2(0, minf(top, -h) - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
+	bar_y = minf(top, -h) - 4.0
 
 
 ## A planted Treefolk: a ring of roots and moss with the creature growing up out of it, small and
@@ -327,8 +333,7 @@ func _draw_seedling(h: float) -> void:
 	UnitTypes.draw_body(self, unit_id, Vector2(0, h * 0.2 - r * 0.2), r, Vector2(1, 1).normalized(), tint, _hit_flash)
 	if constructing:
 		_draw_bar(Vector2(0, h + 8), build_progress, WITHER_COLOR if withering else Color(0.45, 1.0, 0.6))
-	if hp < max_hp or selected:
-		_draw_bar(Vector2(0, -r * 2.6 - 6), hp / max_hp, Color(1.0 - hp / max_hp, hp / max_hp, 0.2))
+	bar_y = -r * 2.6 - 4.0
 
 
 ## This building's sprite as it looks now (scaffolding while it goes up).

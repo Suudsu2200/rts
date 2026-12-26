@@ -19,6 +19,7 @@ const UnitTypes = preload("res://unit_types.gd")
 const BitsFx = preload("res://bits_fx.gd")
 const Vigil = preload("res://vigil.gd")
 const Feats = preload("res://paragon_feats.gd")
+const Disc = preload("res://disc.gd")
 
 enum { NONE, IN, KNEEL, CROWNING, RISE, OUT }
 const PACE := 40.0           # px/s, going in
@@ -317,13 +318,46 @@ func _leave_wake(delta: float) -> void:
 		_wake.push_front([u.position, 0.0])
 
 
-## Under him (unit_feel.gd draw_under): his shadow, the light he gives, and two threads of it that hang in the air where
+## The mark that goes with him over the ground: whose he is, and that there's only one of him. A ring in his side's colour
+## with six flames round it for the Vigil's, a star turning inside, and a ripple of light going out from it on every beat.
+func _draw_insignia(feet: Vector2, big: float) -> void:
+	var now: float = u._cast_clock
+	var beat := 0.5 + 0.5 * sin(now * 3.0)
+	var r := 25.0 * big * (0.98 + 0.03 * beat)
+	var on := 0.34 + 0.16 * beat  # (quiet: there's a battle to see over it)
+	var team: Color = u.color.lerp(PALE, 0.2)
+	u.draw_set_transform(feet, 0.0, Vector2(1.0, 0.55))
+	for i in 3:
+		Disc.dot(u, Vector2.ZERO, r * (1.3 - 0.2 * i), Color(team, 0.08 * on))
+	var out := fposmod(now * 3.0 / TAU, 1.0)
+	u.draw_arc(Vector2.ZERO, r * (0.95 + 0.35 * out), 0.0, TAU, 48, Color(PALE, 0.26 * (1.0 - out) * (1.0 - out)), 1.6)
+	u.draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(team, 0.3 * on), 4.5)
+	u.draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(team, 0.5 + 0.18 * beat), 1.8)
+	u.draw_arc(Vector2.ZERO, r * 0.88, 0.0, TAU, 44, Color(PALE, 0.8 * on), 1.1)
+	u.draw_arc(Vector2.ZERO, r * 0.52, 0.0, TAU, 32, Color(PALE, 0.5 * on), 1.0)
+	var star := PackedVector2Array()
+	for i in 17:
+		star.append(Vector2.from_angle(-now * 0.35 + i * TAU / 16.0) * r * (0.88 if i % 2 == 0 else 0.6))
+	u.draw_polyline(star, Color(PALE, 0.75 * on), 1.3)
+	for i in 6:
+		var a := now * 0.35 + i * TAU / 6.0
+		var way := Vector2.from_angle(a)
+		var side := way.orthogonal() * r * 0.1
+		u.draw_colored_polygon(PackedVector2Array([way * r * 1.05, way * r * 1.13 + side, way * r * (1.3 + 0.06 * beat), way * r * 1.13 - side]), Color(PALE.lerp(team, 0.4), 0.42 + 0.18 * beat))
+		Disc.dot(u, Vector2.from_angle(a + TAU / 12.0) * r * 1.12, 1.9, Color(team, on))
+	for i in 2:  # and a gleam that runs round it
+		u.draw_arc(Vector2.ZERO, r, now * 1.5 + i * PI, now * 1.5 + i * PI + 0.9, 12, Color(1.0, 1.0, 1.0, 0.42), 1.8)
+	u.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Under him (unit_feel.gd draw_under): his insignia, his shadow, the light he gives, and two threads of it that hang in the air where
 ## he's been.
 func draw_under() -> void:
 	if hidden() or not u._tdef.has("crowned"):
 		return
 	var big: float = _size() / 30.0
 	var feet := Vector2(0.0, u._tdef.look * 0.5736 * _size())
+	_draw_insignia(feet, big)
 	u.draw_set_transform(feet, 0.0, Vector2(1.0, 0.5))
 	for i in 3:
 		u.draw_circle(Vector2.ZERO, (13.0 - 2.5 * i) * big, Color(0.03, 0.05, 0.1, 0.09))

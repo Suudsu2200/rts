@@ -87,6 +87,8 @@ func _draw_tooltip(b: Dictionary) -> void:
 	var facts := []
 	if cost > 0:
 		facts.append("%d minerals" % cost)
+	if b.get("essence", 0) > 0:
+		facts.append("%d Essence" % b.essence)
 	if b.get("time", 0.0) > 0.0:
 		facts.append("%d s" % roundi(b.time))
 	if b.get("supply", 0) > 0:
@@ -134,7 +136,7 @@ static func picture(c: CanvasItem, id: String, r: Rect2, team: Color) -> void:
 		var kind := id.trim_prefix("train_")
 		var fit: float = UnitTypes.get_type(kind).get("portrait_scale", 1.0)
 		var scale: float = UnitTypes.get_type(kind).get("sprite_scale", 1.0)
-		UnitTypes.draw_body(c, kind, r.get_center() + Vector2(0.0, r.size.y * 0.03), r.size.x * 0.24 * lerpf(fit, 1.0, 0.25) / lerpf(scale, 1.0, 0.3), UiSkin.LOOK, team)
+		UnitTypes.draw_body(c, kind, r.get_center() + Vector2(0.0, r.size.y * (0.03 + 0.17 * float(UnitTypes.get_type(kind).get("portrait_drop", 0.0)))), r.size.x * 0.24 * lerpf(fit, 1.0, 0.25) / lerpf(scale, 1.0, 0.3), UiSkin.LOOK, team)
 	elif id.begins_with("build_"):
 		load("res://building.gd").draw_portrait(c, id.trim_prefix("build_"), r.grow(r.size.x * 0.02), team)
 	elif not UiSkin.icon(c, id, r.grow(-r.size.x * 0.07)):
@@ -384,14 +386,6 @@ static func _draw_research_icon(c: CanvasItem, kind: String, at: Vector2, s: flo
 				c.draw_colored_polygon(PackedVector2Array([at + Vector2(k * s * 0.5, -s * 0.2), at + Vector2(k * s * 0.15, -s * 0.2), at + Vector2(k * s * 0.3, s * 0.9)]), Color(0.95, 0.85, 0.45, alpha))
 				c.draw_circle(at + Vector2(k * s * 0.4, -s * 0.7), s * 0.15, Color(1.0, 0.15, 0.05, alpha))
 			c.draw_circle(at + Vector2(s * 0.3, s * 0.95), s * 0.09, Color(0.9, 0.95, 0.8, alpha))
-		"deathfrenzy":  # a skull with a red burst behind it
-			for k in 8:
-				var d := Vector2.from_angle(k * TAU / 8.0)
-				c.draw_line(at + d * s * 0.5, at + d * s * 1.05, Color(1.0, 0.15, 0.05, alpha), 2.5)
-			c.draw_circle(at + Vector2(0, -s * 0.1), s * 0.5, Color(0.9, 0.85, 0.7, alpha))
-			c.draw_rect(Rect2(at + Vector2(-s * 0.25, s * 0.25), Vector2(s * 0.5, s * 0.35)), Color(0.9, 0.85, 0.7, alpha))
-			c.draw_circle(at + Vector2(-s * 0.18, -s * 0.15), s * 0.13, Color(0.6, 0.0, 0.0, alpha))
-			c.draw_circle(at + Vector2(s * 0.18, -s * 0.15), s * 0.13, Color(0.6, 0.0, 0.0, alpha))
 		"infernal_pact":  # a burning pentagram in a ring
 			var pc := Color(1.0, 0.3, 0.05, alpha)
 			c.draw_arc(at, s * 0.95, 0.0, TAU, 28, pc, 2.0)

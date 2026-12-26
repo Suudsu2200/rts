@@ -25,6 +25,8 @@ const CLUTTER := [
 ]
 const PROP_WORLD := 5.2 * 18.0  # woods.py SPAN, Blender units at 18 px per unit (radius 9 = 0.5 units)
 const PROP_ANCHOR := Vector2(0.5, 0.6765)
+const PROP_PX := 256
+const SHEET_COLS := 4  # props to a row of the shared sheet (see _make_sheet)
 ## Loose rocks and bushes on open ground: few, small and dimmed, so none is mistaken for a unit.
 const CLUTTER_CHANCE := 0.018
 const CLUTTER_TINT := Color(0.72, 0.74, 0.7)
@@ -152,6 +154,8 @@ void fragment() {
 
 var terrain
 var map_size: Vector2
+var _sheet: ImageTexture  # every prop in one picture
+var _cells := {}          # prop texture -> where it is in the sheet
 
 
 func setup(t, size: Vector2) -> void:
@@ -194,9 +198,30 @@ func _ready() -> void:
 	ground.draw.connect(func(): ground.draw_texture_rect(mask_tex, Rect2(Vector2.ZERO, map_size), false))
 	add_child(ground)
 
+	_make_sheet()
 	var trees := Node2D.new()
 	trees.draw.connect(_draw_trees.bind(trees))
 	add_child(trees)
+
+
+## Puts every prop in one picture. Drawn from their own textures, neighbours nearly always differ and
+## each of the couple of thousand props is a draw call of its own; from one sheet they all go together.
+func _make_sheet() -> void:
+	var props: Array = TREES + PINES + AUTUMN + CLUTTER
+	var side := PROP_PX * SHEET_COLS  # (a power of two, so the mipmaps of neighbours don't mix)
+	assert(props.size() <= SHEET_COLS * SHEET_COLS)
+	var sheet := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	for i in props.size():
+		var img: Image = props[i].get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGBA8)
+		var at := Vector2i(i % SHEET_COLS, i / SHEET_COLS) * PROP_PX
+		sheet.blit_rect(img, Rect2i(0, 0, PROP_PX, PROP_PX), at)
+		_cells[props[i]] = Rect2(at, Vector2(PROP_PX, PROP_PX))
+	sheet.generate_mipmaps()
+	_sheet = ImageTexture.create_from_image(sheet)
 
 
 func _draw_trees(canvas: Node2D) -> void:
@@ -220,7 +245,7 @@ func _draw_trees(canvas: Node2D) -> void:
 					var tex: Texture2D = CLUTTER[rng.randi() % 3]
 					var base := center + Vector2(rng.randf_range(-12, 12), rng.randf_range(-8, 14))
 					placed.append([tex, base, rng.randf_range(0.55, 0.9)])
-			elif terrain.is_ramp_cell(c):
+			elif terrain.is_ramp_cell(c) or terrain.is_wet(center) or terrain.is_tall(center):
 				pass
 			elif not terrain.is_path_cell(c) and rng.randf() < CLUTTER_CHANCE * pow(terrain.CELL / 40.0, 2.0):
 				var tex: Texture2D = CLUTTER[rng.randi() % CLUTTER.size()]
@@ -239,4 +264,4 @@ func _draw_trees(canvas: Node2D) -> void:
 
 func _draw_prop(canvas: Node2D, tex: Texture2D, base: Vector2, scale: float, modulate: Color) -> void:
 	var size := Vector2.ONE * PROP_WORLD * scale
-	canvas.draw_texture_rect(tex, Rect2(base - size * PROP_ANCHOR, size), false, modulate)
+	canvas.draw_texture_rect_region(_sheet, Rect2(base - size * PROP_ANCHOR, size), _cells[tex], modulate)

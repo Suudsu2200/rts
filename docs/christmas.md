@@ -17,7 +17,7 @@ There's one, and it's the one you asked for.
 
 The numbers are guesses to start from. The computer players build one Bear for every nine fighters and use Stand Fast.
 **To take it out:** delete `"bear"` from the Bestiary's `trains` list in `unit_types.gd` and the lines that name it in
-`main.gd`. The Salamander is still in the Bestiary: moving it is yours to decide.
+`main.gd`. The Salamander has since gone to the Abyssals' Warren.
 
 ![Bear](pictures/bear.jpg)
 

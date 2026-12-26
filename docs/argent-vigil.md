@@ -11,7 +11,7 @@ aura and two threads of light behind him; that's only how he looks: he's a groun
 
 | | |
 |---|---|
-| Argent Vigil | 350 minerals, 70 s, 3 x 3, 900 health, needs an Armory. One to a player. |
+| Argent Vigil | 350 minerals, 63 s, 3 x 3, 900 health, needs a Wizard's Tower or a Reliquary. One to a player. |
 | The fires | Six, one every 20 s, so 2 minutes for them all. Then the crown rises from the water. |
 | Taking it | Right-click the Vigil with Swordsmen, Archers, Mages or Clerics selected (the nearest one goes), or press R with one selected. |
 | The ceremony | About 11 s from his first step in to walking out. He can't be ordered (orders wait until he's out) but he can be shot. Killed before the crown starts down, the Vigil keeps it; after that the fires start again. |

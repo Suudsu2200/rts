@@ -25,8 +25,8 @@ import abyssal as A  # noqa: E402
 C.reset_scene()
 m = A.Mats()
 b = C.Builder("gnawer")
-fur = C.material("gnawer_fur", (0.052, 0.043, 0.048), rough=0.95)
-fur_wet = C.material("gnawer_fur_wet", (0.022, 0.016, 0.02), rough=0.6)
+fur = C.material("gnawer_fur", (0.15, 0.118, 0.108), rough=0.95)
+fur_wet = C.material("gnawer_fur_wet", (0.075, 0.056, 0.054), rough=0.6)
 skin = C.material("gnawer_skin", (0.25, 0.13, 0.125), rough=0.7)
 bone = C.material("gnawer_bone", (0.44, 0.35, 0.22), rough=0.55)
 bone_old = C.material("gnawer_bone_old", (0.2, 0.12, 0.07), rough=0.7)
@@ -111,10 +111,10 @@ def build(arch=0.0, rear=0.0, reach=0.0, gape=0.0, tail=0.0, feet=None):
         b.cone(horn, h1, h1 + Vector((-0.025, -0.02, 0.055)), 0.034, verts=8, radius2=0.028)
         b.blob(bone, h1 + Vector((-0.025, -0.02, 0.055)), (0.025, 0.025, 0.011))
         neck = front.lerp(head, 0.5)
-        b.ring(m.team, neck, 0.125, 0.042, axis="X")                                    # neck rag
-        b.box(m.team, neck + Vector((0.02, 0.0, -0.14)), (0.05, 0.1, 0.12), bevel=0.02)
+        b.ring(m.team, neck, 0.135, 0.06, axis="X")                                    # neck rag
+        b.box(m.team, neck + Vector((0.02, 0.0, -0.14)), (0.07, 0.15, 0.15), bevel=0.02)
         for s, long in ((1, 0.15), (-1, 0.1)):                                          # its ends trailing over the shoulder
-            b.cone(m.team, neck + Vector((-0.02, 0.05 * s, 0.13)), neck + Vector((-0.03 - long, 0.09 * s, 0.12)), 0.042, verts=6)
+            b.cone(m.team, neck + Vector((-0.02, 0.05 * s, 0.13)), neck + Vector((-0.03 - long, 0.09 * s, 0.12)), 0.065, verts=6)
         # The tail: scabbed skin at the root, bare little bones after that.
         t0 = back - Vector((0.16, 0, -0.02))
         pts = [t0]

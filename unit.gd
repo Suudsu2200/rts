@@ -3,23 +3,37 @@ extends Node2D
 ## enemies when idle or attack-moving. Workers also gather minerals and construct buildings.
 
 const UnitTypes = preload("res://unit_types.gd")
+const Disc = preload("res://disc.gd")
 const UnitFeel = preload("res://unit_feel.gd")
 const FireBeast = preload("res://fire_beast.gd")
 const Bulwark = preload("res://bulwark.gd")
 const Hart = preload("res://hart.gd")
+const Herd = preload("res://herd.gd")
+const Midtier = preload("res://midtier.gd")
+const Wilds = preload("res://wilds.gd")
+const Veterans = preload("res://veterans.gd")
 const Paragon = preload("res://paragon.gd")
 const ParagonFeats = preload("res://paragon_feats.gd")
 const Seraph = preload("res://seraph.gd")
 const BoundFire = preload("res://bound_fire.gd")
-const GolemStone = preload("res://golem_stone.gd")
+const CHARGE_GOES := 0.35    # s the light takes to go out of an Arcane Tempest
+const StormLash = preload("res://storm_lash.gd")
 const WarWheel = preload("res://war_wheel.gd")
+const Tempest = preload("res://tempest_fx.gd")
 
 enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK, PROTECT, GATHER, RETURN, BUILD, CAST, PLACE, RITE, BLINK, CROWN }
 
 const PROTECT_LEASH := 260.0  # protecting units won't chase targets further than this from their ward
 
 const RADIUS := 10.0  # typical radius (click/spacing reference); each type sets its own
-const ACCEL := 400.0  # reaches full speed in about a fifth of a second
+const ACCEL := 400.0  # the big ones: up to full speed in about a fifth of a second
+const TURN := 15.0       # radians a second it turns at: about-face in a fifth of a second (TURN_BIG: something big)
+const TURN_BIG := 10.0
+## Men are drawn standing up, so one just below another on the screen covers him up. Hand to hand, distance up and down
+## the screen counts for this much of what it does across it: they stand (and reach) that much further apart.
+const TALL := 0.82
+const GRIP := 4.0       # px (see _grip)
+const QUICK := 1400.0 # everybody else: as good as at once, so a step taken between two blows is a whole step
 const RETARGET_INTERVAL := 0.3
 
 const MINE_TIME := 2.0     # seconds to mine one load (StarCraft II: ~2 s on Faster)
@@ -56,7 +70,14 @@ var color := Color.WHITE
 var radius := RADIUS
 var hp := 45.0
 var dead := false
-var kills := 0
+var kills := 0:
+	set(v):
+		var more: bool = v > kills
+		kills = v
+		if more and game != null and game.veterans:
+			Veterans.grew(self)
+var rank := 0            # and what that's made of it (veterans.gd)
+var epithet := ""        # the name it's earned
 var escort: Node2D = null  # the friendly unit we're protecting (Order.PROTECT)
 var _escort_offset := Vector2.ZERO  # x: angle from the ward's back (radians), y: distance
 var selected := false:
@@ -75,6 +96,7 @@ var target: Node2D = null
 # Worker state.
 var mineral = null       # the field we're gathering from (GATHER / RETURN)
 var carrying := 0        # minerals in hand
+var carries_essence := false   # or it's out of a pool
 var build_site = null    # the building we're constructing (BUILD)
 var _mine_time := 0.0    # > 0 while mining
 var _resume_mineral = null  # field to go back to after finishing a building
@@ -106,6 +128,7 @@ var _working := false  # mining or constructing this frame (plays the work loop)
 var _was_working := false
 var _work_clock := 0.0  # seconds into the work loop
 var _facing := Vector2.RIGHT
+var _look := Vector2.RIGHT   # the way it's drawn facing: it comes round to _facing, quickly, never in one jump
 var _stuck := 0.0
 var _last_dist := INF
 
@@ -116,10 +139,25 @@ var _path_idx := 0
 var _path_dest := Vector2.INF
 var _nav_timer := 0.0
 var _direct := true
+var accel := QUICK
+var _had_target := false  # it was after somebody last tick
 var _speed := 0.0
 var _moved := false
+var _bend := 0.0            # which side it's going round comrades in its way: 1, -1, or 0 for nobody in the way (_go_round)
+var _wait := 0.0            # s left stood ready behind the line, there being no way through (_press)
+var _press_t := 0.0
+var _walk_at := Vector2.ZERO  # where it was when its legs last moved, and how fast it's really been getting along
+var _pace := 0.0
+var was_at := Vector2.ZERO   # where it was at the last tick (health_bars.gd follows it between the two)
+var _press_from := Vector2.ZERO
+var _finding := 0.0         # s it's spent stepping aside to find itself room, by a foe it's reached (_make_room)
+var _set := false           # in reach of its foe and facing him: nobody moves it from there (planted)
 var _walk := -1.0       # position in the walk cycle (0..1); negative while standing
 var _walk_hold := 0.0   # keeps the walk going through brief pauses so it doesn't flicker
+var lash := {}         # an Arcane Tempest's last strike (storm_lash.gd)
+var cloud := {}        # and the small cloud that comes out of, or is about to
+var charge := 0.0      # how worked up it is, for the next: 1 and it strikes
+var _raising := false  # still at it this tick; if it isn't, and it isn't striking, that goes again
 var _attack_age := 99.0 # seconds since the last attack (plays the attack animation)
 var charge_bonus := 0.0    # extra damage (fraction) of a blow that ends a charge...
 var charge_time := 0.0     # ...of at least this many seconds at a run
@@ -135,6 +173,10 @@ var _spared := 0.0       # s until it's shown again that it was
 var _bulwark = null      # a Bear, and whom he's guarding (bulwark.gd)
 var guarded := 0.0       # s left of being looked after by a Bear, and which one
 var guarded_by = null
+var veiled := 0.0        # s left under the White Hart's veil (herd.gd)
+var thin := 1.0          # how solid a White Hart is: he fades when somebody's behind him
+var _thin_check := 0.0
+var _thin_to := 1.0
 var _fire = null         # a Wildfire's heat, and its irons (bound_fire.gd)
 var _wheel = null        # a Gorewheel that has hit somebody at speed, and what happens next (war_wheel.gd)
 var _beast = null        # a Salamander's breath and wake (fire_beast.gd)
@@ -147,6 +189,9 @@ var _freeze_at := Vector2.ZERO
 var _freeze_anim := []
 var _freeze_facing := Vector2.RIGHT
 var _freeze_jolt := Vector2.ZERO
+var _thrown := Vector2.ZERO  # how much further it has to go, thrown back (throw_back)
+const BIG := 200.0        # health its kind starts with, from which it's too big to be knocked about by a blow (jolt, hitstop)
+var big := false
 var _jolt := Vector2.ZERO  # knocked back by a heavy blow: drawn only, settles in a moment
 var _cast_clock := 0.0  # runs the healing cast loop
 var _heal_sound := 0.0  # seconds until the healing chime plays again
@@ -156,6 +201,14 @@ var ability := ""         # id in UnitTypes.ABILITIES, or "" for none
 var ability_cd := 0.0     # seconds until the ability can be used again
 var cast_on = null         # a Blood Offering's chosen victim: the cast follows it if it moves
 var _cast_t := -1.0       # seconds into the cast animation; negative while not casting
+var _wall = null             # the dome (midtier.gd) that's in the way of the shot now in flight
+var lurking := false         # in tall grass, and nobody's found it (wilds.gd)
+var marked := 0.0            # s an Outrider's pennon is still in it
+var marked_by := -1
+var mark_share := 0.0
+var dome := -1.0             # what a Stone Saint's dome can still take (-1: never raised, 0: broken)
+var dome_hit := 99.0         # s since it was struck
+var dome_since := 0.0        # when it goes up, by _cast_clock
 var _orb_target: Node2D = null  # what the orb in flight will hit (shot_style "orb")
 var by_hand := false      # this blow is the sword itself, not what it throws (the type's "by_hand")
 var _hover_phase := 0.0   # offsets each floater's bob so a group doesn't bob in step
@@ -194,7 +247,7 @@ var _rushed := false       # it has had its charge (the next death is the real o
 var _spent := false        # dying on purpose (burst or burnt out): no charge
 var _infested := 0.0       # seconds left festering with a Broodmother's ichor
 var infest_by := -1        # the player whose Spiderlings burst out if it dies festering
-var _bloodlust := 0.0      # seconds left in a Bloodlust (Blood Offering, Death Frenzy)
+var _bloodlust := 0.0      # seconds left in a Bloodlust (Blood Offering)
 var _bloodlust_haste := 0.0
 var _bloodlust_speed := 0.0
 var bloom_aura := 0.0      # carries the Bloom this far round it (the Grove Tender, on hold)
@@ -307,7 +360,7 @@ func is_held() -> bool:
 ## Treefolk: sink the roots in (or pull them up). Infernal Engine: anchor (or pull the stakes up),
 ## which takes ABILITIES.anchor.deploy (or .pack) seconds, held in place meanwhile.
 func set_rooted(on: bool) -> void:
-	if not (ability == "root" or ability == "anchor") or on == rooted:
+	if not (ability in ["root", "anchor", "aegis"]) or on == rooted:
 		return
 	var ab: Dictionary = UnitTypes.ABILITIES[ability]
 	rooted = on
@@ -316,6 +369,11 @@ func set_rooted(on: bool) -> void:
 		_deploy = ab.deploy if on else ab.pack
 		if on:
 			_cooldown = minf(_cooldown, ab.deploy + 0.15)  # loose the first ball as soon as it's dug in
+	if ability == "aegis":
+		_deploy = ab.deploy if on else ab.pack
+		dome_since = _cast_clock + ab.deploy
+		if on:
+			Midtier.raise(self)
 	if on:
 		_speed = 0.0
 		_path = PackedVector2Array()
@@ -325,6 +383,8 @@ func set_rooted(on: bool) -> void:
 ## How fast we move now: slowed by thorns, quicker on our own Bloom.
 func speed_now() -> float:
 	var k := 1.0
+	if not flying and game.terrain.is_wet(position) and not _tdef.get("hover", false):
+		k *= Wilds.WADE
 	if _slowed > 0.0:
 		k *= 1.0 - _slowed_by
 	if _on_bloom:
@@ -342,7 +402,7 @@ func speed_now() -> float:
 	return speed * k
 
 
-## Bloodlust (the Hellpriest's Blood Offering, or Death Frenzy): attacks `haste` faster and moves
+## Bloodlust (the Hellpriest's Blood Offering): attacks `haste` faster and moves
 ## `move` faster for `time` seconds. A stronger or longer one replaces a weaker one.
 func bloodlust(time: float, haste: float, move: float) -> void:
 	if dead:
@@ -384,12 +444,15 @@ func set_type(id: String) -> void:
 	attack_cooldown = t.cooldown
 	attack_range = t.range
 	speed = t.speed
+	accel = ACCEL if float(t.hp) >= BIG or t.has("windup") else QUICK
 	sight = t.sight
 	supply = t.supply
 	radius = t.radius
 	heal_rate = t.get("heal", 0.0)
 	heal_range = t.get("heal_range", 0.0)
 	ability = t.get("ability", "")
+	if rank > 0:
+		Veterans.again(self)
 	unarmored_bonus = t.get("unarmored_bonus", 0.0)
 	building_bonus = t.get("building_bonus", 0.0)
 	bloom_aura = t.get("bloom_aura", 0.0)
@@ -400,9 +463,23 @@ func set_type(id: String) -> void:
 	_no_air = t.get("no_air", false)
 	min_range = t.get("min_range", 0.0)
 	phasing = t.get("phasing", false)
+	big = float(t.hp) >= BIG
 	scout = t.get("scout", false)
 	aggro_range = maxf(220.0, attack_range + 60.0)
 	leash_range = aggro_range + 100.0
+
+
+## Only for a type with a charge to raise (an Arcane Tempest): it's quick, and has to be drawn every frame.
+func _process(delta: float) -> void:
+	if charge > 0.0:
+		queue_redraw()
+	if _look != _facing and _freeze <= 0.0:
+		var before := UnitTypes.sprite_frame(_look)
+		var off := _look.angle_to(_facing)
+		var most := (TURN_BIG if max_hp >= BIG else TURN) * delta
+		_look = _facing if absf(off) <= most else _look.rotated(signf(off) * most)
+		if UnitTypes.sprite_frame(_look) != before:
+			queue_redraw()
 
 
 func _ready() -> void:
@@ -410,6 +487,7 @@ func _ready() -> void:
 	_hover_phase = randf() * TAU
 	_retarget = randf() * RETARGET_INTERVAL
 	_facing = (game.MAP_SIZE * 0.5 - position).normalized()
+	_look = _facing
 
 
 ## Whether this unit's attacks can hit flyers: anything that shoots (not melee units or workers).
@@ -440,6 +518,8 @@ func edge_dist(p: Vector2) -> float:
 
 ## Edge-to-edge distance to a unit, building or mineral field.
 func gap_to(t) -> float:
+	if attack_range < 60.0 and heal_rate <= 0.0 and not flying and t.get_script() == get_script() and not t.flying:
+		return ((t.position - position) * Vector2(1.0, TALL)).length() - t.radius - radius
 	return t.edge_dist(position) - radius
 
 
@@ -480,6 +560,7 @@ func order_cmd(cmd: Dictionary, queued := false) -> void:
 
 ## Drops the queued orders, handing back what queued buildings had set aside.
 func clear_queue() -> void:
+	_wait = 0.0
 	for cmd in cmd_queue:
 		if cmd.kind == "place":
 			game.refund_plan(player_id, cmd)
@@ -532,6 +613,7 @@ func command_move(point: Vector2) -> void:
 	target = null
 	march_speed = 0.0
 	_reset_progress()
+	_look_to(goal)
 
 
 func command_attack_move(point: Vector2) -> void:
@@ -541,8 +623,19 @@ func command_attack_move(point: Vector2) -> void:
 	goal = game.terrain.nearest_open(point)
 	target = null
 	march_speed = 0.0
-	_retarget = randf() * 0.1  # soon, but not the whole army on the same tick
+	_retarget = randf() * 0.04  # at once, but not the whole army on the same tick
 	_reset_progress()
+	_look_to(goal)
+
+
+## Turns the way it's been sent as the click lands, without waiting for the next tick: only when it can walk straight
+## there, or it'd look one way and set off another.
+func _look_to(point: Vector2) -> void:
+	if _stunned > 0.0 or is_held() or position.distance_to(point) < 6.0:
+		return
+	if flying or game.terrain.has_los(position, point, radius):
+		_facing = (point - position).normalized()
+		queue_redraw()
 
 
 func command_attack(t: Node2D) -> void:
@@ -553,6 +646,12 @@ func command_attack(t: Node2D) -> void:
 	order = Order.ATTACK
 	target = t
 	_reset_progress()
+
+
+## It has got to its foe and stands fighting him, between blows as well: from then on it's as fixed as a rock, and
+## everyone else goes round it (main.gd _sep_share).
+func planted() -> bool:
+	return _set and not _moved and (target != null or _attack_age < attack_cooldown)
 
 
 func command_stop() -> void:
@@ -699,8 +798,8 @@ func command_crown(b) -> void:
 ## cast that hasn't released its spell yet.
 func _stop_work() -> void:
 	_cast_t = -1.0
-	if mineral != null and is_instance_valid(mineral) and mineral.miner == self:
-		mineral.miner = null
+	if mineral != null and is_instance_valid(mineral):
+		mineral.release(self)
 	_mine_time = 0.0
 	mineral = null
 	build_site = null
@@ -716,6 +815,10 @@ func take_damage(amount: float, attacker_id: int) -> void:
 	if game.invincible and player_id == game.HUMAN:
 		_hit_flash = 1.0  # still flashes, so you can see it shrug the hit off
 		return
+	if veiled > 0.0:
+		amount *= 1.0 - float(UnitTypes.ABILITIES.moonleap.get("veil_share", 0.0))
+	if marked > 0.0 and attacker_id == marked_by:
+		amount *= 1.0 + mark_share
 	if guarded > 0.0:
 		amount = Bulwark.share(self, amount, attacker_id)
 	var a: float = armor + (game.bloom_bonus(player_id, "bloom_armor") if _on_bloom else 0.0)
@@ -826,6 +929,8 @@ func _physics_process(delta: float) -> void:
 		_feel.tick(delta)
 	_slowed = maxf(_slowed - delta, 0.0)
 	_held = maxf(_held - delta, 0.0)
+	if _thrown != Vector2.ZERO:
+		_fly_back(delta)
 	if race == "faedrel" or rooted:
 		_bloom_check -= delta
 		if _bloom_check <= 0.0:
@@ -860,6 +965,12 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return  # charging: nothing else matters
 	guarded = maxf(guarded - delta, 0.0)
+	veiled = maxf(veiled - delta, 0.0)
+	marked = maxf(marked - delta, 0.0)
+	if ability == "aegis":
+		Midtier.tick(self, delta)
+	if _tdef.has("herd"):
+		_fade(delta)
 	surge = maxf(surge - delta, 0.0)
 	held_on = maxf(held_on - delta, 0.0)
 	_spared = maxf(_spared - delta, 0.0)
@@ -891,6 +1002,17 @@ func _physics_process(delta: float) -> void:
 		return  # reeling: no moving, attacking or casting
 	_moved = false
 	_winding = false
+	if charge > 0.0 and not lash.is_empty() and not lash.over:
+		if order == Order.MOVE:
+			StormLash.stop(lash)
+		else:  # it hangs there while it goes across
+			_facing = (StormLash.tip(lash, lash.t) - position).normalized()
+			_advance_walk(delta)
+			queue_redraw()
+			return
+	if not _raising:
+		charge = maxf(charge - delta / CHARGE_GOES, 0.0)
+	_raising = false
 	_healing = false
 	_healing2 = false
 	_was_working = _working
@@ -898,14 +1020,19 @@ func _physics_process(delta: float) -> void:
 
 	# No `target != null` guard: a freed target compares equal to null, so it would slip past.
 	if not game.is_valid_target(target):
+		if _had_target:
+			_retarget = 0.0  # it's down: on to the next, with no standing about
 		target = null
 		if order == Order.ATTACK:
 			order = Order.IDLE
 
+	_had_target = target != null
 	match order:
 		Order.MOVE:
 			if _arrive(goal, delta):
 				order = Order.IDLE
+			elif _tdef.has("rides"):
+				Midtier.ride(self, delta)
 		Order.ATTACK:
 			_engage(delta)
 		Order.GATHER:
@@ -993,8 +1120,9 @@ func _do_gather(delta: float) -> void:
 		_mine_time -= delta
 		_work(delta, mineral.position)
 		if _mine_time <= 0.0:
-			mineral.miner = null
+			mineral.release(self)
 			carrying = mineral.take(CARRY)
+			carries_essence = mineral.is_pool
 			order = Order.RETURN
 			_reset_progress()
 		return
@@ -1011,9 +1139,9 @@ func _do_gather(delta: float) -> void:
 		return
 	_front_wait = 0.0
 	if mineral.is_free_for(self):
-		mineral.miner = self
+		mineral.claim(self)
 		_mine_time = MINE_TIME
-	else:
+	elif not mineral.is_pool:  # (at a pool he waits for it to fill)
 		# Someone else is mining this one: hop to the nearest field close by that's free (and
 		# that no other worker will reach first), or wait our turn.
 		var alt = game.find_open_mineral_near(mineral.position, 160.0, self)
@@ -1030,7 +1158,7 @@ func _do_return(delta: float) -> void:
 	if gap_to(hq) > INTERACT:
 		_navigate(hq.position, delta)
 		return
-	game.deposit(player_id, carrying)
+	game.deposit(player_id, carrying, carries_essence)
 	carrying = 0
 	order = Order.GATHER if mineral != null else Order.IDLE
 	_reset_progress()
@@ -1171,7 +1299,7 @@ func _acquire_target() -> void:
 		return
 	# Keep hitting a unit that's already in range, unless something more urgent is about
 	# (main.gd target_tier): a worker or a harmless unit is dropped for one that can hit back.
-	if target != null and not target.is_building and gap_to(target) <= attack_range:
+	if target != null and not target.is_building and gap_to(target) <= attack_range + _grip():
 		var tier: int = game.target_tier(self, target)
 		if tier == 0:
 			return
@@ -1197,10 +1325,60 @@ func min_reach() -> float:
 	return min_range if ability == "anchor" and (rooted or _deploy > 0.0) else 0.0
 
 
+## Once it's trading blows hand to hand, a foe who shifts a step hasn't got away: it swings where it stands, and doesn't
+## shuffle after him.
+func _grip() -> float:
+	return GRIP if attack_range < 60.0 and (_set or _attack_age < attack_cooldown + 0.25) else 0.0
+
+
+## After a foe that's out of reach. Hand to hand, with comrades fighting in the way and no headway made, it stands ready
+## for a moment and then tries again, the other way round, sooner than run on the spot.
+func _press(delta: float) -> void:
+	if _wait > 0.0:
+		_wait -= delta
+		_facing = (target.position - position).normalized()
+		return
+	_navigate(target.position, delta)
+	if flying or attack_range >= 60.0 or _bend == 0.0:
+		_press_t = 0.0
+		_press_from = position
+		return
+	_press_t += delta
+	if _press_t >= 0.4:
+		if position.distance_to(_press_from) < speed * _press_t * 0.4:
+			_wait = randf_range(0.35, 0.6)
+			_bend = -_bend
+		_press_t = 0.0
+		_press_from = position
+
+
+## It has reached its foe, but among comrades with no room to stand: before it plants its feet it steps round him to
+## where there is some. (Not for long: in a real crush it makes do.)
+func _make_room(delta: float) -> bool:
+	if flying or attack_range >= 60.0 or max_hp >= BIG or _finding > 0.6 or is_held() or (not target.is_building and target.is_walking()):
+		return false
+	var away: Vector2 = game.elbow_room(self)
+	if away == Vector2.ZERO:
+		return false
+	var to_t := target.position - position
+	var side := to_t.orthogonal().normalized()
+	if absf(away.dot(side)) > 0.1 * away.length():
+		away = side * signf(away.dot(side)) + to_t.normalized() * 0.15
+	_finding += delta
+	_move(position + away.normalized() * 20.0, delta)
+	return true
+
+
 func _engage(delta: float) -> void:
 	_last_dist = INF
 	if heal_rate > 0.0:
 		_heal(delta)
+		return
+	if not target.is_building and target.lurking and target.player_id != player_id:
+		var last: Vector2 = target.position  # gone, into the grass: go and look, if it was told to kill it
+		target = null
+		if order == Order.ATTACK:
+			command_attack_move(last)
 		return
 	if not target.is_building and target.flying and not can_hit_air():
 		target = null  # can't reach a flyer: give up on it
@@ -1209,11 +1387,16 @@ func _engage(delta: float) -> void:
 		return
 	if ability == "anchor":
 		# The Infernal Engine shoots only anchored. Unanchored, it rolls into reach and digs in
-		# (unless it's been told to move); anchored, it can't follow a foe out of reach.
+		# (unless it's been told to move). Anchored, it lets a foe out of reach go, unless it was
+		# ordered onto it: then it pulls up its stakes, and goes after it.
 		var g := gap_to(target)
 		var in_range := g <= attack_range and g >= min_range
 		if rooted and (not in_range or not game.can_target(self, target)):
-			target = null  # out of reach, too close, or up where it can't be seen: let it go
+			if order == Order.ATTACK:
+				set_rooted(false)
+				_reset_progress()
+			else:
+				target = null  # out of reach, too close, or up where it can't be seen: let it go
 			return
 		if not rooted:
 			if g < min_range:
@@ -1222,7 +1405,7 @@ func _engage(delta: float) -> void:
 				if away == Vector2.ZERO:
 					away = -_facing
 				_navigate(target.position + away * (min_range + target.radius + radius + 40.0), delta)
-			elif not in_range:
+			elif not in_range or not game.can_target(self, target):
 				_navigate(target.position, delta)
 			elif _deploy <= 0.0 and order != Order.MOVE:
 				_facing = (target.position - position).normalized()
@@ -1234,14 +1417,19 @@ func _engage(delta: float) -> void:
 	if not game.can_target(self, target):
 		_navigate(target.position, delta)  # it's up on higher ground we can't see: go up after it
 		return
-	if gap_to(target) > attack_range + (WOUND_REACH if _wound else 0.0):
+	if gap_to(target) > attack_range + (WOUND_REACH if _wound else _grip()):
 		_wound = false
-		_navigate(target.position, delta)
+		_set = false
+		_press(delta)
 		return
-	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and not _tdef.get("shot_style", "") in ["fireball", "boulder"] \
+	if _cooldown <= 0.0 and not flying and (target.is_building or not target.flying) and not _tdef.get("shot_style", "") in ["fireball", "lash", "herd", "haul"] \
 			and not game.terrain.has_los(position, target.position, 0.0, true):
 		_navigate(target.position, delta)  # in range but a wall is in the way
 		return
+	if not _set and _make_room(delta):
+		return
+	_set = true
+	_finding = 0.0
 	var to_t := target.position - position
 	_facing = to_t.normalized()
 	var windup: float = _tdef.get("windup", 0.0)
@@ -1253,6 +1441,15 @@ func _engage(delta: float) -> void:
 			_cooldown = windup
 		game.on_windup(self)
 	_winding = _wound
+	if _tdef.has("raise") and _cooldown <= float(_tdef.raise):
+		if charge <= 0.0:
+			if player_id == game.HUMAN or game.is_visible_at(position):
+				game.sfx.play("storm_gather", position)
+		_raising = true
+		charge = minf(charge + delta / float(_tdef.raise), 1.0)
+		StormLash.gather(game, self)
+		if charge < 1.0:
+			return
 	if _cooldown <= 0.0:
 		_wound = false
 		_cooldown = attack_cooldown * (1.0 - (game.bloom_bonus(player_id, "bloom_haste") if _on_bloom else 0.0)) / (1.0 + _bloodlust_haste + (UnitTypes.ABILITIES.lead.haste if surge > 0.0 else 0.0))
@@ -1269,9 +1466,20 @@ func _engage(delta: float) -> void:
 			_shot_time = 0.0
 		if _feel != null:
 			_feel.struck(target)
-		if _tdef.get("shot_style", "") == "boulder":
+		_wall = Midtier.screen(game, position, player_id, target.position) if attack_range >= 60.0 else null
+		if _wall != null:
+			_shot_to = Midtier.edge(_wall, position, _shot_to)
+		if _tdef.has("pull"):
 			_shot_time = 0.0
-			GolemStone.throw(game, self, target)  # it comes down where the target stood, and rolls on
+			Midtier.haul(game, self, target)
+			return
+		if _tdef.has("herd"):
+			_shot_time = 0.0
+			Herd.loose(game, self, target)
+			return
+		if _tdef.get("shot_style", "") == "lash":
+			_shot_time = 0.0
+			StormLash.loose(game, self, target)  # it's dragged across where the target stood
 			return
 		if _tdef.get("shot_style", "") == "fireball":
 			_shot_time = 0.0  # no tracer, no generic landing: main.gd flies and lands the fireball
@@ -1287,6 +1495,11 @@ func _engage(delta: float) -> void:
 			game.on_unit_fired(self, target)
 			return
 		game.on_unit_fired(self, target)
+		if _wall != null:
+			Midtier.stop(_wall, attack_damage(target), _shot_to)
+			return
+		if _tdef.has("mark"):
+			Midtier.mark(self, target)
 		if UnitTypes.get_type(type_id).has("burst"):
 			game.burst(self, target)  # a Wisp: it bursts on its target, and is gone
 			return
@@ -1318,6 +1531,11 @@ func _engage(delta: float) -> void:
 func _land_orb() -> void:
 	var t = _orb_target
 	_orb_target = null
+	if _wall != null and t != null:
+		if is_instance_valid(_wall) and Midtier.up(_wall):
+			Midtier.stop(_wall, damage, _shot_to)
+		_wall = null
+		return
 	if not game.is_valid_target(t):
 		return
 	_shot_to = t.pick_point() if not t.is_building else _shot_to
@@ -1382,7 +1600,10 @@ func _advance_walk(delta: float) -> void:
 	if _moved:
 		_walk_hold = 0.12
 		var before := maxf(_walk, 0.0)
-		var after := before + _speed * delta / stride
+		# His legs go as fast as he's getting along: held up in a crowd, he doesn't run on the spot.
+		var went := position.distance_to(_walk_at)
+		_pace = lerpf(_pace, minf(went / delta, _speed), minf(delta * 8.0, 1.0)) if _walk >= 0.0 else _speed
+		var after := before + maxf(_pace, _speed * 0.25) * delta / stride
 		_walk = fposmod(after, 1.0)
 		if _tdef.has("windup") and floori(before * 2.0 + 0.5) != floori(after * 2.0 + 0.5):
 			game.on_footfall(self, 1.0 if before < 0.5 else -1.0)  # feet land at 0.25 and 0.75
@@ -1392,6 +1613,7 @@ func _advance_walk(delta: float) -> void:
 		_walk_hold -= delta
 		if _walk_hold <= 0.0:
 			_walk = -1.0
+	_walk_at = position
 
 
 ## The animation to draw and how far into it: [name, phase]. Walking wins, then attacking (or a
@@ -1475,20 +1697,83 @@ func _heavy_motion() -> Array:
 ## Caught by a heavy blow: it hangs shuddering where it was hit for a moment, then is thrown back by
 ## `by` px. Only the drawing: where it really is and what it's doing carry on underneath.
 func hitstop(by: Vector2) -> void:
+	if big:
+		return  # (it flashes, and stands there)
 	_freeze_anim = _anim_state()
-	_freeze_facing = _facing
+	_freeze_facing = _look
 	_freeze_at = position
 	_freeze_jolt = by
 	_freeze = HITSTOP
 
 
+## He's tall, and stands among his own: whoever's behind him shows through.
+func _fade(delta: float) -> void:
+	_thin_check -= delta
+	if _thin_check <= 0.0:
+		_thin_check = 0.15
+		_thin_to = 1.0
+		for o in game.units_near(position - Vector2(0.0, 26.0), 46.0):
+			if o != self and not o.dead and o.visible and absf(o.position.x - position.x) < 34.0 and o.position.y < position.y + 4.0:
+				_thin_to = 0.5
+				break
+	thin = move_toward(thin, _thin_to, delta * 3.0)
+
+
 ## Hit by something heavy: knocked back `by` px on screen, for a moment. Where it really stands
 ## doesn't change.
 func jolt(by: Vector2) -> void:
-	_jolt = by
+	if not big:
+		_jolt = by
+
+
+## Thrown `by` px across the ground, really: over about a fifth of a second, and no further than the first wall. What's
+## rooted or staked down stays where it is.
+func throw_back(by: Vector2) -> void:
+	if flying or rooted or _deploy > 0.0 or (ability == "anchor" and is_held()):
+		return
+	_thrown = by
+
+
+func _fly_back(delta: float) -> void:
+	var step := _thrown.limit_length(maxf(_thrown.length() * 12.0, 60.0) * delta)
+	_thrown -= step
+	if _thrown.length() < 0.5:
+		_thrown = Vector2.ZERO
+	if game.terrain.is_solid_at(position + step):
+		_thrown = Vector2.ZERO
+		return
+	position += step
 
 
 # --- Movement ---------------------------------------------------------------------
+
+## Closing on a foe, with a comrade stood fighting in the way: it bears off round him before it gets there, and keeps to
+## the side it chose. (Otherwise it walks into his back and is squeezed past, sideways.)
+func _go_round(way: Vector2, dist: float) -> Vector2:
+	var block = null
+	var nearest := INF
+	for v in game.units_near(position, radius * 2.0 + 26.0):
+		if v == self or v.flying or v.player_id != player_id or not v.planted():
+			continue
+		var to: Vector2 = v.position - position
+		var ahead := to.dot(way)
+		var wide: float = radius + v.radius + 1.0
+		if ahead > 0.0 and ahead < dist and absf(to.dot(way.orthogonal())) < wide and to.length() < wide + 12.0 and to.length() < nearest:
+			nearest = to.length()
+			block = v
+	if block == null:
+		_bend = 0.0
+		return way
+	var to: Vector2 = block.position - position
+	if _bend == 0.0:
+		var off := to.dot(way.orthogonal())
+		_bend = -signf(off) if absf(off) > 1.0 else (1.0 if get_index() % 2 == 0 else -1.0)
+	var past := to.normalized().orthogonal()   # along his edge
+	if past.dot(way.orthogonal()) * _bend < 0.0:
+		past = -past
+	var close := clampf((radius + block.radius + 12.0 - to.length()) / 12.0, 0.0, 1.0)
+	return way.lerp(past, 0.35 + 0.65 * close).normalized()
+
 
 func _move(point: Vector2, delta: float) -> void:
 	if is_held():
@@ -1498,10 +1783,14 @@ func _move(point: Vector2, delta: float) -> void:
 	if dist < 0.5:
 		return
 	_facing = v / dist
-	_speed = minf(_speed + ACCEL * delta, speed_now())
+	if target != null and not flying and _finding == 0.0:
+		_facing = _go_round(_facing, dist)
+	_speed = minf(_speed + accel * delta, speed_now())
 	_moved = true
+	_set = false
 	var was := position
-	position += _facing * minf(_speed * delta, dist)
+	# (Turning right round, it's slow off the mark till its body has come about: it doesn't glide backwards.)
+	position += _facing * minf(_speed * delta * (1.0 if _look.dot(_facing) > -0.1 else 0.5), dist)
 	if not flying and not game.thickets.is_empty():
 		position = Hart.hold_back(game, self, was, position)
 
@@ -1569,14 +1858,14 @@ func _draw_hover() -> Vector2:
 	var lift := 4.0 + 1.6 * sin(now * 2.4 + _hover_phase)
 	var ground := Vector2(0.0, radius * 0.55)
 	draw_set_transform(ground, 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, radius * (1.05 - lift * 0.02), Color(0, 0, 0, 0.32))
-	draw_circle(Vector2.ZERO, radius * 1.25, Color(0.55, 0.35, 1.0, 0.1 + 0.04 * sin(now * 3.1 + _hover_phase)))
+	Disc.dot(self, Vector2.ZERO, radius * (1.05 - lift * 0.02), Color(0, 0, 0, 0.32))
+	Disc.dot(self, Vector2.ZERO, radius * 1.25, Color(0.55, 0.35, 1.0, 0.1 + 0.04 * sin(now * 3.1 + _hover_phase)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for k in 3:
 		var age := fposmod(now * 0.55 + k / 3.0 + _hover_phase, 1.0)
 		var ang := _hover_phase * 3.0 + k * 2.1 + floorf(now * 0.55 + k / 3.0) * 1.7
 		var p := ground + Vector2(cos(ang) * radius * 0.9, sin(ang) * radius * 0.35) - Vector2(0.0, age * radius * 2.6)
-		draw_circle(p, 1.1 * (1.0 - age) + 0.4, Color(0.75, 0.6, 1.0, 0.7 * sin(age * PI)))
+		Disc.dot(self, p, 1.1 * (1.0 - age) + 0.4, Color(0.75, 0.6, 1.0, 0.7 * sin(age * PI)))
 	return Vector2(0.0, -lift)
 
 
@@ -1584,10 +1873,10 @@ func _draw_hover() -> Vector2:
 ## little with its wingbeats. Returns the lift.
 func _draw_flight() -> Vector2:
 	var now := Time.get_ticks_msec() * 0.001
-	var lift := FLY_LIFT + 2.5 * sin(now * 7.5 + _hover_phase)
+	var lift := FLY_LIFT + (2.5 * sin(now * 7.5 + _hover_phase) if not _tdef.has("storm") else Tempest.HIGHER + 2.0 * sin(now * 1.5 + _hover_phase))  # (a storm has no wings to beat)
 	draw_set_transform(Vector2(0.0, radius * 0.45), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, radius * 1.25, Color(0, 0, 0, 0.22))
-	draw_circle(Vector2.ZERO, radius * 0.8, Color(0, 0, 0, 0.18))
+	Disc.dot(self, Vector2.ZERO, radius * 1.25, Color(0, 0, 0, 0.22))
+	Disc.dot(self, Vector2.ZERO, radius * 0.8, Color(0, 0, 0, 0.18))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	return Vector2(0.0, -lift)
 
@@ -1601,25 +1890,25 @@ func _draw_blink_motes(body: Vector2) -> void:
 		var a := now * (6.0 if fast else 2.2) + k * PI + _hover_phase * TAU
 		var p := body + Vector2(cos(a) * radius * 1.3, -radius * 0.6 + sin(a) * radius * 0.45)
 		var c := Color(0.7, 0.6, 1.0, 0.9 if fast else 0.65)
-		draw_circle(p, 2.6 if fast else 1.9, c)
-		draw_circle(p, 4.5 if fast else 3.2, Color(c, 0.2))
+		Disc.dot(self, p, 2.6 if fast else 1.9, c)
+		Disc.dot(self, p, 4.5 if fast else 3.2, Color(c, 0.2))
 
 
 ## The Horde's marks: a Bloodlust's red haze and rising blood drops, a timed unit's life
 ## running out (a dark ring at its feet that drains away, flickering in the last seconds),
-## Rabid Fangs' burning eyes and the Infernal Pact's sigil under a Hellpriest.
+## and Rabid Fangs' burning eyes.
 func _draw_abyssal(body: Vector2) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	if _bloodlust > 0.0:
 		var f := clampf(_bloodlust / 2.0, 0.3, 1.0)
 		draw_set_transform(Vector2(0, radius * 0.2), 0.0, Vector2(1.0, 0.6))
-		draw_circle(Vector2.ZERO, radius * 1.35, Color(1.0, 0.05, 0.02, 0.22 * f))
+		Disc.dot(self, Vector2.ZERO, radius * 1.35, Color(1.0, 0.05, 0.02, 0.22 * f))
 		draw_arc(Vector2.ZERO, radius * 1.35, 0.0, TAU, 20, Color(1.0, 0.15, 0.05, 0.7 * f), 1.5)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		for k in 3:
 			var ph := fposmod(now * 1.3 + k / 3.0 + _hover_phase, 1.0)
 			var p := body + Vector2(sin(k * 2.1 + _hover_phase) * radius * 0.8, radius * 0.3 - ph * radius * 2.0)
-			draw_circle(p, 1.6 * (1.0 - ph) + 0.5, Color(1.0, 0.1, 0.05, 0.9 * (1.0 - ph)))
+			Disc.dot(self, p, 1.6 * (1.0 - ph) + 0.5, Color(1.0, 0.1, 0.05, 0.9 * (1.0 - ph)))
 	if _infested > 0.0:  # webbed with green ichor: a pulsing ring and threads
 		var a := 0.45 + 0.25 * sin(now * 7.0 + _hover_phase)
 		draw_set_transform(Vector2(0, radius * 0.3), 0.0, Vector2(1.0, 0.6))
@@ -1642,16 +1931,8 @@ func _draw_abyssal(body: Vector2) -> void:
 	if type_id == "gnawer" and game.players[player_id].upgrades.has("rabidfangs"):
 		var e := Color(1.0, 0.2, 0.05, 0.6 + 0.3 * sin(now * 9.0 + _hover_phase))
 		var head := body + _facing * radius * 0.9 + Vector2(0, -radius * 0.5)
-		draw_circle(head, 2.6, Color(e, 0.35))
-		draw_circle(head, 1.2, e)
-	if type_id == "hellpriest" and game.players[player_id].upgrades.has("infernal_pact"):
-		draw_set_transform(Vector2(0, radius * 0.4), now * 0.6, Vector2(1.0, 0.55))
-		var c := Color(0.75, 0.25, 1.0, 0.6)
-		draw_arc(Vector2.ZERO, radius * 1.25, 0.0, TAU, 24, c, 1.2)
-		for k in 5:
-			var a0 := k * TAU / 5.0
-			draw_line(Vector2.from_angle(a0) * radius * 1.25, Vector2.from_angle(a0 + TAU * 2.0 / 5.0) * radius * 1.25, Color(c, 0.4), 1.0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Disc.dot(self, head, 2.6, Color(e, 0.35))
+		Disc.dot(self, head, 1.2, e)
 
 
 ## Stunned: little stars wheeling round the head.
@@ -1683,7 +1964,7 @@ func _draw_blessings(body: Vector2) -> void:
 			draw_line(p, p + back * radius * 0.6 * Vector2(1.0, 0.5), Color(0.85, 1.0, 0.95, 0.55 * sin(age * PI)), 1.3)
 	if ups.has("mossguard"):
 		draw_set_transform(Vector2(0, radius * 0.35), 0.0, Vector2(1.0, 0.4))
-		draw_arc(Vector2.ZERO, radius * 1.15, 0.0, TAU, 20, Color(0.3, 1.0, 0.55, 0.55), 2.0)
+		Disc.ring(self, Vector2.ZERO, radius * 1.15 + 1.0, Color(0.3, 1.0, 0.55, 0.55))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for kind in [["verdant", Color(0.45, 1.0, 0.6)], ["wildfervor", Color(1.0, 0.82, 0.35)]]:
 		if not ups.has(kind[0]):
@@ -1691,7 +1972,7 @@ func _draw_blessings(body: Vector2) -> void:
 		for k in 3:
 			var age := fposmod(now * 0.7 + k / 3.0 + _hover_phase + (0.5 if kind[0] == "wildfervor" else 0.0), 1.0)
 			var x := sin(k * 2.4 + _hover_phase * 3.0 + (1.3 if kind[0] == "wildfervor" else 0.0)) * radius * 0.8
-			draw_circle(body + Vector2(x, radius * 0.4 - age * radius * 2.4), 1.4 * (1.0 - age) + 0.5, Color(kind[1], 0.85 * sin(age * PI)))
+			Disc.dot(self, body + Vector2(x, radius * 0.4 - age * radius * 2.4), 1.4 * (1.0 - age) + 0.5, Color(kind[1], 0.85 * sin(age * PI)))
 
 
 ## The Baloth's aura: a band of arcane fire wheeling round its feet, sparks streaming up off it,
@@ -1700,7 +1981,7 @@ func _draw_aura(body: Vector2) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	var c := UnitTypes.RITE_COLOR
 	draw_set_transform(Vector2(0.0, radius * 0.4), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, radius * 1.6, Color(0.25, 0.0, 0.35, 0.22))
+	Disc.dot(self, Vector2.ZERO, radius * 1.6, Color(0.25, 0.0, 0.35, 0.22))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(body + Vector2(0.0, radius * 0.9), 0.0, Vector2(1.0, 0.42))
 	for k in 2:
@@ -1712,7 +1993,7 @@ func _draw_aura(body: Vector2) -> void:
 		var age := fposmod(now * 0.6 + k / 6.0 + _hover_phase, 1.0)
 		var ang := k * 1.9 + _hover_phase + now * 0.8
 		var p := body + Vector2(cos(ang) * radius * 1.1, sin(ang) * radius * 0.4 - age * radius * 3.0)
-		draw_circle(p, 1.8 * (1.0 - age) + 0.5, Color(c.lightened(0.5), 0.8 * sin(age * PI)))
+		Disc.dot(self, p, 1.8 * (1.0 - age) + 0.5, Color(c.lightened(0.5), 0.8 * sin(age * PI)))
 
 
 ## Burning units: little flames licking up off them and embers drifting away.
@@ -1724,8 +2005,8 @@ func _draw_burn(body: Vector2) -> void:
 		var ang := k * 2.4 + _hover_phase
 		var p := body + Vector2(cos(ang) * radius * 0.55, sin(ang) * radius * 0.3) - Vector2(0.0, age * radius * 1.4)
 		var s := radius * 0.28 * (1.0 - age) + 1.0
-		draw_circle(p, s * 1.6, Color(1.0, 0.35, 0.05, 0.35 * fade * (1.0 - age)))
-		draw_circle(p, s, Color(1.0, 0.75 - age * 0.4, 0.2, 0.85 * fade * (1.0 - age)))
+		Disc.dot(self, p, s * 1.6, Color(1.0, 0.35, 0.05, 0.35 * fade * (1.0 - age)))
+		Disc.dot(self, p, s, Color(1.0, 0.75 - age * 0.4, 0.2, 0.85 * fade * (1.0 - age)))
 
 
 ## Roots holding the unit: tendrils curling up round its feet (a rooted Treefolk's sink into
@@ -1737,7 +2018,7 @@ func _draw_roots() -> void:
 	var glow := Color(UnitTypes.BLOOM_COLOR, 0.7 * fade)
 	var feet := Vector2(0.0, radius * 0.5)
 	draw_set_transform(feet, 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, radius * 1.3, Color(0.1, 0.35, 0.15, 0.25 * fade))
+	Disc.dot(self, Vector2.ZERO, radius * 1.3, Color(0.1, 0.35, 0.15, 0.25 * fade))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var n := 7 if rooted else 5
 	for k in n:
@@ -1748,7 +2029,7 @@ func _draw_roots() -> void:
 		var tip := feet + Vector2(cos(a) * radius * 0.4 + sway, sin(a) * radius * 0.2 - h)
 		var mid := base.lerp(tip, 0.5) + Vector2(cos(a) * 3.0, -2.0)
 		draw_polyline(PackedVector2Array([base, mid, tip]), c, 2.2)
-		draw_circle(tip, 1.2, glow)
+		Disc.dot(self, tip, 1.2, glow)
 
 
 ## Slowed by thorns: a few barbs pricking about it (red ones from Briarthorn's harder slow).
@@ -1770,13 +2051,16 @@ func _draw_heal_beam(muzzle: Vector2, to: Vector2, phase: float) -> void:
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.02 + phase)
 	draw_line(muzzle, to, Color(hc, 0.35 * pulse), 5.0)
 	draw_line(muzzle, to, Color(hc.lerp(Color.WHITE, 0.6), 0.9 * pulse), 1.5)
-	draw_circle(to, 4.0 + 2.0 * pulse, Color(hc, 0.35 * pulse))
-	draw_circle(muzzle, 2.5 + pulse, Color(hc.lerp(Color.WHITE, 0.5), 0.8))
+	Disc.dot(self, to, 4.0 + 2.0 * pulse, Color(hc, 0.35 * pulse))
+	Disc.dot(self, muzzle, 2.5 + pulse, Color(hc.lerp(Color.WHITE, 0.5), 0.8))
 
 
 func _draw() -> void:
 	if selected:
-		draw_arc(Vector2.ZERO, radius + 4.0, 0.0, TAU, 24, Color(0.4, 1.0, 0.4), 1.5)
+		# Flat on the ground round its feet, with the body standing in front of it.
+		draw_set_transform(Vector2(0.0, radius * 0.45), 0.0, Vector2(1.0, 0.6))
+		draw_arc(Vector2.ZERO, radius + (4.0 if radius >= 10.0 else 2.5), 0.0, TAU, 24, Color(0.4, 1.0, 0.4, 0.85), 1.5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Attack feedback: ranged units kick back from the recoil, melee units lunge at the target.
 	# Units with a drawn attack animation (the archer's draw) skip the recoil kick.
 	var melee := attack_range < 60.0
@@ -1791,12 +2075,14 @@ func _draw() -> void:
 		body += (_freeze_at - position).limit_length(12.0) \
 				+ _freeze_jolt.normalized() * 1.8 * sin(_freeze * 190.0)
 	var r := radius * (1.0 + kick * 0.08)
+	if not flying and game.terrain.is_wet(position) and not _tdef.get("hover", false):
+		Wilds.draw_wading(self)
 	if _tdef.get("hover", false):
 		body += _draw_hover()
 	if flying:
 		body += _draw_flight()
 	var anim: Array = _anim_state() if _freeze <= 0.0 else _freeze_anim
-	var look := _facing if _freeze <= 0.0 else _freeze_facing
+	var look := _look if _freeze <= 0.0 else _freeze_facing
 	var tex: Array = []
 	if _tdef.has("sprite"):  # the sheet's textures, looked up once per animation, not every draw
 		tex = _sheets.get(anim[0], [])
@@ -1814,13 +2100,24 @@ func _draw() -> void:
 		var foot := Vector2(0.0, r * _feel.spec.foot)
 		_feel.draw_under()
 		draw_set_transform(body + foot + motion[0], motion[1], motion[2])
-		UnitTypes.draw_body(self, type_id, -foot, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)
+		if _tdef.has("storm"):
+			Tempest.draw_unit(self, -foot)
+		else:
+			UnitTypes.draw_body(self, type_id, -foot, r, look, Color(color, thin), _hit_flash * 0.7, anim[0], anim[1], variant, tex)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_feel.draw_over(body + motion[0])
 	else:
 		UnitTypes.draw_body(self, type_id, body, r, look, color, _hit_flash * 0.7, anim[0], anim[1], variant, tex)  # flashes white when hit
 	if surge > 0.0:
 		Paragon.draw_surge(self)
+	if veiled > 0.0:
+		Herd.draw_veil(self, body)
+	if rank > 0:
+		Veterans.draw(self)
+	if lurking and player_id == game.HUMAN:
+		Wilds.draw_hidden(self)
+	if marked > 0.0:
+		Midtier.draw_mark(self, body)
 	if _tdef.get("aura", false):
 		_draw_aura(body)
 	if _on_bloom and race == "faedrel":
@@ -1840,7 +2137,7 @@ func _draw() -> void:
 			for k in 24:
 				var a := k * TAU / 24.0
 				draw_arc(Vector2.ZERO, mr, a, a + TAU / 48.0, 4, Color(1.0, 0.45, 0.15, 0.35), 1.5)
-	elif is_held():
+	elif is_held() and (ability != "aegis" or _held > 0.0):
 		_draw_roots()
 	elif _slowed > 0.0:
 		_draw_thorns(body)
@@ -1848,7 +2145,7 @@ func _draw() -> void:
 		# A mineral chunk held in front.
 		var at := body + _facing * (radius + 3.0)
 		var s := 4.0
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0))
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -s), at + Vector2(s * 0.8, 0), at + Vector2(0, s), at + Vector2(-s * 0.8, 0)]), Color(0.45, 0.85, 1.0) if not carries_essence else Color(0.85, 0.5, 1.0))
 	var muzzle := body + UnitTypes.muzzle_offset(type_id, r, _facing)
 	if _healing and target != null and _feel == null:
 		_draw_heal_beam(muzzle, target.position - position, 0.0)
@@ -1871,11 +2168,5 @@ func _draw() -> void:
 			var c := Color(0.6, 0.9, 1.0, f) if order == Order.GATHER else Color(1, 1, 0.85, f)
 			draw_arc(body, radius + 6.0, _facing.angle() - 0.9, _facing.angle() + 0.9, 10, c, 3.0)
 		elif not arrow and not _tdef.has("ability"):  # muzzle flash
-			draw_circle(muzzle, 2.0 + 4.0 * f, Color(_tdef.get("shot_color", Color(1.0, 0.9, 0.5)), f))
-			draw_circle(muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))
-	if hp < max_hp or selected:
-		var w := 22.0
-		var top := Vector2(-w * 0.5, -radius - 8.0 - (FLY_LIFT if flying else 0.0))
-		draw_rect(Rect2(top, Vector2(w, 4.0)), Color(0, 0, 0, 0.7))
-		var frac := clampf(hp / max_hp, 0.0, 1.0)
-		draw_rect(Rect2(top, Vector2(w * frac, 4.0)), Color(1.0 - frac, frac, 0.2))
+			Disc.dot(self, muzzle, 2.0 + 4.0 * f, Color(_tdef.get("shot_color", Color(1.0, 0.9, 0.5)), f))
+			Disc.dot(self, muzzle, 1.0 + 2.0 * f, Color(1, 1, 1, f))

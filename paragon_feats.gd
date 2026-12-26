@@ -233,7 +233,7 @@ static func strike(u, target, at: Vector2, dir: Vector2) -> void:
 				target.hitstop(dir * 18.0)
 		"paragon_archer":
 			var from: Vector2 = u.position + UnitTypes.muzzle_offset(u.type_id, u.radius, u._facing) - Vector2(0.0, 6.0)
-			var hit: Vector2 = target.pick_point() if not target.is_building else at + dir * 6.0
+			var hit: Vector2 = target.pick_point() if not target.is_building else u._shot_to
 			var end: Vector2 = hit + (hit - from).normalized() * float(u._tdef.pierce) * (0.12 if target.is_building else 1.0)
 			fx.append({"kind": "argent", "what": "lance", "pos": from, "hit": hit, "to": end, "owner": u.player_id, "t": 0.0, "dur": 0.5})
 			fx.append(BitsFx.burst("dot", hit, dir, 0.45, 16, 330.0, 1.5, 0.45, PALE, ARGENT, 160.0))

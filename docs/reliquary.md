@@ -4,7 +4,7 @@
 
 **The Reliquary.** The Humans' cathedral: pale stone and silver, twin spires, a rose window, flying buttresses, two stone seraphs on the
 steps, and a steeple in the shape of a crown with a star hung in it. While it trains, the star and the windows breathe; just
-before somebody comes out, the doors open on its light. 175 minerals, 50 s, 3 x 3, 1000 health. Needs a Barracks. Advanced menu, R.
+before somebody comes out, the doors open on its light. 175 minerals, 45 s, 3 x 3, 1000 health. Needs a Barracks. Advanced menu, R.
 
 **Rule change: Clerics come from here now, not the Barracks.** Their price and numbers are the same. Blessed Silver is still at the Armory.
 
