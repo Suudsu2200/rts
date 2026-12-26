@@ -338,7 +338,7 @@ func anim() -> Array:
 			return []  # folded up, on the road
 		return ["attack", (maxi(pose(), 0) + 0.5) / float(u._tdef.attack_frames)]
 	if u._seraph != null and u._seraph.busy():
-		return ["dive", (u._seraph.frame() + 0.5) / 16.0]
+		return ["dive", (u._seraph.frame() + 0.5) / float(u._tdef.dive_frames)]
 	if u._hart != null and u._hart.busy():
 		var h = u._hart
 		if h.leaping >= 0.0:  # (the crouch and the getting up are left to motion())

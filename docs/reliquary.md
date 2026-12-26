@@ -14,8 +14,8 @@ or against the ground. Needs an Armory as well. 300 minerals, 48 s, 4 supply; 30
 One against one it's even with a Gryphon.
 
 **Descend (D).** From up to 340 px away it climbs, then comes down on a slant at the spot like a thrown spear: 55 damage and a 1.2 s stun to
-every foe on the ground within 56 px. **It only does it once.** On one knee where it landed, its wings burn away (2 s, and anybody
-can get at it), and it gets up as a **Descended**: on foot for good, with the health, kills and supply it had. 3 armor, 24 damage every
+every foe on the ground within 56 px. **It only does it once.** On one knee where it landed, its wings burn away (0.85 s, and anybody
+can get at it; whoever it stunned is still stunned when it's up), and it gets up as a **Descended**: on foot for good, with the health, kills and supply it had. 3 armor, 24 damage every
 1.5 s, speed 78; its sword throws holy silver fire at range 115, at ground or air, that bursts for half damage on whoever's within 26 px.
 
 When a Seraphim's killed in the air its wings burn away from the tips, and it's empty armour that comes down. When a Descended dies, wings of

@@ -8,7 +8,8 @@ whenever you like; it writes the same files.
 
 Needs numpy, Pillow and a C compiler (gcc):
     python art/soft/render.py centaur.py --only centaur_death --frame 256
---only takes sheet names; without it, everything the script renders is rendered. Anything else
+--only takes sheet names; without it, everything the script renders is rendered. --facing 1 does only that facing
+of an animation, to look at (not for the game). Anything else
 (--upgraded, say) is passed on to the script.
 """
 import ctypes
@@ -402,7 +403,7 @@ def _write(name, color, share, out_dir):
 def main():
     args = sys.argv[1:]
     script = args.pop(0)
-    frame, only, out, rest = 128, None, None, []
+    frame, only, out, rest, one = 128, None, None, [], None
     while args:
         a = args.pop(0)
         if a == "--frame":
@@ -411,11 +412,13 @@ def main():
             only = args.pop(0).split(",")
         elif a == "--out":
             out = args.pop(0)
+        elif a == "--facing":
+            one = int(args.pop(0))
         else:
             rest.append(a)                               # the script's own, such as --upgraded
 
-    def turn(b, i):
-        b.root.rotation_euler = (0, 0, -i * math.tau / DIRECTIONS)
+    def turn(b, i, dirs=DIRECTIONS):
+        b.root.rotation_euler = (0, 0, -i * math.tau / dirs)
 
     def render_unit(b, name, out_dir, **_kw):
         if only and name not in only:
@@ -427,19 +430,20 @@ def main():
             color[at], share[at] = shoot(b, frame)
         _write(name, color, share, out or out_dir)
 
-    def render_animation(b, name, frames, pose, out_dir, **_kw):
+    def render_animation(b, name, frames, pose, out_dir, dirs=DIRECTIONS, **_kw):
         if only and name not in only:
             return
-        color, share = np.zeros((DIRECTIONS * frame, frames * frame, 4)), np.zeros((DIRECTIONS * frame, frames * frame))
+        ways = range(dirs) if one is None else [one]
+        color, share = np.zeros((len(ways) * frame, frames * frame, 4)), np.zeros((len(ways) * frame, frames * frame))
         for f in range(frames):
             per_facing = getattr(pose, "per_facing", False)
             if not per_facing:
                 pose(f / frames)
-            for i in range(DIRECTIONS):
+            for row, i in enumerate(ways):
                 if per_facing:
                     pose(f / frames, i)
-                turn(b, i)
-                at = (slice(i * frame, (i + 1) * frame), slice(f * frame, (f + 1) * frame))
+                turn(b, i, dirs)
+                at = (slice(row * frame, (row + 1) * frame), slice(f * frame, (f + 1) * frame))
                 color[at], share[at] = shoot(b, frame)
         _write(name, color, share, out or out_dir)
 
