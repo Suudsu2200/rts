@@ -136,6 +136,17 @@ def zing(rng, v):
     return x / np.max(np.abs(x)) + 0.35 * zip_ / np.max(np.abs(zip_))
 
 
+def stuck(rng, v):
+    """What an arrow does once it's in: its weight going home, falling in pitch, and the shaft shuddering, held at the
+    head so that it's dull and soon over."""
+    n = n_of(0.16)
+    t = taxis(n)
+    home = S.osc(S.glide(210.0 + 8 * v, 82.0, 0.018, n), n) * np.exp(-t / 0.035) * np.clip(t / 0.0015, 0, 1)
+    f = 235.0 + 12.0 * v + rng.uniform(-5, 5)
+    shaft = np.sin(2 * np.pi * f * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 34 * t) ** 2) * np.exp(-t / 0.04) * np.clip(t / 0.006, 0, 1)
+    return home + 0.4 * shaft
+
+
 def stream(length=0.8):
     """Fire pouring under pressure: on at once, wavering while it holds, and out."""
     def make(rng, v):
@@ -404,7 +415,11 @@ COMBAT = {
     # Loosed: the arrow's whoosh first of all, a soft knock of wood and only a hint of the string
     # under it. (The draw is silent: any creak there is heard before every shot, and grates.)
     "bow": (6, 0.3, [L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5", "air:Swish 6"], 0, 1.0, 1.25, 4200, 350, 0.09), L(k5("Wood_light"), 0, 0.4, 1.1, 2600, decay=0.04), L(k5("Soft_medium"), 0, 0.35, 1.2, 1800, decay=0.05), L(synth(S.bow), 0, 0.12, 1.0, 1800), L(zing, 0.004, 0.62, 1.0, 7000, 420)]),
-    "arrow_hit": (6, 0.24, [L(synth(S.arrow_hit), 0, 0.7), L(k5("Wood_medium", 1), 0, 0.6, 1.4, 3500, decay=0.05), L(k5("Soft_medium"), 0, 0.5, 1.1)]),
+    # An arrow goes in and stays in: a punch to the body, the wet bite of the head, the shaft shuddering. No steel and no
+    # hard knock of wood in it: with those it sounded as if it glanced off armour.
+    "arrow_hit": (6, 0.24, [L(k5("Punch_medium"), 0, 0.9, 1.15, 2200, 70, 0.06), L(stuck, 0, 0.7, 1.0, 1200),
+                            L(["mud:mud_02", "mud:mud_05", "mud:mud_08", "mud:mud_10", "mud:mud_14"], 0.003, 0.4, 1.3, 3200, 300, 0.03),
+                            L(k5("Soft_medium"), 0, 0.45, 1.0, 1800, decay=0.06)]),
     "pick": (6, 0.25, [L(synth(S.pick), 0, 0.6), L(["item:item_stone_01", "item:item_stone_02", "item:item_stone_03", "item:item_stone_04"], 0, 0.5, 0.9, 2800, 200, 0.05), L(k5("Mining"), 0, 0.35, 1.7, 2500, 150, 0.05)]),
     "death": (4, 0.7, [L(k5("Soft_heavy"), 0, 0.9, 0.95), L(synth(S.death), 0, 0.7), L(k5("Plate_medium"), 0.14, 0.4, 0.9, 3500)]),
     # The Dire Wolf: teeth meet and flesh gives on the first sample, and a snarl tears on behind them
