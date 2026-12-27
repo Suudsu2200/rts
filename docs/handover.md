@@ -21,6 +21,9 @@ Decided, and not to be undone without asking:
   bigger-than-life shield with a slim silver trim (gold for the Tower Shield), carried at his side and opening as he
   swings; bodies drain to grey (not the White Hart's). Three blows in turn, each starting where the last one ended: a cut, a
   backhand, an overhead chop; only after the chop does he come back to his guard.
+- **Archer**: can stutter step, but only part of the way. He stands and draws for 0.3 s before every arrow (`draw` in
+  `unit_types.gd`, the rule in `unit.gd`), so he covers about 24 px between shots, where he used to manage about 48.
+  Standing still he shoots as often as ever. He turns side-on to draw, and his bow is paler and bigger than life.
 - **Health bars** (`health_bars.gd`): only over what's selected, or everybody while Alt is held. All one size, slim,
   whole blocks only, laid out in whole pixels of the screen.
 - **Crowds**: a fighter who has planted himself is never shoved; the back rank stays as it is; vertical distance counts

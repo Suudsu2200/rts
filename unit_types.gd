@@ -41,7 +41,8 @@ const TYPES_BASE := {
 		"radius": 10, "shape": "hex", "barrel": [1.9, 0.28, 1],
 		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
 		"walk": "archer_walk", "walk_frames": 12, "walk_stride": 1.895,
-		"attack": "archer_attack", "attack_frames": 7, "attack_time": 0.61,
+		"attack": "archer_attack", "attack_frames": 11, "attack_time": 0.61,
+		"draw": 0.3,  # s he has to stand still, drawing, before each arrow: he can run between shots, but not all the way (unit.gd)
 		"death": "archer_death", "death_frames": 8,
 		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
 		"cost": 90, "time": 30.0, "supply": 1, "key": "A", "paragon": "paragon_archer"},

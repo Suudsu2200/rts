@@ -902,6 +902,10 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if _tdef.has("draw") and (_moved or (target == null and _attack_age > attack_cooldown)):
+		# An Archer draws standing still: walking, or with nobody to shoot at, he never gets nearer his next arrow than
+		# the whole draw. Standing, it's part of his reload, and a new target when one falls doesn't start it again.
+		_cooldown = maxf(_cooldown, float(_tdef.draw) - 0.005)  # (a hair under, so that it's a whole number of ticks)
 	ability_cd = maxf(ability_cd - delta, 0.0)
 	blink_cd = maxf(blink_cd - delta, 0.0)
 	if _shot_time > 0.0 and _shot_time <= delta:

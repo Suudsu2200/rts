@@ -1,12 +1,13 @@
 """Archer: a slender, light-footed ranger in a deep hood and a long pleated cloak in the team
-colour, a fitted leather jerkin with gold trim, a swept bow almost as tall as he is, and a quiver
+colour, a fitted leather jerkin with gold trim, a swept bow of pale wood, bigger than life so it shows, and a quiver
 of white-fletched arrows slung across his back over the cloak, on a strap that crosses his chest.
 
 Renders the standing sprite (at ease, bow lowered) plus three animations:
   archer_walk    12 frames: a gliding run on his toes with a slow, gentle rise and fall, the cloak
                  rippling out behind. Feet on the ground move back as fast as he goes (STRIDE).
-  archer_attack  7 frames: loosed, the follow-through, a hand to the quiver, nocked, half drawn,
-                 full draw, and leaning into it. unit_feel.gd times them to his shots.
+  archer_attack  11 frames. After the shot: loosed, flung open, sinking, a hand to the quiver, the arrow out. Before
+                 it: nocked low, lifting, high, down onto the line, full draw, a last breath. He turns side-on to
+                 draw, weight on his back foot, and the shot carries him onto the front one. unit_feel.gd times them.
   archer_death   8 frames: the bow drops from the hand; down on the knees, then folding onto one side,
                  the cloak settling.
 
@@ -17,8 +18,8 @@ With --upgraded (the Armory's Deadly Shot) he carries a blackened bow bound in c
 fletched in crimson with black heads, and a crimson sash across his chest; the sheets are named
 archer_up*.
 
-Render from the repo root (Blender 3.0+):
-    blender -b --python art/blender/archer.py [-- --upgraded]
+Render from the repo root (Blender 3.0+); --only draws one sheet: still, walk, attack, death or kneel:
+    blender -b --python art/blender/archer.py [-- --upgraded] [--only attack]
 """
 import math
 import os
@@ -39,7 +40,8 @@ hose = C.material("archer_hose", (0.055, 0.06, 0.045), rough=0.9)
 boot = C.material("archer_boot", (0.09, 0.045, 0.022), rough=0.6)
 hair = C.material("archer_hair", (0.72, 0.5, 0.2), rough=0.6)
 shade = C.material("archer_shade", (0.02, 0.018, 0.02), rough=1.0)
-bow_wood, fletch, head_mat, wrap = m.wood, m.feather, m.steel, m.dark_leather
+pale = C.material("archer_bow", (0.74, 0.5, 0.24), rough=0.55)
+bow_wood, fletch, head_mat, wrap = pale, m.feather, m.steel, m.dark_leather
 if UPGRADED:
     bow_wood = C.material("black_wood", (0.05, 0.04, 0.04), rough=0.5)
     fletch, head_mat, wrap = crimson, m.black, crimson
@@ -49,7 +51,7 @@ whole = b.pivot("whole", (0, 0, 0))
 HIP = 0.86
 REACH, GROUND = 0.36, 0.38              # how far a foot lands ahead, and how much of the stride it's down
 STRIDE = 2 * REACH / GROUND
-ARROW = 0.62
+ARROW = 0.74
 GRIP = Vector((0.52, 0.08, 1.27))       # bow hand at full draw
 DRAW = Vector((0.07, -0.06, 1.36))      # string hand at full draw, by the cheek
 
@@ -64,12 +66,12 @@ def bow(grip, up, aim, pull=0.0, string=None):
     and flick forward a little at the tips. The string is always behind them: tip to tip, or drawn
     to `string`. pull bends it."""
     def limb(f, s):
-        return grip + up * s * (0.62 - 0.07 * pull) * f + aim * (-0.27 * f ** 1.6 + 0.05 * f ** 6 - 0.15 * pull * f * f)
+        return grip + up * s * (0.72 - 0.08 * pull) * f + aim * (-0.27 * f ** 1.6 + 0.05 * f ** 6 - 0.15 * pull * f * f)
 
     for s in (-1, 1):
         pts = [limb(k / 7, s) for k in range(8)]
         for k in range(7):
-            b.cone(bow_wood, pts[k], pts[k + 1], 0.029 - 0.002 * k, verts=8, radius2=0.027 - 0.002 * k, smooth=True)
+            b.cone(bow_wood, pts[k], pts[k + 1], 0.038 - 0.0025 * k, verts=8, radius2=0.0355 - 0.0025 * k, smooth=True)
         b.blob(crimson if UPGRADED else m.gold, pts[7], (0.022,) * 3)
         b.rod(crimson if UPGRADED else m.gold, pts[3], pts[3].lerp(pts[4], 0.5), 0.029, verts=8)
     b.rod(wrap, grip - up * 0.065, grip + up * 0.065, 0.034, verts=10)
@@ -81,25 +83,25 @@ def bow(grip, up, aim, pull=0.0, string=None):
 
 
 def build(grip, hand, mode, bow_up=(-0.05, 0.0, 1.0), feet=None, lift=0.0, lean=0.0, twist=0.0, nod=0.0,
-          wind=0.0, phase=0.0, hem=0.0, pull=0.0, dropped=None):
+          wind=0.0, phase=0.0, hem=0.0, pull=0.0, dropped=None, shift=0.0):
     """grip and hand are the bow hand and the string hand. mode: 'rest' (no arrow), 'carry' (an arrow
     in the string hand), 'nocked' (on the string, the string drawn to the hand). feet: (left, right)
     as (x, z, how far up on its toes). wind lifts the cloak out behind him and phase runs ripples
     down it; hem swings it sideways; pull bends the bow; dropped = (grip, up, aim) is where the bow is once
-    it has left the hand."""
+    it has left the hand; shift moves his hips forward over his feet."""
     turn = Euler((0.0, lean, twist)).to_quaternion()
 
     def at(x, y, z):
         """A point on his body: leant and turned about the hips, lifted."""
         p = Vector((x, y, z - HIP))
         p.rotate(turn)
-        return p + Vector((0.0, 0.0, HIP + lift))
+        return p + Vector((shift, 0.0, HIP + lift))
 
     grip, hand = Vector(grip) + Vector((0, 0, lift)), Vector(hand) + Vector((0, 0, lift))
     with b.under(whole), b.rebuild("all"):
         # Legs: slim, in tall soft boots.
         for s, (fx, fz, toe) in zip((1, -1), feet or ((0.1, 0.0, 0.0), (-0.1, 0.0, 0.0))):
-            hip = Vector((0.0, 0.085 * s, HIP + lift - 0.02))
+            hip = Vector((shift, 0.085 * s, HIP + lift - 0.02))
             ankle = Vector((fx - 0.05 - 0.05 * toe, 0.1 * s, 0.1 + fz + 0.09 * toe))
             knee = P.ik(hip, ankle, 0.41, 0.41, (1.0, 0.1 * s, 0.0))
             tube(hose, hip, knee, 0.088, 0.062)
@@ -237,24 +239,32 @@ def walk_pose(t):
           feet=feet, lift=-0.035 + 0.05 * rise, lean=0.2, twist=0.07 * sway, wind=0.8, phase=t, hem=0.03 * sway)
 
 
-# loosed, follow-through, quiver, nocked, half drawn, full draw, leaning into it
+FEET = ((0.27, 0, 0), (-0.27, 0, 0.1))
+PUSH = ((0.27, 0, 0), (-0.25, 0, 0.75))      # up on the ball of his back foot
+SIT = ((0.27, 0, 0.12), (-0.27, 0, 0))       # weight on the back foot
 SHOTS = [
-    dict(grip=GRIP + Vector((0.04, 0.01, 0.0)), hand=Vector((-0.07, -0.2, 1.4)), mode="rest", lean=0.04, twist=-0.2, wind=0.3, phase=0.1, pull=0.0, hem=0.02),
-    dict(grip=GRIP + Vector((0.02, 0.02, -0.05)), hand=Vector((-0.12, -0.27, 1.42)), mode="rest", bow_up=(0.18, 0, 1.0), lean=0.02, twist=-0.12, wind=0.22, phase=0.35),
-    dict(grip=GRIP + Vector((-0.06, 0.05, -0.12)), hand=Vector((-0.2, -0.2, 1.62)), mode="carry", bow_up=(0.05, 0.25, 1.0), lean=0.0, twist=0.05, nod=0.08, wind=0.14, phase=0.55),
-    dict(grip=GRIP + Vector((-0.05, 0.02, -0.07)), hand=Vector((0.25, 0.03, 1.22)), mode="nocked", bow_up=(-0.05, 0.12, 1.0), lean=0.03, twist=0.08, nod=0.1, wind=0.1, phase=0.7, pull=0.0),
-    dict(grip=GRIP + Vector((-0.01, 0.01, -0.01)), hand=Vector((0.17, -0.02, 1.31)), mode="nocked", lean=0.0, twist=-0.06, wind=0.1, phase=0.85, pull=0.5),
-    dict(grip=GRIP, hand=DRAW, mode="nocked", lean=-0.04, twist=-0.16, wind=0.12, phase=1.0, pull=0.95),
-    dict(grip=GRIP + Vector((0.01, 0.0, 0.01)), hand=DRAW + Vector((-0.045, -0.02, 0.01)), mode="nocked", lean=-0.06, twist=-0.2, wind=0.14, phase=1.1, pull=1.1),
+    # after: loosed, flung open, sinking, to the quiver, arrow out
+    dict(grip=Vector((0.72, 0.1, 1.33)), hand=Vector((-0.36, -0.2, 1.46)), mode="rest", bow_up=(0.14, 0, 1), lean=0.03, twist=-0.95, shift=0.05, wind=0.35, phase=0.1, hem=-0.04, feet=FEET),
+    dict(grip=Vector((0.74, 0.16, 1.24)), hand=Vector((-0.5, -0.32, 1.3)), mode="rest", bow_up=(0.5, 0.05, 1), lean=0.12, twist=-0.85, shift=0.1, wind=0.6, phase=0.3, hem=-0.06, feet=PUSH),
+    dict(grip=Vector((0.6, 0.24, 1.04)), hand=Vector((-0.34, -0.42, 1.28)), mode="rest", bow_up=(0.55, 0.15, 1), lean=0.14, twist=-0.4, shift=0.09, wind=0.42, phase=0.5, lift=-0.04, feet=PUSH),
+    dict(grip=Vector((0.46, 0.3, 0.98)), hand=Vector((-0.2, -0.24, 1.66)), mode="rest", bow_up=(0.35, 0.3, 1), lean=0.06, twist=0.1, nod=0.1, shift=0.04, wind=0.2, phase=0.65, lift=-0.05, feet=FEET),
+    dict(grip=Vector((0.42, 0.24, 0.98)), hand=Vector((0.06, -0.3, 1.72)), mode="carry", bow_up=(0.2, 0.35, 1), lean=0.08, twist=0.3, nod=0.16, shift=0.03, wind=0.14, phase=0.8, lift=-0.07, feet=FEET),
+    # before: nocked low, lifting, high, down onto the line, full draw, the last breath
+    dict(grip=Vector((0.46, 0.12, 0.98)), hand=Vector((0.2, -0.04, 1.12)), mode="nocked", bow_up=(0.42, 0.25, 0.95), lean=0.12, twist=0.12, nod=0.18, shift=0.03, wind=0.1, phase=0.9, lift=-0.09, feet=FEET),
+    dict(grip=Vector((0.55, 0.1, 1.38)), hand=Vector((0.24, -0.05, 1.3)), mode="nocked", bow_up=(-0.22, 0.12, 1), lean=0.02, twist=-0.2, shift=0.0, wind=0.12, phase=1.0, lift=-0.04, pull=0.1, feet=FEET),
+    dict(grip=Vector((0.55, 0.08, 1.62)), hand=Vector((0.14, -0.08, 1.47)), mode="nocked", bow_up=(-0.36, 0, 1), lean=-0.08, twist=-0.55, nod=-0.08, shift=-0.05, wind=0.16, phase=1.1, pull=0.4, feet=SIT),
+    dict(grip=Vector((0.62, 0.07, 1.46)), hand=Vector((0.02, -0.1, 1.42)), mode="nocked", bow_up=(-0.08, 0, 1), lean=-0.1, twist=-0.85, shift=-0.08, wind=0.16, phase=1.2, pull=0.8, feet=SIT),
+    dict(grip=Vector((0.62, 0.06, 1.34)), hand=Vector((-0.08, -0.13, 1.4)), mode="nocked", lean=-0.1, twist=-1.05, shift=-0.1, wind=0.14, phase=1.3, pull=1.1, feet=SIT),
+    dict(grip=Vector((0.63, 0.06, 1.33)), hand=Vector((-0.12, -0.14, 1.4)), mode="nocked", lean=-0.13, twist=-1.12, shift=-0.12, wind=0.14, phase=1.38, pull=1.25, feet=SIT, lift=-0.02),
 ]
 
 
 def attack_pose(t):
     upright()
-    build(feet=((0.2, 0, 0), (-0.2, 0, 0.15)), lift=-0.03, **SHOTS[min(int(t * 7 + 0.5), 6)])
+    build(**{"lift": -0.02, **SHOTS[min(int(t * 11 + 0.5), 10)]})
 
 
-HALF = 0.62     # half his bow
+HALF = 0.72     # half his bow
 
 
 def knelt(k, bow_down, nod, wind=0.1, phase=0.2, **more):
@@ -288,7 +298,7 @@ def death_pose(t, facing=0):
 
 
 def loose_bow(t, facing):
-    grip, up = P.let_go(t, facing, (0.4, 0.3, 1.1), (-0.3, 0.1, 1.0), 0.55, 0.55, when=0.05, down=0.42, out=0.6, along=0.3)
+    grip, up = P.let_go(t, facing, (0.4, 0.3, 1.1), (-0.3, 0.1, 1.0), 0.65, 0.65, when=0.05, down=0.42, out=0.6, along=0.3)
     flat = Vector((0, 0, 1)).cross(up)
     aim = flat.normalized() if flat.length > 0.35 else Vector((1, 0, 0)) - up * up.x
     return grip, up, aim.normalized()
@@ -297,13 +307,23 @@ def loose_bow(t, facing):
 death_pose.per_facing = True
 
 print("WALK_STRIDE", STRIDE)
-stand_pose()
-P.render(b, NAME)
+ONLY = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
+if ONLY not in ("", "still"):
+    C.setup_stage(look_at=(0.0, 0.0, P.LOOK), ortho_scale=P.SPAN)       # (P.render does this for the still)
+if ONLY in ("", "still"):
+    stand_pose()
+    P.render(b, NAME)
 if "--still" in sys.argv:
     sys.exit(0)
-P.render_anim(b, NAME + "_walk", 12, walk_pose)
-P.render_anim(b, NAME + "_attack", 7, attack_pose)
-P.render_anim(b, NAME + "_death", 8, death_pose)
-if hasattr(C, "shoot_sheet"):
-    C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
+if ONLY in ("", "walk"):
+    P.render_anim(b, NAME + "_walk", 12, walk_pose)
+if ONLY in ("", "attack"):
+    P.render_anim(b, NAME + "_attack", 11, attack_pose)
+if ONLY in ("", "death"):
+    P.render_anim(b, NAME + "_death", 8, death_pose)
+if ONLY in ("", "kneel"):
+    if hasattr(C, "shoot_sheet"):
+        C.shoot_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, P.SPAN, P.LOOK, 4, os.path.join(P.ROOT, "assets", "units"))
+    else:
+        P.render_sheet(b, NAME + "_kneel", 24, kneel_pose, 256, 6, 4)
 print("DONE")

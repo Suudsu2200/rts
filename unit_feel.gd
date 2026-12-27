@@ -70,9 +70,10 @@ const TYPES := {
 	"souldrinker": {"foot": 1.6, "lead": 0.3, "run_lead": 0.3,
 		"before": [[0.32, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.24, 5], [0.34, 6], [0.44, 7], [0.54, 8]]},
-	"archer": {"foot": 1.15, "lead": 0.38, "run_lead": 0.26,
-		"before": [[0.24, 3], [0.46, 4], [0.76, 5], [1.0, 6]],
-		"after": [[0.07, 0], [0.15, 1], [0.24, 2]]},
+	## (His lead is his draw, "draw" in unit_types.gd: a picture for each tick of it, and none while he runs.)
+	"archer": {"foot": 1.15, "lead": 0.29, "run_lead": 0.0,
+		"before": [[0.2, 5], [0.38, 6], [0.54, 7], [0.72, 8], [0.9, 9], [1.0, 10]],
+		"after": [[0.05, 0], [0.11, 1], [0.18, 2], [0.26, 3], [0.34, 4]]},
 	"outrider": {"foot": 1.7, "lead": 0.42, "run_lead": 0.2,
 		"before": [[0.35, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.08, 4], [0.18, 5], [0.3, 6], [0.44, 7], [0.58, 8]]},

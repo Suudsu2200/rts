@@ -14,6 +14,8 @@ Run them from the project's folder. `godot` is the console build of Godot 4.8; k
 | `bars.gd` | A picture of health bars. Set `S` (folder), `OUT`, `W`, `H`, `IDS=worker,archer,...` |
 | `windups.gd` | How many blows land with no wind-up drawn: `--headless ... --fixed-fps 60 -s tools/film/windups.gd -- --exp=none swordsman 14` |
 | `follow.gd` | A target steps back mid-swing: is it still hit? `OLD=1` turns the rule off: `--headless ... --fixed-fps 60 -s tools/film/follow.gd -- --exp=none swordsman` |
+| `stutter.gd` | An Archer standing, stutter stepping, shooting cold, and changing targets: time between arrows, how far he runs, how long he stands: `--headless ... --fixed-fps 60 -s tools/film/stutter.gd -- --exp=none`. `RUN=0.3` is how long after a shot he's told to attack again |
+| `archer.gd` | Films the Archer: his shot, at half speed, stutter stepping, and a fight at the match's zoom: `... --fixed-fps 30 --disable-vsync --resolution 1280x720 --path . -s tools/film/archer.gd -- --exp=none OUTDIR` |
 | `cost.gd` | Milliseconds a frame with 240 wounded units; `ALT=1` holds Alt down |
 | `poses.py` | A sheet of poses without drawing everything. `blender -b --python tools/film/poses.py -- out.png attack_pose,chop_pose 0,3,6 [up]` |
 | `sheet.gd` | Lays frames of a film out in one picture: `-- DIR out.png first step count columns x y w h` |
