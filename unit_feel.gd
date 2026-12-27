@@ -70,10 +70,11 @@ const TYPES := {
 	"souldrinker": {"foot": 1.6, "lead": 0.3, "run_lead": 0.3,
 		"before": [[0.32, 1], [0.86, 2], [1.0, 3]],
 		"after": [[0.1, 4], [0.24, 5], [0.34, 6], [0.44, 7], [0.54, 8]]},
-	## (His lead is his draw, "draw" in unit_types.gd: a picture for each tick of it, and none while he runs.)
-	"archer": {"foot": 1.15, "lead": 0.29, "run_lead": 0.0,
-		"before": [[0.2, 5], [0.38, 6], [0.54, 7], [0.72, 8], [0.9, 9], [1.0, 10]],
-		"after": [[0.05, 0], [0.21, 1], [0.36, 2], [0.51, 3], [0.74, 4]]},
+	## (Hauled back quickly, then held for the last 0.2 s. Running, he draws nothing; when he plants his feet there's only his
+	## draw left, "draw" in unit_types.gd, which starts him off with the bow already up, at 0.41.)
+	"archer": {"foot": 1.15, "lead": 0.5, "run_lead": 0.0,
+		"before": [[0.17, 5], [0.37, 6], [0.47, 7], [0.57, 8], [0.67, 9], [0.87, 10], [1.0, 11]],
+		"after": [[0.05, 0], [0.19, 1], [0.29, 2], [0.39, 3], [0.49, 4]]},
 	"outrider": {"foot": 1.7, "lead": 0.42, "run_lead": 0.2,
 		"before": [[0.35, 1], [0.7, 2], [1.0, 3]],
 		"after": [[0.08, 4], [0.18, 5], [0.3, 6], [0.44, 7], [0.58, 8]]},
@@ -574,12 +575,14 @@ func motion() -> Array:
 				size.y = 1.0 + 0.015 * sin(u._cast_clock * 2.4 + u._hover_phase)  # breathing
 			size *= 1.0 + 0.13 * sin(_swell * PI * 0.5) * _swell + 0.015 * fed
 		"archer":
-			if _p > 0.0:  # drawn up tall behind the bow
-				off = fwd * -1.8 * back
+			if _p > 0.0:  # hauled back behind the bow, and held there, shaking with it
+				off = fwd * -2.6 * back
 				size = Vector2(1.0 - 0.015 * back, 1.0 + 0.025 * back)
-			elif hit > 0.02:  # and the shot goes through him
-				off = fwd * -2.4 * exp(-u._attack_age * 13.0)
-				lean = -0.03 * hit * side
+				if _p > 0.6:
+					off += Vector2(sin(u._cast_clock * 71.0), cos(u._cast_clock * 83.0)) * 0.45
+			elif hit > 0.02:  # let go: thrown forward out of it, and back onto his heels
+				off = fwd * 4.0 * exp(-u._attack_age * 11.0) * cos(u._attack_age * 13.0)
+				lean = 0.05 * hit * side
 			elif u._walk >= 0.0:  # a slow float to each step
 				off = Vector2(0.0, -1.3 * (0.5 - 0.5 * cos(u._walk * 2.0 * TAU)))
 				lean = 0.018 * sin(u._walk * TAU)

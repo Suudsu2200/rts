@@ -22,8 +22,10 @@ Decided, and not to be undone without asking:
   swings; bodies drain to grey (not the White Hart's). Three blows in turn, each starting where the last one ended: a cut, a
   backhand, an overhead chop; only after the chop does he come back to his guard.
 - **Archer**: can stutter step, but only part of the way. He stands and draws for 0.3 s before every arrow (`draw` in
-  `unit_types.gd`, the rule in `unit.gd`), so he covers about 52 px between shots.
-  An arrow a second for 9 damage (it was one every 0.65 s for 6). He has the Swordsman's dark outline (`rim`). He turns side-on to draw, and his bow is paler and bigger than life.
+  `unit_types.gd`, the rule in `unit.gd`), and stays put for 0.2 s after it (`hold_after`),
+  so that the arrow leaving is the cue to move: he covers about 40 px between shots.
+  An arrow a second for 9 damage (it was one every 0.65 s for 6). He has the Swordsman's dark outline (`rim`). He hauls the
+  string back past his ear, elbow behind his back, and holds it there 0.2 s. Silver bracers, so his arms show; a paler bow, bigger than life.
 - **Health bars** (`health_bars.gd`): only over what's selected, or everybody while Alt is held. All one size, slim,
   whole blocks only, laid out in whole pixels of the screen.
 - **Crowds**: a fighter who has planted himself is never shoved; the back rank stays as it is; vertical distance counts

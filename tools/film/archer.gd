@@ -1,8 +1,9 @@
 extends SceneTree
 # Films the Archer: his shot close up (then at half speed), stutter stepping away from a Swordsman, and a fight at the
-# match's own zoom. args: outdir
+# match's own zoom. args: outdir. With MOVIE=1 it saves no frames: run it with --write-movie out.avi, which has the sound
+# in it (and still plays nothing aloud with --audio-driver Dummy); movie.py makes that an mp4.
 var g; var n := 0; var a := []; var O := Vector2(2496, 960); var shot := 0; var scene := -1; var k := 0; var l: Label
-var man; var foe; var away := Vector2(-1, 0)
+var movie := OS.get_environment("MOVIE") == "1"; var man; var foe; var away := Vector2(-1, 0)
 const LENGTH := [90, 90, 240, 240]
 const SAYS := ["The shot", "The shot, half speed", "Stutter step: run, plant, draw, loose", "At the match's own zoom"]
 func _initialize():
@@ -17,6 +18,7 @@ func begin():
 	scene += 1; k = 0
 	if scene >= LENGTH.size(): quit(); return
 	l.text = SAYS[scene]
+	Engine.time_scale = 0.5 if movie and scene == 1 else 1.0
 	if scene == 1: return  # the same men, slower
 	clear()
 	if scene == 0:
@@ -49,9 +51,9 @@ func _process(_d) -> bool:
 		if man.order != man.Order.MOVE and man._attack_age < 0.1: man.command_move(man.position + away * 300)
 		elif man.order == man.Order.MOVE and man._attack_age >= 0.65: man.command_attack(foe)
 	k += 1
-	if k > 8:  # (the camera and the first blow settle)
+	if k > 8 and not movie:  # (the camera and the first blow settle)
 		for i in (2 if scene == 1 else 1):
 			shot += 1
 			root.get_texture().get_image().save_jpg("%s/battle_%04d.jpg" % [a[0], shot], 0.92)
-	if k >= LENGTH[scene]: begin()
+	if k >= LENGTH[scene] * (2 if movie and scene == 1 else 1): begin()
 	return false

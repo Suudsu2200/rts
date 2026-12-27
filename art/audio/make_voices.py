@@ -123,6 +123,19 @@ def flame(length=0.4, bright=1400.0):
     return make
 
 
+def zing(rng, v):
+    """A bowstring let go: a bright pluck that starts sharp and settles, its overtones a little stretched as a taut
+    string's are, shivering as it dies; and the zip of it off his fingers."""
+    n = n_of(0.3)
+    t = taxis(n)
+    f0 = 415.0 + 13.0 * v + rng.uniform(-3, 3)
+    phase = 2 * np.pi * np.cumsum(f0 * (1 + 0.16 * np.exp(-t / 0.018))) / SR
+    x = sum(np.sin(k * (1 + 0.0009 * k * k) * phase) * np.exp(-t / (0.12 / k ** 0.3)) / k ** 0.2 for k in range(1, 12))
+    x = x * np.clip(t / 0.0012, 0, 1) * (1 + 0.22 * np.sin(2 * np.pi * 31 * t))
+    zip_ = biquad(noise(rng, n), "bp", 1700 + 3600 * np.exp(-t / 0.022), q=3) * np.exp(-t / 0.02)
+    return x / np.max(np.abs(x)) + 0.35 * zip_ / np.max(np.abs(zip_))
+
+
 def stream(length=0.8):
     """Fire pouring under pressure: on at once, wavering while it holds, and out."""
     def make(rng, v):
@@ -390,7 +403,7 @@ COMBAT = {
     "archer_fall": (3, 1.1, [L(["rpg:cloth1", "rpg:cloth2", "rpg:cloth3"], 0, 0.6, 0.8, 3000), L(k5("Soft_medium"), 0.3, 0.55, 0.85), L(k5("Soft_heavy"), 0.62, 0.9, 0.9, 2200), L(["rpg:cloth3", "rpg:cloth1", "rpg:cloth2"], 0.6, 0.45, 0.65, 2600), L(k5("Wood_light"), 0.38, 0.5, 0.95, 3200)]),
     # Loosed: the arrow's whoosh first of all, a soft knock of wood and only a hint of the string
     # under it. (The draw is silent: any creak there is heard before every shot, and grates.)
-    "bow": (6, 0.3, [L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5", "air:Swish 6"], 0, 1.0, 1.25, 4200, 350, 0.09), L(k5("Wood_light"), 0, 0.4, 1.1, 2600, decay=0.04), L(k5("Soft_medium"), 0, 0.35, 1.2, 1800, decay=0.05), L(synth(S.bow), 0, 0.12, 1.0, 1800)]),
+    "bow": (6, 0.3, [L(["air:Swish 1", "air:Swish 2", "air:Swish 3", "air:Swish 4", "air:Swish 5", "air:Swish 6"], 0, 1.0, 1.25, 4200, 350, 0.09), L(k5("Wood_light"), 0, 0.4, 1.1, 2600, decay=0.04), L(k5("Soft_medium"), 0, 0.35, 1.2, 1800, decay=0.05), L(synth(S.bow), 0, 0.12, 1.0, 1800), L(zing, 0.004, 0.62, 1.0, 7000, 420)]),
     "arrow_hit": (6, 0.24, [L(synth(S.arrow_hit), 0, 0.7), L(k5("Wood_medium", 1), 0, 0.6, 1.4, 3500, decay=0.05), L(k5("Soft_medium"), 0, 0.5, 1.1)]),
     "pick": (6, 0.25, [L(synth(S.pick), 0, 0.6), L(["item:item_stone_01", "item:item_stone_02", "item:item_stone_03", "item:item_stone_04"], 0, 0.5, 0.9, 2800, 200, 0.05), L(k5("Mining"), 0, 0.35, 1.7, 2500, 150, 0.05)]),
     "death": (4, 0.7, [L(k5("Soft_heavy"), 0, 0.9, 0.95), L(synth(S.death), 0, 0.7), L(k5("Plate_medium"), 0.14, 0.4, 0.9, 3500)]),

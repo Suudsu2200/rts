@@ -631,8 +631,13 @@ func command_attack_move(point: Vector2) -> void:
 
 ## Turns the way it's been sent as the click lands, without waiting for the next tick: only when it can walk straight
 ## there, or it'd look one way and set off another.
+## An Archer who's only just let go: he sees his arrow off before he runs. An order given meanwhile waits for it.
+func _loosing() -> bool:
+	return _tdef.has("hold_after") and _attack_age < float(_tdef.hold_after) - 0.005
+
+
 func _look_to(point: Vector2) -> void:
-	if _stunned > 0.0 or is_held() or position.distance_to(point) < 6.0:
+	if _stunned > 0.0 or is_held() or _loosing() or position.distance_to(point) < 6.0:
 		return
 	if flying or game.terrain.has_los(position, point, radius):
 		_facing = (point - position).normalized()
@@ -1802,6 +1807,8 @@ func _go_round(way: Vector2, dist: float) -> Vector2:
 func _move(point: Vector2, delta: float) -> void:
 	if is_held():
 		return  # held by roots (Entangle), or rooted on purpose (Root)
+	if _loosing():
+		return
 	var v := point - position
 	var dist := v.length()
 	if dist < 0.5:
