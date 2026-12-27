@@ -34,7 +34,7 @@ func _physics_process(_d) -> bool:
 	else:
 		stood = 0 if step > 0.5 else stood + 1
 		if p >= 5: drawn += 1
-		if mode == 1 and a.order == a.Order.MOVE and a._attack_age >= float(OS.get_environment("RUN") if OS.has_environment("RUN") else "0.3"): a.command_attack(b)
+		if mode == 1 and a.order == a.Order.MOVE and a._attack_age >= float(OS.get_environment("RUN") if OS.has_environment("RUN") else "0.65"): a.command_attack(b)
 	if t >= 240:
 		var gaps := []
 		for i in range(1, shots.size()): gaps.append(shots[i] - shots[i - 1])

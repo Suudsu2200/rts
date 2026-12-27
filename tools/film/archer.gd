@@ -47,7 +47,7 @@ func _process(_d) -> bool:
 	g.camera.reset_smoothing()
 	if scene == 2 and is_instance_valid(man) and not man.dead and is_instance_valid(foe) and not foe.dead:
 		if man.order != man.Order.MOVE and man._attack_age < 0.1: man.command_move(man.position + away * 300)
-		elif man.order == man.Order.MOVE and man._attack_age >= 0.3: man.command_attack(foe)
+		elif man.order == man.Order.MOVE and man._attack_age >= 0.65: man.command_attack(foe)
 	k += 1
 	if k > 8:  # (the camera and the first blow settle)
 		for i in (2 if scene == 1 else 1):

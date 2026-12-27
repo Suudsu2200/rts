@@ -37,11 +37,11 @@ const TYPES_BASE := {
 		"cost": 50, "time": 12.0, "supply": 1, "key": "W"},
 	## shot_style "arrow" draws a flying arrow for shot_time seconds instead of an instant tracer.
 	"archer": {"name": "Archer", "desc": "Ranged infantry. Looses arrows from afar.",
-		"hp": 72, "armor": 0, "damage": 6, "cooldown": 0.61, "range": 130, "speed": 82, "sight": 234,
+		"hp": 72, "armor": 0, "damage": 9, "cooldown": 0.99, "range": 130, "speed": 82, "sight": 234,
 		"radius": 10, "shape": "hex", "barrel": [1.9, 0.28, 1],
-		"sprite": "archer", "sprite_scale": 1.1, "muzzle": Vector3(0.76, -0.07, 0.33),
+		"sprite": "archer", "sprite_scale": 1.1, "rim": true, "muzzle": Vector3(0.76, -0.07, 0.33),
 		"walk": "archer_walk", "walk_frames": 12, "walk_stride": 1.895,
-		"attack": "archer_attack", "attack_frames": 11, "attack_time": 0.61,
+		"attack": "archer_attack", "attack_frames": 11, "attack_time": 0.99,
 		"draw": 0.3,  # s he has to stand still, drawing, before each arrow: he can run between shots, but not all the way (unit.gd)
 		"death": "archer_death", "death_frames": 8,
 		"shot_style": "arrow", "shot_time": 0.07, "attack_sound": "bow", "impact_sound": "arrow_hit",
