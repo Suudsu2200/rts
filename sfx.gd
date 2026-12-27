@@ -17,7 +17,7 @@ const DIR := "res://assets/sfx/"
 const SOUNDS := {
 	"bow": [6, -18.0, 1500.0, 1.06],        # archer looses
 	"archer_fall": [3, -10.0, 1500.0, 1.05],  # he goes down
-	"arrow_hit": [6, -17.5, 1300.0, 1.08],  # arrow lands
+	"arrow_hit": [6, -12.2, 1300.0, 1.08],  # arrow lands
 	"sword": [6, -6.0, 1500.0, 1.07],       # swordsman's blow: recorded steel, layered
 	"pick": [6, -15.0, 1100.0, 1.08],       # a worker's pick bites into a mineral crystal
 	"clank": [4, -14.0, 1200.0, 1.08],      # worker strikes a foe
